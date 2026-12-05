@@ -68,7 +68,16 @@ public static class ItemUse
 
     static UseResult Chop(IslandWorld world, in PlayerState s, Inventory inv, int peer, List<EditOp> edits)
     {
-        if (ChopTarget(world, s) is not { } tree) return TakeBlock(world, s, inv, edits);
+        if (ChopTarget(world, s) is not { } tree)
+        {
+            var (q, r) = PlantTile(s);
+            return TakeBlock(world, q, r, inv, edits);
+        }
+        return Fell(world, tree, inv, peer, edits);
+    }
+
+    static UseResult Fell(IslandWorld world, Tree tree, Inventory inv, int peer, List<EditOp> edits)
+    {
         var key = (tree.TileX, tree.TileY);
         int hits = world.Edits.ChopHits.GetValueOrDefault(key) + 1;
         edits.Add(new EditOp(EditKind.ChopHit, tree.TileX, tree.TileY, Peer: peer));
@@ -88,9 +97,8 @@ public static class ItemUse
     }
 
     /// <summary>With no tree in reach, the axe takes the top placed block off the hex in front.</summary>
-    static UseResult TakeBlock(IslandWorld world, in PlayerState s, Inventory inv, List<EditOp> edits)
+    static UseResult TakeBlock(IslandWorld world, int q, int r, Inventory inv, List<EditOp> edits)
     {
-        var (q, r) = PlantTile(s);
         var blocks = world.Edits.BlocksAt(q, r);
         if (blocks.Count == 0) return default;
         var item = ItemCatalog.ItemFor(blocks[^1]);
@@ -99,6 +107,48 @@ public static class ItemUse
         edits.Add(op);
         inv.Add(item);
         return new UseResult(UseOutcome.TookBlock, q, r);
+    }
+
+    /// <summary>
+    /// A hex the player can reach with the mouse: at most PlaceRange steps
+    /// away, with its top at most PlaceRange levels above or below them.
+    /// </summary>
+    public static bool InReach(IslandWorld world, in PlayerState s, int q, int r)
+    {
+        if (s.Mode != PlayerMode.Walking) return false;
+        int top = world.ColumnTop(q, r);
+        if (top == IslandWorld.NoGround) return false;
+        var (pq, pr) = Hex.FromPixel(s.X, s.Y);
+        return Hex.Distance(pq, pr, q, r) <= SimConfig.PlaceRange && MathF.Abs(top - s.Z) <= SimConfig.PlaceRange;
+    }
+
+    /// <summary>
+    /// Whether using the item on a selected hex would do something: chop its
+    /// tree or take its top block (axe), plant (acorn), place (blocks).
+    /// </summary>
+    public static bool WouldActAt(IslandWorld world, ItemId item, in PlayerState s, int q, int r, IEnumerable<PlayerState> players)
+    {
+        if (!InReach(world, s, q, r)) return false;
+        return item switch
+        {
+            ItemId.SimpleAxe => world.TreeAt(q, r) != null || world.Edits.BlockCount(q, r) > 0,
+            ItemId.OakAcorn => world.CanPlantAt(q, r),
+            _ => ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places != BlockKind.None && CanPlaceAt(world, s, q, r, players),
+        };
+    }
+
+    /// <summary>Host: use an item on a hex the player selected with the mouse.</summary>
+    public static UseResult UseAt(IslandWorld world, ItemId item, in PlayerState s, Inventory inv, int q, int r,
+        double nowDays, int peer, IEnumerable<PlayerState> players, List<EditOp> edits)
+    {
+        if (!ItemCatalog.Exists(item) || !inv.Has(item) || !InReach(world, s, q, r)) return default;
+        if (ItemCatalog.Get(item).Places != BlockKind.None) return Place(world, item, s, inv, q, r, players, edits);
+        return item switch
+        {
+            ItemId.SimpleAxe => world.TreeAt(q, r) is { } tree ? Fell(world, tree, inv, peer, edits) : TakeBlock(world, q, r, inv, edits),
+            ItemId.OakAcorn => PlantAt(world, q, r, inv, nowDays, edits),
+            _ => default,
+        };
     }
 
     /// <summary>
@@ -136,8 +186,12 @@ public static class ItemUse
 
     static UseResult Plant(IslandWorld world, in PlayerState s, Inventory inv, double nowDays, List<EditOp> edits)
     {
-        var (rx, ry) = Reach(s);
-        var (tx, ty) = Hex.FromPixel(rx, ry);
+        var (tx, ty) = PlantTile(s);
+        return PlantAt(world, tx, ty, inv, nowDays, edits);
+    }
+
+    static UseResult PlantAt(IslandWorld world, int tx, int ty, Inventory inv, double nowDays, List<EditOp> edits)
+    {
         if (!world.CanPlantAt(tx, ty) || !inv.Remove(ItemId.OakAcorn)) return default;
         var op = new EditOp(EditKind.PlantSapling, tx, ty, nowDays);
         world.Edits.Apply(op);

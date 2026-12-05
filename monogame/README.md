@@ -33,11 +33,15 @@ What's in it:
   jump (**Space**, peaks a little over one block); walking off a ledge just
   drops you. Everything natural is hexagonal: islands, tiles, tree crowns,
   clouds and log blocks.
-- **Building.** Select Oak Logs and hover the mouse over any hex within 3
-  hexes of you whose top is within 3 levels of your height; it's outlined
-  (green: you can build there). Click or press **E** to stack a hex log block
-  on it, one per press. The axe takes the top placed log back off the hex in
-  front of you when there's no tree in reach.
+- **Tile selection.** The hex under the mouse is selected whenever it's
+  within 3 hexes of you and its top is within 3 levels of your height,
+  whatever item you hold. Its outline is green when the item would do
+  something there, red when a log or acorn can't go there, pale otherwise.
+  Click or press **E** to use the item on it: the axe chops the tree or takes
+  the top block, an acorn plants, a log stacks a block (one per press). With
+  the mouse off the world (or on a gamepad), tools act on what you face.
+- **Building.** Select Oak Logs, select a hex and click or press **E** to
+  stack a hex log block on it.
 - **Simple Axe.** Everyone starts with one. Use it facing a tree (E or
   left click) to chop: small oaks take 3 hits, medium 4, tall 5. A felled oak
   gives 2, 3 or 5 Oak Logs by height, plus one Oak Acorn.
@@ -105,7 +109,7 @@ dotnet run --no-build -- --join=127.0.0.1
 | Key | Does |
 | --- | --- |
 | WASD / arrows / left stick | Move |
-| E / left click | Use the selected item (chop, plant, place a log on the hovered hex) |
+| E / left click | Use the selected item on the selected hex (chop, plant, place a log) |
 | Space / gamepad A | Jump |
 | 1 to 0, mouse wheel | Pick a toolbar slot |
 | I | Inventory (Tab: next filter, Esc: close) |

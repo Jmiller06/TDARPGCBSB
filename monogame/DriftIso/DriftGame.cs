@@ -172,24 +172,29 @@ public sealed class DriftGame : Game
                 bool jump = keys.IsKeyDown(Keys.Space) || pad.IsButtonDown(Buttons.A) || _botJump;
                 _session.Update(dt, move, jump, fastTime: keys.IsKeyDown(Keys.T));
 
-                // Placement target: the hex column under the mouse, if it's in reach.
+                // Selected tile: the hex column under the mouse, if it's in reach (3 hexes, 3 levels).
+                // Shown for every item; E or click acts on it. Without one (mouse off the world, gamepad),
+                // tools fall back to whatever the player is facing.
                 var item = ui.Toolbar.SelectedItem;
                 bool placing = item != ItemId.None && ItemCatalog.Get(item).Places != BlockKind.None;
+                bool overUi = ui.MouseOverUi(m);
                 if (_options.Bot != "build")
-                    _placeTarget = placing && !ui.MouseOverUi(m) ? HoveredColumn(m) : null;
+                    _placeTarget = _options.Bot == null && IsActive && !overUi ? HoveredColumn(m) : null;
 
                 // Interact with the selected item: E, or left click on the world (not on the UI).
-                bool overUi = ui.MouseOverUi(m);
                 bool clickHeld = IsActive && mouse.LeftButton == ButtonState.Pressed && !overUi;
                 bool clickPressed = clickHeld && _prevMouse.LeftButton == ButtonState.Released;
-                if (placing)
+                // Blocks: one per press, so a held button doesn't build a tower by accident. Tools: keep going while held.
+                bool act = placing ? Pressed(keys, Keys.E) || clickPressed || _botWantsUse
+                                   : keys.IsKeyDown(Keys.E) || clickHeld || _botWantsUse;
+                if (act && item != ItemId.None)
                 {
-                    // One block per press, so a held button doesn't build a tower by accident.
-                    if ((Pressed(keys, Keys.E) || clickPressed || _botWantsUse) && _placeTarget is { } pt && CanPlaceHere(pt))
-                        _session.PlaceItem(item, pt.Q, pt.R);
+                    if (_placeTarget is { } pt)
+                    {
+                        if (WouldActHere(item, pt)) _session.UseItemAt(item, pt.Q, pt.R);
+                    }
+                    else if (!placing) _session.UseItem(item);
                 }
-                else if (keys.IsKeyDown(Keys.E) || clickHeld || _botWantsUse)
-                    _session.UseItem(item);
                 ui.Sync(_session.MyInventory, _session.Now);
 
                 if (_session.EndReason is { } reason) EndSession(reason);
@@ -239,6 +244,10 @@ public sealed class DriftGame : Game
                 yield return (q, r);
             }
     }
+
+    bool WouldActHere(ItemId item, (int Q, int R) t) =>
+        _session?.World is { } w && _session.MyState is { } s && _session.MyInventory.Has(item)
+        && ItemUse.WouldActAt(w, item, s, t.Q, t.R, _session.AllPlayers());
 
     bool CanPlaceHere((int Q, int R) t) =>
         _session?.World is { } w && _session.MyState is { } s && ItemUse.CanPlaceAt(w, s, t.Q, t.R, _session.AllPlayers());
@@ -395,19 +404,27 @@ public sealed class DriftGame : Game
         DrawHud(session);
     }
 
-    /// <summary>The tile the selected item would act on: the tree to chop, or where an acorn would go.</summary>
+    /// <summary>
+    /// The tile to outline. With the mouse over a hex in reach: that hex, green if the selected
+    /// item would do something there, red if a block or acorn can't go there, pale otherwise.
+    /// Without one: what the selected tool would hit in front of the player.
+    /// </summary>
     (int X, int Y, Color Color)? AimTarget(GameSession session, IslandWorld world)
     {
         if (_ui == null || session.MyState is not { Mode: PlayerMode.Walking } s) return null;
-        switch (_ui.Toolbar.SelectedItem)
+        var item = _ui.Toolbar.SelectedItem;
+        if (_placeTarget is { } pt)
+        {
+            if (WouldActHere(item, pt)) return (pt.Q, pt.R, new Color(140, 255, 140));
+            bool puts = item == ItemId.OakAcorn || (item != ItemId.None && ItemCatalog.Get(item).Places != BlockKind.None);
+            return (pt.Q, pt.R, puts && session.MyInventory.Has(item) ? new Color(255, 110, 110) : new Color(255, 255, 255, 160));
+        }
+        switch (item)
         {
             case ItemId.SimpleAxe:
                 if (ItemUse.ChopTarget(world, s) is { } t) return (t.TileX, t.TileY, new Color(255, 240, 200));
                 var (bq, br) = ItemUse.PlantTile(s);
                 return world.Edits.BlockCount(bq, br) > 0 ? (bq, br, new Color(255, 190, 120)) : null;
-            case var it when it != ItemId.None && ItemCatalog.Get(it).Places != BlockKind.None:
-                if (_placeTarget is not { } pt || !session.MyInventory.Has(it)) return null;
-                return (pt.Q, pt.R, CanPlaceHere(pt) ? new Color(140, 255, 140) : new Color(255, 110, 110));
             case ItemId.OakAcorn when session.MyInventory.Has(ItemId.OakAcorn):
                 var (x, y) = ItemUse.PlantTile(s);
                 return (x, y, world.CanPlantAt(x, y) ? new Color(140, 255, 140) : new Color(255, 110, 110));

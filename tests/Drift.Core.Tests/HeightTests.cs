@@ -127,6 +127,30 @@ public class HeightTests
     }
 
     [Fact]
+    public void ToolsWorkOnTheMouseSelectedHex()
+    {
+        var (world, s) = AtSpawn();
+        var (q, r) = world.SpawnTile;
+        var players = new[] { s };
+        var edits = new List<EditOp>();
+        var inv = Inventory.Starter();
+        inv.Add(ItemId.OakAcorn, 1);
+        world.Edits.Apply(new EditOp(EditKind.PlaceBlock, q - 2, r + 1, Data: (byte)BlockKind.OakLog));
+
+        // The axe takes a block back from a selected hex, whichever way you face.
+        Assert.True(ItemUse.WouldActAt(world, ItemId.SimpleAxe, s, q - 2, r + 1, players));
+        Assert.Equal(UseOutcome.TookBlock, ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, q - 2, r + 1, 0, 1, players, edits).Outcome);
+        Assert.Equal(1, inv.Count(ItemId.OakLog));
+        Assert.False(ItemUse.WouldActAt(world, ItemId.SimpleAxe, s, q - 2, r + 1, players));
+
+        // Out of reach does nothing; an acorn plants on the selected hex.
+        Assert.Equal(UseOutcome.Nothing, ItemUse.UseAt(world, ItemId.OakAcorn, s, inv, q + 4, r, 0, 1, players, edits).Outcome);
+        Assert.True(ItemUse.WouldActAt(world, ItemId.OakAcorn, s, q, r - 2, players));
+        Assert.Equal(UseOutcome.Planted, ItemUse.UseAt(world, ItemId.OakAcorn, s, inv, q, r - 2, 0, 1, players, edits).Outcome);
+        Assert.Equal(0, inv.Count(ItemId.OakAcorn));
+    }
+
+    [Fact]
     public void BlocksSurviveTheLateJoinReplayAndSnapshotsCarryHeight()
     {
         var world = new IslandWorld(4);
