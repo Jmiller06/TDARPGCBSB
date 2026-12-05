@@ -13,6 +13,7 @@ public sealed class TerrainCache
     readonly IslandWorld _world;
     readonly Dictionary<(int, int), TileKind[]> _chunks = new();
     readonly Dictionary<(int, int), Tree?[]> _trees = new();
+    readonly Dictionary<(int, int), sbyte[]> _heights = new();
     readonly List<(int, int)> _evict = new();
 
     public TerrainCache(IslandWorld world) => _world = world;
@@ -34,6 +35,32 @@ public sealed class TerrainCache
     }
 
     public bool IsGround(int x, int y) => Get(x, y) != TileKind.Sky;
+
+    /// <summary>The ground's own height (no blocks), or NoGround for sky.</summary>
+    public int NaturalHeight(int x, int y)
+    {
+        if (!IsGround(x, y)) return IslandWorld.NoGround;
+        int cx = IslandWorld.FloorDiv(x, N), cy = IslandWorld.FloorDiv(y, N);
+        if (!_heights.TryGetValue((cx, cy), out var chunk))
+        {
+            chunk = new sbyte[N * N];
+            for (int ly = 0; ly < N; ly++)
+                for (int lx = 0; lx < N; lx++)
+                {
+                    int h = _world.NaturalHeight(cx * N + lx, cy * N + ly);
+                    chunk[ly * N + lx] = (sbyte)(h == IslandWorld.NoGround ? -1 : h);
+                }
+            _heights[(cx, cy)] = chunk;
+        }
+        return chunk[(y - cy * N) * N + (x - cx * N)];
+    }
+
+    /// <summary>Top of the column including placed blocks, or NoGround.</summary>
+    public int ColumnTop(int x, int y)
+    {
+        int h = NaturalHeight(x, y);
+        return h == IslandWorld.NoGround ? h : h + _world.Edits.BlockCount(x, y);
+    }
 
     int _treesVersion = -1;
 
@@ -64,6 +91,6 @@ public sealed class TerrainCache
         foreach (var key in _trees.Keys)
             if (System.Math.Abs(key.Item1 - ccx) > keep || System.Math.Abs(key.Item2 - ccy) > keep)
                 _evict.Add(key);
-        foreach (var key in _evict) { _chunks.Remove(key); _trees.Remove(key); }
+        foreach (var key in _evict) { _chunks.Remove(key); _trees.Remove(key); _heights.Remove(key); }
     }
 }

@@ -21,6 +21,10 @@ public struct PlayerState
     public float SafeX, SafeY;
     /// <summary>Last facing direction, for sprites. Unit vector or zero.</summary>
     public float FaceX, FaceY;
+    /// <summary>Height of the feet in levels (one level = one block), and vertical speed in levels per second.</summary>
+    public float Z, VZ;
+    /// <summary>Standing on something (can jump).</summary>
+    public bool OnGround;
 
     public static PlayerState SpawnAt(float x, float y) => new()
     {
@@ -29,8 +33,9 @@ public struct PlayerState
         Health = SimConfig.MaxHealth,
         Mode = PlayerMode.Walking,
         FaceX = 0, FaceY = 1,
+        Z = 0, VZ = 0, OnGround = true,
     };
 }
 
 /// <summary>One tick of player intent. Seq lets the host acknowledge inputs for prediction.</summary>
-public readonly record struct InputFrame(int Seq, float MoveX, float MoveY);
+public readonly record struct InputFrame(int Seq, float MoveX, float MoveY, bool Jump = false);

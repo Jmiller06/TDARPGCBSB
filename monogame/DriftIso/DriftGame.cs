@@ -167,13 +167,29 @@ public sealed class DriftGame : Game
                 var m = WindowToView(mouse.Position);
                 ui.Update(_session.MyInventory, k => Pressed(keys, k), IsActive ? mouse : _prevMouse, _prevMouse, m);
 
-                var move = _options.Bot == "chop" ? ChopBotMove(ui) : Iso.ScreenDirToWorld(ReadScreenMove(keys, pad));
-                _session.Update(dt, move, fastTime: keys.IsKeyDown(Keys.T));
+                _botJump = false;
+                var move = _options.Bot is "chop" or "build" ? ChopBotMove(ui) : Iso.ScreenDirToWorld(ReadScreenMove(keys, pad));
+                bool jump = keys.IsKeyDown(Keys.Space) || pad.IsButtonDown(Buttons.A) || _botJump;
+                _session.Update(dt, move, jump, fastTime: keys.IsKeyDown(Keys.T));
 
-                // Use the selected item: Space, or left click on the world (not on the UI).
-                bool clickUse = IsActive && mouse.LeftButton == ButtonState.Pressed && !ui.MouseOverUi(m);
-                if (keys.IsKeyDown(Keys.Space) || clickUse || _botWantsUse)
-                    _session.UseItem(ui.Toolbar.SelectedItem);
+                // Placement target: the hex column under the mouse, if it's in reach.
+                var item = ui.Toolbar.SelectedItem;
+                bool placing = item != ItemId.None && ItemCatalog.Get(item).Places != BlockKind.None;
+                if (_options.Bot != "build")
+                    _placeTarget = placing && !ui.MouseOverUi(m) ? HoveredColumn(m) : null;
+
+                // Interact with the selected item: E, or left click on the world (not on the UI).
+                bool overUi = ui.MouseOverUi(m);
+                bool clickHeld = IsActive && mouse.LeftButton == ButtonState.Pressed && !overUi;
+                bool clickPressed = clickHeld && _prevMouse.LeftButton == ButtonState.Released;
+                if (placing)
+                {
+                    // One block per press, so a held button doesn't build a tower by accident.
+                    if ((Pressed(keys, Keys.E) || clickPressed || _botWantsUse) && _placeTarget is { } pt && CanPlaceHere(pt))
+                        _session.PlaceItem(item, pt.Q, pt.R);
+                }
+                else if (keys.IsKeyDown(Keys.E) || clickHeld || _botWantsUse)
+                    _session.UseItem(item);
                 ui.Sync(_session.MyInventory, _session.Now);
 
                 if (_session.EndReason is { } reason) EndSession(reason);
@@ -199,7 +215,33 @@ public sealed class DriftGame : Game
     }
 
     bool _screenshotPending;
-    bool _botWantsUse;
+    bool _botWantsUse, _botJump, _building;
+    (int Q, int R)? _placeTarget;
+
+    /// <summary>The column under the mouse, among those within reach to build on.</summary>
+    (int Q, int R)? HoveredColumn(Point mouseView)
+    {
+        if (_renderer == null || _session?.World is not { } world || _session.MyState is not { Mode: PlayerMode.Walking } s) return null;
+        return _renderer.PickColumn(mouseView.ToVector2(), Reachable(world, s));
+    }
+
+    /// <summary>Hexes within building range: PlaceRange steps away and PlaceRange levels up or down.</summary>
+    static System.Collections.Generic.IEnumerable<(int Q, int R)> Reachable(IslandWorld world, PlayerState s)
+    {
+        var (pq, pr) = Hex.FromPixel(s.X, s.Y);
+        int n = SimConfig.PlaceRange;
+        for (int r = pr - n; r <= pr + n; r++)
+            for (int q = pq - n; q <= pq + n; q++)
+            {
+                if (Hex.Distance(q, r, pq, pr) > n) continue;
+                int top = world.ColumnTop(q, r);
+                if (top == IslandWorld.NoGround || MathF.Abs(top - s.Z) > n) continue;
+                yield return (q, r);
+            }
+    }
+
+    bool CanPlaceHere((int Q, int R) t) =>
+        _session?.World is { } w && _session.MyState is { } s && ItemUse.CanPlaceAt(w, s, t.Q, t.R, _session.AllPlayers());
 
     /// <summary>
     /// Test bot (--bot=chop): walks to the nearest tree, chops it down, plants
@@ -210,6 +252,22 @@ public sealed class DriftGame : Game
         _botWantsUse = false;
         if (_session?.World is not { } world || _session.MyState is not { Mode: PlayerMode.Walking } s) return Vector2.Zero;
         var inv = _session.MyInventory;
+
+        // Build bot: once it has a few logs, stack them around itself and hop about.
+        if (_options.Bot == "build" && inv.Count(ItemId.OakLog) >= 1 && (inv.Count(ItemId.OakLog) >= 6 || _building))
+        {
+            _building = true;
+            ui.Toolbar.Assign(2, ItemId.OakLog);
+            ui.Toolbar.Selected = 2;
+            _placeTarget = null;
+            foreach (var c in Reachable(world, s))
+                if (Hex.Distance(c.Q, c.R, Hex.FromPixel(s.X, s.Y).Q, Hex.FromPixel(s.X, s.Y).R) == 2 && CanPlaceHere(c)
+                    && (c.Q + c.R * 3) % 4 == 0 && world.ColumnTop(c.Q, c.R) < 3)
+                { _placeTarget = c; break; }
+            _botWantsUse = _placeTarget != null;
+            _botJump = ((int)(_elapsed * 2)) % 3 == 0;
+            return Vector2.Zero;
+        }
 
         if (inv.Has(ItemId.OakAcorn))
         {
@@ -297,7 +355,7 @@ public sealed class DriftGame : Game
         var players = session.Visuals(out var focus);
         if (focus is { } f)
         {
-            var target = Iso.ToScreen(f.X, f.Y) + new Vector2(0, -8);
+            var target = Iso.ToScreen(f.X, f.Y) + new Vector2(0, -8 - session.FocusZ * Art.LevelPx);
             if (!_cameraPlaced) { _renderer.Camera = target; _cameraPlaced = true; }
             else _renderer.Camera = Vector2.Lerp(_renderer.Camera, target, 1f - MathF.Exp(-8f * (float)dt));
         }
@@ -344,7 +402,12 @@ public sealed class DriftGame : Game
         switch (_ui.Toolbar.SelectedItem)
         {
             case ItemId.SimpleAxe:
-                return ItemUse.ChopTarget(world, s) is { } t ? (t.TileX, t.TileY, new Color(255, 240, 200)) : null;
+                if (ItemUse.ChopTarget(world, s) is { } t) return (t.TileX, t.TileY, new Color(255, 240, 200));
+                var (bq, br) = ItemUse.PlantTile(s);
+                return world.Edits.BlockCount(bq, br) > 0 ? (bq, br, new Color(255, 190, 120)) : null;
+            case var it when it != ItemId.None && ItemCatalog.Get(it).Places != BlockKind.None:
+                if (_placeTarget is not { } pt || !session.MyInventory.Has(it)) return null;
+                return (pt.Q, pt.R, CanPlaceHere(pt) ? new Color(140, 255, 140) : new Color(255, 110, 110));
             case ItemId.OakAcorn when session.MyInventory.Has(ItemId.OakAcorn):
                 var (x, y) = ItemUse.PlantTile(s);
                 return (x, y, world.CanPlantAt(x, y) ? new Color(140, 255, 140) : new Color(255, 110, 110));
@@ -386,7 +449,7 @@ public sealed class DriftGame : Game
             int w = _font.Measure(session.Status);
             _font.Draw(_sb, session.Status, new Vector2((WorldRenderer.ViewW - w) / 2, 170), Color.White);
         }
-        string help = session.IsHost ? "Space/click use  I items  T time  Z zoom  Esc leave" : "Space/click use  I items  Z zoom  Esc leave";
+        string help = session.IsHost ? "E/click use  Space jump  I items  T time  Z zoom" : "E/click use  Space jump  I items  Z zoom";
         _font.Draw(_sb, help, new Vector2(WorldRenderer.ViewW - _font.Measure(help) - 4, 3), Color.White * 0.6f);
         _ui?.Draw(_sb, session.MyInventory);
         _sb.End();

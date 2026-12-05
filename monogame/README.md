@@ -11,7 +11,7 @@ does networking.
 | ![Day](docs/day.png) | ![Night](docs/night-two-players.png) |
 | ![Zoomed out](docs/zoomed-out.png) | ![Falling](docs/falling.png) |
 | ![Oak groves](docs/trees.png) | ![Chopping and planting](docs/chopping.png) |
-| ![Inventory](docs/inventory.png) | |
+| ![Inventory](docs/inventory.png) | ![Building with logs](docs/building.png) |
 
 What's in it:
 
@@ -28,7 +28,17 @@ What's in it:
   toolbar, or hover it and press a number to put it in that slot. The toolbar
   has 10 slots, 1 to 9 then 0; pick one with the number keys or mouse wheel.
   Drag a slot onto another to swap, off the bar (or right-click) to clear.
-- **Simple Axe.** Everyone starts with one. Use it facing a tree (Space or
+- **Height.** The world is hex columns: the ground rises in gentle 1 and 2
+  block plateaus (flat around the spawn point). Walking up a block needs a
+  jump (**Space**, peaks a little over one block); walking off a ledge just
+  drops you. Everything natural is hexagonal: islands, tiles, tree crowns,
+  clouds and log blocks.
+- **Building.** Select Oak Logs and hover the mouse over any hex within 3
+  hexes of you whose top is within 3 levels of your height; it's outlined
+  (green: you can build there). Click or press **E** to stack a hex log block
+  on it, one per press. The axe takes the top placed log back off the hex in
+  front of you when there's no tree in reach.
+- **Simple Axe.** Everyone starts with one. Use it facing a tree (E or
   left click) to chop: small oaks take 3 hits, medium 4, tall 5. A felled oak
   gives 2, 3 or 5 Oak Logs by height, plus one Oak Acorn.
 - **Oak Acorn.** Use it on open inland grass to plant a sapling; one in-game
@@ -95,7 +105,8 @@ dotnet run --no-build -- --join=127.0.0.1
 | Key | Does |
 | --- | --- |
 | WASD / arrows / left stick | Move |
-| Space / left click | Use the selected item (chop, plant) |
+| E / left click | Use the selected item (chop, plant, place a log on the hovered hex) |
+| Space / gamepad A | Jump |
 | 1 to 0, mouse wheel | Pick a toolbar slot |
 | I | Inventory (Tab: next filter, Esc: close) |
 | Z | Zoom out to see nearby islands |
@@ -108,7 +119,7 @@ dotnet run --no-build -- --join=127.0.0.1
 
 After `--`: `--solo` (single player), `--host`, `--join=IP`, `--port=7777`,
 `--seed=N`, `--time=0.5` (0 midnight, 0.5 noon), `--zoom=0.5`, `--bot` or
-`--bot=edge`, `--bot=chop` (chops trees and plants acorns), `--inventory`
+`--bot=edge`, `--bot=chop` (chops trees and plants acorns), `--bot=build` (also stacks logs), `--inventory`
 (start with it open), `--log`, `--quit-after=SECONDS`, `--screenshot=PATH`, plus
 `--windowed=1600x900`. Example: `dotnet run -- --host --seed=42 --time=0.9`.
 

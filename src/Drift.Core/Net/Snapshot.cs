@@ -13,7 +13,7 @@ public readonly record struct PlayerSnapshot(int PeerId, int LastInputSeq, Playe
 /// </summary>
 public sealed class Snapshot
 {
-    public const byte FormatVersion = 1;
+    public const byte FormatVersion = 2;
 
     public int Tick { get; init; }
     public float TimeOfDay { get; init; }
@@ -38,6 +38,7 @@ public sealed class Snapshot
             w.Write(s.FallTime);
             w.Write(s.SafeX); w.Write(s.SafeY);
             w.Write(s.FaceX); w.Write(s.FaceY);
+            w.Write(s.Z); w.Write(s.VZ); w.Write(s.OnGround);
         }
         w.Flush();
         return ms.ToArray();
@@ -66,6 +67,7 @@ public sealed class Snapshot
                     FallTime = r.ReadSingle(),
                     SafeX = r.ReadSingle(), SafeY = r.ReadSingle(),
                     FaceX = r.ReadSingle(), FaceY = r.ReadSingle(),
+                    Z = r.ReadSingle(), VZ = r.ReadSingle(), OnGround = r.ReadBoolean(),
                 };
                 players.Add(new PlayerSnapshot(peer, seq, s));
             }

@@ -32,25 +32,57 @@ public static class PlayerSim
             s.FaceY = my * inv;
         }
 
-        // Move one axis at a time so walking into a trunk slides along it
-        // instead of stopping dead.
+        // Move one axis at a time so walking into a trunk or a wall slides
+        // along it instead of stopping dead.
         float nx = s.X + mx * SimConfig.WalkSpeed * dt;
-        if (!world.HitsTree(nx, s.Y, SimConfig.BodyRadius)) s.X = nx;
+        if (CanEnter(world, nx, s.Y, s.Z)) s.X = nx;
         float ny = s.Y + my * SimConfig.WalkSpeed * dt;
-        if (!world.HitsTree(s.X, ny, SimConfig.BodyRadius)) s.Y = ny;
+        if (CanEnter(world, s.X, ny, s.Z)) s.Y = ny;
 
-        if (!world.IsGroundAtPixel(s.X, s.Y))
+        // Height: jump, fall, land.
+        int floor = world.ColumnTopAtPixel(s.X, s.Y);
+        if (s.OnGround && input.Jump)
+        {
+            s.VZ = SimConfig.JumpVelocity;
+            s.OnGround = false;
+        }
+        if (!s.OnGround || s.Z > floor + 0.001f)
+        {
+            s.OnGround = false;
+            s.VZ -= SimConfig.Gravity * dt;
+            s.Z += s.VZ * dt;
+            if (floor != IslandWorld.NoGround && s.Z <= floor)
+            {
+                s.Z = floor;
+                s.VZ = 0;
+                s.OnGround = true;
+            }
+        }
+
+        if (floor == IslandWorld.NoGround && s.Z < -SimConfig.SkyDropLevels)
         {
             s.Mode = PlayerMode.Falling;
             s.FallTime = 0f;
             return;
         }
 
-        if (IsSafeSpot(world, s.X, s.Y))
+        if (s.OnGround && IsSafeSpot(world, s.X, s.Y))
         {
             s.SafeX = s.X;
             s.SafeY = s.Y;
         }
+    }
+
+    /// <summary>
+    /// Can a player at height z move to (x, y)? Open sky is always enterable
+    /// (you'll fall). Ground is, unless its top is more than a small step above
+    /// you (a wall: jump onto it), or a tree trunk is in the way.
+    /// </summary>
+    public static bool CanEnter(IslandWorld world, float x, float y, float z)
+    {
+        int top = world.ColumnTopAtPixel(x, y);
+        if (top != IslandWorld.NoGround && top > z + SimConfig.StepUp) return false;
+        return !world.HitsTree(x, y, SimConfig.BodyRadius, z);
     }
 
     static void FinishFall(ref PlayerState s, IslandWorld world)
@@ -70,6 +102,10 @@ public static class PlayerSim
 
         s.X = s.SafeX;
         s.Y = s.SafeY;
+        int top = world.ColumnTopAtPixel(s.X, s.Y);
+        s.Z = top == IslandWorld.NoGround ? 0 : top;
+        s.VZ = 0;
+        s.OnGround = true;
     }
 
     public static bool IsSafeSpot(IslandWorld world, float x, float y)

@@ -197,6 +197,40 @@ public sealed class GameSession : IDisposable
         return true;
     }
 
+    /// <summary>Host: one player places a block from an item on hex (q, r). Validated here.</summary>
+    void HostPlace(int id, ItemId item, int q, int r)
+    {
+        if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
+        if (_now - _lastUse.GetValueOrDefault(id, -10) < SimConfig.UseCooldown * 0.5) return;
+        _lastUse[id] = _now;
+        int before = inv.Version;
+        ItemUse.Place(World!, item, s, inv, q, r, _states.Values, _pendingEdits);
+        if (inv.Version != before) SendInventory(id);
+    }
+
+    /// <summary>Place a block from the selected item on top of hex (q, r).</summary>
+    public bool PlaceItem(ItemId item, int q, int r)
+    {
+        if (World == null || item == ItemId.None || _now - _myLastUse < SimConfig.UseCooldown * 0.6) return false;
+        _myLastUse = _now;
+        if (IsHost) HostPlace(HostId, item, q, r);
+        else
+        {
+            var w = _net!.Begin(NetLink.Msg.PlaceItem);
+            w.Put((byte)item); w.Put(q); w.Put(r);
+            _net.SendAll(DeliveryMethod.ReliableOrdered);
+        }
+        return true;
+    }
+
+    /// <summary>Everyone's current state (host: true; client: predicted self plus latest snapshot), for placement checks.</summary>
+    public IEnumerable<PlayerState> AllPlayers()
+    {
+        if (IsHost) { foreach (var s in _states.Values) yield return s; yield break; }
+        if (_prediction != null) yield return _prediction.State;
+        foreach (var h in _remoteHistory.Values) if (h.Count > 0) yield return h[^1].State;
+    }
+
     /// <summary>Effects of an edit, on every machine.</summary>
     void OnEditEffect(EditOp op)
     {
@@ -234,14 +268,14 @@ public sealed class GameSession : IDisposable
         if (id == _myId) MyInventory = inv;
     }
 
-    void HostTick(Vector2 localMove, bool fastTime)
+    void HostTick(Vector2 localMove, bool jump, bool fastTime)
     {
         foreach (var id in _states.Keys.ToList())
         {
             var s = _states[id];
             _prevStates[id] = s;
             var input = id == HostId
-                ? new InputFrame(++_inputSeq, localMove.X, localMove.Y)
+                ? new InputFrame(++_inputSeq, localMove.X, localMove.Y, jump)
                 : _queues[id].Next();
             PlayerSim.Step(ref s, input, World!);
             _states[id] = s;
@@ -291,12 +325,16 @@ public sealed class GameSession : IDisposable
                     for (int i = 0; i < count; i++)
                     {
                         int seq = lastSeq - (count - 1 - i);
-                        queue.Enqueue(new InputFrame(seq, r.GetFloat(), r.GetFloat()));
+                        queue.Enqueue(new InputFrame(seq, r.GetFloat(), r.GetFloat(), r.GetBool()));
                     }
                     break;
 
                 case NetLink.Msg.UseItem when IsHost:
                     HostUse(from, (ItemId)r.GetByte());
+                    break;
+
+                case NetLink.Msg.PlaceItem when IsHost:
+                    HostPlace(from, (ItemId)r.GetByte(), r.GetInt(), r.GetInt());
                     break;
 
                 case NetLink.Msg.Inventory when !IsHost:
@@ -360,11 +398,11 @@ public sealed class GameSession : IDisposable
             _remoteHistory.Remove(id);
     }
 
-    void ClientTick(Vector2 localMove)
+    void ClientTick(Vector2 localMove, bool jump)
     {
         if (_prediction == null) return;
         _localPrev = _prediction.State;
-        var input = new InputFrame(++_inputSeq, localMove.X, localMove.Y);
+        var input = new InputFrame(++_inputSeq, localMove.X, localMove.Y, jump);
         _prediction.ApplyLocalInput(input);
 
         _recentInputs.Add(input);
@@ -372,7 +410,7 @@ public sealed class GameSession : IDisposable
         var w = _net!.Begin(NetLink.Msg.Inputs);
         w.Put(input.Seq);
         w.Put((byte)_recentInputs.Count);
-        foreach (var i in _recentInputs) { w.Put(i.MoveX); w.Put(i.MoveY); }
+        foreach (var i in _recentInputs) { w.Put(i.MoveX); w.Put(i.MoveY); w.Put(i.Jump); }
         _net.SendAll(DeliveryMethod.Unreliable, channel: 1);
     }
 
@@ -390,6 +428,7 @@ public sealed class GameSession : IDisposable
                 var s = b;
                 s.X = MathHelper.Lerp(a.X, b.X, f);
                 s.Y = MathHelper.Lerp(a.Y, b.Y, f);
+                s.Z = MathHelper.Lerp(a.Z, b.Z, f);
                 return s;
             }
         }
@@ -402,8 +441,12 @@ public sealed class GameSession : IDisposable
     /// Runs network events and as many fixed 30 Hz ticks as the frame time
     /// covers. <paramref name="worldMove"/> is already in world space.
     /// </summary>
-    public void Update(double dt, Vector2 worldMove, bool fastTime)
+    bool _jumpLatch;
+
+    public void Update(double dt, Vector2 worldMove, bool jump, bool fastTime)
     {
+        // Remember a jump press until the next tick, so a quick tap between ticks isn't lost.
+        _jumpLatch |= jump;
         _now += dt;
         _net?.Poll();
         if (World == null) return;
@@ -414,8 +457,9 @@ public sealed class GameSession : IDisposable
         {
             _accumulator -= SimConfig.TickSeconds;
             steps++;
-            if (IsHost) HostTick(worldMove, fastTime);
-            else ClientTick(worldMove);
+            if (IsHost) HostTick(worldMove, _jumpLatch, fastTime);
+            else ClientTick(worldMove, _jumpLatch);
+            _jumpLatch = false;
         }
         if (steps == 5) _accumulator = 0; // too far behind (debugger pause, window drag): skip ahead
 
@@ -430,6 +474,9 @@ public sealed class GameSession : IDisposable
     }
 
     /// <summary>Everyone to draw this frame, smoothed between ticks. Also returns where the camera should look.</summary>
+    /// <summary>Height (levels) of the player the camera follows, smoothed like their position.</summary>
+    public float FocusZ { get; private set; }
+
     public IReadOnlyList<PlayerVisual> Visuals(out Vector2? focus)
     {
         _visuals.Clear();
@@ -441,8 +488,9 @@ public sealed class GameSession : IDisposable
             foreach (var (id, s) in _states)
             {
                 var pos = Smooth(_prevStates[id], s, frac);
-                _visuals.Add(new PlayerVisual(pos, s, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id)));
-                if (id == HostId && s.Mode == PlayerMode.Walking) focus = pos;
+                var shown = s with { Z = MathHelper.Lerp(_prevStates[id].Z, s.Z, frac) };
+                _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id)));
+                if (id == HostId && s.Mode == PlayerMode.Walking) { focus = pos; FocusZ = shown.Z; }
             }
         }
         else
@@ -451,8 +499,9 @@ public sealed class GameSession : IDisposable
             {
                 var s = _prediction.State;
                 var pos = Smooth(_localPrev, s, frac);
-                _visuals.Add(new PlayerVisual(pos, s, WorldRenderer.PlayerColor(_myId - 1), NameOf(_myId), Swing(_myId)));
-                if (s.Mode == PlayerMode.Walking) focus = pos;
+                var shown = s with { Z = MathHelper.Lerp(_localPrev.Z, s.Z, frac) };
+                _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(_myId - 1), NameOf(_myId), Swing(_myId)));
+                if (s.Mode == PlayerMode.Walking) { focus = pos; FocusZ = shown.Z; }
             }
             foreach (var (id, history) in _remoteHistory)
             {

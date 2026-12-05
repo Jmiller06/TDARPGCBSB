@@ -5,7 +5,7 @@ using Drift.Core.World;
 
 namespace Drift.Core.Sim;
 
-public enum UseOutcome : byte { Nothing, Hit, Felled, Planted }
+public enum UseOutcome : byte { Nothing, Hit, Felled, Planted, Placed, TookBlock }
 
 public readonly record struct UseResult(UseOutcome Outcome, int TileX, int TileY, int Logs = 0, int Acorns = 0);
 
@@ -68,7 +68,7 @@ public static class ItemUse
 
     static UseResult Chop(IslandWorld world, in PlayerState s, Inventory inv, int peer, List<EditOp> edits)
     {
-        if (ChopTarget(world, s) is not { } tree) return default;
+        if (ChopTarget(world, s) is not { } tree) return TakeBlock(world, s, inv, edits);
         var key = (tree.TileX, tree.TileY);
         int hits = world.Edits.ChopHits.GetValueOrDefault(key) + 1;
         edits.Add(new EditOp(EditKind.ChopHit, tree.TileX, tree.TileY, Peer: peer));
@@ -85,6 +85,53 @@ public static class ItemUse
         inv.Add(ItemId.OakLog, logs);
         inv.Add(ItemId.OakAcorn, 1);
         return new UseResult(UseOutcome.Felled, tree.TileX, tree.TileY, logs, 1);
+    }
+
+    /// <summary>With no tree in reach, the axe takes the top placed block off the hex in front.</summary>
+    static UseResult TakeBlock(IslandWorld world, in PlayerState s, Inventory inv, List<EditOp> edits)
+    {
+        var (q, r) = PlantTile(s);
+        var blocks = world.Edits.BlocksAt(q, r);
+        if (blocks.Count == 0) return default;
+        var item = ItemCatalog.ItemFor(blocks[^1]);
+        var op = new EditOp(EditKind.RemoveBlock, q, r);
+        world.Edits.Apply(op);
+        edits.Add(op);
+        inv.Add(item);
+        return new UseResult(UseOutcome.TookBlock, q, r);
+    }
+
+    /// <summary>
+    /// Whether a block can go on top of hex (q, r): within PlaceRange hexes of
+    /// the player, its top within PlaceRange levels of the player's height,
+    /// nothing growing there, below the build limit, and nobody standing on it.
+    /// </summary>
+    public static bool CanPlaceAt(IslandWorld world, in PlayerState s, int q, int r, IEnumerable<PlayerState> players)
+    {
+        if (s.Mode != PlayerMode.Walking) return false;
+        int top = world.ColumnTop(q, r);
+        if (top == IslandWorld.NoGround || top >= IslandWorld.MaxLevel) return false;
+        var (pq, pr) = Hex.FromPixel(s.X, s.Y);
+        if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange) return false;
+        if (MathF.Abs(top - s.Z) > SimConfig.PlaceRange) return false;
+        if (world.TreeAt(q, r) != null || world.Edits.HasSapling(q, r)) return false;
+        foreach (var p in players)
+            if (p.Mode == PlayerMode.Walking && Hex.FromPixel(p.X, p.Y) == (q, r) && p.Z < top + 1.5f) return false;
+        return true;
+    }
+
+    /// <summary>Host: puts the item's block on top of hex (q, r), if allowed.</summary>
+    public static UseResult Place(IslandWorld world, ItemId item, in PlayerState s, Inventory inv, int q, int r,
+        IEnumerable<PlayerState> players, List<EditOp> edits)
+    {
+        if (!ItemCatalog.Exists(item)) return default;
+        var block = ItemCatalog.Get(item).Places;
+        if (block == BlockKind.None || !inv.Has(item) || !CanPlaceAt(world, s, q, r, players)) return default;
+        inv.Remove(item);
+        var op = new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)block);
+        world.Edits.Apply(op);
+        edits.Add(op);
+        return new UseResult(UseOutcome.Placed, q, r);
     }
 
     static UseResult Plant(IslandWorld world, in PlayerState s, Inventory inv, double nowDays, List<EditOp> edits)

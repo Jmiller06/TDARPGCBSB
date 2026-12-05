@@ -33,7 +33,7 @@ public sealed class WorldRenderer
     readonly PixelFont _font;
     // Things that stand up off the ground (players, trees), sorted into the tile order.
     readonly List<Actor> _actors = new();
-    readonly List<Vector2> _playerScreens = new();
+    readonly List<(Vector2 Screen, float Depth)> _playerScreens = new();
 
     readonly record struct Actor(int Slot, float Depth, PlayerVisual? Player, Tree? Tree, (int X, int Y)? Sapling = null);
 
@@ -127,7 +127,8 @@ public sealed class WorldRenderer
         {
             float depth = Iso.Depth(p.WorldPos.X, p.WorldPos.Y);
             _actors.Add(new Actor(SlotFor(depth, dMin, dMax), depth, p, null));
-            if (p.State.Mode == PlayerMode.Walking) _playerScreens.Add(Iso.ToScreen(p.WorldPos.X, p.WorldPos.Y));
+            if (p.State.Mode == PlayerMode.Walking)
+                _playerScreens.Add((Iso.ToScreen(p.WorldPos.X, p.WorldPos.Y) - new Vector2(0, p.State.Z * Art.LevelPx), depth));
         }
         for (int d = dMin; d <= dMax; d++)
         {
@@ -166,7 +167,7 @@ public sealed class WorldRenderer
                 DrawTile(sb, tx, ty, kind);
                 if (Target is { } tg && tg.X == tx && tg.Y == ty)
                 {
-                    var tt = Iso.HexCenter(tx, ty);
+                    var tt = Iso.HexCenter(tx, ty) - new Vector2(0, _tiles.ColumnTop(tx, ty) * Art.LevelPx);
                     sb.Draw(_art.TileOutline, new Vector2(tt.X - Iso.HexW / 2, tt.Y - Iso.HexH / 2), tg.Color * 0.8f);
                 }
                 drawn++;
@@ -181,7 +182,7 @@ public sealed class WorldRenderer
         foreach (var a in _actors)
         {
             if (a.Player is not { } p || p.State.Mode == PlayerMode.Falling || p.Name.Length == 0) continue;
-            var v = WorldToView(Iso.ToScreen(p.WorldPos.X, p.WorldPos.Y));
+            var v = WorldToView(Iso.ToScreen(p.WorldPos.X, p.WorldPos.Y) - new Vector2(0, p.State.Z * Art.LevelPx));
             int w = _font.Measure(p.Name);
             _font.Draw(sb, p.Name, new Vector2(MathF.Round(v.X - w / 2f), MathF.Round(v.Y - 34 * Zoom - 8)), Color.White * 0.9f);
         }
@@ -190,6 +191,34 @@ public sealed class WorldRenderer
         TilesDrawn = drawn;
         var (ctx, cty) = CameraTile;
         _tiles.Trim(ctx, cty, Zoom < 1f ? 4 : 3);
+    }
+
+    /// <summary>
+    /// The hex column under a point on screen (view pixels), among the given
+    /// candidates. A column counts as hit on its top or its walls; the one
+    /// nearest the viewer wins.
+    /// </summary>
+    public (int Q, int R)? PickColumn(Vector2 viewPoint, IEnumerable<(int Q, int R)> candidates)
+    {
+        var p = Vector2.Transform(viewPoint, Matrix.Invert(CameraMatrix()));
+        (int, int)? best = null;
+        int bestRow = int.MinValue, bestTop = int.MinValue;
+        foreach (var (q, r) in candidates)
+        {
+            int top = _tiles.ColumnTop(q, r);
+            if (top == IslandWorld.NoGround) continue;
+            var c = Iso.HexCenter(q, r);
+            float dx = MathF.Abs(p.X - c.X);
+            if (dx > Iso.HexW / 2f) continue;
+            float topY = c.Y - top * Art.LevelPx;
+            float slope = dx * 5f / 16f;
+            bool onTop = MathF.Abs(p.Y - topY) <= Iso.HexH / 2f - slope;
+            float baseY = c.Y;  // walls reach down to level 0
+            bool onWall = p.Y > topY && p.Y <= baseY + Iso.HexH / 2f - slope;
+            if (!onTop && !onWall) continue;
+            if (r > bestRow || (r == bestRow && top > bestTop)) { best = (q, r); bestRow = r; bestTop = top; }
+        }
+        return best;
     }
 
     public (int X, int Y) CameraTile
@@ -201,19 +230,49 @@ public sealed class WorldRenderer
         }
     }
 
+    /// <summary>
+    /// One hex column: walls under its two lower edges wherever the neighbour
+    /// there is lower (level by level: grass lip, dirt, or placed logs), the
+    /// rocky island underside where the neighbour is open sky, then its top.
+    /// </summary>
     void DrawTile(SpriteBatch sb, int tx, int ty, TileKind kind)
     {
         var c = Iso.HexCenter(tx, ty);
-        bool openRight = !_tiles.IsGround(tx, ty + 1);      // south-east edge
-        bool openLeft = !_tiles.IsGround(tx - 1, ty + 1);   // south-west edge
-        if (openLeft || openRight)
+        int nat = _tiles.NaturalHeight(tx, ty);
+        var blocks = _world.Edits.BlocksAt(tx, ty);
+        int top = nat + blocks.Count;
+
+        DrawWalls(sb, c, tx - 1, ty + 1, left: true, nat, top, tx, ty);   // south-west edge
+        DrawWalls(sb, c, tx, ty + 1, left: false, nat, top, tx, ty);      // south-east edge
+
+        var topPos = new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - top * Art.LevelPx);
+        if (blocks.Count > 0)
+            sb.Draw(_art.LogTop, topPos, Color.White);
+        else
+        {
+            int variant = (int)(Hash.Mix(_world.Seed, tx, ty, 5) % Art.TileVariants);
+            sb.Draw(_art.Tops[(int)kind, variant], topPos, Color.White);
+        }
+    }
+
+    void DrawWalls(SpriteBatch sb, Vector2 c, int nq, int nr, bool left, int nat, int top, int tx, int ty)
+    {
+        int ntop = _tiles.ColumnTop(nq, nr);
+        bool sky = ntop == IslandWorld.NoGround;
+        int from = sky ? 0 : Math.Max(ntop, 0);
+        float x = left ? c.X - Iso.HexW / 2 : c.X;
+        var tex = left ? _art.WallLeft : _art.WallRight;
+        for (int level = from; level < top; level++)
+        {
+            var kind = level >= nat ? WallKind.LogBark : level == nat - 1 ? WallKind.GrassTop : WallKind.Dirt;
+            sb.Draw(tex[(int)kind], new Vector2(x, c.Y + 5 - (level + 1) * Art.LevelPx), Color.White);
+        }
+        if (sky)
         {
             int v = FaceVariant(tx, ty);
-            if (openLeft) sb.Draw(_art.LeftFaces[v], new Vector2(c.X - Iso.HexW / 2, c.Y + 5), Color.White);
-            if (openRight) sb.Draw(_art.RightFaces[v], new Vector2(c.X, c.Y + 5), Color.White);
+            // At level 0 the grass lip is part of the cliff face itself.
+            sb.Draw(left ? _art.LeftFaces[v] : _art.RightFaces[v], new Vector2(x, c.Y + 5), Color.White);
         }
-        int variant = (int)(Hash.Mix(_world.Seed, tx, ty, 5) % Art.TileVariants);
-        sb.Draw(_art.Tops[(int)kind, variant], new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2), Color.White);
     }
 
     /// <summary>Bigger islands get deeper cliffs, with some tile-to-tile variety.</summary>
@@ -247,7 +306,7 @@ public sealed class WorldRenderer
         else if (a.Tree is { } t) DrawTree(sb, t, a.Depth);
         else if (a.Sapling is { } sp)
         {
-            var b = Iso.HexCenter(sp.X, sp.Y);
+            var b = Iso.HexCenter(sp.X, sp.Y) - new Vector2(0, _tiles.ColumnTop(sp.X, sp.Y) * Art.LevelPx);
             sb.Draw(_art.Sapling, new Vector2(MathF.Round(b.X) - _art.Sapling.Width / 2, MathF.Round(b.Y) - _art.Sapling.Height + 1), Color.White);
         }
     }
@@ -255,7 +314,7 @@ public sealed class WorldRenderer
     void DrawTree(SpriteBatch sb, Tree t, float depth)
     {
         var tex = _art.Oaks[(int)t.Size];
-        var b = Iso.ToScreen(t.X, t.Y);
+        var b = Iso.ToScreen(t.X, t.Y) - new Vector2(0, _tiles.NaturalHeight(t.TileX, t.TileY) * Art.LevelPx);
         var pos = new Vector2(MathF.Round(b.X), MathF.Round(b.Y));
         sb.Draw(_art.TreeShadow, pos - new Vector2(14, 5), Color.White);
         if (ShakeUntil != null && ShakeUntil.TryGetValue((t.TileX, t.TileY), out var until) && Now < until)
@@ -264,9 +323,9 @@ public sealed class WorldRenderer
         // See-through when the canopy hides someone standing behind it.
         var rect = new Rectangle((int)pos.X - tex.Width / 2, (int)pos.Y - tex.Height + 2, tex.Width, tex.Height - 4);
         float alpha = 1f;
-        foreach (var ps in _playerScreens)
+        foreach (var (ps, pd) in _playerScreens)
         {
-            if (Iso.Depth(Iso.ToWorld(ps.X, ps.Y).X, Iso.ToWorld(ps.X, ps.Y).Y) >= depth) continue; // they're in front
+            if (pd >= depth) continue; // they're in front
             if (rect.Contains((int)ps.X, (int)ps.Y - 10)) { alpha = 0.45f; break; }
         }
         // Mirror some trees so groves don't look stamped.
@@ -276,7 +335,8 @@ public sealed class WorldRenderer
 
     void DrawPlayer(SpriteBatch sb, PlayerVisual p, float darkness)
     {
-        var feet = Iso.ToScreen(p.WorldPos.X, p.WorldPos.Y);
+        var ground = Iso.ToScreen(p.WorldPos.X, p.WorldPos.Y);
+        var feet = ground - new Vector2(0, p.State.Z * Art.LevelPx);
         float alpha = 1f;
         if (p.State.Mode == PlayerMode.Falling)
         {
@@ -286,7 +346,14 @@ public sealed class WorldRenderer
         }
         else
         {
-            sb.Draw(_art.Shadow, new Vector2(MathF.Round(feet.X) - 7, MathF.Round(feet.Y) - 3), Color.White);
+            // Shadow on whatever is underneath, which shows how high a jump is.
+            int floor = _world.ColumnTopAtPixel(p.WorldPos.X, p.WorldPos.Y);
+            if (floor != IslandWorld.NoGround)
+            {
+                float sy = ground.Y - floor * Art.LevelPx;
+                float shrink = Math.Clamp(1f - (p.State.Z - floor) * 0.25f, 0.5f, 1f);
+                sb.Draw(_art.Shadow, new Vector2(MathF.Round(ground.X), MathF.Round(sy)), null, Color.White * shrink, 0, new Vector2(7, 3), shrink, SpriteEffects.None, 0);
+            }
         }
 
         var faceScreen = Iso.ToScreen(p.State.FaceX, p.State.FaceY);

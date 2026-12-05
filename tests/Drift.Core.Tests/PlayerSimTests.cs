@@ -82,7 +82,7 @@ public class PlayerSimTests
             bool blocked = false;
             while (world.IsGroundAtPixel(x, y))
             {
-                if (world.HitsTree(x, y, SimConfig.BodyRadius)) { blocked = true; break; }
+                if (!PlayerSim.CanEnter(world, x, y, 0)) { blocked = true; break; }
                 x += dx; y += dy;
             }
             if (!blocked) return (dx, dy);

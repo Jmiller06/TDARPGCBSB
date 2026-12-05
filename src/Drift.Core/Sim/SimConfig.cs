@@ -23,6 +23,17 @@ public static class SimConfig
     /// </summary>
     public const float SafeGroundMargin = 10f;
 
+    /// <summary>Downward pull, in levels per second squared.</summary>
+    public const float Gravity = 32f;
+    /// <summary>Jump take-off speed. Peaks at v^2 / 2g = 1.3 levels: a little over one block.</summary>
+    public const float JumpVelocity = 9.12f;
+    /// <summary>Ledges up to this many levels can be walked up without jumping.</summary>
+    public const float StepUp = 0.3f;
+    /// <summary>Over open sky, how far below level 0 you drop before the fall into the clouds starts.</summary>
+    public const float SkyDropLevels = 1.5f;
+    /// <summary>How many hexes away, and how many levels up or down, you can place a block.</summary>
+    public const int PlaceRange = 3;
+
     /// <summary>Shortest time between two swings or plantings.</summary>
     public const float UseCooldown = 0.35f;
     /// <summary>How far in front of the player a tool or seed reaches, in pixels.</summary>

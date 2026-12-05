@@ -104,6 +104,42 @@ public sealed class IslandWorld
 
     public bool IsGround(int x, int y) => GetTile(x, y).IsGround();
 
+    /// <summary>Marks a column with no ground at all (open sky).</summary>
+    public const int NoGround = -1000;
+
+    /// <summary>Highest a column can be built, in levels.</summary>
+    public const int MaxLevel = 16;
+
+    /// <summary>
+    /// The ground's own height on a hex, in levels (blocks): gentle plateaus of
+    /// 0, 1 or 2. The area around the spawn point is kept flat at 0.
+    /// </summary>
+    public int NaturalHeight(int x, int y)
+    {
+        if (!IsGround(x, y)) return NoGround;
+        var (sx, sy) = SpawnTile;
+        int fromSpawn = Hex.Distance(x, y, sx, sy);
+        if (fromSpawn <= SpawnClearing + 1) return 0;
+        var (u, v) = Units(x, y);
+        float n = ValueNoise.Fbm(Seed + 55, u / 7f, v / 7f, 2);
+        int h = n > 0.66f ? 2 : n > 0.55f ? 1 : 0;
+        // Ease up out of the flat spawn area rather than jumping straight to 2.
+        return Math.Min(h, fromSpawn - SpawnClearing - 1);
+    }
+
+    /// <summary>Top of a hex column in levels: its ground plus anything built on it. NoGround for sky.</summary>
+    public int ColumnTop(int x, int y)
+    {
+        int h = NaturalHeight(x, y);
+        return h == NoGround ? NoGround : h + Edits.BlockCount(x, y);
+    }
+
+    public int ColumnTopAtPixel(float px, float py)
+    {
+        var (q, r) = Hex.FromPixel(px, py);
+        return ColumnTop(q, r);
+    }
+
     /// <summary>Trees stay this many tiles away from the spawn point, so arrivals have room.</summary>
     public const int SpawnClearing = 5;
 
@@ -119,7 +155,7 @@ public sealed class IslandWorld
             var (cx, cy) = Hex.Center(x, y);
             return new Tree(x, y, cx, cy, PlantedTreeSize(x, y));
         }
-        if (Edits.IsRemoved(x, y)) return null;
+        if (Edits.IsRemoved(x, y) || Edits.BlockCount(x, y) > 0) return null;
         return NaturalTreeAt(x, y);
     }
 
@@ -140,8 +176,8 @@ public sealed class IslandWorld
         return true;
     }
 
-    /// <summary>An acorn can go here: fertile, and no tree or sapling already.</summary>
-    public bool CanPlantAt(int x, int y) => IsFertile(x, y) && TreeAt(x, y) == null && !Edits.HasSapling(x, y);
+    /// <summary>An acorn can go here: fertile, nothing built on it, and no tree or sapling already.</summary>
+    public bool CanPlantAt(int x, int y) => IsFertile(x, y) && Edits.BlockCount(x, y) == 0 && TreeAt(x, y) == null && !Edits.HasSapling(x, y);
 
     Tree? NaturalTreeAt(int x, int y)
     {
@@ -168,8 +204,12 @@ public sealed class IslandWorld
         return new Tree(x, y, cx + jx, cy + jy, size);
     }
 
-    /// <summary>True if a body of the given radius at (px, py) would overlap a tree trunk.</summary>
-    public bool HitsTree(float px, float py, float radius)
+    /// <summary>
+    /// True if a body of the given radius at (px, py), standing at height
+    /// <paramref name="z"/> (levels), would overlap a tree trunk. You can pass
+    /// over a tree if you're high enough above its base.
+    /// </summary>
+    public bool HitsTree(float px, float py, float radius, float z = float.NaN)
     {
         var (hq, hr) = Hex.FromPixel(px, py);
         float reach = radius + Tree.TrunkRadius;
@@ -178,6 +218,7 @@ public sealed class IslandWorld
             int q = hq, r = hr;
             if (i >= 0) { q += Hex.Neighbors[i].Dq; r += Hex.Neighbors[i].Dr; }
             if (TreeAt(q, r) is not { } t) continue;
+            if (!float.IsNaN(z) && z >= NaturalHeight(q, r) + 2.5f) continue;
             float dx = px - t.X, dy = py - t.Y;
             if (dx * dx + dy * dy < reach * reach) return true;
         }
@@ -206,9 +247,11 @@ public sealed class IslandWorld
     /// <summary>Whether a point (in units) is on the island.</summary>
     bool IsInside(Island island, float x, float y)
     {
-        float dx = x - island.CenterX;
-        float dy = y - island.CenterY;
-        float d = MathF.Sqrt(dx * dx + dy * dy) / island.Radius;
+        float dx = MathF.Abs(x - island.CenterX);
+        float dy = MathF.Abs(y - island.CenterY);
+        // Hexagonal distance (pointy-top, corners at one radius) so islands are
+        // hex-shaped, like everything else the world grows.
+        float d = MathF.Max(dx, 0.5f * dx + 0.8660254f * dy) / (0.8660254f * island.Radius);
         if (d < 0.5f) return true;      // solid core, never holes in the middle
         if (d > MaxReach) return false;
         // Ragged coastline: noise at a scale tied to the island, so small
