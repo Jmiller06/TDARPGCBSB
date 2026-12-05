@@ -19,6 +19,13 @@ public static class ItemUse
     public static int HitsToFell(TreeSize size) => size switch { TreeSize.Small => 3, TreeSize.Medium => 4, _ => 5 };
     public static int LogsFrom(TreeSize size) => size switch { TreeSize.Small => 2, TreeSize.Medium => 3, _ => 5 };
 
+    /// <summary>The hex a seed would be planted in.</summary>
+    public static (int Q, int R) PlantTile(in PlayerState s)
+    {
+        var (rx, ry) = Reach(s);
+        return Hex.FromPixel(rx, ry);
+    }
+
     /// <summary>The point a tool or seed reaches, in front of the player's feet.</summary>
     public static (float X, float Y) Reach(in PlayerState s)
     {
@@ -44,17 +51,18 @@ public static class ItemUse
     public static Tree? ChopTarget(IslandWorld world, in PlayerState s)
     {
         var (rx, ry) = Reach(s);
-        int tx = (int)MathF.Floor(rx / IslandWorld.TileSize), ty = (int)MathF.Floor(ry / IslandWorld.TileSize);
+        var (hq, hr) = Hex.FromPixel(rx, ry);
         Tree? best = null;
         float bestD = float.MaxValue;
-        for (int y = ty - 1; y <= ty + 1; y++)
-            for (int x = tx - 1; x <= tx + 1; x++)
-            {
-                if (world.TreeAt(x, y) is not { } t) continue;
-                float dr = Dist(rx, ry, t.X, t.Y), dp = Dist(s.X, s.Y, t.X, t.Y);
-                if (dr > 12f && dp > 16f) continue;
-                if (dr < bestD) { bestD = dr; best = t; }
-            }
+        for (int i = -1; i < 6; i++)
+        {
+            int q = hq, r = hr;
+            if (i >= 0) { q += Hex.Neighbors[i].Dq; r += Hex.Neighbors[i].Dr; }
+            if (world.TreeAt(q, r) is not { } t) continue;
+            float dr = Dist(rx, ry, t.X, t.Y), dp = Dist(s.X, s.Y, t.X, t.Y);
+            if (dr > 12f && dp > 16f) continue;
+            if (dr < bestD) { bestD = dr; best = t; }
+        }
         return best;
     }
 
@@ -82,7 +90,7 @@ public static class ItemUse
     static UseResult Plant(IslandWorld world, in PlayerState s, Inventory inv, double nowDays, List<EditOp> edits)
     {
         var (rx, ry) = Reach(s);
-        int tx = (int)MathF.Floor(rx / IslandWorld.TileSize), ty = (int)MathF.Floor(ry / IslandWorld.TileSize);
+        var (tx, ty) = Hex.FromPixel(rx, ry);
         if (!world.CanPlantAt(tx, ty) || !inv.Remove(ItemId.OakAcorn)) return default;
         var op = new EditOp(EditKind.PlantSapling, tx, ty, nowDays);
         world.Edits.Apply(op);
@@ -103,7 +111,7 @@ public static class ItemUse
 
         foreach (var (x, y) in due)
         {
-            float cx = (x + 0.5f) * IslandWorld.TileSize, cy = (y + 0.5f) * IslandWorld.TileSize;
+            var (cx, cy) = Hex.Center(x, y);
             bool blocked = false;
             foreach (var p in players)
                 if (Dist(p.X, p.Y, cx, cy) < Tree.TrunkRadius + SimConfig.BodyRadius + 1f) { blocked = true; break; }

@@ -224,9 +224,8 @@ public sealed class GameSession : IDisposable
         // Spread arrivals in a small ring around the spawn point.
         float angle = _joinCount++ * 2.4f;
         float r = _joinCount == 1 ? 0 : 20f;
-        var spawn = PlayerState.SpawnAt(
-            (sx + 0.5f) * IslandWorld.TileSize + MathF.Cos(angle) * r,
-            (sy + 0.5f) * IslandWorld.TileSize + MathF.Sin(angle) * r);
+        var (cx, cy) = Hex.Center(sx, sy);
+        var spawn = PlayerState.SpawnAt(cx + MathF.Cos(angle) * r, cy + MathF.Sin(angle) * r);
         _states[id] = spawn;
         _prevStates[id] = spawn;
         if (id != HostId) _queues[id] = new HostInputQueue();

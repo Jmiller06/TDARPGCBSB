@@ -11,7 +11,7 @@ using Microsoft.Xna.Framework.Input;
 namespace Drift.Iso;
 
 /// <summary>
-/// The MonoGame game: a small menu, then a GameSession drawn in isometric.
+/// The MonoGame game: a small menu, then a GameSession drawn in a 3/4 hex view.
 /// Everything is drawn into a 640x360 render target and scaled up to the
 /// window, so pixels stay crisp at any window size.
 /// </summary>
@@ -59,7 +59,7 @@ public sealed class DriftGame : Game
         IsFixedTimeStep = false;   // the session runs its own fixed 30 Hz ticks
         IsMouseVisible = true;
         Window.AllowUserResizing = true;
-        Window.Title = "The Drift (MonoGame isometric)";
+        Window.Title = "The Drift";
     }
 
     protected override void LoadContent()
@@ -129,7 +129,7 @@ public sealed class DriftGame : Game
         _session = null;
         _renderer = null;
         _menuStatus = reason;
-        Window.Title = "The Drift (MonoGame isometric)";
+        Window.Title = "The Drift";
     }
 
     // ---------------------------------------------------------------- update
@@ -214,8 +214,8 @@ public sealed class DriftGame : Game
         if (inv.Has(ItemId.OakAcorn))
         {
             ui.Toolbar.Selected = Math.Max(0, ui.Toolbar.SlotOf(ItemId.OakAcorn));
-            var (rx, ry) = ItemUse.Reach(s);
-            if (world.CanPlantAt((int)MathF.Floor(rx / IslandWorld.TileSize), (int)MathF.Floor(ry / IslandWorld.TileSize)))
+            var (pq, pr) = ItemUse.PlantTile(s);
+            if (world.CanPlantAt(pq, pr))
             { _botWantsUse = true; return Vector2.Zero; }
             return new Vector2(-s.FaceY, s.FaceX); // turn until there's room
         }
@@ -223,7 +223,7 @@ public sealed class DriftGame : Game
         ui.Toolbar.Selected = Math.Max(0, ui.Toolbar.SlotOf(ItemId.SimpleAxe));
         if (ItemUse.ChopTarget(world, s) != null) { _botWantsUse = true; return Vector2.Zero; }
 
-        int tx = (int)MathF.Floor(s.X / IslandWorld.TileSize), ty = (int)MathF.Floor(s.Y / IslandWorld.TileSize);
+        var (tx, ty) = Hex.FromPixel(s.X, s.Y);
         Tree? best = null; float bestD = float.MaxValue;
         for (int y = ty - 12; y <= ty + 12; y++)
             for (int x = tx - 12; x <= tx + 12; x++)
@@ -292,7 +292,7 @@ public sealed class DriftGame : Game
         {
             _renderer = new WorldRenderer(world, _art, _font);
             var (sx, sy) = world.SpawnTile;
-            _renderer.Camera = Iso.ToScreen((sx + 0.5f) * IslandWorld.TileSize, (sy + 0.5f) * IslandWorld.TileSize);
+            _renderer.Camera = Iso.HexCenter(sx, sy);
         }
         var players = session.Visuals(out var focus);
         if (focus is { } f)
@@ -322,7 +322,7 @@ public sealed class DriftGame : Game
         foreach (var l in _renderer.Lights)
         {
             float r = 78f * _zoom * (1f + 0.03f * MathF.Sin((float)time * 9f + l.X));  // a little flicker
-            // Squashed 2:1 so the pool of light lies flat on the isometric ground.
+            // Squashed 2:1 so the pool of light lies flat on the ground.
             _sb.Draw(_art.Light, new Rectangle((int)(l.X - r * 1.2f), (int)(l.Y - r * 0.5f), (int)(r * 2.4f), (int)(r * 1.2f)), warm);
             float c = r * 0.4f;
             _sb.Draw(_art.Light, new Rectangle((int)(l.X - c), (int)(l.Y - c), (int)(c * 2), (int)(c * 2)), core);
@@ -346,8 +346,7 @@ public sealed class DriftGame : Game
             case ItemId.SimpleAxe:
                 return ItemUse.ChopTarget(world, s) is { } t ? (t.TileX, t.TileY, new Color(255, 240, 200)) : null;
             case ItemId.OakAcorn when session.MyInventory.Has(ItemId.OakAcorn):
-                var (rx, ry) = ItemUse.Reach(s);
-                int x = (int)MathF.Floor(rx / IslandWorld.TileSize), y = (int)MathF.Floor(ry / IslandWorld.TileSize);
+                var (x, y) = ItemUse.PlantTile(s);
                 return (x, y, world.CanPlantAt(x, y) ? new Color(140, 255, 140) : new Color(255, 110, 110));
             default:
                 return null;
@@ -372,9 +371,9 @@ public sealed class DriftGame : Game
             sb.AppendLine($"seed {world.Seed}  tick {session.Tick}  fps {_fps:0}");
             if (session.MyState is { } m)
             {
-                int tx = (int)MathF.Floor(m.X / IslandWorld.TileSize), ty = (int)MathF.Floor(m.Y / IslandWorld.TileSize);
+                var (tx, ty) = Hex.FromPixel(m.X, m.Y);
                 var island = world.IslandAtTile(tx, ty);
-                sb.AppendLine($"tile {tx},{ty}  island {(island is { } i ? $"{i.Size} r={i.Radius:0.0}" : "-")}  difficulty {world.DifficultyAtTile(tx, ty):0.0}");
+                sb.AppendLine($"hex {tx},{ty}  island {(island is { } i ? $"{i.Size} r={i.Radius:0.0}" : "-")}  difficulty {world.DifficultyAtTile(tx, ty):0.0}");
             }
             sb.AppendLine($"tiles drawn {_renderer.TilesDrawn}  chunks {_renderer.Tiles.ChunkCount}");
             if (!session.IsHost && session.Prediction is { } p)
@@ -405,7 +404,7 @@ public sealed class DriftGame : Game
         }
         int cx = WorldRenderer.ViewW / 2;
         DrawCentered("THE DRIFT", 70, Color.White, 3);
-        DrawCentered("isometric prototype (MonoGame)", 100, new Color(40, 60, 90), 1);
+        DrawCentered("hex prototype (MonoGame)", 100, new Color(40, 60, 90), 1);
 
         _soloButton = new Rectangle(cx - 90, 126, 180, 24);
         _hostButton = new Rectangle(cx - 90, 160, 180, 24);

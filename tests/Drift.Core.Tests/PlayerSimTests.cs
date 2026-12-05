@@ -10,7 +10,8 @@ public class PlayerSimTests
     {
         var world = new IslandWorld(seed);
         var (tx, ty) = world.SpawnTile;
-        return (world, PlayerState.SpawnAt((tx + 0.5f) * IslandWorld.TileSize, (ty + 0.5f) * IslandWorld.TileSize));
+        var (cx, cy) = Hex.Center(tx, ty);
+        return (world, PlayerState.SpawnAt(cx, cy));
     }
 
     [Fact]

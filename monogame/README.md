@@ -1,7 +1,7 @@
-# The Drift, isometric prototype (MonoGame)
+# The Drift, hex prototype (MonoGame)
 
-The Milestone 0 prototype: MonoGame 3.8 (DesktopGL), isometric view (2:1
-diamond tiles), plain C# and plain `dotnet run`. Game rules (world generation,
+The Milestone 0 prototype: MonoGame 3.8 (DesktopGL), a 3/4 view of a hex
+grid (pointy-top hexes, 32x20 on screen), plain C# and plain `dotnet run`. Game rules (world generation,
 movement, falling, day/night, snapshots, client prediction) live in the
 engine-free `src/Drift.Core` project; this folder only draws, reads input and
 does networking.
@@ -15,8 +15,8 @@ does networking.
 
 What's in it:
 
-- An endless seeded sky of floating islands, with cliff faces hanging under
-  their front edges and two layers of cloud sea drifting far below.
+- An endless seeded sky of floating islands on a hex grid, with cliff faces
+  hanging under their front edges and two layers of cloud sea drifting far below.
 - Walking (WASD, arrows or a gamepad stick). Up on the keyboard walks straight
   up the screen. Walk off an edge and you drop into the clouds, lose 15 HP and
   reappear at the last safe spot; at 0 HP you're sent back to the start island.
@@ -124,7 +124,7 @@ monogame/
     NetLink.cs          LiteNetLib wrapper: host, join, send bytes
     WorldRenderer.cs    Sky, cloud sea, islands and players in draw order
     Ui.cs               Toolbar and inventory panel (drawing, drag and drop)
-    Iso.cs              The isometric projection and input mapping
+    Iso.cs              The camera projection (hex grid in 3/4 view) and input mapping
     TerrainCache.cs     Caches generated tiles per chunk
     Art.cs              Placeholder textures, drawn in code at startup
     PixelFont.cs        Tiny built-in 5x7 font
@@ -134,15 +134,16 @@ monogame/
 
 Things worth knowing:
 
-- **Isometric is only a projection.** The world is still the core's square tile
-  grid; `Iso.ToScreen` turns it into diamonds and `Iso.ScreenDirToWorld` turns
-  "up on the keyboard" into a world direction for `PlayerSim`.
-- **Draw order** is the main extra cost of isometric. `WorldRenderer` draws
-  tiles one diagonal at a time, back to front, and slots each player in just
-  in front of the diagonal under their feet, so nearer cliffs hide players
-  behind them (including someone falling off the far side of an island).
-  Taller things later (trees, walls, buildings) will need the same sorting,
-  and art for them must be drawn in isometric too.
+- **The hex grid lives in the rules.** `Drift.Core/World/Hex.cs` has the
+  maths (axial q, r coordinates, pixel to hex, neighbours, distance). Players
+  still move freely in pixels; the grid only decides what ground you're on,
+  where trees stand and which hex you aim at. `Iso.ToScreen` just squashes
+  the ground plane vertically for the 3/4 view.
+- **Draw order.** `WorldRenderer` draws hexes one row at a time, back to
+  front, and slots each player and tree in after the last row that starts
+  above their feet, so nearer cliffs and trees hide things behind them
+  (including someone falling off the far side of an island). Taller things
+  later (walls, buildings) need the same sorting.
 - **Built by hand** (no engine editor): the networking
   library (LiteNetLib, reliable UDP), the fixed 30 Hz tick loop, a light map
   for night (a render target multiplied over the scene), text (a bitmap font,
@@ -150,7 +151,7 @@ Things worth knowing:
 - **Placeholder art** is generated in `Art.cs`. Trees can already be replaced
   without code: drop `oak_small.png`, `oak_medium.png`, `oak_tall.png` into
   `DriftIso/art/` (see the README there). For other art, load PNGs the same
-  way in `Art.cs` and keep the sizes: tile tops are 32x16 diamonds, cliff
-  faces 16 px wide, the player 16x24 with feet at the bottom centre.
+  way in `Art.cs` and keep the sizes: tile tops are 32x20 pointy-top hexes,
+  cliff faces 16 px wide, the player 16x24 with feet at the bottom centre.
 
 Run all tests from the `monogame` folder with `dotnet test`.

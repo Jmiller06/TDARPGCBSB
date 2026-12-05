@@ -35,7 +35,7 @@ public class ItemTests
         var world = new IslandWorld(seed);
         for (int y = -200; y < 200; y++)
             for (int x = -200; x < 200; x++)
-                if (world.TreeAt(x, y) is { } t && world.IsFertile(x - 1, y) && world.TreeAt(x - 1, y) == null)
+                if (world.TreeAt(x, y) is { } t && world.IsFertile(x - 1, y) && world.TreeAt(x - 1, y) == null && !world.HitsTree(t.X - 10f, t.Y, SimConfig.BodyRadius))
                 {
                     var s = PlayerState.SpawnAt(t.X - 10f, t.Y);
                     s.FaceX = 1; s.FaceY = 0;
@@ -107,7 +107,8 @@ public class ItemTests
         var world = new IslandWorld(3);
         var (sx, sy) = world.SpawnTile;
         world.Edits.Apply(new EditOp(EditKind.PlantSapling, sx, sy, 0));
-        var onIt = new[] { PlayerState.SpawnAt((sx + 0.5f) * 16, (sy + 0.5f) * 16) };
+        var (cx, cy) = Hex.Center(sx, sy);
+        var onIt = new[] { PlayerState.SpawnAt(cx, cy) };
         ItemUse.GrowSaplings(world, 5, onIt, new List<EditOp>());
         Assert.True(world.Edits.HasSapling(sx, sy));
         ItemUse.GrowSaplings(world, 5, new PlayerState[0], new List<EditOp>());

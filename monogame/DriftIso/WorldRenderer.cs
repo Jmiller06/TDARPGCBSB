@@ -12,20 +12,20 @@ namespace Drift.Iso;
 public readonly record struct PlayerVisual(Vector2 WorldPos, PlayerState State, Color Tint, string Name, float Swing = -1f);
 
 /// <summary>
-/// Draws the Drift in isometric: a sky gradient, a cloud sea far below, the
-/// islands as diamond tiles with cliff faces hanging under their front
-/// edges, and the players, all in correct back-to-front order.
+/// Draws the Drift in a 3/4 hex view: a sky gradient, a cloud sea far below,
+/// the islands as hex tiles with cliff faces hanging under their two lower
+/// edges, and the players and trees, all in back-to-front order.
 ///
-/// Ordering: tiles are drawn one diagonal (tx + ty) at a time, back to front.
-/// Each player is slotted in just after the diagonal in front of their feet,
+/// Ordering: hexes are drawn one row at a time, back to front.
+/// Each player is slotted in just after the last row that starts above their feet,
 /// so nearer cliff faces and tiles correctly hide players behind or below
 /// them, including someone falling off the far side of an island.
 /// </summary>
 public sealed class WorldRenderer
 {
     public const int ViewW = 640, ViewH = 360;
-    const int FaceMargin = 7;      // extra diagonals above the view, for faces hanging into it
-    const int TallMargin = 11;     // extra diagonals below the view, for trees reaching up into it
+    const int FaceMargin = 4;      // extra rows above the view, for cliff faces hanging into it
+    const int TallMargin = 6;      // extra rows below the view, for trees reaching up into it
 
     readonly IslandWorld _world;
     readonly TerrainCache _tiles;
@@ -116,10 +116,10 @@ public sealed class WorldRenderer
         float halfW = ViewW / 2f / Zoom, halfH = ViewH / 2f / Zoom;
         float left = Camera.X - halfW, right = Camera.X + halfW, top = Camera.Y - halfH, bottom = Camera.Y + halfH;
 
-        int dMin = (int)MathF.Floor(top / (Iso.TileH / 2f)) - 2 - FaceMargin;
-        int dMax = (int)MathF.Ceiling(bottom / (Iso.TileH / 2f)) + 1 + TallMargin;
-        int aMin = (int)MathF.Floor(left / (Iso.TileW / 2f)) - 2;
-        int aMax = (int)MathF.Ceiling(right / (Iso.TileW / 2f)) + 2;
+        // Visible hex rows, and for each row the q range whose centres fall in view.
+        int dMin = (int)MathF.Floor(top / Iso.RowH) - 1 - FaceMargin;
+        int dMax = (int)MathF.Ceiling(bottom / Iso.RowH) + 1 + TallMargin;
+        (int, int) Columns(int r) => ((int)MathF.Floor((left - Iso.HexW) / Iso.HexW - r / 2f), (int)MathF.Ceiling((right + Iso.HexW) / Iso.HexW - r / 2f));
 
         _actors.Clear();
         _playerScreens.Clear();
@@ -131,18 +131,18 @@ public sealed class WorldRenderer
         }
         for (int d = dMin; d <= dMax; d++)
         {
-            int txMin = (int)MathF.Ceiling((d + aMin) / 2f), txMax = (int)MathF.Floor((d + aMax) / 2f);
+            var (txMin, txMax) = Columns(d);
             for (int tx = txMin; tx <= txMax; tx++)
             {
-                if (_tiles.TreeAt(tx, d - tx) is { } tree)
+                if (_tiles.TreeAt(tx, d) is { } tree)
                 {
                     float depth = Iso.Depth(tree.X, tree.Y);
                     _actors.Add(new Actor(SlotFor(depth, dMin, dMax), depth, null, tree));
                 }
-                else if (_world.Edits.HasSapling(tx, d - tx))
+                else if (_world.Edits.HasSapling(tx, d))
                 {
-                    float depth = d + 1f;
-                    _actors.Add(new Actor(SlotFor(depth, dMin, dMax), depth, null, null, (tx, d - tx)));
+                    float depth = d;
+                    _actors.Add(new Actor(SlotFor(depth, dMin, dMax), depth, null, null, (tx, d)));
                 }
             }
         }
@@ -156,18 +156,18 @@ public sealed class WorldRenderer
         int drawn = 0;
         for (int d = dMin; d <= dMax; d++)
         {
-            // Tiles on this diagonal have tx + ty = d and tx - ty = a, same parity as d.
-            int txMin = (int)MathF.Ceiling((d + aMin) / 2f), txMax = (int)MathF.Floor((d + aMax) / 2f);
+            // One row of hexes, back to front.
+            var (txMin, txMax) = Columns(d);
             for (int tx = txMin; tx <= txMax; tx++)
             {
-                int ty = d - tx;
+                int ty = d;
                 var kind = _tiles.Get(tx, ty);
                 if (kind == TileKind.Sky) continue;
                 DrawTile(sb, tx, ty, kind);
                 if (Target is { } tg && tg.X == tx && tg.Y == ty)
                 {
-                    var tt = Iso.TileTop(tx, ty);
-                    sb.Draw(_art.TileOutline, new Vector2(tt.X - 16, tt.Y), tg.Color * 0.8f);
+                    var tt = Iso.HexCenter(tx, ty);
+                    sb.Draw(_art.TileOutline, new Vector2(tt.X - Iso.HexW / 2, tt.Y - Iso.HexH / 2), tg.Color * 0.8f);
                 }
                 drawn++;
             }
@@ -197,23 +197,23 @@ public sealed class WorldRenderer
         get
         {
             var w = Iso.ToWorld(Camera.X, Camera.Y);
-            return ((int)MathF.Floor(w.X / IslandWorld.TileSize), (int)MathF.Floor(w.Y / IslandWorld.TileSize));
+            return Hex.FromPixel(w.X, w.Y);
         }
     }
 
     void DrawTile(SpriteBatch sb, int tx, int ty, TileKind kind)
     {
-        var t = Iso.TileTop(tx, ty);
-        bool openRight = !_tiles.IsGround(tx + 1, ty);  // south-east edge
-        bool openLeft = !_tiles.IsGround(tx, ty + 1);   // south-west edge
+        var c = Iso.HexCenter(tx, ty);
+        bool openRight = !_tiles.IsGround(tx, ty + 1);      // south-east edge
+        bool openLeft = !_tiles.IsGround(tx - 1, ty + 1);   // south-west edge
         if (openLeft || openRight)
         {
             int v = FaceVariant(tx, ty);
-            if (openLeft) sb.Draw(_art.LeftFaces[v], new Vector2(t.X - 16, t.Y + 8), Color.White);
-            if (openRight) sb.Draw(_art.RightFaces[v], new Vector2(t.X, t.Y + 8), Color.White);
+            if (openLeft) sb.Draw(_art.LeftFaces[v], new Vector2(c.X - Iso.HexW / 2, c.Y + 5), Color.White);
+            if (openRight) sb.Draw(_art.RightFaces[v], new Vector2(c.X, c.Y + 5), Color.White);
         }
         int variant = (int)(Hash.Mix(_world.Seed, tx, ty, 5) % Art.TileVariants);
-        sb.Draw(_art.Tops[(int)kind, variant], new Vector2(t.X - 16, t.Y), Color.White);
+        sb.Draw(_art.Tops[(int)kind, variant], new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2), Color.White);
     }
 
     /// <summary>Bigger islands get deeper cliffs, with some tile-to-tile variety.</summary>
@@ -235,7 +235,11 @@ public sealed class WorldRenderer
     /// Anything standing on the ground is drawn just after the diagonal in
     /// front of its feet, so tiles and cliffs nearer the viewer cover it.
     /// </summary>
-    static int SlotFor(float depth, int dMin, int dMax) => Math.Clamp((int)MathF.Floor(depth) + 1, dMin - 1, dMax + 1);
+    /// <remarks>
+    /// Depth is in rows. A row whose top points sit above your feet is drawn
+    /// before you; those points are 2/3 of a row above each hex's centre.
+    /// </remarks>
+    static int SlotFor(float depth, int dMin, int dMax) => Math.Clamp((int)MathF.Floor(depth + 2f / 3f), dMin - 1, dMax + 1);
 
     void DrawActor(SpriteBatch sb, Actor a, float darkness)
     {
@@ -243,7 +247,7 @@ public sealed class WorldRenderer
         else if (a.Tree is { } t) DrawTree(sb, t, a.Depth);
         else if (a.Sapling is { } sp)
         {
-            var b = Iso.ToScreen((sp.X + 0.5f) * IslandWorld.TileSize, (sp.Y + 0.5f) * IslandWorld.TileSize);
+            var b = Iso.HexCenter(sp.X, sp.Y);
             sb.Draw(_art.Sapling, new Vector2(MathF.Round(b.X) - _art.Sapling.Width / 2, MathF.Round(b.Y) - _art.Sapling.Height + 1), Color.White);
         }
     }

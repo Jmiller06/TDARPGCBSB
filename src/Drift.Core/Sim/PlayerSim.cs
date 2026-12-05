@@ -63,7 +63,8 @@ public static class PlayerSim
         {
             // Out of health: back to the start island, fully healed.
             var (tx, ty) = world.SpawnTile;
-            s = PlayerState.SpawnAt((tx + 0.5f) * IslandWorld.TileSize, (ty + 0.5f) * IslandWorld.TileSize);
+            var (cx, cy) = Hex.Center(tx, ty);
+            s = PlayerState.SpawnAt(cx, cy);
             return;
         }
 

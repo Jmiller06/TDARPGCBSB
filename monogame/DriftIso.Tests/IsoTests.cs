@@ -1,4 +1,5 @@
 using System;
+using Drift.Core.World;
 using Drift.Iso;
 using Microsoft.Xna.Framework;
 using Xunit;
@@ -19,40 +20,39 @@ public class IsoTests
         Assert.Equal(wy, back.Y, 3);
     }
 
-    [Fact]
-    public void TileAxesGoDownRightAndDownLeft()
-    {
-        Assert.Equal(new Vector2(16, 8), Iso.TileTop(1, 0));
-        Assert.Equal(new Vector2(-16, 8), Iso.TileTop(0, 1));
-    }
-
     [Theory]
-    [InlineData(0f, -1f)]  // up
-    [InlineData(0f, 1f)]   // down
-    [InlineData(1f, 0f)]   // right
-    [InlineData(-1f, 0f)]  // left
-    public void StraightInputWalksStraightOnScreen(float sx, float sy)
+    [InlineData(0, 0)]
+    [InlineData(3, -2)]
+    [InlineData(-5, 7)]
+    public void HexCentersMatchTheCoreGrid(int q, int r)
     {
-        var w = Iso.ScreenDirToWorld(new Vector2(sx, sy));
-        Assert.Equal(1f, w.Length(), 3);
-        var onScreen = Iso.ToScreen(w.X, w.Y);
-        onScreen.Normalize();
-        Assert.Equal(sx, onScreen.X, 3);
-        Assert.Equal(sy, onScreen.Y, 3);
+        var (wx, wy) = Hex.Center(q, r);
+        var s = Iso.ToScreen(wx, wy);
+        var c = Iso.HexCenter(q, r);
+        Assert.Equal(c.X, s.X, 3);
+        Assert.Equal(c.Y, s.Y, 3);
     }
 
     [Fact]
-    public void HalfStickWalksAtHalfSpeed()
+    public void NeighbourRowsAreHalfAHexAcrossAndOneRowDown()
     {
-        var w = Iso.ScreenDirToWorld(new Vector2(0.5f, 0));
-        Assert.Equal(0.5f, w.Length(), 3);
+        Assert.Equal(new Vector2(Iso.HexW / 2, Iso.RowH), Iso.HexCenter(0, 1));
+        Assert.Equal(new Vector2(-Iso.HexW / 2, Iso.RowH), Iso.HexCenter(-1, 1));
+        Assert.Equal(new Vector2(Iso.HexW, 0), Iso.HexCenter(1, 0));
+    }
+
+    [Fact]
+    public void InputKeepsDirectionAndLength()
+    {
+        Assert.Equal(new Vector2(0, -1), Iso.ScreenDirToWorld(new Vector2(0, -1)));
+        Assert.Equal(0.5f, Iso.ScreenDirToWorld(new Vector2(0.5f, 0)).Length(), 3);
+        Assert.Equal(1f, Iso.ScreenDirToWorld(new Vector2(3, 4)).Length(), 3);
         Assert.Equal(Vector2.Zero, Iso.ScreenDirToWorld(Vector2.Zero));
     }
 
     [Fact]
     public void FurtherBackDrawsFirst()
     {
-        Assert.True(Iso.Depth(0, 0) < Iso.Depth(16, 0));
-        Assert.True(Iso.Depth(16, 0) < Iso.Depth(16, 16));
+        Assert.True(Iso.Depth(0, 0) < Iso.Depth(0, 10));
     }
 }

@@ -5,7 +5,7 @@ the exe on build). Straight (normal) alpha, transparent background.
 
 | File | What | Suggested size | Anchor |
 | --- | --- | --- | --- |
-| `oak_small.png` | Small oak, isometric 3/4 view | 32x40 | trunk base at bottom centre |
+| `oak_small.png` | Small oak, 3/4 view | 32x40 | trunk base at bottom centre |
 | `oak_medium.png` | Medium oak | 42x52 | trunk base at bottom centre |
 | `oak_tall.png` | Tall oak | 52x66 | trunk base at bottom centre |
 | `oak_sapling.png` | Planted acorn | 12x14 | base at bottom centre |

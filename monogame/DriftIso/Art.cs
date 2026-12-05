@@ -10,7 +10,7 @@ namespace Drift.Iso;
 /// Placeholder art, drawn in code at startup so the project needs no content
 /// pipeline. To use real art later (PixelLab or an asset pack), load PNGs
 /// with Texture2D.FromFile in the constructor instead and keep the sizes:
-/// tile tops are 32x16 diamonds, cliff faces 16 wide, the player 16x24.
+/// tile tops are 32x20 hexes, cliff faces 16 wide, the player 16x24.
 /// </summary>
 public sealed class Art : IDisposable
 {
@@ -19,7 +19,7 @@ public sealed class Art : IDisposable
     public const int TileVariants = 3;
 
     public readonly Texture2D Pixel;
-    /// <summary>[kind, variant] diamond tops, 32x16.</summary>
+    /// <summary>[kind, variant] hex tops, 32x20 (pointy top and bottom).</summary>
     public readonly Texture2D[,] Tops;
     /// <summary>Left (south-west) and right (south-east) cliff faces, by depth variant.</summary>
     public readonly Texture2D[] LeftFaces, RightFaces;
@@ -35,7 +35,7 @@ public sealed class Art : IDisposable
     public readonly System.Collections.Generic.Dictionary<ItemId, Texture2D> Icons = new();
     /// <summary>A planted acorn, 12x14, base at bottom centre.</summary>
     public readonly Texture2D Sapling;
-    /// <summary>32x16 diamond outline for the tile you're aiming at.</summary>
+    /// <summary>32x20 hex outline for the tile you're aiming at.</summary>
     public readonly Texture2D TileOutline;
 
     /// <summary>Sizes of the built-in oaks. Replacement PNGs can be any size; the base is assumed bottom centre.</summary>
@@ -100,10 +100,10 @@ public sealed class Art : IDisposable
         Icons[ItemId.OakLog] = TryLoad("icon_oak_log.png") ?? MakeLogIcon(gd);
         Icons[ItemId.OakAcorn] = TryLoad("icon_oak_acorn.png") ?? MakeAcornIcon(gd);
         Sapling = TryLoad("oak_sapling.png") ?? MakeSapling(gd);
-        TileOutline = Make(gd, Iso.TileW, Iso.TileH, (x, y) =>
+        TileOutline = Make(gd, Iso.HexW, Iso.HexH, (x, y) =>
         {
-            if (!InDiamond(x, y)) return Color.Transparent;
-            bool edge = !InDiamond(x - 1, y) || !InDiamond(x + 1, y) || !InDiamond(x, y - 1) || !InDiamond(x, y + 1);
+            if (!InHex(x, y)) return Color.Transparent;
+            bool edge = !InHex(x - 1, y) || !InHex(x + 1, y) || !InHex(x, y - 1) || !InHex(x, y + 1);
             return edge ? Color.White : new Color(255, 255, 255) * 0.18f;
         });
         Lantern = Make(gd, 4, 5, (x, y) =>
@@ -148,18 +148,22 @@ public sealed class Art : IDisposable
         _ => Color.Magenta,
     };
 
-    static bool InDiamond(int x, int y)
+    /// <summary>Pixel test for the 32x20 pointy-top hex: centre (16, 10), side corners at y 5 and 15.</summary>
+    /// <remarks>Grown by a hair (<paramref name="grow"/>) for tile tops so neighbours overlap and no sky shows through the seams.</remarks>
+    static bool InHex(int x, int y, float grow = 0f)
     {
-        float dx = MathF.Abs(x + 0.5f - 16f) / 16f, dy = MathF.Abs(y + 0.5f - 8f) / 8f;
-        return dx + dy <= 1.0f;
+        float dx = MathF.Abs(x + 0.5f - 16f), dy = MathF.Abs(y + 0.5f - 10f);
+        return dx <= 16f && dy <= 10f + grow - dx * 5f / 16f;
     }
 
     Texture2D MakeTop(GraphicsDevice gd, TileKind kind, int variant)
     {
         var baseC = TileColor(kind);
-        return Make(gd, Iso.TileW, Iso.TileH, (x, y) =>
+        return Make(gd, Iso.HexW, Iso.HexH, (x, y) =>
         {
-            if (!InDiamond(x, y)) return Color.Transparent;
+            if (!InHex(x, y, 0.75f)) return Color.Transparent;
+            // A faint darker rim on the lower edges, so the hex grid reads on plain grass.
+            bool rim = !InHex(x, y + 1) || !InHex(x + 1, y);
             float r = Hash.Unit(variant * 31 + (int)kind, x, y, 77);
             var c = baseC;
             if (r < 0.12f) c = Shade(c, 0.88f);
@@ -167,22 +171,24 @@ public sealed class Art : IDisposable
             if (kind == TileKind.Flowers && r > 0.965f)
                 c = (x + y) % 2 == 0 ? new Color(240, 220, 90) : new Color(235, 120, 150);
             if (kind == TileKind.Stone && (x + y * 3 + variant) % 11 == 0) c = Shade(baseC, 0.8f);
+            if (rim) c = Shade(c, 0.93f);
             return c;
         });
     }
 
     /// <summary>
-    /// A cliff face hanging under one edge of a tile. The texture's top-left
-    /// is placed at the tile's left corner (left face) or bottom corner (right
-    /// face). Grass lip, then earth, then rock, with a ragged bottom.
+    /// A cliff face hanging under one of a hex's two lower edges. The
+    /// texture's top-left is placed at the hex's lower-left corner (left face)
+    /// or bottom point (right face). Grass lip, then earth, then rock, with a
+    /// ragged bottom.
     /// </summary>
     Texture2D MakeFace(GraphicsDevice gd, int depth, bool left, int variant)
     {
-        int h = 8 + depth;
+        int h = 5 + depth;
         float light = left ? 0.78f : 0.60f; // light comes from the upper left
         return Make(gd, 16, h, (x, y) =>
         {
-            float top = left ? x / 2f : 8f - (x + 1) / 2f;
+            float top = left ? x * 5f / 16f : 5f - (x + 1) * 5f / 16f;
             float ry = y - top;
             if (ry < 0) return Color.Transparent;
             // Ragged bottom: each pair of columns ends at its own depth.

@@ -7,15 +7,19 @@ namespace Drift.Core.World;
 /// seed. Every client runs this same code, so the host only has to send the
 /// seed (plus, in later milestones, whatever players changed).
 ///
+/// The ground is a hex grid (see <see cref="Hex"/>); "tile" below means one
+/// hex, addressed by axial (q, r). Island shapes are laid out in "units" of
+/// 16 world pixels and then sampled at each hex's centre.
+///
 /// The sky is split into square cells. Each cell holds at most one island,
 /// sized from tiny to large, and always kept inside its cell so islands never
 /// touch. That keeps lookups cheap: a tile only ever checks its own cell.
 /// </summary>
 public sealed class IslandWorld
 {
-    public const int TileSize = 16;     // pixels per tile
-    public const int CellSize = 48;     // tiles per island cell (each side)
-    public const int ChunkSize = 32;    // tiles per render/network chunk (each side)
+    public const float UnitSize = 16f;  // world pixels per island-layout unit
+    public const int CellSize = 48;     // units per island cell (each side)
+    public const int ChunkSize = 32;    // hexes per render cache chunk (each side, in q and r)
 
     const float EdgeWobble = 0.30f;     // how ragged coastlines are
     const float MaxReach = 0.85f + EdgeWobble; // furthest land can reach, in radii
@@ -28,11 +32,21 @@ public sealed class IslandWorld
 
     public IslandWorld(int seed) => Seed = seed;
 
-    /// <summary>The island every new world starts on, centred in cell (0, 0).</summary>
+    /// <summary>The island every new world starts on, centred in cell (0, 0). In units.</summary>
     public Island StartIsland => new(0, 0, CellSize / 2f, CellSize / 2f, 14f);
 
-    /// <summary>Tile where players first appear.</summary>
-    public (int X, int Y) SpawnTile => ((int)StartIsland.CenterX, (int)StartIsland.CenterY);
+    /// <summary>Hex where players first appear.</summary>
+    public (int X, int Y) SpawnTile => Hex.FromPixel(StartIsland.CenterX * UnitSize, StartIsland.CenterY * UnitSize);
+
+    /// <summary>World-pixel centre of a hex.</summary>
+    public static (float X, float Y) TileCenter(int q, int r) => Hex.Center(q, r);
+
+    /// <summary>A hex's centre in island-layout units.</summary>
+    static (float U, float V) Units(int q, int r)
+    {
+        var (x, y) = Hex.Center(q, r);
+        return (x / UnitSize, y / UnitSize);
+    }
 
     /// <summary>The island in a cell, or null if that patch of sky is empty.</summary>
     public Island? IslandInCell(int cellX, int cellY)
@@ -63,20 +77,24 @@ public sealed class IslandWorld
     /// <summary>Largest radius that still fits inside a cell.</summary>
     public static float MaxRadius => (CellSize - 2 * CellMargin) / 2f / MaxReach;
 
+    static int CellOf(float u) => (int)MathF.Floor(u / CellSize);
+
     public Island? IslandAtTile(int x, int y)
     {
-        var island = IslandInCell(FloorDiv(x, CellSize), FloorDiv(y, CellSize));
+        var (u, v) = Units(x, y);
+        var island = IslandInCell(CellOf(u), CellOf(v));
         if (island is null) return null;
-        return IsInside(island.Value, x, y) ? island : null;
+        return IsInside(island.Value, u, v) ? island : null;
     }
 
     public TileKind GetTile(int x, int y)
     {
-        var island = IslandInCell(FloorDiv(x, CellSize), FloorDiv(y, CellSize));
-        if (island is null || !IsInside(island.Value, x, y))
+        var (u, v) = Units(x, y);
+        var island = IslandInCell(CellOf(u), CellOf(v));
+        if (island is null || !IsInside(island.Value, u, v))
             return TileKind.Sky;
 
-        float n = ValueNoise.Fbm(Seed + 7, x / 6f, y / 6f);
+        float n = ValueNoise.Fbm(Seed + 7, u / 6f, v / 6f);
         if (n > 0.74f) return TileKind.Stone;
         if (n > 0.67f) return TileKind.Dirt;
         if (n < 0.33f) return TileKind.GrassDark;
@@ -97,7 +115,10 @@ public sealed class IslandWorld
     public Tree? TreeAt(int x, int y)
     {
         if (Edits.IsGrown(x, y))
-            return new Tree(x, y, (x + 0.5f) * TileSize, (y + 0.5f) * TileSize, PlantedTreeSize(x, y));
+        {
+            var (cx, cy) = Hex.Center(x, y);
+            return new Tree(x, y, cx, cy, PlantedTreeSize(x, y));
+        }
         if (Edits.IsRemoved(x, y)) return null;
         return NaturalTreeAt(x, y);
     }
@@ -114,7 +135,9 @@ public sealed class IslandWorld
     {
         var kind = GetTile(x, y);
         if (kind is not (TileKind.Grass or TileKind.GrassDark or TileKind.Flowers)) return false;
-        return IsGround(x + 1, y) && IsGround(x - 1, y) && IsGround(x, y + 1) && IsGround(x, y - 1);
+        foreach (var (dq, dr) in Hex.Neighbors)
+            if (!IsGround(x + dq, y + dr)) return false;
+        return true;
     }
 
     /// <summary>An acorn can go here: fertile, and no tree or sapling already.</summary>
@@ -126,40 +149,47 @@ public sealed class IslandWorld
         if (kind is not (TileKind.Grass or TileKind.GrassDark or TileKind.Flowers)) return null;
 
         var (sx, sy) = SpawnTile;
-        if (System.Math.Abs(x - sx) <= SpawnClearing && System.Math.Abs(y - sy) <= SpawnClearing) return null;
+        if (Hex.Distance(x, y, sx, sy) <= SpawnClearing) return null;
 
-        float grove = ValueNoise.Fbm(Seed + 101, x / 9f, y / 9f, 2);
+        var (u, v) = Units(x, y);
+        float grove = ValueNoise.Fbm(Seed + 101, u / 9f, v / 9f, 2);
         float chance = grove > 0.62f ? 0.45f : grove > 0.5f ? 0.12f : 0.025f;
         if (Hash.Unit(Seed, x, y, salt: 20) >= chance) return null;
 
         // Keep a full ring of ground around the trunk so trees never hang off cliffs.
-        if (!IsGround(x + 1, y) || !IsGround(x - 1, y) || !IsGround(x, y + 1) || !IsGround(x, y - 1)) return null;
+        foreach (var (dq, dr) in Hex.Neighbors)
+            if (!IsGround(x + dq, y + dr)) return null;
 
         float jx = (Hash.Unit(Seed, x, y, salt: 21) - 0.5f) * 6f;
         float jy = (Hash.Unit(Seed, x, y, salt: 22) - 0.5f) * 6f;
         float roll = Hash.Unit(Seed, x, y, salt: 23);
         var size = roll < 0.3f ? TreeSize.Small : roll < 0.75f ? TreeSize.Medium : TreeSize.Tall;
-        return new Tree(x, y, (x + 0.5f) * TileSize + jx, (y + 0.5f) * TileSize + jy, size);
+        var (cx, cy) = Hex.Center(x, y);
+        return new Tree(x, y, cx + jx, cy + jy, size);
     }
 
     /// <summary>True if a body of the given radius at (px, py) would overlap a tree trunk.</summary>
     public bool HitsTree(float px, float py, float radius)
     {
-        int tx = (int)MathF.Floor(px / TileSize), ty = (int)MathF.Floor(py / TileSize);
+        var (hq, hr) = Hex.FromPixel(px, py);
         float reach = radius + Tree.TrunkRadius;
-        for (int y = ty - 1; y <= ty + 1; y++)
-            for (int x = tx - 1; x <= tx + 1; x++)
-            {
-                if (TreeAt(x, y) is not { } t) continue;
-                float dx = px - t.X, dy = py - t.Y;
-                if (dx * dx + dy * dy < reach * reach) return true;
-            }
+        for (int i = -1; i < 6; i++)
+        {
+            int q = hq, r = hr;
+            if (i >= 0) { q += Hex.Neighbors[i].Dq; r += Hex.Neighbors[i].Dr; }
+            if (TreeAt(q, r) is not { } t) continue;
+            float dx = px - t.X, dy = py - t.Y;
+            if (dx * dx + dy * dy < reach * reach) return true;
+        }
         return false;
     }
 
     /// <summary>Ground check for a point in world pixels.</summary>
     public bool IsGroundAtPixel(float px, float py)
-        => IsGround((int)MathF.Floor(px / TileSize), (int)MathF.Floor(py / TileSize));
+    {
+        var (q, r) = Hex.FromPixel(px, py);
+        return IsGround(q, r);
+    }
 
     /// <summary>
     /// How dangerous the sky is here, from 0 at the start island upward.
@@ -168,14 +198,16 @@ public sealed class IslandWorld
     /// </summary>
     public float DifficultyAtTile(int x, int y)
     {
-        float dx = x - StartIsland.CenterX, dy = y - StartIsland.CenterY;
+        var (u, v) = Units(x, y);
+        float dx = u - StartIsland.CenterX, dy = v - StartIsland.CenterY;
         return MathF.Sqrt(dx * dx + dy * dy) / CellSize;
     }
 
-    bool IsInside(Island island, int x, int y)
+    /// <summary>Whether a point (in units) is on the island.</summary>
+    bool IsInside(Island island, float x, float y)
     {
-        float dx = x + 0.5f - island.CenterX;
-        float dy = y + 0.5f - island.CenterY;
+        float dx = x - island.CenterX;
+        float dy = y - island.CenterY;
         float d = MathF.Sqrt(dx * dx + dy * dy) / island.Radius;
         if (d < 0.5f) return true;      // solid core, never holes in the middle
         if (d > MaxReach) return false;

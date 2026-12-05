@@ -3,8 +3,8 @@ namespace Drift.Core.World;
 public enum TreeSize : byte { Small = 0, Medium = 1, Tall = 2 }
 
 /// <summary>
-/// One tree, standing on a tile. Positions are world pixels of the trunk's
-/// base, which is jittered inside the tile so rows of trees don't line up.
+/// One tree, standing on a hex (TileX, TileY = q, r). X and Y are world
+/// pixels of the trunk's base, jittered inside the hex so trees don't line up.
 /// </summary>
 public readonly record struct Tree(int TileX, int TileY, float X, float Y, TreeSize Size)
 {
