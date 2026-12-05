@@ -1,0 +1,122 @@
+using System;
+using System.Collections.Generic;
+using Drift.Core.Items;
+using Drift.Core.World;
+
+namespace Drift.Core.Sim;
+
+public enum UseOutcome : byte { Nothing, Hit, Felled, Planted }
+
+public readonly record struct UseResult(UseOutcome Outcome, int TileX, int TileY, int Logs = 0, int Acorns = 0);
+
+/// <summary>
+/// What happens when a player uses an item. Only the host calls this; it
+/// changes the world and the player's inventory, and the caller sends the
+/// resulting edits and inventory out.
+/// </summary>
+public static class ItemUse
+{
+    public static int HitsToFell(TreeSize size) => size switch { TreeSize.Small => 3, TreeSize.Medium => 4, _ => 5 };
+    public static int LogsFrom(TreeSize size) => size switch { TreeSize.Small => 2, TreeSize.Medium => 3, _ => 5 };
+
+    /// <summary>The point a tool or seed reaches, in front of the player's feet.</summary>
+    public static (float X, float Y) Reach(in PlayerState s)
+    {
+        float fx = s.FaceX, fy = s.FaceY;
+        if (fx == 0 && fy == 0) fy = 1;
+        return (s.X + fx * SimConfig.UseReach, s.Y + fy * SimConfig.UseReach);
+    }
+
+    /// <param name="peer">Who is using it, for effects.</param>
+    /// <param name="edits">Receives the changes to broadcast.</param>
+    public static UseResult Use(IslandWorld world, ItemId item, in PlayerState s, Inventory inv, double nowDays, int peer, List<EditOp> edits)
+    {
+        if (s.Mode != PlayerMode.Walking || !inv.Has(item)) return default;
+        return item switch
+        {
+            ItemId.SimpleAxe => Chop(world, s, inv, peer, edits),
+            ItemId.OakAcorn => Plant(world, s, inv, nowDays, edits),
+            _ => default,
+        };
+    }
+
+    /// <summary>The tree an axe swing would hit, if any.</summary>
+    public static Tree? ChopTarget(IslandWorld world, in PlayerState s)
+    {
+        var (rx, ry) = Reach(s);
+        int tx = (int)MathF.Floor(rx / IslandWorld.TileSize), ty = (int)MathF.Floor(ry / IslandWorld.TileSize);
+        Tree? best = null;
+        float bestD = float.MaxValue;
+        for (int y = ty - 1; y <= ty + 1; y++)
+            for (int x = tx - 1; x <= tx + 1; x++)
+            {
+                if (world.TreeAt(x, y) is not { } t) continue;
+                float dr = Dist(rx, ry, t.X, t.Y), dp = Dist(s.X, s.Y, t.X, t.Y);
+                if (dr > 12f && dp > 16f) continue;
+                if (dr < bestD) { bestD = dr; best = t; }
+            }
+        return best;
+    }
+
+    static UseResult Chop(IslandWorld world, in PlayerState s, Inventory inv, int peer, List<EditOp> edits)
+    {
+        if (ChopTarget(world, s) is not { } tree) return default;
+        var key = (tree.TileX, tree.TileY);
+        int hits = world.Edits.ChopHits.GetValueOrDefault(key) + 1;
+        edits.Add(new EditOp(EditKind.ChopHit, tree.TileX, tree.TileY, Peer: peer));
+        if (hits < HitsToFell(tree.Size))
+        {
+            world.Edits.ChopHits[key] = hits;
+            return new UseResult(UseOutcome.Hit, tree.TileX, tree.TileY);
+        }
+
+        var op = new EditOp(EditKind.RemoveTree, tree.TileX, tree.TileY);
+        world.Edits.Apply(op);
+        edits.Add(op);
+        int logs = LogsFrom(tree.Size);
+        inv.Add(ItemId.OakLog, logs);
+        inv.Add(ItemId.OakAcorn, 1);
+        return new UseResult(UseOutcome.Felled, tree.TileX, tree.TileY, logs, 1);
+    }
+
+    static UseResult Plant(IslandWorld world, in PlayerState s, Inventory inv, double nowDays, List<EditOp> edits)
+    {
+        var (rx, ry) = Reach(s);
+        int tx = (int)MathF.Floor(rx / IslandWorld.TileSize), ty = (int)MathF.Floor(ry / IslandWorld.TileSize);
+        if (!world.CanPlantAt(tx, ty) || !inv.Remove(ItemId.OakAcorn)) return default;
+        var op = new EditOp(EditKind.PlantSapling, tx, ty, nowDays);
+        world.Edits.Apply(op);
+        edits.Add(op);
+        return new UseResult(UseOutcome.Planted, tx, ty);
+    }
+
+    /// <summary>
+    /// Host: grows saplings that are a day old, unless someone is standing
+    /// on the spot (they'd be stuck in the trunk); those try again later.
+    /// </summary>
+    public static void GrowSaplings(IslandWorld world, double nowDays, IEnumerable<PlayerState> players, List<EditOp> edits)
+    {
+        List<(int, int)>? due = null;
+        foreach (var (key, planted) in world.Edits.Saplings)
+            if (nowDays - planted >= SimConfig.AcornGrowDays) (due ??= new()).Add(key);
+        if (due == null) return;
+
+        foreach (var (x, y) in due)
+        {
+            float cx = (x + 0.5f) * IslandWorld.TileSize, cy = (y + 0.5f) * IslandWorld.TileSize;
+            bool blocked = false;
+            foreach (var p in players)
+                if (Dist(p.X, p.Y, cx, cy) < Tree.TrunkRadius + SimConfig.BodyRadius + 1f) { blocked = true; break; }
+            if (blocked) continue;
+            var op = new EditOp(EditKind.GrowTree, x, y);
+            world.Edits.Apply(op);
+            edits.Add(op);
+        }
+    }
+
+    static float Dist(float ax, float ay, float bx, float by)
+    {
+        float dx = ax - bx, dy = ay - by;
+        return MathF.Sqrt(dx * dx + dy * dy);
+    }
+}

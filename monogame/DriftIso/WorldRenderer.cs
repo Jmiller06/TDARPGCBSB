@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Drift.Core.Items;
 using Drift.Core.Sim;
 using Drift.Core.World;
 using Microsoft.Xna.Framework;
@@ -8,7 +9,7 @@ using Microsoft.Xna.Framework.Graphics;
 namespace Drift.Iso;
 
 /// <summary>One player as the renderer needs to see them this frame.</summary>
-public readonly record struct PlayerVisual(Vector2 WorldPos, PlayerState State, Color Tint, string Name);
+public readonly record struct PlayerVisual(Vector2 WorldPos, PlayerState State, Color Tint, string Name, float Swing = -1f);
 
 /// <summary>
 /// Draws the Drift in isometric: a sky gradient, a cloud sea far below, the
@@ -34,7 +35,13 @@ public sealed class WorldRenderer
     readonly List<Actor> _actors = new();
     readonly List<Vector2> _playerScreens = new();
 
-    readonly record struct Actor(int Slot, float Depth, PlayerVisual? Player, Tree? Tree);
+    readonly record struct Actor(int Slot, float Depth, PlayerVisual? Player, Tree? Tree, (int X, int Y)? Sapling = null);
+
+    /// <summary>Trees that were just hit, and until when they shake (in <see cref="Now"/> seconds).</summary>
+    public IReadOnlyDictionary<(int, int), double>? ShakeUntil;
+    public double Now;
+    /// <summary>The tile the local player is aiming at, outlined in this colour.</summary>
+    public (int X, int Y, Color Color)? Target;
     readonly List<Vector2> _lights = new();
 
     public Vector2 Camera;   // iso screen position at the centre of the view
@@ -126,11 +133,18 @@ public sealed class WorldRenderer
         {
             int txMin = (int)MathF.Ceiling((d + aMin) / 2f), txMax = (int)MathF.Floor((d + aMax) / 2f);
             for (int tx = txMin; tx <= txMax; tx++)
+            {
                 if (_tiles.TreeAt(tx, d - tx) is { } tree)
                 {
                     float depth = Iso.Depth(tree.X, tree.Y);
                     _actors.Add(new Actor(SlotFor(depth, dMin, dMax), depth, null, tree));
                 }
+                else if (_world.Edits.HasSapling(tx, d - tx))
+                {
+                    float depth = d + 1f;
+                    _actors.Add(new Actor(SlotFor(depth, dMin, dMax), depth, null, null, (tx, d - tx)));
+                }
+            }
         }
         _actors.Sort((a, b) => a.Slot != b.Slot ? a.Slot.CompareTo(b.Slot) : a.Depth.CompareTo(b.Depth));
         _lights.Clear();
@@ -150,6 +164,11 @@ public sealed class WorldRenderer
                 var kind = _tiles.Get(tx, ty);
                 if (kind == TileKind.Sky) continue;
                 DrawTile(sb, tx, ty, kind);
+                if (Target is { } tg && tg.X == tx && tg.Y == ty)
+                {
+                    var tt = Iso.TileTop(tx, ty);
+                    sb.Draw(_art.TileOutline, new Vector2(tt.X - 16, tt.Y), tg.Color * 0.8f);
+                }
                 drawn++;
             }
             while (next < _actors.Count && _actors[next].Slot <= d) DrawActor(sb, _actors[next++], darkness);
@@ -222,6 +241,11 @@ public sealed class WorldRenderer
     {
         if (a.Player is { } p) DrawPlayer(sb, p, darkness);
         else if (a.Tree is { } t) DrawTree(sb, t, a.Depth);
+        else if (a.Sapling is { } sp)
+        {
+            var b = Iso.ToScreen((sp.X + 0.5f) * IslandWorld.TileSize, (sp.Y + 0.5f) * IslandWorld.TileSize);
+            sb.Draw(_art.Sapling, new Vector2(MathF.Round(b.X) - _art.Sapling.Width / 2, MathF.Round(b.Y) - _art.Sapling.Height + 1), Color.White);
+        }
     }
 
     void DrawTree(SpriteBatch sb, Tree t, float depth)
@@ -230,6 +254,8 @@ public sealed class WorldRenderer
         var b = Iso.ToScreen(t.X, t.Y);
         var pos = new Vector2(MathF.Round(b.X), MathF.Round(b.Y));
         sb.Draw(_art.TreeShadow, pos - new Vector2(14, 5), Color.White);
+        if (ShakeUntil != null && ShakeUntil.TryGetValue((t.TileX, t.TileY), out var until) && Now < until)
+            pos.X += MathF.Round(MathF.Sin((float)Now * 60f) * 1.5f);
 
         // See-through when the canopy hides someone standing behind it.
         var rect = new Rectangle((int)pos.X - tex.Width / 2, (int)pos.Y - tex.Height + 2, tex.Width, tex.Height - 4);
@@ -263,6 +289,17 @@ public sealed class WorldRenderer
         var fx = faceScreen.X < -0.001f ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
         var pos = new Vector2(MathF.Round(feet.X), MathF.Round(feet.Y));
         sb.Draw(_art.Player, pos, null, p.Tint * alpha, 0, new Vector2(8, 23), 1f, fx, 0);
+
+        if (p.Swing >= 0f && p.State.Mode == PlayerMode.Walking)
+        {
+            // Axe swing: the head arcs from over the shoulder down in front.
+            float side = fx == SpriteEffects.FlipHorizontally ? -1 : 1;
+            float angle = side * MathHelper.Lerp(-1.4f, 1.1f, p.Swing);
+            var hand = pos + new Vector2(side * 4, -10);
+            var icon = _art.Icons[ItemId.SimpleAxe];
+            sb.Draw(icon, hand, null, Color.White, angle, new Vector2(side < 0 ? 14 : 2, 13), 0.8f,
+                side < 0 ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
+        }
 
         if (darkness > 0.05f)
         {

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using Drift.Core.Items;
 using Drift.Core.Net;
 using Drift.Core.Sim;
 using Drift.Core.World;
@@ -58,6 +59,23 @@ public sealed class GameSession : IDisposable
     int _latestTick = -1;
 
     readonly List<PlayerVisual> _visuals = new();
+
+    // Items and world changes.
+    readonly Dictionary<int, Inventory> _inventories = new();   // host: everyone's
+    readonly Dictionary<int, double> _lastUse = new();          // host: per player, in session seconds
+    readonly List<EditOp> _pendingEdits = new();                // host: to broadcast this tick
+    double _myLastUse = -10;
+    double _now;                                                // seconds since the session started
+
+    /// <summary>This player's items. On a client it's the host's latest copy.</summary>
+    public Inventory MyInventory { get; private set; } = new();
+
+    /// <summary>Trees recently hit, and until when they shake (session seconds).</summary>
+    public readonly Dictionary<(int, int), double> TreeShakeUntil = new();
+    /// <summary>Players recently swinging an axe, and when the swing started.</summary>
+    public readonly Dictionary<int, double> SwingStart = new();
+    public double Now => _now;
+    public const double SwingSeconds = 0.25;
 
     GameSession(LaunchOptions options, NetLink? net)
     {
@@ -132,6 +150,62 @@ public sealed class GameSession : IDisposable
         w.Put(World!.Seed);
         w.Put(_tick);
         _net.SendTo(id, DeliveryMethod.ReliableOrdered);
+
+        // Then everything players have changed so far, and their starting items.
+        w = _net.Begin(NetLink.Msg.Edits);
+        w.Put(EditOp.EncodeList(World.Edits.ToOps()));
+        _net.SendTo(id, DeliveryMethod.ReliableOrdered);
+        SendInventory(id);
+    }
+
+    void SendInventory(int id)
+    {
+        if (_net == null || id == HostId || !_inventories.TryGetValue(id, out var inv)) return;
+        var w = _net.Begin(NetLink.Msg.Inventory);
+        w.Put(inv.Encode());
+        _net.SendTo(id, DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>Host: one player uses an item. Validated here, whatever the client claims.</summary>
+    void HostUse(int id, ItemId item)
+    {
+        if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
+        if (_now - _lastUse.GetValueOrDefault(id, -10) < SimConfig.UseCooldown * 0.8) return; // a little slack for jitter
+        _lastUse[id] = _now;
+        int before = inv.Version;
+        ItemUse.Use(World!, item, s, inv, Clock.TotalDays, id, _pendingEdits);
+        if (inv.Version != before) SendInventory(id);
+    }
+
+    /// <summary>
+    /// Use the item in the selected toolbar slot (axe: chop, acorn: plant).
+    /// Returns false while the cooldown is running.
+    /// </summary>
+    public bool UseItem(ItemId item)
+    {
+        if (World == null || item == ItemId.None || _now - _myLastUse < SimConfig.UseCooldown) return false;
+        if (MyState is not { Mode: PlayerMode.Walking }) return false;
+        _myLastUse = _now;
+        if (item == ItemId.SimpleAxe) SwingStart[_myId] = _now; // feel instant, even before the host answers
+        if (IsHost) HostUse(HostId, item);
+        else
+        {
+            var w = _net!.Begin(NetLink.Msg.UseItem);
+            w.Put((byte)item);
+            _net.SendAll(DeliveryMethod.ReliableOrdered);
+        }
+        return true;
+    }
+
+    /// <summary>Effects of an edit, on every machine.</summary>
+    void OnEditEffect(EditOp op)
+    {
+        if (op.Kind == EditKind.ChopHit)
+        {
+            TreeShakeUntil[(op.X, op.Y)] = _now + 0.3;
+            if (op.Peer != _myId) SwingStart[op.Peer] = _now;
+        }
+        else if (op.Kind == EditKind.RemoveTree) TreeShakeUntil.Remove((op.X, op.Y));
     }
 
     void OnPeerLeft(int id)
@@ -140,6 +214,8 @@ public sealed class GameSession : IDisposable
         _states.Remove(id);
         _prevStates.Remove(id);
         _queues.Remove(id);
+        _inventories.Remove(id);   // no saving yet: items are lost when you leave
+        _lastUse.Remove(id);
     }
 
     void AddPlayer(int id)
@@ -154,6 +230,9 @@ public sealed class GameSession : IDisposable
         _states[id] = spawn;
         _prevStates[id] = spawn;
         if (id != HostId) _queues[id] = new HostInputQueue();
+        var inv = Inventory.Starter();
+        _inventories[id] = inv;
+        if (id == _myId) MyInventory = inv;
     }
 
     void HostTick(Vector2 localMove, bool fastTime)
@@ -171,6 +250,19 @@ public sealed class GameSession : IDisposable
 
         Clock.Advance(SimConfig.TickSeconds * (fastTime ? FastTimeScale : 1f));
         _tick++;
+
+        ItemUse.GrowSaplings(World!, Clock.TotalDays, _states.Values, _pendingEdits);
+        if (_pendingEdits.Count > 0)
+        {
+            foreach (var op in _pendingEdits) OnEditEffect(op);
+            if (_net != null && _net.PeerCount > 0)
+            {
+                var ew = _net.Begin(NetLink.Msg.Edits);
+                ew.Put(EditOp.EncodeList(_pendingEdits));
+                _net.SendAll(DeliveryMethod.ReliableOrdered);
+            }
+            _pendingEdits.Clear();
+        }
 
         if (_net == null || _net.PeerCount == 0) return;
         var snapshot = new Snapshot
@@ -202,6 +294,20 @@ public sealed class GameSession : IDisposable
                         int seq = lastSeq - (count - 1 - i);
                         queue.Enqueue(new InputFrame(seq, r.GetFloat(), r.GetFloat()));
                     }
+                    break;
+
+                case NetLink.Msg.UseItem when IsHost:
+                    HostUse(from, (ItemId)r.GetByte());
+                    break;
+
+                case NetLink.Msg.Inventory when !IsHost:
+                    if (Inventory.Decode(r.GetRemainingBytes()) is { } inv) MyInventory.CopyFrom(inv);
+                    break;
+
+                case NetLink.Msg.Edits when !IsHost:
+                    if (World == null) break;
+                    if (EditOp.DecodeList(r.GetRemainingBytes()) is { } ops)
+                        foreach (var op in ops) { World.Edits.Apply(op); OnEditEffect(op); }
                     break;
 
                 case NetLink.Msg.Welcome when !IsHost:
@@ -299,6 +405,7 @@ public sealed class GameSession : IDisposable
     /// </summary>
     public void Update(double dt, Vector2 worldMove, bool fastTime)
     {
+        _now += dt;
         _net?.Poll();
         if (World == null) return;
 
@@ -335,7 +442,7 @@ public sealed class GameSession : IDisposable
             foreach (var (id, s) in _states)
             {
                 var pos = Smooth(_prevStates[id], s, frac);
-                _visuals.Add(new PlayerVisual(pos, s, WorldRenderer.PlayerColor(id - 1), NameOf(id)));
+                _visuals.Add(new PlayerVisual(pos, s, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id)));
                 if (id == HostId && s.Mode == PlayerMode.Walking) focus = pos;
             }
         }
@@ -345,17 +452,20 @@ public sealed class GameSession : IDisposable
             {
                 var s = _prediction.State;
                 var pos = Smooth(_localPrev, s, frac);
-                _visuals.Add(new PlayerVisual(pos, s, WorldRenderer.PlayerColor(_myId - 1), NameOf(_myId)));
+                _visuals.Add(new PlayerVisual(pos, s, WorldRenderer.PlayerColor(_myId - 1), NameOf(_myId), Swing(_myId)));
                 if (s.Mode == PlayerMode.Walking) focus = pos;
             }
             foreach (var (id, history) in _remoteHistory)
             {
                 var s = Interpolate(history, _renderTick);
-                _visuals.Add(new PlayerVisual(new Vector2(s.X, s.Y), s, WorldRenderer.PlayerColor(id - 1), NameOf(id)));
+                _visuals.Add(new PlayerVisual(new Vector2(s.X, s.Y), s, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id)));
             }
         }
         return _visuals;
     }
+
+    /// <summary>Axe swing progress 0..1, or -1 when not swinging.</summary>
+    float Swing(int id) => SwingStart.TryGetValue(id, out var t) && _now - t < SwingSeconds ? (float)((_now - t) / SwingSeconds) : -1f;
 
     static Vector2 Smooth(PlayerState prev, PlayerState s, float frac) => prev.Mode == s.Mode
         ? new Vector2(MathHelper.Lerp(prev.X, s.X, frac), MathHelper.Lerp(prev.Y, s.Y, frac))
@@ -370,6 +480,9 @@ public sealed class GameSession : IDisposable
             sb.Append($" {(v.Name.Length == 0 ? "you" : v.Name.Replace(" (you)", ""))}@({v.WorldPos.X:0},{v.WorldPos.Y:0})");
         if (MyState is { } m) sb.Append($" myHP={m.Health} mode={m.Mode}");
         if (_prediction != null) sb.Append($" corr={_prediction.LastCorrection:0.00}");
+        sb.Append(" items:");
+        foreach (var r in MyInventory.Rows) sb.Append($" {r.Id}x{r.Count}");
+        if (World != null) sb.Append($" saplings={World.Edits.Saplings.Count}");
         return sb.ToString();
     }
 }

@@ -12,6 +12,8 @@ namespace Drift.Iso;
 ///   --port=7777            port to host on or join
 ///   --seed=1234            world seed when hosting (random if left out)
 ///   --bot / --bot=edge     move automatically (circle, or walk off the edge)
+///   --bot=chop             chop the nearest trees and plant their acorns
+///   --inventory            start with the inventory open
 ///   --time=0.5             starting time of day when hosting (0 midnight, 0.5 noon)
 ///   --zoom=0.5             start zoomed out
 ///   --log                  print player positions once a second
@@ -32,6 +34,7 @@ public sealed class LaunchOptions
     public float? StartTime;
     public float Zoom = 1f;
     public bool Log;
+    public bool OpenInventory;
     public float QuitAfter;
     public string? Screenshot;
     public int WindowW = 1280, WindowH = 720;
@@ -59,6 +62,7 @@ public sealed class LaunchOptions
                 case "time": if (float.TryParse(val, NumberStyles.Float, inv, out var t)) o.StartTime = t; break;
                 case "zoom": if (float.TryParse(val, NumberStyles.Float, inv, out var z)) o.Zoom = z; break;
                 case "log": o.Log = true; break;
+                case "inventory": o.OpenInventory = true; break;
                 case "quit-after": if (float.TryParse(val, NumberStyles.Float, inv, out var q)) o.QuitAfter = q; break;
                 case "screenshot": o.Screenshot = val; break;
                 case "windowed":

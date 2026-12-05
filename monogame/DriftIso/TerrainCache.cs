@@ -35,8 +35,12 @@ public sealed class TerrainCache
 
     public bool IsGround(int x, int y) => Get(x, y) != TileKind.Sky;
 
+    int _treesVersion = -1;
+
     public Tree? TreeAt(int x, int y)
     {
+        // Someone chopped or grew a tree: regenerate tree chunks as they're needed.
+        if (_treesVersion != _world.Edits.Version) { _trees.Clear(); _treesVersion = _world.Edits.Version; }
         int cx = IslandWorld.FloorDiv(x, N), cy = IslandWorld.FloorDiv(y, N);
         if (!_trees.TryGetValue((cx, cy), out var chunk))
         {

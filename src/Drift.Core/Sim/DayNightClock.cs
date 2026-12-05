@@ -11,10 +11,17 @@ public sealed class DayNightClock
 {
     public float TimeOfDay { get; set; }
 
-    public DayNightClock(float startTime = 0.30f) => TimeOfDay = startTime;
+    /// <summary>
+    /// Days since the world began, counting the time of day as the fraction.
+    /// Used for things that take days, like an acorn growing.
+    /// </summary>
+    public double TotalDays { get; set; }
+
+    public DayNightClock(float startTime = 0.30f) { TimeOfDay = startTime; TotalDays = startTime; }
 
     public void Advance(float seconds)
     {
+        TotalDays += seconds / SimConfig.DayLengthSeconds;
         TimeOfDay += seconds / SimConfig.DayLengthSeconds;
         TimeOfDay -= MathF.Floor(TimeOfDay);
     }

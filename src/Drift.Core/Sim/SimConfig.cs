@@ -23,6 +23,13 @@ public static class SimConfig
     /// </summary>
     public const float SafeGroundMargin = 10f;
 
+    /// <summary>Shortest time between two swings or plantings.</summary>
+    public const float UseCooldown = 0.35f;
+    /// <summary>How far in front of the player a tool or seed reaches, in pixels.</summary>
+    public const float UseReach = 12f;
+    /// <summary>Days from planting an acorn to a full tree.</summary>
+    public const double AcornGrowDays = 1.0;
+
     /// <summary>Length of one full day and night cycle.</summary>
     public const float DayLengthSeconds = 8f * 60f;
 }

@@ -1,4 +1,5 @@
 using System;
+using Drift.Core.Items;
 using Drift.Core.World;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -30,6 +31,12 @@ public sealed class Art : IDisposable
     /// <summary>Oak trees by TreeSize (small, medium, tall). Trunk base at the bottom centre.</summary>
     public readonly Texture2D[] Oaks;
     public readonly Texture2D TreeShadow;
+    /// <summary>16x16 item icons.</summary>
+    public readonly System.Collections.Generic.Dictionary<ItemId, Texture2D> Icons = new();
+    /// <summary>A planted acorn, 12x14, base at bottom centre.</summary>
+    public readonly Texture2D Sapling;
+    /// <summary>32x16 diamond outline for the tile you're aiming at.</summary>
+    public readonly Texture2D TileOutline;
 
     /// <summary>Sizes of the built-in oaks. Replacement PNGs can be any size; the base is assumed bottom centre.</summary>
     public static readonly (int W, int H)[] OakSizes = { (32, 40), (42, 52), (52, 66) };
@@ -88,6 +95,16 @@ public sealed class Art : IDisposable
         {
             float dx = (x + 0.5f - 14f) / 14f, dy = (y + 0.5f - 6f) / 6f;
             return dx * dx + dy * dy <= 1f ? new Color(0, 0, 0, 70) : Color.Transparent;
+        });
+        Icons[ItemId.SimpleAxe] = TryLoad("icon_simple_axe.png") ?? MakeAxeIcon(gd);
+        Icons[ItemId.OakLog] = TryLoad("icon_oak_log.png") ?? MakeLogIcon(gd);
+        Icons[ItemId.OakAcorn] = TryLoad("icon_oak_acorn.png") ?? MakeAcornIcon(gd);
+        Sapling = TryLoad("oak_sapling.png") ?? MakeSapling(gd);
+        TileOutline = Make(gd, Iso.TileW, Iso.TileH, (x, y) =>
+        {
+            if (!InDiamond(x, y)) return Color.Transparent;
+            bool edge = !InDiamond(x - 1, y) || !InDiamond(x + 1, y) || !InDiamond(x, y - 1) || !InDiamond(x, y + 1);
+            return edge ? Color.White : new Color(255, 255, 255) * 0.18f;
         });
         Lantern = Make(gd, 4, 5, (x, y) =>
         {
@@ -300,6 +317,94 @@ public sealed class Art : IDisposable
         });
     }
 
+    static readonly Color Ink = new(28, 24, 30);
+
+    static Texture2D FromRows(GraphicsDevice gd, string[] rows, System.Collections.Generic.Dictionary<char, Color> palette)
+    {
+        int w = 0;
+        foreach (var r in rows) w = Math.Max(w, r.Length);
+        return Make(gd, w, rows.Length, (x, y) =>
+            x < rows[y].Length && palette.TryGetValue(rows[y][x], out var c) ? c : Color.Transparent);
+    }
+
+    static Texture2D MakeAxeIcon(GraphicsDevice gd) => FromRows(gd, new[]
+    {
+        "................",
+        "..........oooo..",
+        ".........oSSSSo.",
+        "........oSWSSSSo",
+        "........oSSSSSSo",
+        ".......oHoSSSSo.",
+        "......oHHooooo..",
+        ".....oHHo.......",
+        "....oHHo........",
+        "...oHHo.........",
+        "..oHHo..........",
+        ".oHHo...........",
+        "oHHo............",
+        "oHo.............",
+        ".o..............",
+        "................",
+    }, new() { ['o'] = Ink, ['S'] = new Color(170, 176, 186), ['W'] = new Color(230, 236, 240), ['H'] = new Color(150, 104, 62) });
+
+    static Texture2D MakeLogIcon(GraphicsDevice gd) => FromRows(gd, new[]
+    {
+        "................",
+        "................",
+        "................",
+        "..oooooooooo....",
+        ".oBbBBbBBBBoooo.",
+        ".oBBBBBbBBoRRRRo",
+        ".obBBBBBBBoRrrRo",
+        ".oBBbBBBBBoRrcRo",
+        ".oBBBBBbBBoRrrRo",
+        ".obBBBBBBBoRRRRo",
+        ".oBBBbBBBBBoooo.",
+        "..oooooooooo....",
+        "................",
+        "................",
+        "................",
+        "................",
+    }, new() { ['o'] = Ink, ['B'] = new Color(120, 82, 50), ['b'] = new Color(92, 62, 38), ['R'] = new Color(214, 170, 110), ['r'] = new Color(190, 146, 92), ['c'] = new Color(150, 110, 66) });
+
+    static Texture2D MakeAcornIcon(GraphicsDevice gd) => FromRows(gd, new[]
+    {
+        "................",
+        ".......oo.......",
+        "......oSo.......",
+        "....oooooooo....",
+        "...oCcCcCcCco...",
+        "..oCcCcCcCcCco..",
+        "..oooooooooooo..",
+        "...oNNNNNNnno...",
+        "...oNWNNNNNno...",
+        "...oNWNNNNNno...",
+        "....oNNNNNno....",
+        "....oNNNNNno....",
+        ".....oNNNno.....",
+        "......onno......",
+        ".......oo.......",
+        "................",
+    }, new() { ['o'] = Ink, ['S'] = new Color(96, 66, 40), ['C'] = new Color(120, 86, 52), ['c'] = new Color(96, 66, 40), ['N'] = new Color(196, 144, 74), ['n'] = new Color(160, 110, 52), ['W'] = new Color(232, 196, 128) });
+
+    static Texture2D MakeSapling(GraphicsDevice gd) => FromRows(gd, new[]
+    {
+        "............",
+        "....oo......",
+        "...oLLo.oo..",
+        "...oLlLoLLo.",
+        "....oLlolLo.",
+        ".oo..oolLo..",
+        "oLLo..oSo...",
+        "oLlLooSo....",
+        ".oLllSSo....",
+        "..oooSo.....",
+        ".....So.....",
+        "....oSo.....",
+        "...oDDDo....",
+        "..oDDDDDo...",
+    }, new() { ['o'] = new Color(24, 40, 26), ['L'] = new Color(110, 176, 76), ['l'] = new Color(76, 140, 58), ['S'] = new Color(96, 70, 44), ['D'] = new Color(110, 84, 56) });
+
     static Color Shade(Color c, float f) =>
         new((byte)Math.Clamp(c.R * f, 0, 255), (byte)Math.Clamp(c.G * f, 0, 255), (byte)Math.Clamp(c.B * f, 0, 255), c.A);
 
@@ -317,6 +422,8 @@ public sealed class Art : IDisposable
     public void Dispose()
     {
         foreach (var t in Oaks) t.Dispose();
+        foreach (var t in Icons.Values) t.Dispose();
+        Sapling.Dispose(); TileOutline.Dispose();
         TreeShadow.Dispose();
         Pixel.Dispose(); Player.Dispose(); Shadow.Dispose(); Light.Dispose(); Cloud.Dispose(); Lantern.Dispose();
         foreach (var t in Tops) t?.Dispose();

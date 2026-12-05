@@ -10,7 +10,8 @@ does networking.
 | --- | --- |
 | ![Day](docs/day.png) | ![Night](docs/night-two-players.png) |
 | ![Zoomed out](docs/zoomed-out.png) | ![Falling](docs/falling.png) |
-| ![Oak groves](docs/trees.png) | |
+| ![Oak groves](docs/trees.png) | ![Chopping and planting](docs/chopping.png) |
+| ![Inventory](docs/inventory.png) | |
 
 What's in it:
 
@@ -22,6 +23,20 @@ What's in it:
 - Oak trees in three heights, growing in groves on grass (never on edges or
   near the spawn point). Trunks block movement and you slide around them;
   a canopy turns see-through when someone is behind it.
+- **Inventory and toolbar.** Press **I** for the inventory: a list with
+  filters (All, Tools, Materials, Seeds; click or Tab). Drag an item onto the
+  toolbar, or hover it and press a number to put it in that slot. The toolbar
+  has 10 slots, 1 to 9 then 0; pick one with the number keys or mouse wheel.
+  Drag a slot onto another to swap, off the bar (or right-click) to clear.
+- **Simple Axe.** Everyone starts with one. Use it facing a tree (Space or
+  left click) to chop: small oaks take 3 hits, medium 4, tall 5. A felled oak
+  gives 2, 3 or 5 Oak Logs by height, plus one Oak Acorn.
+- **Oak Acorn.** Use it on open inland grass to plant a sapling; one in-game
+  day later (8 minutes, or hold T) it grows into an oak. The tile you're
+  aiming at is outlined (green: you can plant there, red: you can't).
+- Chopping and planting are host-authoritative and synced to everyone,
+  including players who join later. Items aren't saved yet: leaving a world
+  loses them.
 - An 8 minute day and night cycle with no sun. Nights are truly dark; every
   player carries a lantern that lights a pool of ground around them.
 - **Single player** (offline, no network at all), or host or join co-op with
@@ -80,6 +95,9 @@ dotnet run --no-build -- --join=127.0.0.1
 | Key | Does |
 | --- | --- |
 | WASD / arrows / left stick | Move |
+| Space / left click | Use the selected item (chop, plant) |
+| 1 to 0, mouse wheel | Pick a toolbar slot |
+| I | Inventory (Tab: next filter, Esc: close) |
 | Z | Zoom out to see nearby islands |
 | T (hold, single player or host) | Speed up time to see night fall |
 | F3 | Debug overlay (seed, tile, island, ping, prediction) |
@@ -90,7 +108,8 @@ dotnet run --no-build -- --join=127.0.0.1
 
 After `--`: `--solo` (single player), `--host`, `--join=IP`, `--port=7777`,
 `--seed=N`, `--time=0.5` (0 midnight, 0.5 noon), `--zoom=0.5`, `--bot` or
-`--bot=edge`, `--log`, `--quit-after=SECONDS`, `--screenshot=PATH`, plus
+`--bot=edge`, `--bot=chop` (chops trees and plants acorns), `--inventory`
+(start with it open), `--log`, `--quit-after=SECONDS`, `--screenshot=PATH`, plus
 `--windowed=1600x900`. Example: `dotnet run -- --host --seed=42 --time=0.9`.
 
 ## How the code is laid out
@@ -104,6 +123,7 @@ monogame/
     GameSession.cs      Host/client loop
     NetLink.cs          LiteNetLib wrapper: host, join, send bytes
     WorldRenderer.cs    Sky, cloud sea, islands and players in draw order
+    Ui.cs               Toolbar and inventory panel (drawing, drag and drop)
     Iso.cs              The isometric projection and input mapping
     TerrainCache.cs     Caches generated tiles per chunk
     Art.cs              Placeholder textures, drawn in code at startup

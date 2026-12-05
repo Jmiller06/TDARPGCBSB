@@ -23,6 +23,9 @@ public sealed class IslandWorld
 
     public int Seed { get; }
 
+    /// <summary>What players have changed (chopped and planted trees), on top of the seed.</summary>
+    public WorldEdits Edits { get; } = new();
+
     public IslandWorld(int seed) => Seed = seed;
 
     /// <summary>The island every new world starts on, centred in cell (0, 0).</summary>
@@ -92,6 +95,32 @@ public sealed class IslandWorld
     /// Like the terrain, this is a pure function of the seed.
     /// </summary>
     public Tree? TreeAt(int x, int y)
+    {
+        if (Edits.IsGrown(x, y))
+            return new Tree(x, y, (x + 0.5f) * TileSize, (y + 0.5f) * TileSize, PlantedTreeSize(x, y));
+        if (Edits.IsRemoved(x, y)) return null;
+        return NaturalTreeAt(x, y);
+    }
+
+    /// <summary>How big a planted acorn grows. Decided by the spot, so everyone agrees.</summary>
+    public TreeSize PlantedTreeSize(int x, int y)
+    {
+        float roll = Hash.Unit(Seed, x, y, salt: 30);
+        return roll < 0.4f ? TreeSize.Small : roll < 0.85f ? TreeSize.Medium : TreeSize.Tall;
+    }
+
+    /// <summary>True for grass tiles away from the island's edge: where oaks can grow.</summary>
+    public bool IsFertile(int x, int y)
+    {
+        var kind = GetTile(x, y);
+        if (kind is not (TileKind.Grass or TileKind.GrassDark or TileKind.Flowers)) return false;
+        return IsGround(x + 1, y) && IsGround(x - 1, y) && IsGround(x, y + 1) && IsGround(x, y - 1);
+    }
+
+    /// <summary>An acorn can go here: fertile, and no tree or sapling already.</summary>
+    public bool CanPlantAt(int x, int y) => IsFertile(x, y) && TreeAt(x, y) == null && !Edits.HasSapling(x, y);
+
+    Tree? NaturalTreeAt(int x, int y)
     {
         var kind = GetTile(x, y);
         if (kind is not (TileKind.Grass or TileKind.GrassDark or TileKind.Flowers)) return null;

@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text;
+using Drift.Core.Items;
 using Drift.Core.Sim;
 using Drift.Core.World;
 using Microsoft.Xna.Framework;
@@ -24,6 +25,7 @@ public sealed class DriftGame : Game
     RenderTarget2D _scene = null!, _light = null!;
 
     GameSession? _session;
+    InventoryUi? _ui;
     WorldRenderer? _renderer;
     string _menuStatus = "";
     string _address = "127.0.0.1";
@@ -113,6 +115,7 @@ public sealed class DriftGame : Game
     {
         if (session == null) { _menuStatus = error ?? "Something went wrong."; Console.WriteLine($"[drift] {_menuStatus}"); return; }
         _session = session;
+        _ui = new InventoryUi(_art, _font) { Open = _options.OpenInventory };
         _renderer = null;
         _cameraPlaced = false;
         Window.Title = session.IsOffline ? "The Drift - single player"
@@ -154,13 +157,25 @@ public sealed class DriftGame : Game
         }
         else
         {
-            if (Pressed(keys, Keys.Escape)) EndSession("You left the world.");
+            var ui = _ui!;
+            if (Pressed(keys, Keys.Escape) && ui.Open) ui.Open = false;
+            else if (Pressed(keys, Keys.Escape)) EndSession("You left the world.");
             else
             {
                 if (Pressed(keys, Keys.F3)) _debug = !_debug;
                 if (Pressed(keys, Keys.Z)) _zoom = _zoom < 1f ? 1f : 0.5f;
-                var move = Iso.ScreenDirToWorld(ReadScreenMove(keys, pad));
+                var m = WindowToView(mouse.Position);
+                ui.Update(_session.MyInventory, k => Pressed(keys, k), IsActive ? mouse : _prevMouse, _prevMouse, m);
+
+                var move = _options.Bot == "chop" ? ChopBotMove(ui) : Iso.ScreenDirToWorld(ReadScreenMove(keys, pad));
                 _session.Update(dt, move, fastTime: keys.IsKeyDown(Keys.T));
+
+                // Use the selected item: Space, or left click on the world (not on the UI).
+                bool clickUse = IsActive && mouse.LeftButton == ButtonState.Pressed && !ui.MouseOverUi(m);
+                if (keys.IsKeyDown(Keys.Space) || clickUse || _botWantsUse)
+                    _session.UseItem(ui.Toolbar.SelectedItem);
+                ui.Sync(_session.MyInventory, _session.Now);
+
                 if (_session.EndReason is { } reason) EndSession(reason);
             }
         }
@@ -184,6 +199,46 @@ public sealed class DriftGame : Game
     }
 
     bool _screenshotPending;
+    bool _botWantsUse;
+
+    /// <summary>
+    /// Test bot (--bot=chop): walks to the nearest tree, chops it down, plants
+    /// the acorn, and moves on. Returns a world-space move.
+    /// </summary>
+    Vector2 ChopBotMove(InventoryUi ui)
+    {
+        _botWantsUse = false;
+        if (_session?.World is not { } world || _session.MyState is not { Mode: PlayerMode.Walking } s) return Vector2.Zero;
+        var inv = _session.MyInventory;
+
+        if (inv.Has(ItemId.OakAcorn))
+        {
+            ui.Toolbar.Selected = Math.Max(0, ui.Toolbar.SlotOf(ItemId.OakAcorn));
+            var (rx, ry) = ItemUse.Reach(s);
+            if (world.CanPlantAt((int)MathF.Floor(rx / IslandWorld.TileSize), (int)MathF.Floor(ry / IslandWorld.TileSize)))
+            { _botWantsUse = true; return Vector2.Zero; }
+            return new Vector2(-s.FaceY, s.FaceX); // turn until there's room
+        }
+
+        ui.Toolbar.Selected = Math.Max(0, ui.Toolbar.SlotOf(ItemId.SimpleAxe));
+        if (ItemUse.ChopTarget(world, s) != null) { _botWantsUse = true; return Vector2.Zero; }
+
+        int tx = (int)MathF.Floor(s.X / IslandWorld.TileSize), ty = (int)MathF.Floor(s.Y / IslandWorld.TileSize);
+        Tree? best = null; float bestD = float.MaxValue;
+        for (int y = ty - 12; y <= ty + 12; y++)
+            for (int x = tx - 12; x <= tx + 12; x++)
+                if (world.TreeAt(x, y) is { } t && world.IsGround(x - 1, y))
+                {
+                    float d = Vector2.Distance(new Vector2(t.X, t.Y), new Vector2(s.X, s.Y));
+                    if (d < bestD) { bestD = d; best = t; }
+                }
+        if (best is not { } goal) return Vector2.Zero;
+        // Approach from the west side of the trunk.
+        var dir = new Vector2(goal.X - 10 - s.X, goal.Y - s.Y);
+        if (dir.Length() < 2f) return new Vector2(1, 0);
+        dir.Normalize();
+        return dir;
+    }
     double _fps = 60;
 
     /// <summary>Movement as the player sees it on screen: x right, y down.</summary>
@@ -247,6 +302,9 @@ public sealed class DriftGame : Game
             else _renderer.Camera = Vector2.Lerp(_renderer.Camera, target, 1f - MathF.Exp(-8f * (float)dt));
         }
         _renderer.Zoom = _zoom;
+        _renderer.ShakeUntil = session.TreeShakeUntil;
+        _renderer.Now = session.Now;
+        _renderer.Target = AimTarget(session, world);
 
         float brightness = session.Clock.SkyBrightness;
         float darkness = 1f - brightness;
@@ -277,6 +335,23 @@ public sealed class DriftGame : Game
         _sb.End();
 
         DrawHud(session);
+    }
+
+    /// <summary>The tile the selected item would act on: the tree to chop, or where an acorn would go.</summary>
+    (int X, int Y, Color Color)? AimTarget(GameSession session, IslandWorld world)
+    {
+        if (_ui == null || session.MyState is not { Mode: PlayerMode.Walking } s) return null;
+        switch (_ui.Toolbar.SelectedItem)
+        {
+            case ItemId.SimpleAxe:
+                return ItemUse.ChopTarget(world, s) is { } t ? (t.TileX, t.TileY, new Color(255, 240, 200)) : null;
+            case ItemId.OakAcorn when session.MyInventory.Has(ItemId.OakAcorn):
+                var (rx, ry) = ItemUse.Reach(s);
+                int x = (int)MathF.Floor(rx / IslandWorld.TileSize), y = (int)MathF.Floor(ry / IslandWorld.TileSize);
+                return (x, y, world.CanPlantAt(x, y) ? new Color(140, 255, 140) : new Color(255, 110, 110));
+            default:
+                return null;
+        }
     }
 
     void DrawHud(GameSession session)
@@ -312,7 +387,9 @@ public sealed class DriftGame : Game
             int w = _font.Measure(session.Status);
             _font.Draw(_sb, session.Status, new Vector2((WorldRenderer.ViewW - w) / 2, 170), Color.White);
         }
-        _font.Draw(_sb, session.IsHost ? "WASD move  Z zoom  T fast time  F3 debug  Esc leave" : "WASD move  Z zoom  F3 debug  Esc leave", new Vector2(4, WorldRenderer.ViewH - 11), Color.White * 0.6f);
+        string help = session.IsHost ? "Space/click use  I items  T time  Z zoom  Esc leave" : "Space/click use  I items  Z zoom  Esc leave";
+        _font.Draw(_sb, help, new Vector2(WorldRenderer.ViewW - _font.Measure(help) - 4, 3), Color.White * 0.6f);
+        _ui?.Draw(_sb, session.MyInventory);
         _sb.End();
     }
 
