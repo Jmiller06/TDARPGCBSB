@@ -12,6 +12,7 @@ public sealed class TerrainCache
     const int N = IslandWorld.ChunkSize;
     readonly IslandWorld _world;
     readonly Dictionary<(int, int), TileKind[]> _chunks = new();
+    readonly Dictionary<(int, int), Tree?[]> _trees = new();
     readonly List<(int, int)> _evict = new();
 
     public TerrainCache(IslandWorld world) => _world = world;
@@ -34,6 +35,20 @@ public sealed class TerrainCache
 
     public bool IsGround(int x, int y) => Get(x, y) != TileKind.Sky;
 
+    public Tree? TreeAt(int x, int y)
+    {
+        int cx = IslandWorld.FloorDiv(x, N), cy = IslandWorld.FloorDiv(y, N);
+        if (!_trees.TryGetValue((cx, cy), out var chunk))
+        {
+            chunk = new Tree?[N * N];
+            for (int ly = 0; ly < N; ly++)
+                for (int lx = 0; lx < N; lx++)
+                    chunk[ly * N + lx] = _world.TreeAt(cx * N + lx, cy * N + ly);
+            _trees[(cx, cy)] = chunk;
+        }
+        return chunk[(y - cy * N) * N + (x - cx * N)];
+    }
+
     /// <summary>Drops chunks more than <paramref name="keep"/> chunks from the given tile.</summary>
     public void Trim(int centerTileX, int centerTileY, int keep)
     {
@@ -42,6 +57,9 @@ public sealed class TerrainCache
         foreach (var key in _chunks.Keys)
             if (System.Math.Abs(key.Item1 - ccx) > keep || System.Math.Abs(key.Item2 - ccy) > keep)
                 _evict.Add(key);
-        foreach (var key in _evict) _chunks.Remove(key);
+        foreach (var key in _trees.Keys)
+            if (System.Math.Abs(key.Item1 - ccx) > keep || System.Math.Abs(key.Item2 - ccy) > keep)
+                _evict.Add(key);
+        foreach (var key in _evict) { _chunks.Remove(key); _trees.Remove(key); }
     }
 }

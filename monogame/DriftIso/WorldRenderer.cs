@@ -24,12 +24,17 @@ public sealed class WorldRenderer
 {
     public const int ViewW = 640, ViewH = 360;
     const int FaceMargin = 7;      // extra diagonals above the view, for faces hanging into it
+    const int TallMargin = 11;     // extra diagonals below the view, for trees reaching up into it
 
     readonly IslandWorld _world;
     readonly TerrainCache _tiles;
     readonly Art _art;
     readonly PixelFont _font;
-    readonly List<(int Slot, PlayerVisual P)> _players = new();
+    // Things that stand up off the ground (players, trees), sorted into the tile order.
+    readonly List<Actor> _actors = new();
+    readonly List<Vector2> _playerScreens = new();
+
+    readonly record struct Actor(int Slot, float Depth, PlayerVisual? Player, Tree? Tree);
     readonly List<Vector2> _lights = new();
 
     public Vector2 Camera;   // iso screen position at the centre of the view
@@ -105,22 +110,34 @@ public sealed class WorldRenderer
         float left = Camera.X - halfW, right = Camera.X + halfW, top = Camera.Y - halfH, bottom = Camera.Y + halfH;
 
         int dMin = (int)MathF.Floor(top / (Iso.TileH / 2f)) - 2 - FaceMargin;
-        int dMax = (int)MathF.Ceiling(bottom / (Iso.TileH / 2f)) + 1;
+        int dMax = (int)MathF.Ceiling(bottom / (Iso.TileH / 2f)) + 1 + TallMargin;
         int aMin = (int)MathF.Floor(left / (Iso.TileW / 2f)) - 2;
         int aMax = (int)MathF.Ceiling(right / (Iso.TileW / 2f)) + 2;
 
-        _players.Clear();
+        _actors.Clear();
+        _playerScreens.Clear();
         foreach (var p in players)
         {
-            int slot = (int)MathF.Floor(Iso.Depth(p.WorldPos.X, p.WorldPos.Y)) + 1;
-            _players.Add((Math.Clamp(slot, dMin - 1, dMax + 1), p));
+            float depth = Iso.Depth(p.WorldPos.X, p.WorldPos.Y);
+            _actors.Add(new Actor(SlotFor(depth, dMin, dMax), depth, p, null));
+            if (p.State.Mode == PlayerMode.Walking) _playerScreens.Add(Iso.ToScreen(p.WorldPos.X, p.WorldPos.Y));
         }
-        _players.Sort((a, b) => a.Slot != b.Slot ? a.Slot.CompareTo(b.Slot) : (a.P.WorldPos.X + a.P.WorldPos.Y).CompareTo(b.P.WorldPos.X + b.P.WorldPos.Y));
+        for (int d = dMin; d <= dMax; d++)
+        {
+            int txMin = (int)MathF.Ceiling((d + aMin) / 2f), txMax = (int)MathF.Floor((d + aMax) / 2f);
+            for (int tx = txMin; tx <= txMax; tx++)
+                if (_tiles.TreeAt(tx, d - tx) is { } tree)
+                {
+                    float depth = Iso.Depth(tree.X, tree.Y);
+                    _actors.Add(new Actor(SlotFor(depth, dMin, dMax), depth, null, tree));
+                }
+        }
+        _actors.Sort((a, b) => a.Slot != b.Slot ? a.Slot.CompareTo(b.Slot) : a.Depth.CompareTo(b.Depth));
         _lights.Clear();
 
         sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: m);
         int next = 0;
-        while (next < _players.Count && _players[next].Slot < dMin) DrawPlayer(sb, _players[next++].P, darkness);
+        while (next < _actors.Count && _actors[next].Slot < dMin) DrawActor(sb, _actors[next++], darkness);
 
         int drawn = 0;
         for (int d = dMin; d <= dMax; d++)
@@ -135,16 +152,16 @@ public sealed class WorldRenderer
                 DrawTile(sb, tx, ty, kind);
                 drawn++;
             }
-            while (next < _players.Count && _players[next].Slot <= d) DrawPlayer(sb, _players[next++].P, darkness);
+            while (next < _actors.Count && _actors[next].Slot <= d) DrawActor(sb, _actors[next++], darkness);
         }
-        while (next < _players.Count) DrawPlayer(sb, _players[next++].P, darkness);
+        while (next < _actors.Count) DrawActor(sb, _actors[next++], darkness);
         sb.End();
 
-        // Names on top of everything, so they're readable behind cliffs.
+        // Names on top of everything, so they're readable behind cliffs and trees.
         sb.Begin(samplerState: SamplerState.PointClamp);
-        foreach (var (_, p) in _players)
+        foreach (var a in _actors)
         {
-            if (p.State.Mode == PlayerMode.Falling) continue;
+            if (a.Player is not { } p || p.State.Mode == PlayerMode.Falling) continue;
             var v = WorldToView(Iso.ToScreen(p.WorldPos.X, p.WorldPos.Y));
             int w = _font.Measure(p.Name);
             _font.Draw(sb, p.Name, new Vector2(MathF.Round(v.X - w / 2f), MathF.Round(v.Y - 34 * Zoom - 8)), Color.White * 0.9f);
@@ -194,6 +211,38 @@ public sealed class WorldRenderer
         new(250, 210, 100), new(210, 140, 250), new(110, 225, 220), new(255, 170, 210),
     };
     public static Color PlayerColor(int index) => Palette[((index % Palette.Length) + Palette.Length) % Palette.Length];
+
+    /// <summary>
+    /// Anything standing on the ground is drawn just after the diagonal in
+    /// front of its feet, so tiles and cliffs nearer the viewer cover it.
+    /// </summary>
+    static int SlotFor(float depth, int dMin, int dMax) => Math.Clamp((int)MathF.Floor(depth) + 1, dMin - 1, dMax + 1);
+
+    void DrawActor(SpriteBatch sb, Actor a, float darkness)
+    {
+        if (a.Player is { } p) DrawPlayer(sb, p, darkness);
+        else if (a.Tree is { } t) DrawTree(sb, t, a.Depth);
+    }
+
+    void DrawTree(SpriteBatch sb, Tree t, float depth)
+    {
+        var tex = _art.Oaks[(int)t.Size];
+        var b = Iso.ToScreen(t.X, t.Y);
+        var pos = new Vector2(MathF.Round(b.X), MathF.Round(b.Y));
+        sb.Draw(_art.TreeShadow, pos - new Vector2(14, 5), Color.White);
+
+        // See-through when the canopy hides someone standing behind it.
+        var rect = new Rectangle((int)pos.X - tex.Width / 2, (int)pos.Y - tex.Height + 2, tex.Width, tex.Height - 4);
+        float alpha = 1f;
+        foreach (var ps in _playerScreens)
+        {
+            if (Iso.Depth(Iso.ToWorld(ps.X, ps.Y).X, Iso.ToWorld(ps.X, ps.Y).Y) >= depth) continue; // they're in front
+            if (rect.Contains((int)ps.X, (int)ps.Y - 10)) { alpha = 0.45f; break; }
+        }
+        // Mirror some trees so groves don't look stamped.
+        var fx = (Hash.Mix(_world.Seed, t.TileX, t.TileY, 24) & 1) == 0 ? SpriteEffects.None : SpriteEffects.FlipHorizontally;
+        sb.Draw(tex, pos, null, Color.White * alpha, 0, new Vector2(tex.Width / 2f, tex.Height - 2), 1f, fx, 0);
+    }
 
     void DrawPlayer(SpriteBatch sb, PlayerVisual p, float darkness)
     {

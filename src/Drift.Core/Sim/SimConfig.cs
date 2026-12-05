@@ -8,6 +8,8 @@ public static class SimConfig
     public const float TickSeconds = 1f / TicksPerSecond;
 
     public const float WalkSpeed = 88f;
+    /// <summary>Player's collision radius against solid things like tree trunks.</summary>
+    public const float BodyRadius = 3f;
     public const int MaxHealth = 100;
 
     /// <summary>How long the fall-into-the-clouds animation lasts before the player reappears.</summary>

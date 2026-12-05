@@ -32,8 +32,12 @@ public static class PlayerSim
             s.FaceY = my * inv;
         }
 
-        s.X += mx * SimConfig.WalkSpeed * dt;
-        s.Y += my * SimConfig.WalkSpeed * dt;
+        // Move one axis at a time so walking into a trunk slides along it
+        // instead of stopping dead.
+        float nx = s.X + mx * SimConfig.WalkSpeed * dt;
+        if (!world.HitsTree(nx, s.Y, SimConfig.BodyRadius)) s.X = nx;
+        float ny = s.Y + my * SimConfig.WalkSpeed * dt;
+        if (!world.HitsTree(s.X, ny, SimConfig.BodyRadius)) s.Y = ny;
 
         if (!world.IsGroundAtPixel(s.X, s.Y))
         {

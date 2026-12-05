@@ -83,6 +83,51 @@ public sealed class IslandWorld
 
     public bool IsGround(int x, int y) => GetTile(x, y).IsGround();
 
+    /// <summary>Trees stay this many tiles away from the spawn point, so arrivals have room.</summary>
+    public const int SpawnClearing = 5;
+
+    /// <summary>
+    /// The tree on a tile, if any. Oaks grow on grass, never on a tile at the
+    /// island's edge, and cluster into groves where a slow noise field is high.
+    /// Like the terrain, this is a pure function of the seed.
+    /// </summary>
+    public Tree? TreeAt(int x, int y)
+    {
+        var kind = GetTile(x, y);
+        if (kind is not (TileKind.Grass or TileKind.GrassDark or TileKind.Flowers)) return null;
+
+        var (sx, sy) = SpawnTile;
+        if (System.Math.Abs(x - sx) <= SpawnClearing && System.Math.Abs(y - sy) <= SpawnClearing) return null;
+
+        float grove = ValueNoise.Fbm(Seed + 101, x / 9f, y / 9f, 2);
+        float chance = grove > 0.62f ? 0.45f : grove > 0.5f ? 0.12f : 0.025f;
+        if (Hash.Unit(Seed, x, y, salt: 20) >= chance) return null;
+
+        // Keep a full ring of ground around the trunk so trees never hang off cliffs.
+        if (!IsGround(x + 1, y) || !IsGround(x - 1, y) || !IsGround(x, y + 1) || !IsGround(x, y - 1)) return null;
+
+        float jx = (Hash.Unit(Seed, x, y, salt: 21) - 0.5f) * 6f;
+        float jy = (Hash.Unit(Seed, x, y, salt: 22) - 0.5f) * 6f;
+        float roll = Hash.Unit(Seed, x, y, salt: 23);
+        var size = roll < 0.3f ? TreeSize.Small : roll < 0.75f ? TreeSize.Medium : TreeSize.Tall;
+        return new Tree(x, y, (x + 0.5f) * TileSize + jx, (y + 0.5f) * TileSize + jy, size);
+    }
+
+    /// <summary>True if a body of the given radius at (px, py) would overlap a tree trunk.</summary>
+    public bool HitsTree(float px, float py, float radius)
+    {
+        int tx = (int)MathF.Floor(px / TileSize), ty = (int)MathF.Floor(py / TileSize);
+        float reach = radius + Tree.TrunkRadius;
+        for (int y = ty - 1; y <= ty + 1; y++)
+            for (int x = tx - 1; x <= tx + 1; x++)
+            {
+                if (TreeAt(x, y) is not { } t) continue;
+                float dx = px - t.X, dy = py - t.Y;
+                if (dx * dx + dy * dy < reach * reach) return true;
+            }
+        return false;
+    }
+
     /// <summary>Ground check for a point in world pixels.</summary>
     public bool IsGroundAtPixel(float px, float py)
         => IsGround((int)MathF.Floor(px / TileSize), (int)MathF.Floor(py / TileSize));

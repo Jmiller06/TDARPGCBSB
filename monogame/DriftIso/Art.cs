@@ -27,9 +27,16 @@ public sealed class Art : IDisposable
     public readonly Texture2D Light;
     public readonly Texture2D Cloud;
     public readonly Texture2D Lantern;
+    /// <summary>Oak trees by TreeSize (small, medium, tall). Trunk base at the bottom centre.</summary>
+    public readonly Texture2D[] Oaks;
+    public readonly Texture2D TreeShadow;
+
+    /// <summary>Sizes of the built-in oaks. Replacement PNGs can be any size; the base is assumed bottom centre.</summary>
+    public static readonly (int W, int H)[] OakSizes = { (32, 40), (42, 52), (52, 66) };
 
     public Art(GraphicsDevice gd)
     {
+        _gd = gd;
         Pixel = Make(gd, 1, 1, (_, _) => Color.White);
 
         int kinds = Enum.GetValues<TileKind>().Length;
@@ -73,12 +80,45 @@ public sealed class Art : IDisposable
             a = MathF.Round(a * 4f) / 4f;
             return new Color(1f, 1f, 1f) * a;
         });
+        Oaks = new Texture2D[3];
+        string[] oakFiles = { "oak_small.png", "oak_medium.png", "oak_tall.png" };
+        for (int i = 0; i < 3; i++)
+            Oaks[i] = TryLoad(oakFiles[i]) ?? MakeOak(gd, OakSizes[i].W, OakSizes[i].H, i);
+        TreeShadow = Make(gd, 28, 12, (x, y) =>
+        {
+            float dx = (x + 0.5f - 14f) / 14f, dy = (y + 0.5f - 6f) / 6f;
+            return dx * dx + dy * dy <= 1f ? new Color(0, 0, 0, 70) : Color.Transparent;
+        });
         Lantern = Make(gd, 4, 5, (x, y) =>
         {
             if (y == 0) return x is 1 or 2 ? new Color(60, 50, 40) : Color.Transparent;
             if (x == 0 || x == 3 || y == 4) return new Color(70, 55, 40);
             return new Color(255, 214, 120);
         });
+    }
+
+    readonly GraphicsDevice _gd;
+
+    /// <summary>
+    /// Folder checked for replacement art, next to the game's exe. Files that
+    /// exist there win over the built-in placeholders: oak_small.png,
+    /// oak_medium.png, oak_tall.png.
+    /// </summary>
+    public static string ArtFolder => System.IO.Path.Combine(AppContext.BaseDirectory, "art");
+
+    Texture2D? TryLoad(string name)
+    {
+        var path = System.IO.Path.Combine(ArtFolder, name);
+        if (!System.IO.File.Exists(path)) return null;
+        var tex = Texture2D.FromFile(_gd, path);
+        // PNGs have straight alpha; SpriteBatch expects premultiplied.
+        var data = new Color[tex.Width * tex.Height];
+        tex.GetData(data);
+        for (int i = 0; i < data.Length; i++)
+            data[i] = Color.FromNonPremultiplied(data[i].R, data[i].G, data[i].B, data[i].A);
+        tex.SetData(data);
+        Console.WriteLine($"[drift] using art/{name}");
+        return tex;
     }
 
     static Color TileColor(TileKind k) => k switch
@@ -187,6 +227,79 @@ public sealed class Art : IDisposable
         });
     }
 
+    /// <summary>
+    /// A simple pixel-art oak: a short trunk with a root flare under a round,
+    /// lumpy canopy built from overlapping blobs, lit from the upper left.
+    /// </summary>
+    static Texture2D MakeOak(GraphicsDevice gd, int w, int h, int variant)
+    {
+        float cx = w / 2f;
+        float baseY = h - 2;                       // trunk base
+        const float Tall = 1.12f;                   // canopy is a little taller than wide
+        float canopyR = w * 0.45f;
+        float canopyCY = canopyR * Tall + 1;        // canopy centre
+        float trunkTop = canopyCY + canopyR * 0.7f;
+        float trunkHalf = 1.5f + variant * 0.5f;
+
+        // Blobs that make up the canopy (centre x, centre y, radius).
+        var blobs = new System.Collections.Generic.List<(float X, float Y, float R)> { (cx, canopyCY, canopyR * 0.8f) };
+        int n = 7 + variant * 2;
+        for (int i = 0; i < n; i++)
+        {
+            float a = i / (float)n * MathF.Tau + variant;
+            float d = canopyR * (0.45f + 0.15f * Hash.Unit(variant, i, 0, 61));
+            float r = canopyR * (0.38f + 0.14f * Hash.Unit(variant, i, 0, 62));
+            blobs.Add((cx + MathF.Cos(a) * d, canopyCY + MathF.Sin(a) * d * Tall, r));
+        }
+
+        var leafDark = new Color(34, 78, 40); var leafMid = new Color(56, 112, 52);
+        var leafLight = new Color(86, 148, 64); var leafHi = new Color(126, 178, 82);
+        var bark = new Color(96, 66, 44); var barkDark = new Color(66, 44, 30);
+        var outline = new Color(22, 36, 24);
+
+        bool InCanopy(int x, int y, out float light)
+        {
+            light = -1f;
+            float px = x + 0.5f, py = y + 0.5f;
+            foreach (var b in blobs)
+            {
+                float dx = (px - b.X) / b.R, dy = (py - b.Y) / (b.R * Tall);
+                float dd = dx * dx + dy * dy;
+                if (dd > 1f) continue;
+                // Brighter towards each blob's upper left, and towards the canopy's top.
+                float l = (-dx - dy) * 0.5f * (1f - dd * 0.3f) + (canopyCY - py) / canopyR * 0.35f;
+                light = MathF.Max(light, l);
+            }
+            return light > -1f;
+        }
+
+        return Make(gd, w, h, (x, y) =>
+        {
+            if (InCanopy(x, y, out float l))
+            {
+                // Outline where a canopy pixel touches empty space.
+                if (!InCanopy(x - 1, y, out _) || !InCanopy(x + 1, y, out _) || !InCanopy(x, y - 1, out _) || !InCanopy(x, y + 1, out _))
+                    return outline;
+                l += (Hash.Unit(variant, x, y, 63) - 0.5f) * 0.25f;   // leafy dither
+                return l > 0.45f ? leafHi : l > 0.12f ? leafLight : l > -0.2f ? leafMid : leafDark;
+            }
+            float px = x + 0.5f;
+            if (y >= trunkTop - 2 && y <= baseY)
+            {
+                float flare = y > baseY - 3 ? (y - (baseY - 3)) * 0.8f : 0f;
+                float half = trunkHalf + flare;
+                float dx = px - cx;
+                if (MathF.Abs(dx) <= half + 1f)
+                {
+                    if (MathF.Abs(dx) > half) return outline;
+                    if (y == (int)baseY) return outline;
+                    return dx > half * 0.2f ? barkDark : bark;
+                }
+            }
+            return Color.Transparent;
+        });
+    }
+
     static Color Shade(Color c, float f) =>
         new((byte)Math.Clamp(c.R * f, 0, 255), (byte)Math.Clamp(c.G * f, 0, 255), (byte)Math.Clamp(c.B * f, 0, 255), c.A);
 
@@ -203,6 +316,8 @@ public sealed class Art : IDisposable
 
     public void Dispose()
     {
+        foreach (var t in Oaks) t.Dispose();
+        TreeShadow.Dispose();
         Pixel.Dispose(); Player.Dispose(); Shadow.Dispose(); Light.Dispose(); Cloud.Dispose(); Lantern.Dispose();
         foreach (var t in Tops) t?.Dispose();
         foreach (var t in LeftFaces) t.Dispose();

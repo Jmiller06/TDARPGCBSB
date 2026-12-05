@@ -10,6 +10,7 @@ does networking.
 | --- | --- |
 | ![Day](docs/day.png) | ![Night](docs/night-two-players.png) |
 | ![Zoomed out](docs/zoomed-out.png) | ![Falling](docs/falling.png) |
+| ![Oak groves](docs/trees.png) | |
 
 What's in it:
 
@@ -18,6 +19,9 @@ What's in it:
 - Walking (WASD, arrows or a gamepad stick). Up on the keyboard walks straight
   up the screen. Walk off an edge and you drop into the clouds, lose 15 HP and
   reappear at the last safe spot; at 0 HP you're sent back to the start island.
+- Oak trees in three heights, growing in groves on grass (never on edges or
+  near the spawn point). Trunks block movement and you slide around them;
+  a canopy turns see-through when someone is behind it.
 - An 8 minute day and night cycle with no sun. Nights are truly dark; every
   player carries a lantern that lights a pool of ground around them.
 - Host or join, 2 to 8 players, host-authoritative with client prediction.
@@ -121,8 +125,10 @@ Things worth knowing:
   library (LiteNetLib, reliable UDP), the fixed 30 Hz tick loop, a light map
   for night (a render target multiplied over the scene), text (a bitmap font,
   since there's no content pipeline yet), and the menu.
-- **Placeholder art** is generated in `Art.cs`. To use real art, load PNGs with
-  `Texture2D.FromFile` there and keep the sizes: tile tops are 32x16 diamonds,
-  cliff faces 16 px wide, the player 16x24 with feet at the bottom centre.
+- **Placeholder art** is generated in `Art.cs`. Trees can already be replaced
+  without code: drop `oak_small.png`, `oak_medium.png`, `oak_tall.png` into
+  `DriftIso/art/` (see the README there). For other art, load PNGs the same
+  way in `Art.cs` and keep the sizes: tile tops are 32x16 diamonds, cliff
+  faces 16 px wide, the player 16x24 with feet at the bottom centre.
 
 Run all tests from the `monogame` folder with `dotnet test`.

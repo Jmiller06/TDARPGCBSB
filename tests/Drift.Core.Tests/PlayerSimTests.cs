@@ -50,17 +50,19 @@ public class PlayerSimTests
     {
         var (world, s) = Spawn();
         int seq = 0;
-        // Walk east until we drop off the start island.
+        // Walk in a straight line, along a path no tree blocks, until we drop off the start island.
+        var (dx, dy) = ClearDirection(world, s);
         while (s.Mode == PlayerMode.Walking && seq < 1000)
-            PlayerSim.Step(ref s, new InputFrame(++seq, 1, 0), world);
+            PlayerSim.Step(ref s, new InputFrame(++seq, dx, dy), world);
 
         Assert.Equal(PlayerMode.Falling, s.Mode);
         Assert.False(world.IsGroundAtPixel(s.X, s.Y));
 
         // Input is ignored while falling.
-        float fx = s.X;
-        PlayerSim.Step(ref s, new InputFrame(++seq, -1, 0), world);
+        float fx = s.X, fy = s.Y;
+        PlayerSim.Step(ref s, new InputFrame(++seq, -dx, -dy), world);
         Assert.Equal(fx, s.X);
+        Assert.Equal(fy, s.Y);
 
         for (int i = 0; i < SimConfig.TicksPerSecond * 2; i++)
             PlayerSim.Step(ref s, new InputFrame(++seq, 0, 0), world);
@@ -68,6 +70,54 @@ public class PlayerSimTests
         Assert.Equal(PlayerMode.Walking, s.Mode);
         Assert.Equal(SimConfig.MaxHealth - SimConfig.FallDamage, s.Health);
         Assert.True(PlayerSim.IsSafeSpot(world, s.X, s.Y));
+    }
+
+    /// <summary>A compass direction from the spawn point to open sky with no trunk in the way.</summary>
+    static (float, float) ClearDirection(IslandWorld world, PlayerState s)
+    {
+        foreach (var (dx, dy) in new[] { (1f, 0f), (-1f, 0f), (0f, 1f), (0f, -1f) })
+        {
+            float x = s.X, y = s.Y;
+            bool blocked = false;
+            while (world.IsGroundAtPixel(x, y))
+            {
+                if (world.HitsTree(x, y, SimConfig.BodyRadius)) { blocked = true; break; }
+                x += dx; y += dy;
+            }
+            if (!blocked) return (dx, dy);
+        }
+        throw new System.InvalidOperationException("Every direction from spawn is blocked by trees.");
+    }
+
+    [Fact]
+    public void TreesBlockWalkingButYouSlideAlongThem()
+    {
+        var world = new IslandWorld(11);
+        var tree = FindTree(world);
+        // Stand just west of the trunk, slightly north of centre, and walk east into it.
+        var s = PlayerState.SpawnAt(tree.X - 12f, tree.Y - 2f);
+        for (int i = 0; i < 20; i++)
+            PlayerSim.Step(ref s, new InputFrame(i + 1, 1, 0), world);
+        Assert.False(world.HitsTree(s.X, s.Y, SimConfig.BodyRadius));
+        Assert.True(s.X < tree.X - Tree.TrunkRadius, "should not pass through the trunk");
+
+        // Walking diagonally into it slides around the side instead of stopping.
+        s = PlayerState.SpawnAt(tree.X - 12f, tree.Y - 2f);
+        float y0 = s.Y;
+        for (int i = 0; i < 20; i++)
+            PlayerSim.Step(ref s, new InputFrame(i + 1, 1, -1), world);
+        Assert.True(s.Y < y0 - 10f);
+    }
+
+    static Tree FindTree(IslandWorld world)
+    {
+        // A tree with open ground on its west side, so the test starts on solid land.
+        for (int y = -200; y < 200; y++)
+            for (int x = -200; x < 200; x++)
+                if (world.TreeAt(x, y) is { } t && world.IsGround(x - 1, y) && world.TreeAt(x - 1, y) == null
+                    && world.TreeAt(x - 1, y - 1) == null && world.TreeAt(x, y - 1) == null && world.TreeAt(x - 1, y + 1) == null)
+                    return t;
+        throw new System.InvalidOperationException("No tree found");
     }
 
     [Fact]
