@@ -7,11 +7,10 @@ using LiteNetLib.Utils;
 namespace Drift.Iso;
 
 /// <summary>
-/// Thin wrapper over LiteNetLib (reliable UDP), the MonoGame stand-in for
-/// Godot's ENet peer. It only moves byte messages; what they mean lives in
+/// Thin wrapper over LiteNetLib (reliable UDP). It only moves byte messages; what they mean lives in
 /// GameSession and in Drift.Core's Snapshot format.
 ///
-/// Peer ids match the Godot prototype's convention: the host is 1, and each
+/// Peer ids: the host is 1, and each
 /// joining player gets a number from 2 upward.
 /// </summary>
 public sealed class NetLink : IDisposable

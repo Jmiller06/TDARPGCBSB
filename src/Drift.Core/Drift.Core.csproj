@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Engine-agnostic game rules. No Godot types allowed in here, so this
+  <!-- Engine-agnostic game rules. No engine (MonoGame) types allowed in here, so this
        project can be unit tested on its own and could move to another engine. -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>

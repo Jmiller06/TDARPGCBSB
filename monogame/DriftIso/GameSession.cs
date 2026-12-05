@@ -12,8 +12,7 @@ using Microsoft.Xna.Framework;
 namespace Drift.Iso;
 
 /// <summary>
-/// One running world, as host or client. A line-for-line port of the Godot
-/// prototype's GameSession: the rules (PlayerSim, ClientPrediction,
+/// One running world, as host or client. The rules (PlayerSim, ClientPrediction,
 /// HostInputQueue, Snapshot) are the shared Drift.Core code, and only the
 /// transport and timing are MonoGame/LiteNetLib specific.
 ///

@@ -9,7 +9,7 @@ public readonly record struct PlayerSnapshot(int PeerId, int LastInputSeq, Playe
 
 /// <summary>
 /// The host's view of the world for one tick, sent to every client.
-/// Kept engine-agnostic: Godot only carries the bytes.
+/// Kept engine-agnostic: the game only carries the bytes.
 /// </summary>
 public sealed class Snapshot
 {

@@ -4,7 +4,7 @@ using System.Globalization;
 namespace Drift.Iso;
 
 /// <summary>
-/// Command-line options, the same set as the Godot prototype:
+/// Command-line options, for example:
 ///   dotnet run -- --host --seed=42
 ///   --host                 start hosting right away
 ///   --join=127.0.0.1       join a host right away

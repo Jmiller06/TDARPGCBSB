@@ -1,22 +1,17 @@
 # The Drift, isometric prototype (MonoGame)
 
-An alternate take on Milestone 0, built to compare against the Godot 4
-top-down prototype in the rest of this repository. Same game, same rules,
-different engine and camera:
-
-- **Isometric** view (2:1 diamond tiles) instead of top-down 3/4.
-- **MonoGame 3.8 (DesktopGL)** instead of Godot. Plain C#, plain `dotnet run`.
-- **Shared rules.** It uses the exact same `src/Drift.Core` project as the Godot
-  version (world generation, movement, falling, day/night, snapshots, client
-  prediction). Only drawing, input and networking are new, so the comparison is
-  about engine and camera, not about the rules.
+The Milestone 0 prototype: MonoGame 3.8 (DesktopGL), isometric view (2:1
+diamond tiles), plain C# and plain `dotnet run`. Game rules (world generation,
+movement, falling, day/night, snapshots, client prediction) live in the
+engine-free `src/Drift.Core` project; this folder only draws, reads input and
+does networking.
 
 | Day | Night, two players |
 | --- | --- |
 | ![Day](docs/day.png) | ![Night](docs/night-two-players.png) |
 | ![Zoomed out](docs/zoomed-out.png) | ![Falling](docs/falling.png) |
 
-What's in it, same as the Godot prototype:
+What's in it:
 
 - An endless seeded sky of floating islands, with cliff faces hanging under
   their front edges and two layers of cloud sea drifting far below.
@@ -29,8 +24,7 @@ What's in it, same as the Godot prototype:
 
 ## Run it on Windows
 
-You need the **.NET 8 SDK** once (skip if you already set it up for the Godot
-version): <https://dotnet.microsoft.com/download/dotnet/8.0>, the **SDK** for
+You need the **.NET 8 SDK** once: <https://dotnet.microsoft.com/download/dotnet/8.0>, the **SDK** for
 Windows x64. A newer SDK (9 or 10) also works. Nothing else: MonoGame comes
 from NuGet automatically and there is no content pipeline to install.
 
@@ -75,9 +69,6 @@ dotnet run --no-build -- --join=127.0.0.1
 - To hand friends a build: `dotnet publish -c Release -r win-x64 --self-contained`
   and zip the `bin\Release\net8.0\win-x64\publish` folder. They don't need .NET.
 
-This version and the Godot version can't play together (different network
-libraries), but they generate the same islands from the same seed.
-
 ### Controls
 
 | Key | Does |
@@ -91,7 +82,7 @@ libraries), but they generate the same islands from the same seed.
 
 ### Command-line options
 
-Same as the Godot version, after `--`: `--host`, `--join=IP`, `--port=7777`,
+After `--`: `--host`, `--join=IP`, `--port=7777`,
 `--seed=N`, `--time=0.5` (0 midnight, 0.5 noon), `--zoom=0.5`, `--bot` or
 `--bot=edge`, `--log`, `--quit-after=SECONDS`, `--screenshot=PATH`, plus
 `--windowed=1600x900`. Example: `dotnet run -- --host --seed=42 --time=0.9`.
@@ -104,7 +95,7 @@ monogame/
   DriftIso/
     Program.cs          Entry point
     DriftGame.cs        MonoGame Game: menu, render targets, lighting, HUD
-    GameSession.cs      Host/client loop (port of the Godot GameSession)
+    GameSession.cs      Host/client loop
     NetLink.cs          LiteNetLib wrapper: host, join, send bytes
     WorldRenderer.cs    Sky, cloud sea, islands and players in draw order
     Iso.cs              The isometric projection and input mapping
@@ -112,22 +103,21 @@ monogame/
     Art.cs              Placeholder textures, drawn in code at startup
     PixelFont.cs        Tiny built-in 5x7 font
   DriftIso.Tests/       Tests for the projection maths
-../src/Drift.Core       Shared game rules (unchanged)
+../src/Drift.Core       Shared game rules
 ```
 
-Things worth knowing when comparing the two:
+Things worth knowing:
 
 - **Isometric is only a projection.** The world is still the core's square tile
   grid; `Iso.ToScreen` turns it into diamonds and `Iso.ScreenDirToWorld` turns
-  "up on the keyboard" into a world direction, so the same `PlayerSim` drives
-  both versions.
+  "up on the keyboard" into a world direction for `PlayerSim`.
 - **Draw order** is the main extra cost of isometric. `WorldRenderer` draws
   tiles one diagonal at a time, back to front, and slots each player in just
   in front of the diagonal under their feet, so nearer cliffs hide players
   behind them (including someone falling off the far side of an island).
   Taller things later (trees, walls, buildings) will need the same sorting,
   and art for them must be drawn in isometric too.
-- **What MonoGame needed by hand** that Godot gave for free: the networking
+- **Built by hand** (no engine editor): the networking
   library (LiteNetLib, reliable UDP), the fixed 30 Hz tick loop, a light map
   for night (a render target multiplied over the scene), text (a bitmap font,
   since there's no content pipeline yet), and the menu.
