@@ -41,7 +41,8 @@ What's in it:
   the top block, an acorn plants, a log stacks a block (one per press). With
   the mouse off the world (or on a gamepad), tools act on what you face.
 - **Building.** Select Oak Logs, select a hex and click or press **E** to
-  stack a hex log block on it.
+  stack a hex log block on it. Logs are half a tile wide (about a tree
+  trunk's girth) and one level tall, so stacks read as pillars.
 - **Simple Axe.** Everyone starts with one. Use it facing a tree (E or
   left click) to chop: small oaks take 3 hits, medium 4, tall 5. A felled oak
   gives 2, 3 or 5 Oak Logs by height, plus one Oak Acorn.

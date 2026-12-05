@@ -40,8 +40,14 @@ public sealed class Art : IDisposable
     public const int LevelPx = 12;
     /// <summary>One level of wall under a hex's lower-left / lower-right edge, by WallKind. 16 x (5 + LevelPx).</summary>
     public readonly Texture2D[] WallLeft, WallRight;
-    /// <summary>Top of a placed oak log block: a hex of end grain. 32x20.</summary>
+    /// <summary>
+    /// Placed oak log blocks are half a tile wide (about a trunk's girth) and one level tall:
+    /// a 16x10 hex of end grain on top, 8 px bark walls under its lower edges.
+    /// </summary>
+    public const int LogW = 16, LogH = 10;
     public readonly Texture2D LogTop;
+    /// <summary>One level of log bark under the log top's lower-left / lower-right edge. 8 x (3 + LevelPx).</summary>
+    public readonly Texture2D LogWallLeft, LogWallRight;
     /// <summary>A planted acorn, 12x14, base at bottom centre.</summary>
     public readonly Texture2D Sapling;
     /// <summary>32x20 hex outline for the tile you're aiming at.</summary>
@@ -114,6 +120,8 @@ public sealed class Art : IDisposable
             WallRight[k] = MakeWall(gd, false, (WallKind)k);
         }
         LogTop = TryLoad("block_oak_log_top.png") ?? MakeLogTop(gd);
+        LogWallLeft = MakeLogWall(gd, true);
+        LogWallRight = MakeLogWall(gd, false);
         Icons[ItemId.SimpleAxe] = TryLoad("icon_simple_axe.png") ?? MakeAxeIcon(gd);
         Icons[ItemId.OakLog] = TryLoad("icon_oak_log.png") ?? MakeLogIcon(gd);
         Icons[ItemId.OakAcorn] = TryLoad("icon_oak_acorn.png") ?? MakeAcornIcon(gd);
@@ -386,19 +394,37 @@ public sealed class Art : IDisposable
         });
     }
 
-    /// <summary>End grain: light wood with hexagonal growth rings and a bark rim.</summary>
-    static Texture2D MakeLogTop(GraphicsDevice gd) => Make(gd, Iso.HexW, Iso.HexH, (x, y) =>
+    /// <summary>End grain: light wood with hexagonal growth rings and a bark rim. 16x10.</summary>
+    static Texture2D MakeLogTop(GraphicsDevice gd) => Make(gd, LogW, LogH, (x, y) =>
     {
-        if (!InHex(x, y, 0.75f)) return Color.Transparent;
-        float dx = MathF.Abs(x + 0.5f - 16f) / 16f, dy = MathF.Abs(y + 0.5f - 10f) / 10f;
+        float dx = MathF.Abs(x + 0.5f - LogW / 2f) / (LogW / 2f), dy = MathF.Abs(y + 0.5f - LogH / 2f) / (LogH / 2f);
         float n = MathF.Max(dx, dy + dx * 0.5f);   // 0 at the centre, 1 on the hex's edge: rings are hexes
-        if (n > 0.86f) return new Color(96, 66, 42);                    // bark rim
+        if (n > 1.04f) return Color.Transparent;
+        if (n > 0.78f) return new Color(96, 66, 42);                    // bark rim
         var wood = new Color(206, 164, 104);
-        int ring = (int)(n * 7f);
-        if (MathF.Abs(n * 7f - ring - 0.5f) > 0.38f && ring > 0) wood = new Color(176, 132, 80);
-        if (n < 0.12f) wood = new Color(160, 116, 68);                  // pith
-        return Shade(wood, 1f - 0.08f * (y / 20f));
+        if (n > 0.38f && n < 0.56f) wood = new Color(176, 132, 80);     // one growth ring
+        if (n < 0.16f) wood = new Color(160, 116, 68);                  // pith
+        return Shade(wood, 1f - 0.08f * (y / (float)LogH));
     });
+
+    /// <summary>Bark for one level of a half-width log, under the top's lower-left or lower-right edge.</summary>
+    static Texture2D MakeLogWall(GraphicsDevice gd, bool left)
+    {
+        float light = left ? 0.80f : 0.62f;
+        const int w = LogW / 2;
+        float slope = (LogH / 4f) / w;   // same edge slope as a full hex
+        return Make(gd, w, 3 + LevelPx, (x, y) =>
+        {
+            float top = left ? x * slope : LogH / 4f - (x + 1) * slope;
+            float ry = y - top;
+            if (ry < 0 || ry >= LevelPx) return Color.Transparent;
+            var c = (x % 3 == 1) ? new Color(84, 58, 38) : new Color(110, 78, 50);
+            if (ry >= LevelPx - 1) c = new Color(56, 38, 26);   // seam between stacked logs
+            if (ry < 1) c = new Color(150, 112, 70);
+            if (Hash.Unit(7, x, y, left ? 33 : 34) < 0.15f) c = Shade(c, 0.88f);
+            return Shade(c, light);
+        });
+    }
 
     static readonly Color Ink = new(28, 24, 30);
 
@@ -513,7 +539,7 @@ public sealed class Art : IDisposable
     {
         foreach (var t in Oaks) t.Dispose();
         foreach (var t in Icons.Values) t.Dispose();
-        Sapling.Dispose(); TileOutline.Dispose(); LogTop.Dispose();
+        Sapling.Dispose(); TileOutline.Dispose(); LogTop.Dispose(); LogWallLeft.Dispose(); LogWallRight.Dispose();
         foreach (var t in WallLeft) t.Dispose();
         foreach (var t in WallRight) t.Dispose();
         TreeShadow.Dispose();

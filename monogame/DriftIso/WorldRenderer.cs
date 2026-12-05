@@ -232,39 +232,43 @@ public sealed class WorldRenderer
 
     /// <summary>
     /// One hex column: walls under its two lower edges wherever the neighbour
-    /// there is lower (level by level: grass lip, dirt, or placed logs), the
-    /// rocky island underside where the neighbour is open sky, then its top.
+    /// there is lower (grass lip or dirt), the rocky island underside where the
+    /// neighbour is open sky, then its top. Placed logs stand on that top as a
+    /// half-width hex pillar, about as thick as a tree trunk.
     /// </summary>
     void DrawTile(SpriteBatch sb, int tx, int ty, TileKind kind)
     {
         var c = Iso.HexCenter(tx, ty);
         int nat = _tiles.NaturalHeight(tx, ty);
-        var blocks = _world.Edits.BlocksAt(tx, ty);
-        int top = nat + blocks.Count;
 
-        DrawWalls(sb, c, tx - 1, ty + 1, left: true, nat, top, tx, ty);   // south-west edge
-        DrawWalls(sb, c, tx, ty + 1, left: false, nat, top, tx, ty);      // south-east edge
+        DrawWalls(sb, c, tx - 1, ty + 1, left: true, nat, tx, ty);   // south-west edge
+        DrawWalls(sb, c, tx, ty + 1, left: false, nat, tx, ty);      // south-east edge
 
-        var topPos = new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - top * Art.LevelPx);
-        if (blocks.Count > 0)
-            sb.Draw(_art.LogTop, topPos, Color.White);
-        else
+        int variant = (int)(Hash.Mix(_world.Seed, tx, ty, 5) % Art.TileVariants);
+        sb.Draw(_art.Tops[(int)kind, variant], new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - nat * Art.LevelPx), Color.White);
+
+        int logs = _world.Edits.BlockCount(tx, ty);
+        if (logs == 0) return;
+        const float edge = Art.LogH / 4f;   // side corners sit a quarter of the height below the centre
+        for (int level = nat; level < nat + logs; level++)
         {
-            int variant = (int)(Hash.Mix(_world.Seed, tx, ty, 5) % Art.TileVariants);
-            sb.Draw(_art.Tops[(int)kind, variant], topPos, Color.White);
+            float y = c.Y + edge - (level + 1) * Art.LevelPx;
+            sb.Draw(_art.LogWallLeft, new Vector2(c.X - Art.LogW / 2, MathF.Round(y)), Color.White);
+            sb.Draw(_art.LogWallRight, new Vector2(c.X, MathF.Round(y)), Color.White);
         }
+        int top = nat + logs;
+        sb.Draw(_art.LogTop, new Vector2(c.X - Art.LogW / 2, c.Y - Art.LogH / 2 - top * Art.LevelPx), Color.White);
     }
 
-    void DrawWalls(SpriteBatch sb, Vector2 c, int nq, int nr, bool left, int nat, int top, int tx, int ty)
+    void DrawWalls(SpriteBatch sb, Vector2 c, int nq, int nr, bool left, int nat, int tx, int ty)
     {
-        int ntop = _tiles.ColumnTop(nq, nr);
-        bool sky = ntop == IslandWorld.NoGround;
-        int from = sky ? 0 : Math.Max(ntop, 0);
+        bool sky = _tiles.ColumnTop(nq, nr) == IslandWorld.NoGround;
+        int from = sky ? 0 : Math.Max(_tiles.NaturalHeight(nq, nr), 0);   // logs don't fill a hex, so they hide no wall
         float x = left ? c.X - Iso.HexW / 2 : c.X;
         var tex = left ? _art.WallLeft : _art.WallRight;
-        for (int level = from; level < top; level++)
+        for (int level = from; level < nat; level++)
         {
-            var kind = level >= nat ? WallKind.LogBark : level == nat - 1 ? WallKind.GrassTop : WallKind.Dirt;
+            var kind = level == nat - 1 ? WallKind.GrassTop : WallKind.Dirt;
             sb.Draw(tex[(int)kind], new Vector2(x, c.Y + 5 - (level + 1) * Art.LevelPx), Color.White);
         }
         if (sky)
