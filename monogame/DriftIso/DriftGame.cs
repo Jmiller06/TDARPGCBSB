@@ -164,7 +164,7 @@ public sealed class DriftGame : Game
             {
                 if (Pressed(keys, Keys.F3)) _debug = !_debug;
                 if (Pressed(keys, Keys.Z)) _zoom = _zoom < 1f ? 1f : 0.5f;
-                var m = WindowToView(mouse.Position);
+                var m = _options.FakeMouse is { } fm ? new Point(fm[Math.Min(_fakeClicks, fm.Count - 1)].X, fm[Math.Min(_fakeClicks, fm.Count - 1)].Y) : WindowToView(mouse.Position);
                 ui.Update(_session.MyInventory, k => Pressed(keys, k), IsActive ? mouse : _prevMouse, _prevMouse, m);
 
                 _botJump = false;
@@ -172,18 +172,22 @@ public sealed class DriftGame : Game
                 bool jump = keys.IsKeyDown(Keys.Space) || pad.IsButtonDown(Buttons.A) || _botJump;
                 _session.Update(dt, move, jump, fastTime: keys.IsKeyDown(Keys.T));
 
-                // Selected tile: the hex column under the mouse, if it's in reach (3 hexes, 3 levels).
-                // Shown for every item; E or click acts on it. Without one (mouse off the world, gamepad),
-                // tools fall back to whatever the player is facing.
+                // Selected face: the top or side of the ground or a block under the mouse, if it's in
+                // reach (3 hexes, 3 levels). Shown for every item; E or click acts on it (blocks go
+                // against it). Without one (mouse off the world, gamepad), tools act on what you face.
+                if (_options.StartLogs > 0 && _options.Bot == null && _session.MyInventory.Has(ItemId.OakLog) && ui.Toolbar.SelectedItem != ItemId.OakLog)
+                { ui.Toolbar.Assign(2, ItemId.OakLog); ui.Toolbar.Selected = 2; }
                 var item = ui.Toolbar.SelectedItem;
                 bool placing = item != ItemId.None && ItemCatalog.Get(item).Places != BlockKind.None;
                 bool overUi = ui.MouseOverUi(m);
                 if (_options.Bot != "build")
-                    _placeTarget = _options.Bot == null && IsActive && !overUi ? HoveredColumn(m) : null;
+                    _placeTarget = (_options.Bot == null && IsActive || _options.FakeMouse != null) && !overUi ? HoveredFace(m) : null;
 
                 // Interact with the selected item: E, or left click on the world (not on the UI).
                 bool clickHeld = IsActive && mouse.LeftButton == ButtonState.Pressed && !overUi;
                 bool clickPressed = clickHeld && _prevMouse.LeftButton == ButtonState.Released;
+                if (_options.ClickEvery > 0 && _elapsed - _lastFakeClick >= _options.ClickEvery && _elapsed > 1.5)
+                { _lastFakeClick = _elapsed; clickPressed = clickHeld = true; _fakeClicks++; }
                 // Blocks: one per press, so a held button doesn't build a tower by accident. Tools: keep going while held.
                 bool act = placing ? Pressed(keys, Keys.E) || clickPressed || _botWantsUse
                                    : keys.IsKeyDown(Keys.E) || clickHeld || _botWantsUse;
@@ -191,7 +195,7 @@ public sealed class DriftGame : Game
                 {
                     if (_placeTarget is { } pt)
                     {
-                        if (WouldActHere(item, pt)) _session.UseItemAt(item, pt.Q, pt.R);
+                        if (WouldActHere(item, pt)) _session.UseItemAt(item, pt);
                     }
                     else if (!placing) _session.UseItem(item);
                 }
@@ -204,7 +208,12 @@ public sealed class DriftGame : Game
         if (_options.Log && _session != null)
         {
             _logTimer += dt;
-            if (_logTimer >= 1.0) { _logTimer = 0; Console.WriteLine(_session.LogLine(_elapsed)); }
+            if (_logTimer >= 1.0)
+            {
+                _logTimer = 0;
+                Console.WriteLine(_session.LogLine(_elapsed));
+                if (_placeTarget is { } lp) Console.WriteLine($"[drift] selected {lp} -> {lp.PlaceCell}");
+            }
         }
 
         _prevKeys = keys;
@@ -221,36 +230,30 @@ public sealed class DriftGame : Game
 
     bool _screenshotPending;
     bool _botWantsUse, _botJump, _building;
-    (int Q, int R)? _placeTarget;
+    double _lastFakeClick;
+    int _fakeClicks;
+    Pick? _placeTarget;
 
-    /// <summary>The column under the mouse, among those within reach to build on.</summary>
-    (int Q, int R)? HoveredColumn(Point mouseView)
+    /// <summary>The face under the mouse, among those within reach.</summary>
+    Pick? HoveredFace(Point mouseView)
     {
         if (_renderer == null || _session?.World is not { } world || _session.MyState is not { Mode: PlayerMode.Walking } s) return null;
-        return _renderer.PickColumn(mouseView.ToVector2(), Reachable(world, s));
+        return _renderer.PickFace(mouseView.ToVector2(), Nearby(s), p => ItemUse.InReach(world, s, p));
     }
 
-    /// <summary>Hexes within building range: PlaceRange steps away and PlaceRange levels up or down.</summary>
-    static System.Collections.Generic.IEnumerable<(int Q, int R)> Reachable(IslandWorld world, PlayerState s)
+    /// <summary>Hexes within PlaceRange steps of the player (sky ones too: blocks can hang out there).</summary>
+    static System.Collections.Generic.IEnumerable<(int Q, int R)> Nearby(PlayerState s)
     {
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
         int n = SimConfig.PlaceRange;
         for (int r = pr - n; r <= pr + n; r++)
             for (int q = pq - n; q <= pq + n; q++)
-            {
-                if (Hex.Distance(q, r, pq, pr) > n) continue;
-                int top = world.ColumnTop(q, r);
-                if (top == IslandWorld.NoGround || MathF.Abs(top - s.Z) > n) continue;
-                yield return (q, r);
-            }
+                if (Hex.Distance(q, r, pq, pr) <= n) yield return (q, r);
     }
 
-    bool WouldActHere(ItemId item, (int Q, int R) t) =>
+    bool WouldActHere(ItemId item, Pick p) =>
         _session?.World is { } w && _session.MyState is { } s && _session.MyInventory.Has(item)
-        && ItemUse.WouldActAt(w, item, s, t.Q, t.R, _session.AllPlayers());
-
-    bool CanPlaceHere((int Q, int R) t) =>
-        _session?.World is { } w && _session.MyState is { } s && ItemUse.CanPlaceAt(w, s, t.Q, t.R, _session.AllPlayers());
+        && ItemUse.WouldActAt(w, item, s, p, _session.AllPlayers());
 
     /// <summary>
     /// Test bot (--bot=chop): walks to the nearest tree, chops it down, plants
@@ -269,10 +272,18 @@ public sealed class DriftGame : Game
             ui.Toolbar.Assign(2, ItemId.OakLog);
             ui.Toolbar.Selected = 2;
             _placeTarget = null;
-            foreach (var c in Reachable(world, s))
-                if (Hex.Distance(c.Q, c.R, Hex.FromPixel(s.X, s.Y).Q, Hex.FromPixel(s.X, s.Y).R) == 2 && CanPlaceHere(c)
-                    && (c.Q + c.R * 3) % 4 == 0 && world.ColumnTop(c.Q, c.R) < 3)
-                { _placeTarget = c; break; }
+            var (sq, sr) = Hex.FromPixel(s.X, s.Y);
+            foreach (var c in Nearby(s))
+            {
+                int top = world.ColumnTop(c.Q, c.R);
+                if (top == IslandWorld.NoGround) continue;
+                // Build a beam off the side of a 3-high post, else stack posts.
+                var side = new Pick(c.Q, c.R, 2, 0);
+                if (world.Edits.BlockAt(c.Q, c.R, 2) != BlockKind.None && WouldActHere(ItemId.OakLog, side)) { _placeTarget = side; break; }
+                var onTop = new Pick(c.Q, c.R, top - 1);
+                if (Hex.Distance(c.Q, c.R, sq, sr) == 2 && (c.Q + c.R * 3) % 4 == 0 && top < 3 && WouldActHere(ItemId.OakLog, onTop))
+                { _placeTarget = onTop; break; }
+            }
             _botWantsUse = _placeTarget != null;
             _botJump = ((int)(_elapsed * 2)) % 3 == 0;
             return Vector2.Zero;
@@ -405,29 +416,35 @@ public sealed class DriftGame : Game
     }
 
     /// <summary>
-    /// The tile to outline. With the mouse over a hex in reach: that hex, green if the selected
-    /// item would do something there, red if a block or acorn can't go there, pale otherwise.
-    /// Without one: what the selected tool would hit in front of the player.
+    /// The face to outline. With the mouse over one in reach: that face, green
+    /// if the selected item would do something there, red if a block or acorn
+    /// can't go there, pale otherwise; holding blocks also shows a see-through
+    /// log where it would go. Without one: what the selected tool would hit in
+    /// front of the player.
     /// </summary>
-    (int X, int Y, Color Color)? AimTarget(GameSession session, IslandWorld world)
+    (Pick Pick, Color Color, bool Ghost)? AimTarget(GameSession session, IslandWorld world)
     {
         if (_ui == null || session.MyState is not { Mode: PlayerMode.Walking } s) return null;
         var item = _ui.Toolbar.SelectedItem;
+        bool placing = item != ItemId.None && ItemCatalog.Get(item).Places != BlockKind.None;
         if (_placeTarget is { } pt)
         {
-            if (WouldActHere(item, pt)) return (pt.Q, pt.R, new Color(140, 255, 140));
-            bool puts = item == ItemId.OakAcorn || (item != ItemId.None && ItemCatalog.Get(item).Places != BlockKind.None);
-            return (pt.Q, pt.R, puts && session.MyInventory.Has(item) ? new Color(255, 110, 110) : new Color(255, 255, 255, 160));
+            bool has = session.MyInventory.Has(item);
+            if (WouldActHere(item, pt)) return (pt, new Color(140, 255, 140), placing);
+            bool puts = item == ItemId.OakAcorn || placing;
+            return (pt, puts && has ? new Color(255, 110, 110) : new Color(255, 255, 255, 160), false);
         }
         switch (item)
         {
             case ItemId.SimpleAxe:
-                if (ItemUse.ChopTarget(world, s) is { } t) return (t.TileX, t.TileY, new Color(255, 240, 200));
-                var (bq, br) = ItemUse.PlantTile(s);
-                return world.Edits.BlockCount(bq, br) > 0 ? (bq, br, new Color(255, 190, 120)) : null;
+                if (ItemUse.ChopTarget(world, s) is { } t)
+                    return (new Pick(t.TileX, t.TileY, world.NaturalHeight(t.TileX, t.TileY) - 1), new Color(255, 240, 200), false);
+                return null;
             case ItemId.OakAcorn when session.MyInventory.Has(ItemId.OakAcorn):
                 var (x, y) = ItemUse.PlantTile(s);
-                return (x, y, world.CanPlantAt(x, y) ? new Color(140, 255, 140) : new Color(255, 110, 110));
+                int nat = world.NaturalHeight(x, y);
+                if (nat == IslandWorld.NoGround) return null;
+                return (new Pick(x, y, nat - 1), world.CanPlantAt(x, y) ? new Color(140, 255, 140) : new Color(255, 110, 110), false);
             default:
                 return null;
         }

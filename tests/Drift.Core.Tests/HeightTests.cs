@@ -91,24 +91,81 @@ public class HeightTests
         inv.Add(ItemId.OakLog, 10);
         var edits = new List<EditOp>();
         var players = new[] { s };
+        UseOutcome Put(int dq, int level, Inventory? i = null, ItemId item = ItemId.OakLog) =>
+            ItemUse.Place(world, item, s, i ?? inv, q + dq, r, level, players, edits).Outcome;
 
-        // Not on your own hex, not more than 3 away.
-        Assert.Equal(UseOutcome.Nothing, ItemUse.Place(world, ItemId.OakLog, s, inv, q, r, players, edits).Outcome);
-        Assert.Equal(UseOutcome.Nothing, ItemUse.Place(world, ItemId.OakLog, s, inv, q + 4, r, players, edits).Outcome);
-        Assert.Equal(UseOutcome.Placed, ItemUse.Place(world, ItemId.OakLog, s, inv, q + 3, r, players, edits).Outcome);
+        // Not inside yourself, not more than 3 away.
+        Assert.Equal(UseOutcome.Nothing, Put(0, 0));
+        Assert.Equal(UseOutcome.Nothing, Put(4, 0));
+        Assert.Equal(UseOutcome.Placed, Put(3, 0));
         Assert.Equal(9, inv.Count(ItemId.OakLog));
 
-        // You can build on any column whose top is within 3 levels of you,
-        // so from the ground a stack can reach 4 high.
-        for (int i = 0; i < 4; i++)
-            Assert.Equal(UseOutcome.Placed, ItemUse.Place(world, ItemId.OakLog, s, inv, q + 2, r, players, edits).Outcome);
+        // Up to 3 levels above your feet, so from the ground a stack can reach 4 high.
+        for (int level = 0; level < 4; level++) Assert.Equal(UseOutcome.Placed, Put(2, level));
         Assert.Equal(4, world.ColumnTop(q + 2, r));
-        Assert.Equal(UseOutcome.Nothing, ItemUse.Place(world, ItemId.OakLog, s, inv, q + 2, r, players, edits).Outcome);
+        Assert.Equal(UseOutcome.Nothing, Put(2, 4));
 
-        // Not into the sky, and only with logs in hand.
-        var empty = new Inventory();
-        Assert.Equal(UseOutcome.Nothing, ItemUse.Place(world, ItemId.OakLog, s, empty, q + 1, r, players, edits).Outcome);
-        Assert.Equal(UseOutcome.Nothing, ItemUse.Place(world, ItemId.SimpleAxe, s, inv, q + 1, r, players, edits).Outcome);
+        // Blocks need something to rest against: not floating free, but beside another block is fine.
+        Assert.Equal(UseOutcome.Placed, Put(1, 3));
+        Assert.Equal(BlockKind.OakLog, world.Edits.BlockAt(q + 1, r, 3));
+        Assert.Equal(UseOutcome.Nothing, ItemUse.Place(world, ItemId.OakLog, s, inv, q - 2, r - 1, 2, players, edits).Outcome);
+
+        // Only with logs in hand.
+        Assert.Equal(UseOutcome.Nothing, Put(1, 0, new Inventory()));
+        Assert.Equal(UseOutcome.Nothing, Put(1, 0, item: ItemId.SimpleAxe));
+    }
+
+    [Fact]
+    public void ABridgeCanGoOutOverTheSkyAndBeWalkedOn()
+    {
+        var world = new IslandWorld(11);
+        var (sq, sr) = world.SpawnTile;
+        // Walk east along the spawn row to the island's edge.
+        int q = sq;
+        while (world.IsGround(q + 1, sr)) q++;
+        var (ex, ey) = Hex.Center(q, sr);
+        var s = PlayerState.SpawnAt(ex, ey);
+        s.Z = world.NaturalHeight(q, sr);
+        int h = (int)s.Z;
+        var inv = new Inventory();
+        inv.Add(ItemId.OakLog, 10);
+        var edits = new List<EditOp>();
+
+        // Against the island's side, out over the sky: its top is flush with the ground.
+        var pick = new Pick(q, sr, h - 1, Side: 0);   // east side of the ground cell
+        Assert.True(ItemUse.WouldActAt(world, ItemId.OakLog, s, pick, new[] { s }));
+        Assert.Equal(UseOutcome.Placed, ItemUse.UseAt(world, ItemId.OakLog, s, inv, pick, 0, 1, new[] { s }, edits).Outcome);
+        Assert.Equal(UseOutcome.Placed, ItemUse.UseAt(world, ItemId.OakLog, s, inv, new Pick(q + 1, sr, h - 1, 0), 0, 1, new[] { s }, edits).Outcome);
+        Assert.False(world.IsGround(q + 2, sr));
+        Assert.Equal(h, world.ColumnTop(q + 2, sr));
+
+        // Walk out onto it: you don't fall.
+        var (endX, _) = Hex.Center(q + 2, sr);
+        for (int i = 0; i < 60 && s.X < endX; i++) PlayerSim.Step(ref s, new InputFrame(i + 1, 1, 0), world);
+        Assert.Equal(PlayerMode.Walking, s.Mode);
+        Assert.Equal((q + 2, sr), Hex.FromPixel(s.X, s.Y));
+        Assert.Equal((float)h, s.Z);
+        // Keep going past the end: you do.
+        bool fell = false;
+        for (int i = 0; i < 40 && !fell; i++) { PlayerSim.Step(ref s, new InputFrame(200 + i, 1, 0), world); fell = s.Mode == PlayerMode.Falling; }
+        Assert.True(fell);
+    }
+
+    [Fact]
+    public void YouCanWalkUnderABlockWithRoomButNotALowOne()
+    {
+        var (world, s) = AtSpawn();
+        var (q, r) = world.SpawnTile;
+        // A beam at level 2 (two levels of headroom) to the east; a beam at level 1 to the west.
+        world.Edits.Apply(new EditOp(EditKind.PlaceBlock, q + 1, r, Data: (byte)BlockKind.OakLog, Level: 2));
+        world.Edits.Apply(new EditOp(EditKind.PlaceBlock, q - 1, r, Data: (byte)BlockKind.OakLog, Level: 1));
+        var start = s;
+        var (cx, _) = Hex.Center(q, r);
+        Run(ref s, world, 15, mx: 1);
+        Assert.True(s.X > cx + Hex.Width, "should pass under the high beam");
+        s = start;
+        Run(ref s, world, 15, mx: -1);
+        Assert.Equal((q, r), Hex.FromPixel(s.X, s.Y));
     }
 
     [Fact]
@@ -138,15 +195,15 @@ public class HeightTests
         world.Edits.Apply(new EditOp(EditKind.PlaceBlock, q - 2, r + 1, Data: (byte)BlockKind.OakLog));
 
         // The axe takes a block back from a selected hex, whichever way you face.
-        Assert.True(ItemUse.WouldActAt(world, ItemId.SimpleAxe, s, q - 2, r + 1, players));
-        Assert.Equal(UseOutcome.TookBlock, ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, q - 2, r + 1, 0, 1, players, edits).Outcome);
+        Assert.True(ItemUse.WouldActAt(world, ItemId.SimpleAxe, s, new Pick(q - 2, r + 1, 0), players));
+        Assert.Equal(UseOutcome.TookBlock, ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, new Pick(q - 2, r + 1, 0), 0, 1, players, edits).Outcome);
         Assert.Equal(1, inv.Count(ItemId.OakLog));
-        Assert.False(ItemUse.WouldActAt(world, ItemId.SimpleAxe, s, q - 2, r + 1, players));
+        Assert.False(ItemUse.WouldActAt(world, ItemId.SimpleAxe, s, new Pick(q - 2, r + 1, 0), players));
 
         // Out of reach does nothing; an acorn plants on the selected hex.
-        Assert.Equal(UseOutcome.Nothing, ItemUse.UseAt(world, ItemId.OakAcorn, s, inv, q + 4, r, 0, 1, players, edits).Outcome);
-        Assert.True(ItemUse.WouldActAt(world, ItemId.OakAcorn, s, q, r - 2, players));
-        Assert.Equal(UseOutcome.Planted, ItemUse.UseAt(world, ItemId.OakAcorn, s, inv, q, r - 2, 0, 1, players, edits).Outcome);
+        Assert.Equal(UseOutcome.Nothing, ItemUse.UseAt(world, ItemId.OakAcorn, s, inv, new Pick(q + 4, r, -1), 0, 1, players, edits).Outcome);
+        Assert.True(ItemUse.WouldActAt(world, ItemId.OakAcorn, s, new Pick(q, r - 2, -1), players));
+        Assert.Equal(UseOutcome.Planted, ItemUse.UseAt(world, ItemId.OakAcorn, s, inv, new Pick(q, r - 2, -1), 0, 1, players, edits).Outcome);
         Assert.Equal(0, inv.Count(ItemId.OakAcorn));
     }
 
@@ -155,10 +212,11 @@ public class HeightTests
     {
         var world = new IslandWorld(4);
         world.Edits.Apply(new EditOp(EditKind.PlaceBlock, 3, 4, Data: (byte)BlockKind.OakLog));
-        world.Edits.Apply(new EditOp(EditKind.PlaceBlock, 3, 4, Data: (byte)BlockKind.OakLog));
+        world.Edits.Apply(new EditOp(EditKind.PlaceBlock, 3, 4, Data: (byte)BlockKind.OakLog, Level: 5));
         var copy = new IslandWorld(4);
         foreach (var op in EditOp.DecodeList(EditOp.EncodeList(world.Edits.ToOps()))!) copy.Edits.Apply(op);
         Assert.Equal(2, copy.Edits.BlockCount(3, 4));
+        Assert.Equal(BlockKind.OakLog, copy.Edits.BlockAt(3, 4, 5));
 
         var st = PlayerState.SpawnAt(1, 2);
         st.Z = 1.25f; st.VZ = -3f; st.OnGround = false;

@@ -38,6 +38,12 @@ public sealed class LaunchOptions
     public float QuitAfter;
     public string? Screenshot;
     public int WindowW = 1280, WindowH = 720;
+    /// <summary>Test aid: pretend the mouse is at these points of the 640x360 view (the next one after each fake click).</summary>
+    public System.Collections.Generic.List<(int X, int Y)>? FakeMouse;
+    /// <summary>Test aid: click at the (fake) mouse this often, in seconds.</summary>
+    public float ClickEvery;
+    /// <summary>Test aid: the host's own starting oak logs.</summary>
+    public int StartLogs;
 
     public bool AutoStart => Solo || Host || JoinAddress != null;
 
@@ -65,6 +71,15 @@ public sealed class LaunchOptions
                 case "inventory": o.OpenInventory = true; break;
                 case "quit-after": if (float.TryParse(val, NumberStyles.Float, inv, out var q)) o.QuitAfter = q; break;
                 case "screenshot": o.Screenshot = val; break;
+                case "mouse":
+                    foreach (var pt in (val ?? "").Split(';'))
+                    {
+                        var xy = pt.Split(',');
+                        if (xy.Length == 2 && int.TryParse(xy[0], out var mx) && int.TryParse(xy[1], out var my)) (o.FakeMouse ??= new()).Add((mx, my));
+                    }
+                    break;
+                case "click-every": if (float.TryParse(val, NumberStyles.Float, inv, out var ce)) o.ClickEvery = ce; break;
+                case "logs": if (int.TryParse(val, out var nl)) o.StartLogs = nl; break;
                 case "windowed":
                     var wh = (val ?? "").Split('x');
                     if (wh.Length == 2 && int.TryParse(wh[0], out var w) && int.TryParse(wh[1], out var h)) { o.WindowW = w; o.WindowH = h; }

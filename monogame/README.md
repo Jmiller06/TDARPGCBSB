@@ -33,16 +33,23 @@ What's in it:
   jump (**Space**, peaks a little over one block); walking off a ledge just
   drops you. Everything natural is hexagonal: islands, tiles, tree crowns,
   clouds and log blocks.
-- **Tile selection.** The hex under the mouse is selected whenever it's
-  within 3 hexes of you and its top is within 3 levels of your height,
-  whatever item you hold. Its outline is green when the item would do
-  something there, red when a log or acorn can't go there, pale otherwise.
-  Click or press **E** to use the item on it: the axe chops the tree or takes
-  the top block, an acorn plants, a log stacks a block (one per press). With
-  the mouse off the world (or on a gamepad), tools act on what you face.
-- **Building.** Select Oak Logs, select a hex and click or press **E** to
-  stack a hex log block on it. Logs are half a tile wide (about a tree
-  trunk's girth) and one level tall, so stacks read as pillars.
+- **Selection.** The face under the mouse is selected whenever it's within
+  3 hexes of you and within 3 levels of your height, whatever item you hold:
+  the top of the ground or of a log, a log's front walls, the island's own
+  side walls and cliff edges, or (pointing just beside a log, or at the
+  grass around its base) that side of the log. The outline is green when the
+  item would do something there, red when a log or acorn can't go there,
+  pale otherwise. Click or press **E** to use the item on it: the axe chops
+  the tree or takes that log back, an acorn plants, a log goes against the
+  face. With the mouse off the world (or on a gamepad), tools act on what
+  you face.
+- **Building.** Logs go on top of or beside whatever you select, so you can
+  build walls, overhangs and bridges out over the sky (a block just needs
+  to touch another block or the ground). Each log is half a tile wide,
+  about a tree trunk's girth, and one level tall. A see-through ghost shows
+  where the next one goes. You walk on logs, bump your head on low ones and
+  fit under anything two levels up. Logs that hide you turn see-through,
+  like tree canopies.
 - **Simple Axe.** Everyone starts with one. Use it facing a tree (E or
   left click) to chop: small oaks take 3 hits, medium 4, tall 5. A felled oak
   gives 2, 3 or 5 Oak Logs by height, plus one Oak Acorn.
@@ -124,7 +131,7 @@ dotnet run --no-build -- --join=127.0.0.1
 
 After `--`: `--solo` (single player), `--host`, `--join=IP`, `--port=7777`,
 `--seed=N`, `--time=0.5` (0 midnight, 0.5 noon), `--zoom=0.5`, `--bot` or
-`--bot=edge`, `--bot=chop` (chops trees and plants acorns), `--bot=build` (also stacks logs), `--inventory`
+`--bot=edge`, `--bot=chop` (chops trees and plants acorns), `--bot=build` (also stacks logs and builds a beam off one), `--logs=N` (start with N logs), `--mouse=x,y;x,y --click-every=0.4` (scripted clicks at view points), `--inventory`
 (start with it open), `--log`, `--quit-after=SECONDS`, `--screenshot=PATH`, plus
 `--windowed=1600x900`. Example: `dotnet run -- --host --seed=42 --time=0.9`.
 

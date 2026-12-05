@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Drift.Core.World;
 
@@ -55,11 +56,12 @@ public sealed class TerrainCache
         return chunk[(y - cy * N) * N + (x - cx * N)];
     }
 
-    /// <summary>Top of the column including placed blocks, or NoGround.</summary>
+    /// <summary>Highest surface in the column, ground or block, or NoGround.</summary>
     public int ColumnTop(int x, int y)
     {
         int h = NaturalHeight(x, y);
-        return h == IslandWorld.NoGround ? h : h + _world.Edits.BlockCount(x, y);
+        var blocks = _world.Edits.BlocksIn(x, y);
+        return blocks.Count > 0 ? Math.Max(h, blocks[blocks.Count - 1].Key + 1) : h;
     }
 
     int _treesVersion = -1;

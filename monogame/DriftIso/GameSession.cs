@@ -200,29 +200,29 @@ public sealed class GameSession : IDisposable
     static double CooldownFor(ItemId item) =>
         ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places != BlockKind.None ? SimConfig.UseCooldown * 0.6 : SimConfig.UseCooldown;
 
-    /// <summary>Host: one player uses an item on the hex (q, r) they picked with the mouse. Validated here.</summary>
-    void HostUseAt(int id, ItemId item, int q, int r)
+    /// <summary>Host: one player uses an item on the face they picked with the mouse. Validated here.</summary>
+    void HostUseAt(int id, ItemId item, Pick pick)
     {
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
         if (_now - _lastUse.GetValueOrDefault(id, -10) < CooldownFor(item) * 0.8) return;
         _lastUse[id] = _now;
         int before = inv.Version;
-        ItemUse.UseAt(World!, item, s, inv, q, r, Clock.TotalDays, id, _states.Values, _pendingEdits);
+        ItemUse.UseAt(World!, item, s, inv, pick, Clock.TotalDays, id, _states.Values, _pendingEdits);
         if (inv.Version != before) SendInventory(id);
     }
 
-    /// <summary>Use the selected item on the selected hex (q, r): place a block, chop, or plant.</summary>
-    public bool UseItemAt(ItemId item, int q, int r)
+    /// <summary>Use the selected item on the selected face: place a block against it, chop, or plant.</summary>
+    public bool UseItemAt(ItemId item, Pick pick)
     {
         if (World == null || item == ItemId.None || _now - _myLastUse < CooldownFor(item)) return false;
         if (MyState is not { Mode: PlayerMode.Walking }) return false;
         _myLastUse = _now;
         if (item == ItemId.SimpleAxe) SwingStart[_myId] = _now;
-        if (IsHost) HostUseAt(HostId, item, q, r);
+        if (IsHost) HostUseAt(HostId, item, pick);
         else
         {
             var w = _net!.Begin(NetLink.Msg.UseAt);
-            w.Put((byte)item); w.Put(q); w.Put(r);
+            w.Put((byte)item); w.Put(pick.Q); w.Put(pick.R); w.Put(pick.Level); w.Put(pick.Side);
             _net.SendAll(DeliveryMethod.ReliableOrdered);
         }
         return true;
@@ -269,6 +269,7 @@ public sealed class GameSession : IDisposable
         _prevStates[id] = spawn;
         if (id != HostId) _queues[id] = new HostInputQueue();
         var inv = Inventory.Starter();
+        if (id == _myId && _options.StartLogs > 0) inv.Add(ItemId.OakLog, _options.StartLogs);
         _inventories[id] = inv;
         if (id == _myId) MyInventory = inv;
     }
@@ -339,7 +340,12 @@ public sealed class GameSession : IDisposable
                     break;
 
                 case NetLink.Msg.UseAt when IsHost:
-                    HostUseAt(from, (ItemId)r.GetByte(), r.GetInt(), r.GetInt());
+                    {
+                    var item = (ItemId)r.GetByte();
+                    int q = r.GetInt(), rr = r.GetInt(), level = r.GetInt();
+                    sbyte side = r.GetSByte();
+                    if (side >= -1 && side < 6) HostUseAt(from, item, new Pick(q, rr, level, side));
+                    }
                     break;
 
                 case NetLink.Msg.Inventory when !IsHost:

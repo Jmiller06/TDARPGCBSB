@@ -39,8 +39,8 @@ public static class PlayerSim
         float ny = s.Y + my * SimConfig.WalkSpeed * dt;
         if (CanEnter(world, s.X, ny, s.Z)) s.Y = ny;
 
-        // Height: jump, fall, land.
-        int floor = world.ColumnTopAtPixel(s.X, s.Y);
+        // Height: jump, fall, land, bump your head.
+        int floor = world.FloorBelowAtPixel(s.X, s.Y, s.Z, s.OnGround ? SimConfig.StepUp : 0f);
         if (s.OnGround && input.Jump)
         {
             s.VZ = SimConfig.JumpVelocity;
@@ -51,6 +51,16 @@ public static class PlayerSim
             s.OnGround = false;
             s.VZ -= SimConfig.Gravity * dt;
             s.Z += s.VZ * dt;
+            if (s.VZ > 0)
+            {
+                var (hq, hr) = Hex.FromPixel(s.X, s.Y);
+                int head = (int)MathF.Floor(s.Z + SimConfig.BodyHeight);
+                if (world.IsSolid(hq, hr, head) && head >= floor)
+                {
+                    s.Z = head - SimConfig.BodyHeight;
+                    s.VZ = 0;
+                }
+            }
             if (floor != IslandWorld.NoGround && s.Z <= floor)
             {
                 s.Z = floor;
@@ -75,13 +85,14 @@ public static class PlayerSim
 
     /// <summary>
     /// Can a player at height z move to (x, y)? Open sky is always enterable
-    /// (you'll fall). Ground is, unless its top is more than a small step above
-    /// you (a wall: jump onto it), or a tree trunk is in the way.
+    /// (you'll fall). Otherwise not if anything solid there is more than a small
+    /// step above your feet and below the top of your head (a wall: jump onto
+    /// it, or a ceiling), or a tree trunk is in the way.
     /// </summary>
     public static bool CanEnter(IslandWorld world, float x, float y, float z)
     {
-        int top = world.ColumnTopAtPixel(x, y);
-        if (top != IslandWorld.NoGround && top > z + SimConfig.StepUp) return false;
+        var (q, r) = Hex.FromPixel(x, y);
+        if (world.BodyBlocked(q, r, z, SimConfig.BodyHeight, SimConfig.StepUp)) return false;
         return !world.HitsTree(x, y, SimConfig.BodyRadius, z);
     }
 

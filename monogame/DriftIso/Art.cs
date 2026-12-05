@@ -52,6 +52,8 @@ public sealed class Art : IDisposable
     public readonly Texture2D Sapling;
     /// <summary>32x20 hex outline for the tile you're aiming at.</summary>
     public readonly Texture2D TileOutline;
+    /// <summary>16x10 outline for the top of a log block you're aiming at.</summary>
+    public readonly Texture2D LogOutline;
 
     /// <summary>Sizes of the built-in oaks. Replacement PNGs can be any size; the base is assumed bottom centre.</summary>
     public static readonly (int W, int H)[] OakSizes = { (32, 40), (42, 52), (52, 66) };
@@ -132,6 +134,12 @@ public sealed class Art : IDisposable
             bool edge = !InHex(x - 1, y) || !InHex(x + 1, y) || !InHex(x, y - 1) || !InHex(x, y + 1);
             return edge ? Color.White : new Color(255, 255, 255) * 0.18f;
         });
+        LogOutline = Make(gd, LogW, LogH, (x, y) =>
+        {
+            if (!InLogHex(x, y)) return Color.Transparent;
+            bool edge = !InLogHex(x - 1, y) || !InLogHex(x + 1, y) || !InLogHex(x, y - 1) || !InLogHex(x, y + 1);
+            return edge ? Color.White : new Color(255, 255, 255) * 0.18f;
+        });
         Lantern = Make(gd, 4, 5, (x, y) =>
         {
             if (y == 0) return x is 1 or 2 ? new Color(60, 50, 40) : Color.Transparent;
@@ -180,6 +188,13 @@ public sealed class Art : IDisposable
     {
         float dx = MathF.Abs(x + 0.5f - 16f), dy = MathF.Abs(y + 0.5f - 10f);
         return dx <= 16f && dy <= 10f + grow - dx * 5f / 16f;
+    }
+
+    /// <summary>Pixel test for the 16x10 hex on top of a log block.</summary>
+    static bool InLogHex(int x, int y)
+    {
+        float dx = MathF.Abs(x + 0.5f - LogW / 2f), dy = MathF.Abs(y + 0.5f - LogH / 2f);
+        return dx <= LogW / 2f && dy <= LogH / 2f + 0.4f - dx * 5f / 16f;
     }
 
     Texture2D MakeTop(GraphicsDevice gd, TileKind kind, int variant)
@@ -539,7 +554,7 @@ public sealed class Art : IDisposable
     {
         foreach (var t in Oaks) t.Dispose();
         foreach (var t in Icons.Values) t.Dispose();
-        Sapling.Dispose(); TileOutline.Dispose(); LogTop.Dispose(); LogWallLeft.Dispose(); LogWallRight.Dispose();
+        Sapling.Dispose(); TileOutline.Dispose(); LogOutline.Dispose(); LogTop.Dispose(); LogWallLeft.Dispose(); LogWallRight.Dispose();
         foreach (var t in WallLeft) t.Dispose();
         foreach (var t in WallRight) t.Dispose();
         TreeShadow.Dispose();

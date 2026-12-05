@@ -33,6 +33,8 @@ public static class SimConfig
     public const float SkyDropLevels = 1.5f;
     /// <summary>How many hexes away, and how many levels up or down, you can place a block.</summary>
     public const int PlaceRange = 3;
+    /// <summary>How tall a player is, in levels: fits under a two-block gap, not a one-block one.</summary>
+    public const float BodyHeight = 1.6f;
 
     /// <summary>Shortest time between two swings or plantings.</summary>
     public const float UseCooldown = 0.35f;

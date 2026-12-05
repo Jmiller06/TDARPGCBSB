@@ -107,8 +107,11 @@ public sealed class IslandWorld
     /// <summary>Marks a column with no ground at all (open sky).</summary>
     public const int NoGround = -1000;
 
-    /// <summary>Highest a column can be built, in levels.</summary>
-    public const int MaxLevel = 16;
+    /// <summary>Blocks can go from MinLevel (a little below the islands' surface, for bridges) up to MaxLevel - 1.</summary>
+    public const int MinLevel = -3, MaxLevel = 16;
+
+    /// <summary>Levels above its ground that a tree takes up: no blocks go there.</summary>
+    public const int TreeSpan = 6;
 
     /// <summary>
     /// The ground's own height on a hex, in levels (blocks): gentle plateaus of
@@ -127,17 +130,65 @@ public sealed class IslandWorld
         return Math.Min(h, fromSpawn - SpawnClearing - 1);
     }
 
-    /// <summary>Top of a hex column in levels: its ground plus anything built on it. NoGround for sky.</summary>
+    /// <summary>
+    /// Is the cell (x, y, level) solid? Natural ground fills every level below
+    /// its height; placed blocks fill their own level.
+    /// </summary>
+    public bool IsSolid(int x, int y, int level)
+    {
+        int h = NaturalHeight(x, y);
+        if (h != NoGround && level < h) return true;
+        return Edits.BlockAt(x, y, level) != BlockKind.None;
+    }
+
+    /// <summary>Highest standing surface in a hex column (ground or the top of its highest block). NoGround if none.</summary>
     public int ColumnTop(int x, int y)
     {
         int h = NaturalHeight(x, y);
-        return h == NoGround ? NoGround : h + Edits.BlockCount(x, y);
+        var blocks = Edits.BlocksIn(x, y);
+        if (blocks.Count > 0) h = Math.Max(h, blocks[blocks.Count - 1].Key + 1);
+        return h;
     }
 
     public int ColumnTopAtPixel(float px, float py)
     {
         var (q, r) = Hex.FromPixel(px, py);
         return ColumnTop(q, r);
+    }
+
+    /// <summary>
+    /// The surface someone at height z would stand on in a hex: the highest
+    /// ground or block top no more than <paramref name="stepUp"/> above z.
+    /// NoGround if there's only sky below.
+    /// </summary>
+    public int FloorBelow(int x, int y, float z, float stepUp = 0f)
+    {
+        int best = NoGround;
+        int h = NaturalHeight(x, y);
+        if (h != NoGround && h <= z + stepUp + 0.001f) best = h;
+        foreach (var (level, _) in Edits.BlocksIn(x, y))
+            if (level + 1 <= z + stepUp + 0.001f && level + 1 > best) best = level + 1;
+        return best;
+    }
+
+    public int FloorBelowAtPixel(float px, float py, float z, float stepUp = 0f)
+    {
+        var (q, r) = Hex.FromPixel(px, py);
+        return FloorBelow(q, r, z, stepUp);
+    }
+
+    /// <summary>
+    /// Would a body standing at height z, <paramref name="height"/> levels tall,
+    /// overlap anything solid in this hex? Anything lower than z + stepUp is
+    /// something to step onto, not a wall.
+    /// </summary>
+    public bool BodyBlocked(int x, int y, float z, float height, float stepUp)
+    {
+        int h = NaturalHeight(x, y);
+        if (h != NoGround && h > z + stepUp) return true;
+        foreach (var (level, _) in Edits.BlocksIn(x, y))
+            if (level + 1 > z + stepUp && level < z + height - 0.001f) return true;
+        return false;
     }
 
     /// <summary>Trees stay this many tiles away from the spawn point, so arrivals have room.</summary>
@@ -155,8 +206,15 @@ public sealed class IslandWorld
             var (cx, cy) = Hex.Center(x, y);
             return new Tree(x, y, cx, cy, PlantedTreeSize(x, y));
         }
-        if (Edits.IsRemoved(x, y) || Edits.BlockCount(x, y) > 0) return null;
+        if (Edits.IsRemoved(x, y) || BlocksInTreeSpace(x, y)) return null;
         return NaturalTreeAt(x, y);
+    }
+
+    /// <summary>Whether blocks fill any of the space a tree on this hex would take up.</summary>
+    public bool BlocksInTreeSpace(int x, int y)
+    {
+        int h = NaturalHeight(x, y);
+        return h != NoGround && Edits.AnyBlockIn(x, y, h, h + TreeSpan);
     }
 
     /// <summary>How big a planted acorn grows. Decided by the spot, so everyone agrees.</summary>
@@ -176,8 +234,8 @@ public sealed class IslandWorld
         return true;
     }
 
-    /// <summary>An acorn can go here: fertile, nothing built on it, and no tree or sapling already.</summary>
-    public bool CanPlantAt(int x, int y) => IsFertile(x, y) && Edits.BlockCount(x, y) == 0 && TreeAt(x, y) == null && !Edits.HasSapling(x, y);
+    /// <summary>An acorn can go here: fertile, no blocks where the tree would grow, and no tree or sapling already.</summary>
+    public bool CanPlantAt(int x, int y) => IsFertile(x, y) && !BlocksInTreeSpace(x, y) && TreeAt(x, y) == null && !Edits.HasSapling(x, y);
 
     Tree? NaturalTreeAt(int x, int y)
     {
