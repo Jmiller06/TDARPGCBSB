@@ -1,0 +1,70 @@
+using System;
+using System.Globalization;
+
+namespace Drift.Iso;
+
+/// <summary>
+/// Command-line options, the same set as the Godot prototype:
+///   dotnet run -- --host --seed=42
+///   --host                 start hosting right away
+///   --join=127.0.0.1       join a host right away
+///   --port=7777            port to host on or join
+///   --seed=1234            world seed when hosting (random if left out)
+///   --bot / --bot=edge     move automatically (circle, or walk off the edge)
+///   --time=0.5             starting time of day when hosting (0 midnight, 0.5 noon)
+///   --zoom=0.5             start zoomed out
+///   --log                  print player positions once a second
+///   --quit-after=10        quit after this many seconds
+///   --screenshot=path.png  save a screenshot just before quitting
+///   --windowed=1280x720    window size (default 1280x720)
+/// </summary>
+public sealed class LaunchOptions
+{
+    public const int DefaultPort = 7777;
+
+    public bool Host;
+    public string? JoinAddress;
+    public int Port = DefaultPort;
+    public int? Seed;
+    public string? Bot;
+    public float? StartTime;
+    public float Zoom = 1f;
+    public bool Log;
+    public float QuitAfter;
+    public string? Screenshot;
+    public int WindowW = 1280, WindowH = 720;
+
+    public bool AutoStart => Host || JoinAddress != null;
+
+    public static LaunchOptions Parse(string[] args)
+    {
+        var o = new LaunchOptions();
+        var inv = CultureInfo.InvariantCulture;
+        foreach (var raw in args)
+        {
+            if (raw == "--") continue;
+            var parts = raw.TrimStart('-').Split('=', 2);
+            string key = parts[0].ToLowerInvariant();
+            string? val = parts.Length > 1 ? parts[1] : null;
+            switch (key)
+            {
+                case "host": o.Host = true; break;
+                case "join": o.JoinAddress = string.IsNullOrWhiteSpace(val) ? "127.0.0.1" : val; break;
+                case "port": if (int.TryParse(val, out var p)) o.Port = p; break;
+                case "seed": if (int.TryParse(val, out var s)) o.Seed = s; break;
+                case "bot": o.Bot = val ?? "circle"; break;
+                case "time": if (float.TryParse(val, NumberStyles.Float, inv, out var t)) o.StartTime = t; break;
+                case "zoom": if (float.TryParse(val, NumberStyles.Float, inv, out var z)) o.Zoom = z; break;
+                case "log": o.Log = true; break;
+                case "quit-after": if (float.TryParse(val, NumberStyles.Float, inv, out var q)) o.QuitAfter = q; break;
+                case "screenshot": o.Screenshot = val; break;
+                case "windowed":
+                    var wh = (val ?? "").Split('x');
+                    if (wh.Length == 2 && int.TryParse(wh[0], out var w) && int.TryParse(wh[1], out var h)) { o.WindowW = w; o.WindowH = h; }
+                    break;
+                default: Console.WriteLine($"[drift] unknown option: {raw}"); break;
+            }
+        }
+        return o;
+    }
+}

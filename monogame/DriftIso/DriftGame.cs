@@ -1,0 +1,389 @@
+using System;
+using System.IO;
+using System.Text;
+using Drift.Core.Sim;
+using Drift.Core.World;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
+
+namespace Drift.Iso;
+
+/// <summary>
+/// The MonoGame game: a small menu, then a GameSession drawn in isometric.
+/// Everything is drawn into a 640x360 render target and scaled up to the
+/// window, so pixels stay crisp at any window size.
+/// </summary>
+public sealed class DriftGame : Game
+{
+    readonly GraphicsDeviceManager _graphics;
+    readonly LaunchOptions _options;
+    SpriteBatch _sb = null!;
+    Art _art = null!;
+    PixelFont _font = null!;
+    RenderTarget2D _scene = null!, _light = null!;
+
+    GameSession? _session;
+    WorldRenderer? _renderer;
+    string _menuStatus = "";
+    string _address = "127.0.0.1";
+    bool _debug;
+    float _zoom;
+    bool _cameraPlaced;
+    double _elapsed, _logTimer;
+    KeyboardState _prevKeys;
+    MouseState _prevMouse;
+    Rectangle _hostButton, _joinButton;
+
+    static readonly BlendState Multiply = new()
+    {
+        ColorBlendFunction = BlendFunction.Add,
+        ColorSourceBlend = Blend.DestinationColor,
+        ColorDestinationBlend = Blend.Zero,
+        AlphaSourceBlend = Blend.Zero,
+        AlphaDestinationBlend = Blend.One,
+    };
+
+    public DriftGame(LaunchOptions options)
+    {
+        _options = options;
+        _zoom = options.Zoom;
+        _graphics = new GraphicsDeviceManager(this)
+        {
+            PreferredBackBufferWidth = options.WindowW,
+            PreferredBackBufferHeight = options.WindowH,
+            SynchronizeWithVerticalRetrace = true,
+        };
+        IsFixedTimeStep = false;   // the session runs its own fixed 30 Hz ticks
+        IsMouseVisible = true;
+        Window.AllowUserResizing = true;
+        Window.Title = "The Drift (MonoGame isometric)";
+    }
+
+    protected override void LoadContent()
+    {
+        _sb = new SpriteBatch(GraphicsDevice);
+        _art = new Art(GraphicsDevice);
+        _font = new PixelFont(_art.Pixel);
+        // Preserve: we hop to the light map mid-frame and come back to the scene.
+        _scene = new RenderTarget2D(GraphicsDevice, WorldRenderer.ViewW, WorldRenderer.ViewH, false, SurfaceFormat.Color, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
+        _light = new RenderTarget2D(GraphicsDevice, WorldRenderer.ViewW, WorldRenderer.ViewH);
+        Window.TextInput += OnTextInput;
+
+        if (_options.AutoStart)
+        {
+            if (_options.Host) StartHost();
+            else { _address = _options.JoinAddress!; StartJoin(); }
+        }
+    }
+
+    // ---------------------------------------------------------------- menu
+
+    void OnTextInput(object? sender, TextInputEventArgs e)
+    {
+        if (_session != null) return;
+        if (e.Key == Keys.Back) { if (_address.Length > 0) _address = _address[..^1]; return; }
+        char c = e.Character;
+        if (_address.Length < 40 && (char.IsLetterOrDigit(c) || c is '.' or '-' or ':'))
+            _address += c;
+    }
+
+    void StartHost()
+    {
+        int seed = _options.Seed ?? Random.Shared.Next(1, int.MaxValue);
+        var (session, error) = GameSession.Host(_options, _options.Port, seed);
+        Begin(session, error);
+    }
+
+    void StartJoin()
+    {
+        string addr = _address.Trim();
+        int port = _options.Port;
+        int colon = addr.LastIndexOf(':');
+        if (colon > 0 && int.TryParse(addr[(colon + 1)..], out var p)) { port = p; addr = addr[..colon]; }
+        var (session, error) = GameSession.Join(_options, addr.Length == 0 ? "127.0.0.1" : addr, port);
+        Begin(session, error);
+    }
+
+    void Begin(GameSession? session, string? error)
+    {
+        if (session == null) { _menuStatus = error ?? "Something went wrong."; Console.WriteLine($"[drift] {_menuStatus}"); return; }
+        _session = session;
+        _renderer = null;
+        _cameraPlaced = false;
+        Window.Title = session.IsHost ? $"The Drift - hosting on port {_options.Port}" : "The Drift - joining";
+    }
+
+    void EndSession(string reason)
+    {
+        Console.WriteLine($"[drift] session ended: {reason}");
+        _session?.Dispose();
+        _session = null;
+        _renderer = null;
+        _menuStatus = reason;
+        Window.Title = "The Drift (MonoGame isometric)";
+    }
+
+    // ---------------------------------------------------------------- update
+
+    bool Pressed(KeyboardState k, Keys key) => k.IsKeyDown(key) && !_prevKeys.IsKeyDown(key);
+
+    protected override void Update(GameTime gameTime)
+    {
+        double dt = gameTime.ElapsedGameTime.TotalSeconds;
+        _elapsed += dt;
+        var keys = IsActive || _options.Bot != null ? Keyboard.GetState() : default;
+        var mouse = Mouse.GetState();
+        var pad = GamePad.GetState(PlayerIndex.One);
+
+        if (Pressed(keys, Keys.F11)) _graphics.ToggleFullScreen();
+
+        if (_session == null)
+        {
+            bool click = mouse.LeftButton == ButtonState.Pressed && _prevMouse.LeftButton == ButtonState.Released;
+            var m = WindowToView(mouse.Position);
+            if (Pressed(keys, Keys.Escape)) Exit();
+            else if (Pressed(keys, Keys.F1) || (click && _hostButton.Contains(m))) StartHost();
+            else if (Pressed(keys, Keys.Enter) || (click && _joinButton.Contains(m))) StartJoin();
+        }
+        else
+        {
+            if (Pressed(keys, Keys.Escape)) EndSession("You left the world.");
+            else
+            {
+                if (Pressed(keys, Keys.F3)) _debug = !_debug;
+                if (Pressed(keys, Keys.Z)) _zoom = _zoom < 1f ? 1f : 0.5f;
+                var move = Iso.ScreenDirToWorld(ReadScreenMove(keys, pad));
+                _session.Update(dt, move, fastTime: keys.IsKeyDown(Keys.T));
+                if (_session.EndReason is { } reason) EndSession(reason);
+            }
+        }
+
+        if (_options.Log && _session != null)
+        {
+            _logTimer += dt;
+            if (_logTimer >= 1.0) { _logTimer = 0; Console.WriteLine(_session.LogLine(_elapsed)); }
+        }
+
+        _prevKeys = keys;
+        _prevMouse = mouse;
+
+        if (_options.QuitAfter > 0 && _elapsed >= _options.QuitAfter)
+        {
+            _options.QuitAfter = 0;
+            if (!string.IsNullOrEmpty(_options.Screenshot)) _screenshotPending = true;
+            else Exit();
+        }
+        base.Update(gameTime);
+    }
+
+    bool _screenshotPending;
+    double _fps = 60;
+
+    /// <summary>Movement as the player sees it on screen: x right, y down.</summary>
+    Vector2 ReadScreenMove(KeyboardState k, GamePadState pad)
+    {
+        if (_options.Bot != null)
+        {
+            float t = (float)_elapsed;
+            if (_options.Bot == "edge" && t < 6f) return new Vector2(1, 0.5f);
+            return new Vector2(MathF.Cos(t * 1.5f), MathF.Sin(t * 1.5f));
+        }
+        var v = Vector2.Zero;
+        if (k.IsKeyDown(Keys.A) || k.IsKeyDown(Keys.Left)) v.X -= 1;
+        if (k.IsKeyDown(Keys.D) || k.IsKeyDown(Keys.Right)) v.X += 1;
+        if (k.IsKeyDown(Keys.W) || k.IsKeyDown(Keys.Up)) v.Y -= 1;
+        if (k.IsKeyDown(Keys.S) || k.IsKeyDown(Keys.Down)) v.Y += 1;
+        var stick = pad.ThumbSticks.Left;
+        if (stick.LengthSquared() > 0.04f) v += new Vector2(stick.X, -stick.Y);
+        return v.LengthSquared() > 1f ? Vector2.Normalize(v) : v;
+    }
+
+    // ---------------------------------------------------------------- draw
+
+    protected override void Draw(GameTime gameTime)
+    {
+        double fdt = gameTime.ElapsedGameTime.TotalSeconds;
+        if (fdt > 0) _fps += (1.0 / fdt - _fps) * 0.05;
+        GraphicsDevice.SetRenderTarget(_scene);
+        if (_session?.World is { } world) DrawWorld(world, gameTime.TotalGameTime.TotalSeconds, gameTime.ElapsedGameTime.TotalSeconds);
+        else DrawMenu();
+
+        GraphicsDevice.SetRenderTarget(null);
+        GraphicsDevice.Clear(Color.Black);
+        _sb.Begin(samplerState: SamplerState.PointClamp);
+        _sb.Draw(_scene, ViewRect(), Color.White);
+        _sb.End();
+
+        if (_screenshotPending)
+        {
+            _screenshotPending = false;
+            SaveScreenshot(_options.Screenshot!);
+            Exit();
+        }
+        base.Draw(gameTime);
+    }
+
+    void DrawWorld(IslandWorld world, double time, double dt)
+    {
+        var session = _session!;
+        if (_renderer == null)
+        {
+            _renderer = new WorldRenderer(world, _art, _font);
+            var (sx, sy) = world.SpawnTile;
+            _renderer.Camera = Iso.ToScreen((sx + 0.5f) * IslandWorld.TileSize, (sy + 0.5f) * IslandWorld.TileSize);
+        }
+        var players = session.Visuals(out var focus);
+        if (focus is { } f)
+        {
+            var target = Iso.ToScreen(f.X, f.Y) + new Vector2(0, -8);
+            if (!_cameraPlaced) { _renderer.Camera = target; _cameraPlaced = true; }
+            else _renderer.Camera = Vector2.Lerp(_renderer.Camera, target, 1f - MathF.Exp(-8f * (float)dt));
+        }
+        _renderer.Zoom = _zoom;
+
+        float brightness = session.Clock.SkyBrightness;
+        float darkness = 1f - brightness;
+
+        _renderer.DrawSky(_sb, brightness, time);
+        _renderer.DrawWorld(_sb, players, darkness);
+
+        // Day and night: build a light map (ambient colour plus each lantern),
+        // then multiply the scene by it. Nights are meant to be truly dark.
+        GraphicsDevice.SetRenderTarget(_light);
+        GraphicsDevice.Clear(Color.Lerp(new Color(18, 20, 38), Color.White, brightness));
+        _sb.Begin(blendState: BlendState.Additive);
+        var warm = new Color(255, 196, 120) * (darkness * 0.95f);
+        var core = new Color(255, 230, 180) * (darkness * 0.5f);
+        foreach (var l in _renderer.Lights)
+        {
+            float r = 78f * _zoom * (1f + 0.03f * MathF.Sin((float)time * 9f + l.X));  // a little flicker
+            // Squashed 2:1 so the pool of light lies flat on the isometric ground.
+            _sb.Draw(_art.Light, new Rectangle((int)(l.X - r * 1.2f), (int)(l.Y - r * 0.5f), (int)(r * 2.4f), (int)(r * 1.2f)), warm);
+            float c = r * 0.4f;
+            _sb.Draw(_art.Light, new Rectangle((int)(l.X - c), (int)(l.Y - c), (int)(c * 2), (int)(c * 2)), core);
+        }
+        _sb.End();
+
+        GraphicsDevice.SetRenderTarget(_scene);
+        _sb.Begin(blendState: Multiply, samplerState: SamplerState.PointClamp);
+        _sb.Draw(_light, Vector2.Zero, Color.White);
+        _sb.End();
+
+        DrawHud(session);
+    }
+
+    void DrawHud(GameSession session)
+    {
+        _sb.Begin(samplerState: SamplerState.PointClamp);
+        string role = session.IsHost ? "Hosting" : "Joined";
+        int n = session.PlayerCount;
+        string hp = session.MyState is { } st ? $"HP {Math.Max(0, st.Health)}/{SimConfig.MaxHealth}" : "";
+        string status = $"{role} | {n} player{(n == 1 ? "" : "s")} | {hp} | {session.Clock.ClockText}{(session.Clock.IsNight ? " night" : "")}";
+        _sb.Draw(_art.Pixel, new Rectangle(0, 0, WorldRenderer.ViewW, 13), new Color(0, 0, 0, 110));
+        _font.Draw(_sb, status, new Vector2(4, 3), Color.White);
+
+        if (_debug && _renderer != null)
+        {
+            var sb = new StringBuilder();
+            var world = session.World!;
+            sb.AppendLine($"seed {world.Seed}  tick {session.Tick}  fps {_fps:0}");
+            if (session.MyState is { } m)
+            {
+                int tx = (int)MathF.Floor(m.X / IslandWorld.TileSize), ty = (int)MathF.Floor(m.Y / IslandWorld.TileSize);
+                var island = world.IslandAtTile(tx, ty);
+                sb.AppendLine($"tile {tx},{ty}  island {(island is { } i ? $"{i.Size} r={i.Radius:0.0}" : "-")}  difficulty {world.DifficultyAtTile(tx, ty):0.0}");
+            }
+            sb.AppendLine($"tiles drawn {_renderer.TilesDrawn}  chunks {_renderer.Tiles.ChunkCount}");
+            if (!session.IsHost && session.Prediction is { } p)
+                sb.AppendLine($"unacked inputs {p.PendingCount}  last correction {p.LastCorrection:0.00}px  ping {session.Ping} ms");
+            _sb.Draw(_art.Pixel, new Rectangle(0, 14, WorldRenderer.ViewW, 40), new Color(0, 0, 0, 110));
+            _font.Draw(_sb, sb.ToString(), new Vector2(4, 17), new Color(200, 255, 200));
+        }
+        else if (session.Status.Length > 0)
+        {
+            int w = _font.Measure(session.Status);
+            _font.Draw(_sb, session.Status, new Vector2((WorldRenderer.ViewW - w) / 2, 170), Color.White);
+        }
+        _font.Draw(_sb, "WASD move  Z zoom  T fast time (host)  F3 debug  Esc leave", new Vector2(4, WorldRenderer.ViewH - 11), Color.White * 0.6f);
+        _sb.End();
+    }
+
+    void DrawMenu()
+    {
+        GraphicsDevice.Clear(new Color(150, 186, 222));
+        _sb.Begin(samplerState: SamplerState.PointClamp);
+        // A few clouds so the menu isn't a flat panel.
+        for (int i = 0; i < 7; i++)
+        {
+            float x = (float)((_elapsed * (6 + i) + i * 137) % 760) - 60;
+            _sb.Draw(_art.Cloud, new Vector2(x, 40 + i * 44), null, Color.White * 0.7f, 0, new Vector2(48, 22), 1.5f + (i % 3) * 0.4f, SpriteEffects.None, 0);
+        }
+        int cx = WorldRenderer.ViewW / 2;
+        DrawCentered("THE DRIFT", 70, Color.White, 3);
+        DrawCentered("isometric prototype (MonoGame)", 100, new Color(40, 60, 90), 1);
+
+        _hostButton = new Rectangle(cx - 90, 140, 180, 24);
+        _joinButton = new Rectangle(cx - 90, 196, 180, 24);
+        DrawButton(_hostButton, "Host a world  (F1)");
+        DrawCentered($"Address: {_address}{((int)(_elapsed * 2) % 2 == 0 ? "_" : " ")}", 182, new Color(30, 40, 60), 1);
+        DrawButton(_joinButton, "Join  (Enter)");
+        DrawCentered("Type the host's IP above.  Esc quits.", 232, new Color(40, 60, 90), 1);
+        if (_menuStatus.Length > 0) DrawCentered(_menuStatus, 270, new Color(150, 30, 30), 1);
+        _sb.End();
+    }
+
+    void DrawButton(Rectangle r, string text)
+    {
+        bool hover = r.Contains(WindowToView(Mouse.GetState().Position));
+        _sb.Draw(_art.Pixel, r, hover ? new Color(60, 90, 140) : new Color(40, 64, 104));
+        _sb.Draw(_art.Pixel, new Rectangle(r.X, r.Bottom - 2, r.Width, 2), new Color(20, 32, 56));
+        int w = _font.Measure(text);
+        _font.Draw(_sb, text, new Vector2(r.X + (r.Width - w) / 2, r.Y + 8), Color.White);
+    }
+
+    void DrawCentered(string text, int y, Color color, int scale)
+    {
+        int w = _font.Measure(text) * scale;
+        _font.Draw(_sb, text, new Vector2((WorldRenderer.ViewW - w) / 2, y), color, scale);
+    }
+
+    /// <summary>Largest 16:9 rectangle that fits the window, centred.</summary>
+    Rectangle ViewRect()
+    {
+        var pp = GraphicsDevice.PresentationParameters;
+        float scale = MathF.Min(pp.BackBufferWidth / (float)WorldRenderer.ViewW, pp.BackBufferHeight / (float)WorldRenderer.ViewH);
+        if (scale >= 1f) scale = MathF.Floor(scale * 2f) / 2f; // whole or half steps keep pixels even
+        int w = (int)(WorldRenderer.ViewW * scale), h = (int)(WorldRenderer.ViewH * scale);
+        return new Rectangle((pp.BackBufferWidth - w) / 2, (pp.BackBufferHeight - h) / 2, w, h);
+    }
+
+    Point WindowToView(Point p)
+    {
+        var r = ViewRect();
+        return new Point((p.X - r.X) * WorldRenderer.ViewW / Math.Max(1, r.Width), (p.Y - r.Y) * WorldRenderer.ViewH / Math.Max(1, r.Height));
+    }
+
+    void SaveScreenshot(string path)
+    {
+        using var big = new RenderTarget2D(GraphicsDevice, WorldRenderer.ViewW * 2, WorldRenderer.ViewH * 2);
+        GraphicsDevice.SetRenderTarget(big);
+        _sb.Begin(samplerState: SamplerState.PointClamp);
+        _sb.Draw(_scene, new Rectangle(0, 0, big.Width, big.Height), Color.White);
+        _sb.End();
+        GraphicsDevice.SetRenderTarget(null);
+        var dir = Path.GetDirectoryName(Path.GetFullPath(path));
+        if (dir != null) Directory.CreateDirectory(dir);
+        using var fs = File.Create(path);
+        big.SaveAsPng(fs, big.Width, big.Height);
+        Console.WriteLine($"[drift] screenshot saved to {path}");
+    }
+
+    protected override void UnloadContent()
+    {
+        _session?.Dispose();
+        _art?.Dispose();
+        _scene?.Dispose();
+        _light?.Dispose();
+    }
+}

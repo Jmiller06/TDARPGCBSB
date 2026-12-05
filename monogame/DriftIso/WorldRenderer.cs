@@ -1,0 +1,227 @@
+using System;
+using System.Collections.Generic;
+using Drift.Core.Sim;
+using Drift.Core.World;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+
+namespace Drift.Iso;
+
+/// <summary>One player as the renderer needs to see them this frame.</summary>
+public readonly record struct PlayerVisual(Vector2 WorldPos, PlayerState State, Color Tint, string Name);
+
+/// <summary>
+/// Draws the Drift in isometric: a sky gradient, a cloud sea far below, the
+/// islands as diamond tiles with cliff faces hanging under their front
+/// edges, and the players, all in correct back-to-front order.
+///
+/// Ordering: tiles are drawn one diagonal (tx + ty) at a time, back to front.
+/// Each player is slotted in just after the diagonal in front of their feet,
+/// so nearer cliff faces and tiles correctly hide players behind or below
+/// them, including someone falling off the far side of an island.
+/// </summary>
+public sealed class WorldRenderer
+{
+    public const int ViewW = 640, ViewH = 360;
+    const int FaceMargin = 7;      // extra diagonals above the view, for faces hanging into it
+
+    readonly IslandWorld _world;
+    readonly TerrainCache _tiles;
+    readonly Art _art;
+    readonly PixelFont _font;
+    readonly List<(int Slot, PlayerVisual P)> _players = new();
+    readonly List<Vector2> _lights = new();
+
+    public Vector2 Camera;   // iso screen position at the centre of the view
+    public float Zoom = 1f;
+    public int TilesDrawn { get; private set; }
+
+    public WorldRenderer(IslandWorld world, Art art, PixelFont font)
+    {
+        _world = world;
+        _tiles = new TerrainCache(world);
+        _art = art;
+        _font = font;
+    }
+
+    public TerrainCache Tiles => _tiles;
+    /// <summary>Lantern positions from the last Draw, in view pixels.</summary>
+    public IReadOnlyList<Vector2> Lights => _lights;
+
+    Matrix CameraMatrix(float parallax = 1f)
+    {
+        var cam = Camera * parallax;
+        if (Zoom == 1f) cam = new Vector2(MathF.Round(cam.X), MathF.Round(cam.Y)); // keep pixels crisp
+        return Matrix.CreateTranslation(-cam.X, -cam.Y, 0) * Matrix.CreateScale(Zoom, Zoom, 1) * Matrix.CreateTranslation(ViewW / 2f, ViewH / 2f, 0);
+    }
+
+    public Vector2 WorldToView(Vector2 screen) => Vector2.Transform(screen, CameraMatrix());
+
+    public void DrawSky(SpriteBatch sb, float brightness, double time)
+    {
+        var dayTop = new Color(84, 140, 210); var dayBottom = new Color(196, 220, 240);
+        var nightTop = new Color(4, 5, 12); var nightBottom = new Color(16, 20, 36);
+        var top = Color.Lerp(nightTop, dayTop, brightness);
+        var bottom = Color.Lerp(nightBottom, dayBottom, brightness);
+
+        sb.Begin(samplerState: SamplerState.PointClamp);
+        for (int y = 0; y < ViewH; y += 4)
+            sb.Draw(_art.Pixel, new Rectangle(0, y, ViewW, 4), Color.Lerp(top, bottom, y / (float)ViewH));
+        sb.End();
+
+        // The cloud sea, far below the islands: two layers that move slower
+        // than the camera, which sells the height.
+        DrawCloudLayer(sb, parallax: 0.35f, cell: new Vector2(150, 70), drift: 4f, time, Color.Lerp(new Color(30, 34, 52), new Color(170, 190, 215), brightness) * 0.9f, salt: 1, scale: 1.4f);
+        DrawCloudLayer(sb, parallax: 0.6f, cell: new Vector2(190, 90), drift: 9f, time, Color.Lerp(new Color(40, 44, 64), new Color(230, 238, 248), brightness), salt: 2, scale: 1.8f);
+    }
+
+    void DrawCloudLayer(SpriteBatch sb, float parallax, Vector2 cell, float drift, double time, Color color, int salt, float scale)
+    {
+        var m = CameraMatrix(parallax);
+        sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: m);
+        float shift = (float)(time * drift % 100000);
+        float halfW = ViewW / 2f / Zoom + 200, halfH = ViewH / 2f / Zoom + 100;
+        var c = Camera * parallax;
+        int x0 = (int)MathF.Floor((c.X - halfW - shift) / cell.X), x1 = (int)MathF.Ceiling((c.X + halfW - shift) / cell.X);
+        int y0 = (int)MathF.Floor((c.Y - halfH) / cell.Y), y1 = (int)MathF.Ceiling((c.Y + halfH) / cell.Y);
+        for (int cy = y0; cy <= y1; cy++)
+            for (int cx = x0; cx <= x1; cx++)
+            {
+                if (Hash.Unit(salt, cx, cy, 40) < 0.25f) continue;
+                float ox = Hash.Unit(salt, cx, cy, 41) * cell.X, oy = Hash.Unit(salt, cx, cy, 42) * cell.Y;
+                float s = scale * (0.7f + Hash.Unit(salt, cx, cy, 43) * 0.8f);
+                var pos = new Vector2(cx * cell.X + ox + shift, cy * cell.Y + oy);
+                pos = new Vector2(MathF.Round(pos.X), MathF.Round(pos.Y));
+                sb.Draw(_art.Cloud, pos, null, color, 0, new Vector2(48, 22), s, SpriteEffects.None, 0);
+            }
+        sb.End();
+    }
+
+    /// <summary>Draws islands and players. <paramref name="darkness"/> 0..1 decides whether lanterns show.</summary>
+    public void DrawWorld(SpriteBatch sb, IReadOnlyList<PlayerVisual> players, float darkness)
+    {
+        var m = CameraMatrix();
+        float halfW = ViewW / 2f / Zoom, halfH = ViewH / 2f / Zoom;
+        float left = Camera.X - halfW, right = Camera.X + halfW, top = Camera.Y - halfH, bottom = Camera.Y + halfH;
+
+        int dMin = (int)MathF.Floor(top / (Iso.TileH / 2f)) - 2 - FaceMargin;
+        int dMax = (int)MathF.Ceiling(bottom / (Iso.TileH / 2f)) + 1;
+        int aMin = (int)MathF.Floor(left / (Iso.TileW / 2f)) - 2;
+        int aMax = (int)MathF.Ceiling(right / (Iso.TileW / 2f)) + 2;
+
+        _players.Clear();
+        foreach (var p in players)
+        {
+            int slot = (int)MathF.Floor(Iso.Depth(p.WorldPos.X, p.WorldPos.Y)) + 1;
+            _players.Add((Math.Clamp(slot, dMin - 1, dMax + 1), p));
+        }
+        _players.Sort((a, b) => a.Slot != b.Slot ? a.Slot.CompareTo(b.Slot) : (a.P.WorldPos.X + a.P.WorldPos.Y).CompareTo(b.P.WorldPos.X + b.P.WorldPos.Y));
+        _lights.Clear();
+
+        sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: m);
+        int next = 0;
+        while (next < _players.Count && _players[next].Slot < dMin) DrawPlayer(sb, _players[next++].P, darkness);
+
+        int drawn = 0;
+        for (int d = dMin; d <= dMax; d++)
+        {
+            // Tiles on this diagonal have tx + ty = d and tx - ty = a, same parity as d.
+            int txMin = (int)MathF.Ceiling((d + aMin) / 2f), txMax = (int)MathF.Floor((d + aMax) / 2f);
+            for (int tx = txMin; tx <= txMax; tx++)
+            {
+                int ty = d - tx;
+                var kind = _tiles.Get(tx, ty);
+                if (kind == TileKind.Sky) continue;
+                DrawTile(sb, tx, ty, kind);
+                drawn++;
+            }
+            while (next < _players.Count && _players[next].Slot <= d) DrawPlayer(sb, _players[next++].P, darkness);
+        }
+        while (next < _players.Count) DrawPlayer(sb, _players[next++].P, darkness);
+        sb.End();
+
+        // Names on top of everything, so they're readable behind cliffs.
+        sb.Begin(samplerState: SamplerState.PointClamp);
+        foreach (var (_, p) in _players)
+        {
+            if (p.State.Mode == PlayerMode.Falling) continue;
+            var v = WorldToView(Iso.ToScreen(p.WorldPos.X, p.WorldPos.Y));
+            int w = _font.Measure(p.Name);
+            _font.Draw(sb, p.Name, new Vector2(MathF.Round(v.X - w / 2f), MathF.Round(v.Y - 34 * Zoom - 8)), Color.White * 0.9f);
+        }
+        sb.End();
+
+        TilesDrawn = drawn;
+        var (ctx, cty) = CameraTile;
+        _tiles.Trim(ctx, cty, Zoom < 1f ? 4 : 3);
+    }
+
+    public (int X, int Y) CameraTile
+    {
+        get
+        {
+            var w = Iso.ToWorld(Camera.X, Camera.Y);
+            return ((int)MathF.Floor(w.X / IslandWorld.TileSize), (int)MathF.Floor(w.Y / IslandWorld.TileSize));
+        }
+    }
+
+    void DrawTile(SpriteBatch sb, int tx, int ty, TileKind kind)
+    {
+        var t = Iso.TileTop(tx, ty);
+        bool openRight = !_tiles.IsGround(tx + 1, ty);  // south-east edge
+        bool openLeft = !_tiles.IsGround(tx, ty + 1);   // south-west edge
+        if (openLeft || openRight)
+        {
+            int v = FaceVariant(tx, ty);
+            if (openLeft) sb.Draw(_art.LeftFaces[v], new Vector2(t.X - 16, t.Y + 8), Color.White);
+            if (openRight) sb.Draw(_art.RightFaces[v], new Vector2(t.X, t.Y + 8), Color.White);
+        }
+        int variant = (int)(Hash.Mix(_world.Seed, tx, ty, 5) % Art.TileVariants);
+        sb.Draw(_art.Tops[(int)kind, variant], new Vector2(t.X - 16, t.Y), Color.White);
+    }
+
+    /// <summary>Bigger islands get deeper cliffs, with some tile-to-tile variety.</summary>
+    int FaceVariant(int tx, int ty)
+    {
+        float radius = _world.IslandAtTile(tx, ty)?.Radius ?? 4f;
+        int v = (int)(radius / 6f) + (Hash.Unit(_world.Seed, tx, ty, 6) > 0.6f ? 1 : 0);
+        return Math.Clamp(v, 0, Art.FaceVariants - 1);
+    }
+
+    static readonly Color[] Palette =
+    {
+        new(240, 240, 245), new(120, 180, 255), new(255, 140, 120), new(140, 230, 140),
+        new(250, 210, 100), new(210, 140, 250), new(110, 225, 220), new(255, 170, 210),
+    };
+    public static Color PlayerColor(int index) => Palette[((index % Palette.Length) + Palette.Length) % Palette.Length];
+
+    void DrawPlayer(SpriteBatch sb, PlayerVisual p, float darkness)
+    {
+        var feet = Iso.ToScreen(p.WorldPos.X, p.WorldPos.Y);
+        float alpha = 1f;
+        if (p.State.Mode == PlayerMode.Falling)
+        {
+            float t = p.State.FallTime;
+            feet.Y += 300f * t * t;   // drop away into the clouds
+            alpha = Math.Clamp(1f - t / SimConfig.FallDuration, 0f, 1f);
+        }
+        else
+        {
+            sb.Draw(_art.Shadow, new Vector2(MathF.Round(feet.X) - 7, MathF.Round(feet.Y) - 3), Color.White);
+        }
+
+        var faceScreen = Iso.ToScreen(p.State.FaceX, p.State.FaceY);
+        var fx = faceScreen.X < -0.001f ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
+        var pos = new Vector2(MathF.Round(feet.X), MathF.Round(feet.Y));
+        sb.Draw(_art.Player, pos, null, p.Tint * alpha, 0, new Vector2(8, 23), 1f, fx, 0);
+
+        if (darkness > 0.05f)
+        {
+            // Lantern held out to the side the player faces.
+            float side = fx == SpriteEffects.FlipHorizontally ? -1 : 1;
+            var lantern = pos + new Vector2(side * 6 - 2, -12);
+            sb.Draw(_art.Lantern, lantern, Color.White * alpha);
+            if (alpha > 0.05f) _lights.Add(WorldToView(lantern + new Vector2(2, 2)));
+        }
+    }
+}
