@@ -157,38 +157,84 @@ public sealed class IslandWorld
     }
 
     /// <summary>
-    /// The surface someone at height z would stand on in a hex: the highest
-    /// ground or block top no more than <paramref name="stepUp"/> above z.
+    /// A placed block's footprint: a post half a hex wide, about a tree
+    /// trunk's girth, at its hex's centre (world px). You can walk between two.
+    /// </summary>
+    public const float BlockRadius = 5f;
+
+    /// <summary>
+    /// How far from a block's centre you can stand on its top: half a hex, so
+    /// posts next to each other join up into something you can walk along.
+    /// </summary>
+    public const float BlockTopReach = Hex.Width / 2f;
+
+    /// <summary>
+    /// The surface someone at (px, py) and height z would stand on: the
+    /// ground of that hex, or the top of a block whose post they're over,
+    /// whichever is highest but no more than <paramref name="stepUp"/> above z.
     /// NoGround if there's only sky below.
     /// </summary>
-    public int FloorBelow(int x, int y, float z, float stepUp = 0f)
-    {
-        int best = NoGround;
-        int h = NaturalHeight(x, y);
-        if (h != NoGround && h <= z + stepUp + 0.001f) best = h;
-        foreach (var (level, _) in Edits.BlocksIn(x, y))
-            if (level + 1 <= z + stepUp + 0.001f && level + 1 > best) best = level + 1;
-        return best;
-    }
-
     public int FloorBelowAtPixel(float px, float py, float z, float stepUp = 0f)
     {
         var (q, r) = Hex.FromPixel(px, py);
-        return FloorBelow(q, r, z, stepUp);
+        int best = NoGround;
+        int h = NaturalHeight(q, r);
+        if (h != NoGround && h <= z + stepUp + 0.001f) best = h;
+        for (int i = -1; i < 6; i++)
+        {
+            int bq = q, br = r;
+            if (i >= 0) { bq += Hex.Neighbors[i].Dq; br += Hex.Neighbors[i].Dr; }
+            var blocks = Edits.BlocksIn(bq, br);
+            if (blocks.Count == 0 || DistToCenter(px, py, bq, br) > BlockTopReach) continue;
+            foreach (var (level, _) in blocks)
+                if (level + 1 <= z + stepUp + 0.001f && level + 1 > best) best = level + 1;
+        }
+        return best;
     }
 
     /// <summary>
-    /// Would a body standing at height z, <paramref name="height"/> levels tall,
-    /// overlap anything solid in this hex? Anything lower than z + stepUp is
+    /// Would a round body at (px, py), standing at height z and
+    /// <paramref name="height"/> levels tall, overlap anything solid? Ground
+    /// counts by hex; blocks by their post. Anything lower than z + stepUp is
     /// something to step onto, not a wall.
     /// </summary>
-    public bool BodyBlocked(int x, int y, float z, float height, float stepUp)
+    public bool BodyBlockedAtPixel(float px, float py, float z, float radius, float height, float stepUp)
     {
-        int h = NaturalHeight(x, y);
+        var (q, r) = Hex.FromPixel(px, py);
+        int h = NaturalHeight(q, r);
         if (h != NoGround && h > z + stepUp) return true;
-        foreach (var (level, _) in Edits.BlocksIn(x, y))
-            if (level + 1 > z + stepUp && level < z + height - 0.001f) return true;
+        for (int i = -1; i < 6; i++)
+        {
+            int bq = q, br = r;
+            if (i >= 0) { bq += Hex.Neighbors[i].Dq; br += Hex.Neighbors[i].Dr; }
+            var blocks = Edits.BlocksIn(bq, br);
+            if (blocks.Count == 0 || DistToCenter(px, py, bq, br) >= BlockRadius + radius) continue;
+            foreach (var (level, _) in blocks)
+                if (level + 1 > z + stepUp && level < z + height - 0.001f) return true;
+        }
         return false;
+    }
+
+    /// <summary>Is there something solid at this level right over a round body at (px, py)? For head bumps.</summary>
+    public bool SolidOverAtPixel(float px, float py, int level, float radius)
+    {
+        var (q, r) = Hex.FromPixel(px, py);
+        int h = NaturalHeight(q, r);
+        if (h != NoGround && level < h) return true;
+        for (int i = -1; i < 6; i++)
+        {
+            int bq = q, br = r;
+            if (i >= 0) { bq += Hex.Neighbors[i].Dq; br += Hex.Neighbors[i].Dr; }
+            if (Edits.BlockAt(bq, br, level) != BlockKind.None && DistToCenter(px, py, bq, br) < BlockRadius + radius) return true;
+        }
+        return false;
+    }
+
+    public static float DistToCenter(float px, float py, int q, int r)
+    {
+        var (cx, cy) = Hex.Center(q, r);
+        float dx = px - cx, dy = py - cy;
+        return MathF.Sqrt(dx * dx + dy * dy);
     }
 
     /// <summary>Trees stay this many tiles away from the spawn point, so arrivals have room.</summary>

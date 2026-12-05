@@ -46,10 +46,13 @@ What's in it:
 - **Building.** Logs go on top of or beside whatever you select, so you can
   build walls, overhangs and bridges out over the sky (a block just needs
   to touch another block or the ground). Each log is half a tile wide,
-  about a tree trunk's girth, and one level tall. A see-through ghost shows
-  where the next one goes. You walk on logs, bump your head on low ones and
-  fit under anything two levels up. Logs that hide you turn see-through,
-  like tree canopies.
+  about a tree trunk's girth, and one level tall, and it collides like a
+  post: you can walk between two side by side, and along the tops of a row
+  of them. A see-through ghost shows where the next one goes. You bump your
+  head on low ones and fit under anything two levels up. Logs and higher
+  ground that hide you turn see-through, like tree canopies.
+- **Height shading.** Each level down is drawn 10% darker (full brightness
+  from 2 levels up), so plateaus and stacks read apart.
 - **Simple Axe.** Everyone starts with one. Use it facing a tree (E or
   left click) to chop: small oaks take 3 hits, medium 4, tall 5. A felled oak
   gives 2, 3 or 5 Oak Logs by height, plus one Oak Acorn.

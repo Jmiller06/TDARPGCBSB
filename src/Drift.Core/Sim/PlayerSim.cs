@@ -40,7 +40,7 @@ public static class PlayerSim
         if (CanEnter(world, s.X, ny, s.Z)) s.Y = ny;
 
         // Height: jump, fall, land, bump your head.
-        int floor = world.FloorBelowAtPixel(s.X, s.Y, s.Z, s.OnGround ? SimConfig.StepUp : 0f);
+        int floor = world.FloorBelowAtPixel(s.X, s.Y, s.Z, SimConfig.StepUp);
         if (s.OnGround && input.Jump)
         {
             s.VZ = SimConfig.JumpVelocity;
@@ -53,9 +53,8 @@ public static class PlayerSim
             s.Z += s.VZ * dt;
             if (s.VZ > 0)
             {
-                var (hq, hr) = Hex.FromPixel(s.X, s.Y);
                 int head = (int)MathF.Floor(s.Z + SimConfig.BodyHeight);
-                if (world.IsSolid(hq, hr, head) && head >= floor)
+                if (world.SolidOverAtPixel(s.X, s.Y, head, SimConfig.BodyRadius) && head >= floor)
                 {
                     s.Z = head - SimConfig.BodyHeight;
                     s.VZ = 0;
@@ -91,8 +90,7 @@ public static class PlayerSim
     /// </summary>
     public static bool CanEnter(IslandWorld world, float x, float y, float z)
     {
-        var (q, r) = Hex.FromPixel(x, y);
-        if (world.BodyBlocked(q, r, z, SimConfig.BodyHeight, SimConfig.StepUp)) return false;
+        if (world.BodyBlockedAtPixel(x, y, z, SimConfig.BodyRadius, SimConfig.BodyHeight, SimConfig.StepUp)) return false;
         return !world.HitsTree(x, y, SimConfig.BodyRadius, z);
     }
 

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Drift.Core.Items;
@@ -65,7 +66,7 @@ public class HeightTests
         var (bx, _) = Hex.Center(q + 1, r);
 
         Run(ref s, world, 30, mx: 1);
-        Assert.True(s.X < bx - Hex.Width / 2f + 1f, "walked through the block");
+        Assert.True(s.X < bx - IslandWorld.BlockRadius - SimConfig.BodyRadius + 0.5f, "walked through the block");
         Assert.Equal(0f, s.Z);
 
         // Jump while walking east: land on top.
@@ -152,6 +153,32 @@ public class HeightTests
     }
 
     [Fact]
+    public void LogsAreThinPostsYouCanWalkBetweenAndAlongTheTopsOf()
+    {
+        var (world, s) = AtSpawn();
+        var (q, r) = world.SpawnTile;
+        // Two posts side by side.
+        world.Edits.Apply(new EditOp(EditKind.PlaceBlock, q + 1, r - 1, Data: (byte)BlockKind.OakLog));
+        world.Edits.Apply(new EditOp(EditKind.PlaceBlock, q + 1, r, Data: (byte)BlockKind.OakLog));
+        var (ax, ay) = Hex.Center(q + 1, r - 1);
+        var (bx, by) = Hex.Center(q + 1, r);
+        float mx = (ax + bx) / 2, my = (ay + by) / 2;
+        float px = -(by - ay), py = bx - ax;
+        float len = MathF.Sqrt(px * px + py * py); px /= len; py /= len;
+
+        // Walk through the gap between them on the ground.
+        s.X = mx - px * 12; s.Y = my - py * 12;
+        Run(ref s, world, 15, mx: px, my: py);
+        Assert.True((s.X - mx) * px + (s.Y - my) * py > 8, "couldn't walk between the posts");
+        Assert.Equal(0f, s.Z);
+
+        // On top, the gap between neighbouring posts holds you up.
+        s.X = mx; s.Y = my; s.Z = 1; s.OnGround = true; s.VZ = 0;
+        Run(ref s, world, 10);
+        Assert.Equal(1f, s.Z);
+    }
+
+    [Fact]
     public void YouCanWalkUnderABlockWithRoomButNotALowOne()
     {
         var (world, s) = AtSpawn();
@@ -165,7 +192,8 @@ public class HeightTests
         Assert.True(s.X > cx + Hex.Width, "should pass under the high beam");
         s = start;
         Run(ref s, world, 15, mx: -1);
-        Assert.Equal((q, r), Hex.FromPixel(s.X, s.Y));
+        var (wx, _) = Hex.Center(q - 1, r);
+        Assert.True(s.X > wx + IslandWorld.BlockRadius + SimConfig.BodyRadius - 0.5f, "walked under a one-level gap");
     }
 
     [Fact]

@@ -211,7 +211,7 @@ public static class ItemUse
         if (inTreeSpace && (world.TreeAt(q, r) != null || world.Edits.HasSapling(q, r))) return false;
 
         foreach (var p in players)
-            if (p.Mode == PlayerMode.Walking && Hex.FromPixel(p.X, p.Y) == (q, r)
+            if (p.Mode == PlayerMode.Walking && IslandWorld.DistToCenter(p.X, p.Y, q, r) < IslandWorld.BlockRadius + SimConfig.BodyRadius + 0.5f
                 && level + 1 > p.Z + 0.01f && level < p.Z + SimConfig.BodyHeight) return false;
         return true;
     }

@@ -33,7 +33,7 @@ public sealed class WorldRenderer
     readonly PixelFont _font;
     // Things that stand up off the ground (players, trees), sorted into the tile order.
     readonly List<Actor> _actors = new();
-    readonly List<(Vector2 Screen, float Depth)> _playerScreens = new();
+    readonly List<(Vector2 Screen, float Depth, float Z)> _playerScreens = new();
 
     readonly record struct Actor(int Slot, float Depth, PlayerVisual? Player, Tree? Tree, (int X, int Y)? Sapling = null);
 
@@ -129,7 +129,7 @@ public sealed class WorldRenderer
             float depth = Iso.Depth(p.WorldPos.X, p.WorldPos.Y);
             _actors.Add(new Actor(SlotFor(depth, dMin, dMax), depth, p, null));
             if (p.State.Mode == PlayerMode.Walking)
-                _playerScreens.Add((Iso.ToScreen(p.WorldPos.X, p.WorldPos.Y) - new Vector2(0, p.State.Z * Art.LevelPx), depth));
+                _playerScreens.Add((Iso.ToScreen(p.WorldPos.X, p.WorldPos.Y) - new Vector2(0, p.State.Z * Art.LevelPx), depth, p.State.Z));
         }
         for (int d = dMin; d <= dMax; d++)
         {
@@ -309,13 +309,32 @@ public sealed class WorldRenderer
         if (kind != TileKind.Sky)
         {
             int nat = _tiles.NaturalHeight(tx, ty);
-            DrawWalls(sb, c, tx - 1, ty + 1, left: true, nat, tx, ty);   // south-west edge
-            DrawWalls(sb, c, tx, ty + 1, left: false, nat, tx, ty);      // south-east edge
+            // Higher ground is a shade brighter, so levels read apart.
+            var tint = HeightTint(nat);
+            var area = new Rectangle((int)c.X - Iso.HexW / 2, (int)(c.Y - nat * Art.LevelPx - Iso.HexH / 2), Iso.HexW, nat * Art.LevelPx + Iso.HexH);
+            if (Hides(area, nat, ty)) tint *= SeeThrough;
+            DrawWalls(sb, c, tx - 1, ty + 1, left: true, nat, tx, ty, tint);   // south-west edge
+            DrawWalls(sb, c, tx, ty + 1, left: false, nat, tx, ty, tint);      // south-east edge
             int variant = (int)(Hash.Mix(_world.Seed, tx, ty, 5) % Art.TileVariants);
-            sb.Draw(_art.Tops[(int)kind, variant], new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - nat * Art.LevelPx), Color.White);
+            sb.Draw(_art.Tops[(int)kind, variant], new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - nat * Art.LevelPx), tint);
         }
         foreach (var (level, _) in _world.Edits.BlocksIn(tx, ty))
-            DrawLog(sb, c, level, HidesPlayer(c, level, ty) ? Color.White * 0.4f : Color.White);
+        {
+            var tint = HeightTint(level + 1);
+            var area = new Rectangle((int)c.X - Art.LogW / 2, (int)(c.Y - (level + 1) * Art.LevelPx - Art.LogH / 2), Art.LogW, Art.LevelPx + Art.LogH);
+            if (Hides(area, level + 1, ty)) tint *= SeeThrough;
+            DrawLog(sb, c, level, tint);
+        }
+    }
+
+    /// <summary>How see-through ground and logs get when they hide a player.</summary>
+    const float SeeThrough = 0.4f;
+
+    /// <summary>Brightness by surface height: each level down is 10% darker; full brightness from 2 levels up.</summary>
+    public static Color HeightTint(int surface)
+    {
+        float k = Math.Clamp(0.80f + 0.10f * surface, 0.6f, 1f);
+        return new Color(k, k, k);
     }
 
     /// <summary>One log block filling <paramref name="level"/> to level + 1 in the hex centred at c.</summary>
@@ -328,14 +347,18 @@ public sealed class WorldRenderer
         sb.Draw(_art.LogTop, new Vector2(c.X - Art.LogW / 2, c.Y - Art.LogH / 2 - (level + 1) * Art.LevelPx), color);
     }
 
-    /// <summary>Does a log here cover a walking player who is further back (drawn before this row)?</summary>
-    bool HidesPlayer(Vector2 c, int level, int row)
+    /// <summary>
+    /// Does something drawn in <paramref name="row"/> over <paramref name="area"/>,
+    /// with its top at <paramref name="surface"/>, cover a walking player who is
+    /// further back (drawn before this row) and lower than that top?
+    /// </summary>
+    bool Hides(Rectangle area, int surface, int row)
     {
-        var log = new Rectangle((int)c.X - Art.LogW / 2, (int)(c.Y - (level + 1) * Art.LevelPx - Art.LogH / 2), Art.LogW, Art.LevelPx + Art.LogH);
-        foreach (var (ps, pd) in _playerScreens)
+        foreach (var (ps, pd, pz) in _playerScreens)
         {
             if ((int)MathF.Floor(pd + 2f / 3f) >= row) continue;   // drawn after this row: in front
-            if (log.Intersects(new Rectangle((int)ps.X - 5, (int)ps.Y - 22, 10, 22))) return true;
+            if (surface <= pz + 0.01f) continue;                    // not above their feet
+            if (area.Intersects(new Rectangle((int)ps.X - 5, (int)ps.Y - 22, 10, 22))) return true;
         }
         return false;
     }
@@ -350,7 +373,7 @@ public sealed class WorldRenderer
             sb.Draw(_art.TileOutline, new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2), color * 0.8f);
     }
 
-    void DrawWalls(SpriteBatch sb, Vector2 c, int nq, int nr, bool left, int nat, int tx, int ty)
+    void DrawWalls(SpriteBatch sb, Vector2 c, int nq, int nr, bool left, int nat, int tx, int ty, Color tint)
     {
         int nnat = _tiles.NaturalHeight(nq, nr);
         bool sky = nnat == IslandWorld.NoGround;
@@ -360,13 +383,13 @@ public sealed class WorldRenderer
         for (int level = from; level < nat; level++)
         {
             var kind = level == nat - 1 ? WallKind.GrassTop : WallKind.Dirt;
-            sb.Draw(tex[(int)kind], new Vector2(x, c.Y + 5 - (level + 1) * Art.LevelPx), Color.White);
+            sb.Draw(tex[(int)kind], new Vector2(x, c.Y + 5 - (level + 1) * Art.LevelPx), tint);
         }
         if (sky)
         {
             int v = FaceVariant(tx, ty);
             // At level 0 the grass lip is part of the cliff face itself.
-            sb.Draw(left ? _art.LeftFaces[v] : _art.RightFaces[v], new Vector2(x, c.Y + 5), Color.White);
+            sb.Draw(left ? _art.LeftFaces[v] : _art.RightFaces[v], new Vector2(x, c.Y + 5), tint);
         }
     }
 
@@ -418,7 +441,7 @@ public sealed class WorldRenderer
         // See-through when the canopy hides someone standing behind it.
         var rect = new Rectangle((int)pos.X - tex.Width / 2, (int)pos.Y - tex.Height + 2, tex.Width, tex.Height - 4);
         float alpha = 1f;
-        foreach (var (ps, pd) in _playerScreens)
+        foreach (var (ps, pd, _) in _playerScreens)
         {
             if (pd >= depth) continue; // they're in front
             if (rect.Contains((int)ps.X, (int)ps.Y - 10)) { alpha = 0.45f; break; }
