@@ -24,7 +24,8 @@ What's in it:
   a canopy turns see-through when someone is behind it.
 - An 8 minute day and night cycle with no sun. Nights are truly dark; every
   player carries a lantern that lights a pool of ground around them.
-- Host or join, 2 to 8 players, host-authoritative with client prediction.
+- **Single player** (offline, no network at all), or host or join co-op with
+  2 to 8 players, host-authoritative with client prediction.
 
 ## Run it on Windows
 
@@ -40,7 +41,8 @@ dotnet run
 ```
 
 The first run downloads packages and builds (about a minute). A window opens
-with the menu: click **Host a world** (or press F1).
+with the menu: click **Single player** (or press F1) to play offline, or
+**Host a world** (F2) to let friends join.
 
 Or open `monogame\DriftIso.sln` in Visual Studio or Rider, set **DriftIso** as
 the startup project and press F5.
@@ -79,14 +81,14 @@ dotnet run --no-build -- --join=127.0.0.1
 | --- | --- |
 | WASD / arrows / left stick | Move |
 | Z | Zoom out to see nearby islands |
-| T (hold, host only) | Speed up time to see night fall |
+| T (hold, single player or host) | Speed up time to see night fall |
 | F3 | Debug overlay (seed, tile, island, ping, prediction) |
 | F11 | Fullscreen |
 | Esc | Leave the world (quits from the menu) |
 
 ### Command-line options
 
-After `--`: `--host`, `--join=IP`, `--port=7777`,
+After `--`: `--solo` (single player), `--host`, `--join=IP`, `--port=7777`,
 `--seed=N`, `--time=0.5` (0 midnight, 0.5 noon), `--zoom=0.5`, `--bot` or
 `--bot=edge`, `--log`, `--quit-after=SECONDS`, `--screenshot=PATH`, plus
 `--windowed=1600x900`. Example: `dotnet run -- --host --seed=42 --time=0.9`.

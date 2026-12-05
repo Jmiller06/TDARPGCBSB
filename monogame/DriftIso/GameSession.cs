@@ -28,8 +28,10 @@ public sealed class GameSession : IDisposable
     const float FastTimeScale = 40f;
 
     readonly LaunchOptions _options;
-    readonly NetLink _net;
-    public bool IsHost => _net.IsHost;
+    /// <summary>Null in single player: the world runs locally with no socket open.</summary>
+    readonly NetLink? _net;
+    public bool IsHost => _net?.IsHost ?? true;
+    public bool IsOffline => _net == null;
     public IslandWorld? World { get; private set; }
     public readonly DayNightClock Clock = new();
     public string Status { get; private set; } = "Connecting...";
@@ -57,20 +59,21 @@ public sealed class GameSession : IDisposable
 
     readonly List<PlayerVisual> _visuals = new();
 
-    GameSession(LaunchOptions options, NetLink net)
+    GameSession(LaunchOptions options, NetLink? net)
     {
         _options = options;
         _net = net;
-        _net.Received += OnReceived;
+        if (net == null) return;
+        net.Received += OnReceived;
         if (net.IsHost)
         {
-            _net.PeerJoined += OnPeerJoined;
-            _net.PeerLeft += OnPeerLeft;
+            net.PeerJoined += OnPeerJoined;
+            net.PeerLeft += OnPeerLeft;
         }
         else
         {
-            _net.Connected += () => Status = "Connected, waiting for the world...";
-            _net.Disconnected += reason => EndReason ??= reason;
+            net.Connected += () => Status = "Connected, waiting for the world...";
+            net.Disconnected += reason => EndReason ??= reason;
         }
     }
 
@@ -86,6 +89,20 @@ public sealed class GameSession : IDisposable
         return (s, null);
     }
 
+    /// <summary>
+    /// Single player: the same host simulation, minus the network. Nothing is
+    /// opened, so it works with no connection and no firewall prompt.
+    /// </summary>
+    public static GameSession Solo(LaunchOptions options, int seed)
+    {
+        var s = new GameSession(options, null) { _myId = HostId, Status = "" };
+        if (options.StartTime is { } tod) s.Clock.TimeOfDay = tod;
+        s.World = new IslandWorld(seed);
+        s.AddPlayer(HostId);
+        Console.WriteLine($"[drift] single player, seed {seed}");
+        return s;
+    }
+
     public static (GameSession? Session, string? Error) Join(LaunchOptions options, string address, int port)
     {
         var (link, error) = NetLink.Join(address, port);
@@ -95,14 +112,14 @@ public sealed class GameSession : IDisposable
         return (s, null);
     }
 
-    public void Dispose() => _net.Dispose();
+    public void Dispose() => _net?.Dispose();
 
     public int MyId => _myId;
     public int PlayerCount => IsHost ? _states.Count : _remoteHistory.Count + (_prediction != null ? 1 : 0);
     public PlayerState? MyState => IsHost ? (_states.TryGetValue(HostId, out var s) ? s : null) : _prediction?.State;
     public ClientPrediction? Prediction => _prediction;
     public int Tick => IsHost ? _tick : _latestTick;
-    public int Ping => _net.Ping;
+    public int Ping => _net?.Ping ?? 0;
 
     // ---------------------------------------------------------------- host
 
@@ -110,7 +127,7 @@ public sealed class GameSession : IDisposable
     {
         Console.WriteLine($"[drift] player {id} joined");
         AddPlayer(id);
-        var w = _net.Begin(NetLink.Msg.Welcome);
+        var w = _net!.Begin(NetLink.Msg.Welcome);
         w.Put(id);
         w.Put(World!.Seed);
         w.Put(_tick);
@@ -155,7 +172,7 @@ public sealed class GameSession : IDisposable
         Clock.Advance(SimConfig.TickSeconds * (fastTime ? FastTimeScale : 1f));
         _tick++;
 
-        if (_net.PeerCount == 0) return;
+        if (_net == null || _net.PeerCount == 0) return;
         var snapshot = new Snapshot
         {
             Tick = _tick,
@@ -247,7 +264,7 @@ public sealed class GameSession : IDisposable
 
         _recentInputs.Add(input);
         if (_recentInputs.Count > InputRedundancy) _recentInputs.RemoveAt(0);
-        var w = _net.Begin(NetLink.Msg.Inputs);
+        var w = _net!.Begin(NetLink.Msg.Inputs);
         w.Put(input.Seq);
         w.Put((byte)_recentInputs.Count);
         foreach (var i in _recentInputs) { w.Put(i.MoveX); w.Put(i.MoveY); }
@@ -282,7 +299,7 @@ public sealed class GameSession : IDisposable
     /// </summary>
     public void Update(double dt, Vector2 worldMove, bool fastTime)
     {
-        _net.Poll();
+        _net?.Poll();
         if (World == null) return;
 
         _accumulator += dt;
@@ -344,13 +361,13 @@ public sealed class GameSession : IDisposable
         ? new Vector2(MathHelper.Lerp(prev.X, s.X, frac), MathHelper.Lerp(prev.Y, s.Y, frac))
         : new Vector2(s.X, s.Y);
 
-    string NameOf(int id) => (id == HostId ? "Host" : $"Player {id}") + (id == _myId ? " (you)" : "");
+    string NameOf(int id) => IsOffline ? "" : (id == HostId ? "Host" : $"Player {id}") + (id == _myId ? " (you)" : "");
 
     public string LogLine(double elapsed)
     {
-        var sb = new StringBuilder($"[drift] {(IsHost ? "host" : $"client {_myId}")} t={elapsed:0.0}s time={Clock.ClockText} players:");
+        var sb = new StringBuilder($"[drift] {(IsOffline ? "solo" : IsHost ? "host" : $"client {_myId}")} t={elapsed:0.0}s time={Clock.ClockText} players:");
         foreach (var v in _visuals.OrderBy(v => v.Name))
-            sb.Append($" {v.Name.Replace(" (you)", "")}@({v.WorldPos.X:0},{v.WorldPos.Y:0})");
+            sb.Append($" {(v.Name.Length == 0 ? "you" : v.Name.Replace(" (you)", ""))}@({v.WorldPos.X:0},{v.WorldPos.Y:0})");
         if (MyState is { } m) sb.Append($" myHP={m.Health} mode={m.Mode}");
         if (_prediction != null) sb.Append($" corr={_prediction.LastCorrection:0.00}");
         return sb.ToString();

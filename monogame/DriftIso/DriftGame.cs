@@ -33,7 +33,7 @@ public sealed class DriftGame : Game
     double _elapsed, _logTimer;
     KeyboardState _prevKeys;
     MouseState _prevMouse;
-    Rectangle _hostButton, _joinButton;
+    Rectangle _soloButton, _hostButton, _joinButton;
 
     static readonly BlendState Multiply = new()
     {
@@ -72,7 +72,8 @@ public sealed class DriftGame : Game
 
         if (_options.AutoStart)
         {
-            if (_options.Host) StartHost();
+            if (_options.Solo) StartSolo();
+            else if (_options.Host) StartHost();
             else { _address = _options.JoinAddress!; StartJoin(); }
         }
     }
@@ -88,10 +89,13 @@ public sealed class DriftGame : Game
             _address += c;
     }
 
+    int NewSeed() => _options.Seed ?? Random.Shared.Next(1, int.MaxValue);
+
+    void StartSolo() => Begin(GameSession.Solo(_options, NewSeed()), null);
+
     void StartHost()
     {
-        int seed = _options.Seed ?? Random.Shared.Next(1, int.MaxValue);
-        var (session, error) = GameSession.Host(_options, _options.Port, seed);
+        var (session, error) = GameSession.Host(_options, _options.Port, NewSeed());
         Begin(session, error);
     }
 
@@ -111,7 +115,8 @@ public sealed class DriftGame : Game
         _session = session;
         _renderer = null;
         _cameraPlaced = false;
-        Window.Title = session.IsHost ? $"The Drift - hosting on port {_options.Port}" : "The Drift - joining";
+        Window.Title = session.IsOffline ? "The Drift - single player"
+            : session.IsHost ? $"The Drift - hosting on port {_options.Port}" : "The Drift - joining";
     }
 
     void EndSession(string reason)
@@ -143,7 +148,8 @@ public sealed class DriftGame : Game
             bool click = mouse.LeftButton == ButtonState.Pressed && _prevMouse.LeftButton == ButtonState.Released;
             var m = WindowToView(mouse.Position);
             if (Pressed(keys, Keys.Escape)) Exit();
-            else if (Pressed(keys, Keys.F1) || (click && _hostButton.Contains(m))) StartHost();
+            else if (Pressed(keys, Keys.F1) || (click && _soloButton.Contains(m))) StartSolo();
+            else if (Pressed(keys, Keys.F2) || (click && _hostButton.Contains(m))) StartHost();
             else if (Pressed(keys, Keys.Enter) || (click && _joinButton.Contains(m))) StartJoin();
         }
         else
@@ -276,10 +282,11 @@ public sealed class DriftGame : Game
     void DrawHud(GameSession session)
     {
         _sb.Begin(samplerState: SamplerState.PointClamp);
-        string role = session.IsHost ? "Hosting" : "Joined";
+        string role = session.IsOffline ? "Single player" : session.IsHost ? "Hosting" : "Joined";
         int n = session.PlayerCount;
         string hp = session.MyState is { } st ? $"HP {Math.Max(0, st.Health)}/{SimConfig.MaxHealth}" : "";
-        string status = $"{role} | {n} player{(n == 1 ? "" : "s")} | {hp} | {session.Clock.ClockText}{(session.Clock.IsNight ? " night" : "")}";
+        string players = session.IsOffline ? "" : $" | {n} player{(n == 1 ? "" : "s")}";
+        string status = $"{role}{players} | {hp} | {session.Clock.ClockText}{(session.Clock.IsNight ? " night" : "")}";
         _sb.Draw(_art.Pixel, new Rectangle(0, 0, WorldRenderer.ViewW, 13), new Color(0, 0, 0, 110));
         _font.Draw(_sb, status, new Vector2(4, 3), Color.White);
 
@@ -305,7 +312,7 @@ public sealed class DriftGame : Game
             int w = _font.Measure(session.Status);
             _font.Draw(_sb, session.Status, new Vector2((WorldRenderer.ViewW - w) / 2, 170), Color.White);
         }
-        _font.Draw(_sb, "WASD move  Z zoom  T fast time (host)  F3 debug  Esc leave", new Vector2(4, WorldRenderer.ViewH - 11), Color.White * 0.6f);
+        _font.Draw(_sb, session.IsHost ? "WASD move  Z zoom  T fast time  F3 debug  Esc leave" : "WASD move  Z zoom  F3 debug  Esc leave", new Vector2(4, WorldRenderer.ViewH - 11), Color.White * 0.6f);
         _sb.End();
     }
 
@@ -323,13 +330,15 @@ public sealed class DriftGame : Game
         DrawCentered("THE DRIFT", 70, Color.White, 3);
         DrawCentered("isometric prototype (MonoGame)", 100, new Color(40, 60, 90), 1);
 
-        _hostButton = new Rectangle(cx - 90, 140, 180, 24);
-        _joinButton = new Rectangle(cx - 90, 196, 180, 24);
-        DrawButton(_hostButton, "Host a world  (F1)");
-        DrawCentered($"Address: {_address}{((int)(_elapsed * 2) % 2 == 0 ? "_" : " ")}", 182, new Color(30, 40, 60), 1);
+        _soloButton = new Rectangle(cx - 90, 126, 180, 24);
+        _hostButton = new Rectangle(cx - 90, 160, 180, 24);
+        _joinButton = new Rectangle(cx - 90, 214, 180, 24);
+        DrawButton(_soloButton, "Single player  (F1)");
+        DrawButton(_hostButton, "Host a world  (F2)");
+        DrawCentered($"Address: {_address}{((int)(_elapsed * 2) % 2 == 0 ? "_" : " ")}", 200, new Color(30, 40, 60), 1);
         DrawButton(_joinButton, "Join  (Enter)");
-        DrawCentered("Type the host's IP above.  Esc quits.", 232, new Color(40, 60, 90), 1);
-        if (_menuStatus.Length > 0) DrawCentered(_menuStatus, 270, new Color(150, 30, 30), 1);
+        DrawCentered("Type the host's IP above.  Esc quits.", 250, new Color(40, 60, 90), 1);
+        if (_menuStatus.Length > 0) DrawCentered(_menuStatus, 280, new Color(150, 30, 30), 1);
         _sb.End();
     }
 

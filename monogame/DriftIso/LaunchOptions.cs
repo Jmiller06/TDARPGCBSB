@@ -6,6 +6,7 @@ namespace Drift.Iso;
 /// <summary>
 /// Command-line options, for example:
 ///   dotnet run -- --host --seed=42
+///   --solo                 start a single player world right away (no network)
 ///   --host                 start hosting right away
 ///   --join=127.0.0.1       join a host right away
 ///   --port=7777            port to host on or join
@@ -22,6 +23,7 @@ public sealed class LaunchOptions
 {
     public const int DefaultPort = 7777;
 
+    public bool Solo;
     public bool Host;
     public string? JoinAddress;
     public int Port = DefaultPort;
@@ -34,7 +36,7 @@ public sealed class LaunchOptions
     public string? Screenshot;
     public int WindowW = 1280, WindowH = 720;
 
-    public bool AutoStart => Host || JoinAddress != null;
+    public bool AutoStart => Solo || Host || JoinAddress != null;
 
     public static LaunchOptions Parse(string[] args)
     {
@@ -48,6 +50,7 @@ public sealed class LaunchOptions
             string? val = parts.Length > 1 ? parts[1] : null;
             switch (key)
             {
+                case "solo": o.Solo = true; break;
                 case "host": o.Host = true; break;
                 case "join": o.JoinAddress = string.IsNullOrWhiteSpace(val) ? "127.0.0.1" : val; break;
                 case "port": if (int.TryParse(val, out var p)) o.Port = p; break;

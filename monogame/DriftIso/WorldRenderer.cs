@@ -161,7 +161,7 @@ public sealed class WorldRenderer
         sb.Begin(samplerState: SamplerState.PointClamp);
         foreach (var a in _actors)
         {
-            if (a.Player is not { } p || p.State.Mode == PlayerMode.Falling) continue;
+            if (a.Player is not { } p || p.State.Mode == PlayerMode.Falling || p.Name.Length == 0) continue;
             var v = WorldToView(Iso.ToScreen(p.WorldPos.X, p.WorldPos.Y));
             int w = _font.Measure(p.Name);
             _font.Draw(sb, p.Name, new Vector2(MathF.Round(v.X - w / 2f), MathF.Round(v.Y - 34 * Zoom - 8)), Color.White * 0.9f);
