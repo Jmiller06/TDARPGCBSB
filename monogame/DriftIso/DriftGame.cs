@@ -294,6 +294,19 @@ public sealed class DriftGame : Game
             return Vector2.Zero;
         }
 
+        // Felled trees leave their logs and acorn on the ground: walk over them.
+        Drop? nearest = null; float nearestD = 80f;
+        foreach (var d in world.Drops.All)
+        {
+            float dist = Vector2.Distance(new Vector2(d.X, d.Y), new Vector2(s.X, s.Y));
+            if (dist < nearestD && MathF.Abs(d.Z - s.Z) < 1f) { nearestD = dist; nearest = d; }
+        }
+        if (nearest is { } drop)
+        {
+            var to = new Vector2(drop.X - s.X, drop.Y - s.Y);
+            return to.Length() < 0.5f ? Vector2.Zero : Vector2.Normalize(to);
+        }
+
         if (inv.Has(ItemId.OakAcorn))
         {
             ui.Toolbar.Selected = Math.Max(0, ui.Toolbar.SlotOf(ItemId.OakAcorn));

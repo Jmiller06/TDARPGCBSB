@@ -108,7 +108,7 @@ public sealed class InventoryUi
         return _dragging;
     }
 
-    /// <summary>Watches the inventory for new items: toasts, and quick slots for new usable items.</summary>
+    /// <summary>Watches the inventory for new items: toasts, and the first free quick slot for each new kind of item.</summary>
     public void Sync(Inventory inv, double now)
     {
         _now = now;
@@ -120,7 +120,7 @@ public sealed class InventoryUi
             int before = _lastCounts.GetValueOrDefault(row.Id);
             if (row.Count > before && !first)
                 _toasts.Add(($"+{row.Count - before} {ItemCatalog.Get(row.Id).Name}", now + 2.5));
-            if (before == 0 && Toolbar.SlotOf(row.Id) < 0 && ItemCatalog.Get(row.Id).Category != ItemCategory.Material)
+            if (before == 0 && Toolbar.SlotOf(row.Id) < 0)
             {
                 for (int i = 0; i < Toolbar.Slots; i++)
                     if (Toolbar[i] == ItemId.None) { Toolbar.Assign(i, row.Id); break; }

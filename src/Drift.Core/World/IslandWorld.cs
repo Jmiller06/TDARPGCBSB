@@ -30,6 +30,9 @@ public sealed class IslandWorld
     /// <summary>What players have changed (chopped and planted trees), on top of the seed.</summary>
     public WorldEdits Edits { get; } = new();
 
+    /// <summary>Items lying in the world. The host owns them; clients hold its latest copy.</summary>
+    public Sim.Drops Drops { get; } = new();
+
     public IslandWorld(int seed) => Seed = seed;
 
     /// <summary>The island every new world starts on, centred in cell (0, 0). In units.</summary>

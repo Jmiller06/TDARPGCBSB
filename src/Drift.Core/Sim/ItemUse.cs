@@ -29,6 +29,9 @@ public readonly record struct Pick(int Q, int R, int Level, sbyte Side = -1)
 /// </summary>
 public static class ItemUse
 {
+    /// <summary>How far from the stump a felled tree's logs land, in world pixels.</summary>
+    public const float DropScatter = 9f;
+
     public static int HitsToFell(TreeSize size) => size switch { TreeSize.Small => 3, TreeSize.Medium => 4, _ => 5 };
     public static int LogsFrom(TreeSize size) => size switch { TreeSize.Small => 2, TreeSize.Medium => 3, _ => 5 };
 
@@ -109,12 +112,20 @@ public static class ItemUse
         world.Edits.Apply(op);
         edits.Add(op);
         int logs = LogsFrom(tree.Size);
-        inv.Add(ItemId.OakLog, logs);
-        inv.Add(ItemId.OakAcorn, 1);
+        // The logs and the acorn tumble out in a ring around the stump.
+        int ground = world.NaturalHeight(tree.TileX, tree.TileY);
+        float turn = (Hash.Mix(world.Seed, tree.TileX, tree.TileY, 31) & 1023) / 1023f * MathF.Tau;
+        for (int i = 0; i <= logs; i++)
+        {
+            float a = turn + i * MathF.Tau / (logs + 1);
+            float x = tree.X + MathF.Cos(a) * DropScatter, y = tree.Y + MathF.Sin(a) * DropScatter;
+            if (world.FloorBelowAtPixel(x, y, ground + 1f) == IslandWorld.NoGround) { x = tree.X; y = tree.Y; }
+            world.Drops.Spawn(i < logs ? ItemId.OakLog : ItemId.OakAcorn, 1, x, y, ground + 0.5f, 4f + (i % 3));
+        }
         return new UseResult(UseOutcome.Felled, tree.TileX, tree.TileY, logs, 1);
     }
 
-    /// <summary>The axe takes a placed block back into the inventory.</summary>
+    /// <summary>The axe knocks a placed block loose: it drops where it stood, as an item to pick up.</summary>
     static UseResult TakeBlock(IslandWorld world, int q, int r, int level, Inventory inv, List<EditOp> edits)
     {
         var kind = world.Edits.BlockAt(q, r, level);
@@ -122,7 +133,8 @@ public static class ItemUse
         var op = new EditOp(EditKind.RemoveBlock, q, r, Level: level);
         world.Edits.Apply(op);
         edits.Add(op);
-        inv.Add(ItemCatalog.ItemFor(kind));
+        var (cx, cy) = Hex.Center(q, r);
+        world.Drops.Spawn(ItemCatalog.ItemFor(kind), 1, cx, cy, level + 0.2f, 3f);
         return new UseResult(UseOutcome.TookBlock, q, r);
     }
 
