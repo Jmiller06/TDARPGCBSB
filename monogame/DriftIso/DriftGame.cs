@@ -59,7 +59,7 @@ public sealed class DriftGame : Game
         IsFixedTimeStep = false;   // the session runs its own fixed 30 Hz ticks
         IsMouseVisible = true;
         Window.AllowUserResizing = true;
-        Window.Title = "The Drift";
+        Window.Title = "Driftlanders";
     }
 
     protected override void LoadContent()
@@ -118,8 +118,8 @@ public sealed class DriftGame : Game
         _ui = new InventoryUi(_art, _font) { Open = _options.OpenInventory };
         _renderer = null;
         _cameraPlaced = false;
-        Window.Title = session.IsOffline ? "The Drift - single player"
-            : session.IsHost ? $"The Drift - hosting on port {_options.Port}" : "The Drift - joining";
+        Window.Title = session.IsOffline ? "Driftlanders - single player"
+            : session.IsHost ? $"Driftlanders - hosting on port {_options.Port}" : "Driftlanders - joining";
     }
 
     void EndSession(string reason)
@@ -129,7 +129,7 @@ public sealed class DriftGame : Game
         _session = null;
         _renderer = null;
         _menuStatus = reason;
-        Window.Title = "The Drift";
+        Window.Title = "Driftlanders";
     }
 
     // ---------------------------------------------------------------- update
@@ -500,7 +500,7 @@ public sealed class DriftGame : Game
             _sb.Draw(_art.Cloud, new Vector2(x, 40 + i * 44), null, Color.White * 0.7f, 0, new Vector2(48, 22), 1.5f + (i % 3) * 0.4f, SpriteEffects.None, 0);
         }
         int cx = WorldRenderer.ViewW / 2;
-        DrawCentered("THE DRIFT", 70, Color.White, 3);
+        DrawCentered("DRIFTLANDERS", 70, Color.White, 3);
         DrawCentered("hex prototype (MonoGame)", 100, new Color(40, 60, 90), 1);
 
         _soloButton = new Rectangle(cx - 90, 126, 180, 24);

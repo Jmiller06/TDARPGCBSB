@@ -1,4 +1,4 @@
-# The Drift, hex prototype (MonoGame)
+# Driftlanders, hex prototype (MonoGame)
 
 The Milestone 0 prototype: MonoGame 3.8 (DesktopGL), a 3/4 view of a hex
 grid (pointy-top hexes, 32x20 on screen), plain C# and plain `dotnet run`. Game rules (world generation,

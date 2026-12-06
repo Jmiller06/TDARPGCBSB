@@ -1,4 +1,4 @@
-# The Drift
+# Driftlanders
 
 A co-op sandbox ARPG set in the Drift, an endless cloudy sky realm of floating
 islands. Built in C# with MonoGame, on a hex grid seen in 3/4 view. Plan:
