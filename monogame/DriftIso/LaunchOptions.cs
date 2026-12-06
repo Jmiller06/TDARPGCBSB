@@ -1,0 +1,95 @@
+using System;
+using System.Globalization;
+
+namespace Drift.Iso;
+
+/// <summary>
+/// Command-line options, for example:
+///   dotnet run -- --host --seed=42
+///   --solo                 start a single player world right away (no network)
+///   --host                 start hosting right away
+///   --join=127.0.0.1       join a host right away
+///   --port=7777            port to host on or join
+///   --seed=1234            world seed when hosting (random if left out)
+///   --bot / --bot=edge     move automatically (circle, or walk off the edge)
+///   --bot=chop             chop the nearest trees and plant their acorns
+///   --inventory            start with the inventory open
+///   --time=0.5             starting time of day when hosting (0 midnight, 0.5 noon)
+///   --zoom=0.5             start zoomed out
+///   --log                  print player positions once a second
+///   --quit-after=10        quit after this many seconds
+///   --screenshot=path.png  save a screenshot just before quitting
+///   --windowed=1280x720    window size (default 1280x720)
+/// </summary>
+public sealed class LaunchOptions
+{
+    public const int DefaultPort = 7777;
+
+    public bool Solo;
+    public bool Host;
+    public string? JoinAddress;
+    public int Port = DefaultPort;
+    public int? Seed;
+    public string? Bot;
+    public float? StartTime;
+    public float Zoom = 1f;
+    public bool Log;
+    public bool OpenInventory;
+    public float QuitAfter;
+    public string? Screenshot;
+    public int WindowW = 1280, WindowH = 720;
+    /// <summary>Skip the update check (it's also skipped when a game is started from the command line).</summary>
+    public bool NoUpdate;
+    /// <summary>Test aid: pretend the mouse is at these points of the 640x360 view (the next one after each fake click).</summary>
+    public System.Collections.Generic.List<(int X, int Y)>? FakeMouse;
+    /// <summary>Test aid: click at the (fake) mouse this often, in seconds.</summary>
+    public float ClickEvery;
+    /// <summary>Test aid: the host's own starting oak logs.</summary>
+    public int StartLogs;
+
+    public bool AutoStart => Solo || Host || JoinAddress != null;
+
+    public static LaunchOptions Parse(string[] args)
+    {
+        var o = new LaunchOptions();
+        var inv = CultureInfo.InvariantCulture;
+        foreach (var raw in args)
+        {
+            if (raw == "--") continue;
+            var parts = raw.TrimStart('-').Split('=', 2);
+            string key = parts[0].ToLowerInvariant();
+            string? val = parts.Length > 1 ? parts[1] : null;
+            switch (key)
+            {
+                case "solo": o.Solo = true; break;
+                case "host": o.Host = true; break;
+                case "join": o.JoinAddress = string.IsNullOrWhiteSpace(val) ? "127.0.0.1" : val; break;
+                case "port": if (int.TryParse(val, out var p)) o.Port = p; break;
+                case "seed": if (int.TryParse(val, out var s)) o.Seed = s; break;
+                case "bot": o.Bot = val ?? "circle"; break;
+                case "time": if (float.TryParse(val, NumberStyles.Float, inv, out var t)) o.StartTime = t; break;
+                case "zoom": if (float.TryParse(val, NumberStyles.Float, inv, out var z)) o.Zoom = z; break;
+                case "log": o.Log = true; break;
+                case "inventory": o.OpenInventory = true; break;
+                case "quit-after": if (float.TryParse(val, NumberStyles.Float, inv, out var q)) o.QuitAfter = q; break;
+                case "screenshot": o.Screenshot = val; break;
+                case "mouse":
+                    foreach (var pt in (val ?? "").Split(';'))
+                    {
+                        var xy = pt.Split(',');
+                        if (xy.Length == 2 && int.TryParse(xy[0], out var mx) && int.TryParse(xy[1], out var my)) (o.FakeMouse ??= new()).Add((mx, my));
+                    }
+                    break;
+                case "click-every": if (float.TryParse(val, NumberStyles.Float, inv, out var ce)) o.ClickEvery = ce; break;
+                case "logs": if (int.TryParse(val, out var nl)) o.StartLogs = nl; break;
+                case "no-update": o.NoUpdate = true; break;
+                case "windowed":
+                    var wh = (val ?? "").Split('x');
+                    if (wh.Length == 2 && int.TryParse(wh[0], out var w) && int.TryParse(wh[1], out var h)) { o.WindowW = w; o.WindowH = h; }
+                    break;
+                default: Console.WriteLine($"[drift] unknown option: {raw}"); break;
+            }
+        }
+        return o;
+    }
+}

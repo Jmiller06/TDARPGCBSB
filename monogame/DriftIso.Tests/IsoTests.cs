@@ -1,0 +1,58 @@
+using System;
+using Drift.Core.World;
+using Drift.Iso;
+using Microsoft.Xna.Framework;
+using Xunit;
+
+namespace Drift.Iso.Tests;
+
+public class IsoTests
+{
+    [Theory]
+    [InlineData(0f, 0f)]
+    [InlineData(123.5f, -40f)]
+    [InlineData(-900f, 2500f)]
+    public void ProjectionRoundTrips(float wx, float wy)
+    {
+        var s = Iso.ToScreen(wx, wy);
+        var back = Iso.ToWorld(s.X, s.Y);
+        Assert.Equal(wx, back.X, 3);
+        Assert.Equal(wy, back.Y, 3);
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(3, -2)]
+    [InlineData(-5, 7)]
+    public void HexCentersMatchTheCoreGrid(int q, int r)
+    {
+        var (wx, wy) = Hex.Center(q, r);
+        var s = Iso.ToScreen(wx, wy);
+        var c = Iso.HexCenter(q, r);
+        Assert.Equal(c.X, s.X, 3);
+        Assert.Equal(c.Y, s.Y, 3);
+    }
+
+    [Fact]
+    public void NeighbourRowsAreHalfAHexAcrossAndOneRowDown()
+    {
+        Assert.Equal(new Vector2(Iso.HexW / 2, Iso.RowH), Iso.HexCenter(0, 1));
+        Assert.Equal(new Vector2(-Iso.HexW / 2, Iso.RowH), Iso.HexCenter(-1, 1));
+        Assert.Equal(new Vector2(Iso.HexW, 0), Iso.HexCenter(1, 0));
+    }
+
+    [Fact]
+    public void InputKeepsDirectionAndLength()
+    {
+        Assert.Equal(new Vector2(0, -1), Iso.ScreenDirToWorld(new Vector2(0, -1)));
+        Assert.Equal(0.5f, Iso.ScreenDirToWorld(new Vector2(0.5f, 0)).Length(), 3);
+        Assert.Equal(1f, Iso.ScreenDirToWorld(new Vector2(3, 4)).Length(), 3);
+        Assert.Equal(Vector2.Zero, Iso.ScreenDirToWorld(Vector2.Zero));
+    }
+
+    [Fact]
+    public void FurtherBackDrawsFirst()
+    {
+        Assert.True(Iso.Depth(0, 0) < Iso.Depth(0, 10));
+    }
+}

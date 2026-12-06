@@ -1,0 +1,277 @@
+using System;
+using System.Collections.Generic;
+using Drift.Core.Items;
+using Drift.Core.World;
+
+namespace Drift.Core.Sim;
+
+public enum UseOutcome : byte { Nothing, Hit, Felled, Planted, Placed, TookBlock }
+
+public readonly record struct UseResult(UseOutcome Outcome, int TileX, int TileY, int Logs = 0, int Acorns = 0);
+
+/// <summary>
+/// A face of a solid cell, picked with the mouse: the cell (Q, R, Level) and
+/// which face. Side -1 is its top; 0 to 5 is the side toward Hex.Neighbors[Side].
+/// </summary>
+public readonly record struct Pick(int Q, int R, int Level, sbyte Side = -1)
+{
+    public bool IsTop => Side < 0;
+
+    /// <summary>Where a block placed against this face goes: on top, or beside it at the same level.</summary>
+    public (int Q, int R, int Level) PlaceCell =>
+        Side < 0 ? (Q, R, Level + 1) : (Q + Hex.Neighbors[Side].Dq, R + Hex.Neighbors[Side].Dr, Level);
+}
+
+/// <summary>
+/// What happens when a player uses an item. Only the host calls this; it
+/// changes the world and the player's inventory, and the caller sends the
+/// resulting edits and inventory out.
+/// </summary>
+public static class ItemUse
+{
+    public static int HitsToFell(TreeSize size) => size switch { TreeSize.Small => 3, TreeSize.Medium => 4, _ => 5 };
+    public static int LogsFrom(TreeSize size) => size switch { TreeSize.Small => 2, TreeSize.Medium => 3, _ => 5 };
+
+    /// <summary>The hex a seed would be planted in.</summary>
+    public static (int Q, int R) PlantTile(in PlayerState s)
+    {
+        var (rx, ry) = Reach(s);
+        return Hex.FromPixel(rx, ry);
+    }
+
+    /// <summary>The point a tool or seed reaches, in front of the player's feet.</summary>
+    public static (float X, float Y) Reach(in PlayerState s)
+    {
+        float fx = s.FaceX, fy = s.FaceY;
+        if (fx == 0 && fy == 0) fy = 1;
+        return (s.X + fx * SimConfig.UseReach, s.Y + fy * SimConfig.UseReach);
+    }
+
+    /// <param name="peer">Who is using it, for effects.</param>
+    /// <param name="edits">Receives the changes to broadcast.</param>
+    public static UseResult Use(IslandWorld world, ItemId item, in PlayerState s, Inventory inv, double nowDays, int peer, List<EditOp> edits)
+    {
+        if (s.Mode != PlayerMode.Walking || !inv.Has(item)) return default;
+        return item switch
+        {
+            ItemId.SimpleAxe => Chop(world, s, inv, peer, edits),
+            ItemId.OakAcorn => Plant(world, s, inv, nowDays, edits),
+            _ => default,
+        };
+    }
+
+    /// <summary>The tree an axe swing would hit, if any.</summary>
+    public static Tree? ChopTarget(IslandWorld world, in PlayerState s)
+    {
+        var (rx, ry) = Reach(s);
+        var (hq, hr) = Hex.FromPixel(rx, ry);
+        Tree? best = null;
+        float bestD = float.MaxValue;
+        for (int i = -1; i < 6; i++)
+        {
+            int q = hq, r = hr;
+            if (i >= 0) { q += Hex.Neighbors[i].Dq; r += Hex.Neighbors[i].Dr; }
+            if (world.TreeAt(q, r) is not { } t) continue;
+            float dr = Dist(rx, ry, t.X, t.Y), dp = Dist(s.X, s.Y, t.X, t.Y);
+            if (dr > 12f && dp > 16f) continue;
+            if (dr < bestD) { bestD = dr; best = t; }
+        }
+        return best;
+    }
+
+    static UseResult Chop(IslandWorld world, in PlayerState s, Inventory inv, int peer, List<EditOp> edits)
+    {
+        if (ChopTarget(world, s) is not { } tree)
+        {
+            // No tree: take the highest block in front that's no higher than your head.
+            var (q, r) = PlantTile(s);
+            var blocks = world.Edits.BlocksIn(q, r);
+            for (int i = blocks.Count - 1; i >= 0; i--)
+                if (blocks[i].Key < s.Z + SimConfig.BodyHeight && blocks[i].Key >= s.Z - 1)
+                    return TakeBlock(world, q, r, blocks[i].Key, inv, edits);
+            return default;
+        }
+        return Fell(world, tree, inv, peer, edits);
+    }
+
+    static UseResult Fell(IslandWorld world, Tree tree, Inventory inv, int peer, List<EditOp> edits)
+    {
+        var key = (tree.TileX, tree.TileY);
+        int hits = world.Edits.ChopHits.GetValueOrDefault(key) + 1;
+        edits.Add(new EditOp(EditKind.ChopHit, tree.TileX, tree.TileY, Peer: peer));
+        if (hits < HitsToFell(tree.Size))
+        {
+            world.Edits.ChopHits[key] = hits;
+            return new UseResult(UseOutcome.Hit, tree.TileX, tree.TileY);
+        }
+
+        var op = new EditOp(EditKind.RemoveTree, tree.TileX, tree.TileY);
+        world.Edits.Apply(op);
+        edits.Add(op);
+        int logs = LogsFrom(tree.Size);
+        inv.Add(ItemId.OakLog, logs);
+        inv.Add(ItemId.OakAcorn, 1);
+        return new UseResult(UseOutcome.Felled, tree.TileX, tree.TileY, logs, 1);
+    }
+
+    /// <summary>The axe takes a placed block back into the inventory.</summary>
+    static UseResult TakeBlock(IslandWorld world, int q, int r, int level, Inventory inv, List<EditOp> edits)
+    {
+        var kind = world.Edits.BlockAt(q, r, level);
+        if (kind == BlockKind.None) return default;
+        var op = new EditOp(EditKind.RemoveBlock, q, r, Level: level);
+        world.Edits.Apply(op);
+        edits.Add(op);
+        inv.Add(ItemCatalog.ItemFor(kind));
+        return new UseResult(UseOutcome.TookBlock, q, r);
+    }
+
+    /// <summary>
+    /// Whether the player can reach a picked face: its cell is solid, at most
+    /// PlaceRange hexes away, with its top at most PlaceRange levels above or
+    /// below their feet.
+    /// </summary>
+    public static bool InReach(IslandWorld world, in PlayerState s, Pick p)
+    {
+        if (s.Mode != PlayerMode.Walking || !world.IsSolid(p.Q, p.R, p.Level)) return false;
+        var (pq, pr) = Hex.FromPixel(s.X, s.Y);
+        return Hex.Distance(pq, pr, p.Q, p.R) <= SimConfig.PlaceRange && MathF.Abs(p.Level + 1 - s.Z) <= SimConfig.PlaceRange;
+    }
+
+    /// <summary>Is the picked cell the ground surface itself (not a block, not deeper ground)?</summary>
+    static bool IsGroundTop(IslandWorld world, Pick p) =>
+        p.Level == world.NaturalHeight(p.Q, p.R) - 1 && world.Edits.BlockAt(p.Q, p.R, p.Level) == BlockKind.None;
+
+    /// <summary>
+    /// Whether using the item on a picked face would do something: take that
+    /// block or chop the tree on that ground (axe), plant (acorn, on a ground
+    /// top), place a block against it (blocks).
+    /// </summary>
+    public static bool WouldActAt(IslandWorld world, ItemId item, in PlayerState s, Pick p, IEnumerable<PlayerState> players)
+    {
+        if (!InReach(world, s, p)) return false;
+        if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places != BlockKind.None)
+        {
+            var (q, r, level) = p.PlaceCell;
+            return CanPlaceAt(world, s, q, r, level, players);
+        }
+        return item switch
+        {
+            ItemId.SimpleAxe => world.Edits.BlockAt(p.Q, p.R, p.Level) != BlockKind.None
+                                || (IsGroundTop(world, p) && world.TreeAt(p.Q, p.R) != null),
+            ItemId.OakAcorn => p.IsTop && IsGroundTop(world, p) && world.CanPlantAt(p.Q, p.R),
+            _ => false,
+        };
+    }
+
+    /// <summary>Host: use an item on a face the player picked with the mouse.</summary>
+    public static UseResult UseAt(IslandWorld world, ItemId item, in PlayerState s, Inventory inv, Pick p,
+        double nowDays, int peer, IEnumerable<PlayerState> players, List<EditOp> edits)
+    {
+        if (!ItemCatalog.Exists(item) || !inv.Has(item) || !InReach(world, s, p)) return default;
+        if (ItemCatalog.Get(item).Places != BlockKind.None)
+        {
+            var (q, r, level) = p.PlaceCell;
+            return Place(world, item, s, inv, q, r, level, players, edits);
+        }
+        switch (item)
+        {
+            case ItemId.SimpleAxe:
+                if (world.Edits.BlockAt(p.Q, p.R, p.Level) != BlockKind.None) return TakeBlock(world, p.Q, p.R, p.Level, inv, edits);
+                if (IsGroundTop(world, p) && world.TreeAt(p.Q, p.R) is { } tree) return Fell(world, tree, inv, peer, edits);
+                return default;
+            case ItemId.OakAcorn:
+                return p.IsTop && IsGroundTop(world, p) ? PlantAt(world, p.Q, p.R, inv, nowDays, edits) : default;
+            default:
+                return default;
+        }
+    }
+
+    /// <summary>
+    /// Whether a block can go in cell (q, r, level): empty, within PlaceRange
+    /// hexes and levels of the player, inside the build limits, against
+    /// something solid (on top of, under, or beside it), clear of trees and
+    /// saplings, and not inside anyone.
+    /// </summary>
+    public static bool CanPlaceAt(IslandWorld world, in PlayerState s, int q, int r, int level, IEnumerable<PlayerState> players)
+    {
+        if (s.Mode != PlayerMode.Walking) return false;
+        if (level < IslandWorld.MinLevel || level >= IslandWorld.MaxLevel || world.IsSolid(q, r, level)) return false;
+        var (pq, pr) = Hex.FromPixel(s.X, s.Y);
+        if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange) return false;
+        if (MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return false;
+
+        bool against = world.IsSolid(q, r, level - 1) || world.IsSolid(q, r, level + 1);
+        foreach (var (dq, dr) in Hex.Neighbors)
+            if (!against && world.IsSolid(q + dq, r + dr, level)) against = true;
+        if (!against) return false;
+
+        int ground = world.NaturalHeight(q, r);
+        bool inTreeSpace = ground != IslandWorld.NoGround && level >= ground && level < ground + IslandWorld.TreeSpan;
+        if (inTreeSpace && (world.TreeAt(q, r) != null || world.Edits.HasSapling(q, r))) return false;
+
+        foreach (var p in players)
+            if (p.Mode == PlayerMode.Walking && IslandWorld.DistToCenter(p.X, p.Y, q, r) < IslandWorld.BlockRadius + SimConfig.BodyRadius + 0.5f
+                && level + 1 > p.Z + 0.01f && level < p.Z + SimConfig.BodyHeight) return false;
+        return true;
+    }
+
+    /// <summary>Host: puts the item's block in cell (q, r, level), if allowed.</summary>
+    public static UseResult Place(IslandWorld world, ItemId item, in PlayerState s, Inventory inv, int q, int r, int level,
+        IEnumerable<PlayerState> players, List<EditOp> edits)
+    {
+        if (!ItemCatalog.Exists(item)) return default;
+        var block = ItemCatalog.Get(item).Places;
+        if (block == BlockKind.None || !inv.Has(item) || !CanPlaceAt(world, s, q, r, level, players)) return default;
+        inv.Remove(item);
+        var op = new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)block, Level: level);
+        world.Edits.Apply(op);
+        edits.Add(op);
+        return new UseResult(UseOutcome.Placed, q, r);
+    }
+
+    static UseResult Plant(IslandWorld world, in PlayerState s, Inventory inv, double nowDays, List<EditOp> edits)
+    {
+        var (tx, ty) = PlantTile(s);
+        return PlantAt(world, tx, ty, inv, nowDays, edits);
+    }
+
+    static UseResult PlantAt(IslandWorld world, int tx, int ty, Inventory inv, double nowDays, List<EditOp> edits)
+    {
+        if (!world.CanPlantAt(tx, ty) || !inv.Remove(ItemId.OakAcorn)) return default;
+        var op = new EditOp(EditKind.PlantSapling, tx, ty, nowDays);
+        world.Edits.Apply(op);
+        edits.Add(op);
+        return new UseResult(UseOutcome.Planted, tx, ty);
+    }
+
+    /// <summary>
+    /// Host: grows saplings that are a day old, unless someone is standing
+    /// on the spot (they'd be stuck in the trunk); those try again later.
+    /// </summary>
+    public static void GrowSaplings(IslandWorld world, double nowDays, IEnumerable<PlayerState> players, List<EditOp> edits)
+    {
+        List<(int, int)>? due = null;
+        foreach (var (key, planted) in world.Edits.Saplings)
+            if (nowDays - planted >= SimConfig.AcornGrowDays) (due ??= new()).Add(key);
+        if (due == null) return;
+
+        foreach (var (x, y) in due)
+        {
+            var (cx, cy) = Hex.Center(x, y);
+            bool blocked = false;
+            foreach (var p in players)
+                if (Dist(p.X, p.Y, cx, cy) < Tree.TrunkRadius + SimConfig.BodyRadius + 1f) { blocked = true; break; }
+            if (blocked) continue;
+            var op = new EditOp(EditKind.GrowTree, x, y);
+            world.Edits.Apply(op);
+            edits.Add(op);
+        }
+    }
+
+    static float Dist(float ax, float ay, float bx, float by)
+    {
+        float dx = ax - bx, dy = ay - by;
+        return MathF.Sqrt(dx * dx + dy * dy);
+    }
+}

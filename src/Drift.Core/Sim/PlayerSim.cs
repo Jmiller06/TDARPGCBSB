@@ -1,0 +1,127 @@
+using System;
+using Drift.Core.World;
+
+namespace Drift.Core.Sim;
+
+/// <summary>
+/// Moves one player forward by one fixed tick. The host runs this to decide
+/// what really happens; clients run the same code to predict their own
+/// movement so it feels instant, then accept the host's correction.
+/// </summary>
+public static class PlayerSim
+{
+    public static void Step(ref PlayerState s, InputFrame input, IslandWorld world, float dt = SimConfig.TickSeconds)
+    {
+        if (s.Mode == PlayerMode.Falling)
+        {
+            s.FallTime += dt;
+            if (s.FallTime >= SimConfig.FallDuration)
+                FinishFall(ref s, world);
+            return;
+        }
+
+        float mx = input.MoveX, my = input.MoveY;
+        if (float.IsNaN(mx) || float.IsNaN(my)) { mx = 0; my = 0; }  // never trust the wire
+        float len = MathF.Sqrt(mx * mx + my * my);
+        if (len > 1f) { mx /= len; my /= len; }
+
+        if (len > 0.01f)
+        {
+            float inv = 1f / MathF.Max(len, 1f);
+            s.FaceX = mx * inv;
+            s.FaceY = my * inv;
+        }
+
+        // Move one axis at a time so walking into a trunk or a wall slides
+        // along it instead of stopping dead.
+        float nx = s.X + mx * SimConfig.WalkSpeed * dt;
+        if (CanEnter(world, nx, s.Y, s.Z)) s.X = nx;
+        float ny = s.Y + my * SimConfig.WalkSpeed * dt;
+        if (CanEnter(world, s.X, ny, s.Z)) s.Y = ny;
+
+        // Height: jump, fall, land, bump your head.
+        int floor = world.FloorBelowAtPixel(s.X, s.Y, s.Z, SimConfig.StepUp);
+        if (s.OnGround && input.Jump)
+        {
+            s.VZ = SimConfig.JumpVelocity;
+            s.OnGround = false;
+        }
+        if (!s.OnGround || s.Z > floor + 0.001f)
+        {
+            s.OnGround = false;
+            s.VZ -= SimConfig.Gravity * dt;
+            s.Z += s.VZ * dt;
+            if (s.VZ > 0)
+            {
+                int head = (int)MathF.Floor(s.Z + SimConfig.BodyHeight);
+                if (world.SolidOverAtPixel(s.X, s.Y, head, SimConfig.BodyRadius) && head >= floor)
+                {
+                    s.Z = head - SimConfig.BodyHeight;
+                    s.VZ = 0;
+                }
+            }
+            if (floor != IslandWorld.NoGround && s.Z <= floor)
+            {
+                s.Z = floor;
+                s.VZ = 0;
+                s.OnGround = true;
+            }
+        }
+
+        if (floor == IslandWorld.NoGround && s.Z < -SimConfig.SkyDropLevels)
+        {
+            s.Mode = PlayerMode.Falling;
+            s.FallTime = 0f;
+            return;
+        }
+
+        if (s.OnGround && IsSafeSpot(world, s.X, s.Y))
+        {
+            s.SafeX = s.X;
+            s.SafeY = s.Y;
+        }
+    }
+
+    /// <summary>
+    /// Can a player at height z move to (x, y)? Open sky is always enterable
+    /// (you'll fall). Otherwise not if anything solid there is more than a small
+    /// step above your feet and below the top of your head (a wall: jump onto
+    /// it, or a ceiling), or a tree trunk is in the way.
+    /// </summary>
+    public static bool CanEnter(IslandWorld world, float x, float y, float z)
+    {
+        if (world.BodyBlockedAtPixel(x, y, z, SimConfig.BodyRadius, SimConfig.BodyHeight, SimConfig.StepUp)) return false;
+        return !world.HitsTree(x, y, SimConfig.BodyRadius, z);
+    }
+
+    static void FinishFall(ref PlayerState s, IslandWorld world)
+    {
+        s.Mode = PlayerMode.Walking;
+        s.FallTime = 0f;
+        s.Health -= SimConfig.FallDamage;
+
+        if (s.Health <= 0)
+        {
+            // Out of health: back to the start island, fully healed.
+            var (tx, ty) = world.SpawnTile;
+            var (cx, cy) = Hex.Center(tx, ty);
+            s = PlayerState.SpawnAt(cx, cy);
+            return;
+        }
+
+        s.X = s.SafeX;
+        s.Y = s.SafeY;
+        int top = world.ColumnTopAtPixel(s.X, s.Y);
+        s.Z = top == IslandWorld.NoGround ? 0 : top;
+        s.VZ = 0;
+        s.OnGround = true;
+    }
+
+    public static bool IsSafeSpot(IslandWorld world, float x, float y)
+    {
+        const float m = SimConfig.SafeGroundMargin;
+        return world.IsGroundAtPixel(x, y)
+            && world.IsGroundAtPixel(x + m, y) && world.IsGroundAtPixel(x - m, y)
+            && world.IsGroundAtPixel(x, y + m) && world.IsGroundAtPixel(x, y - m);
+    }
+}
