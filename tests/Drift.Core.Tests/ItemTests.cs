@@ -60,8 +60,10 @@ public class ItemTests
         Assert.Equal(UseOutcome.Felled, felled.Outcome);
         Assert.Null(world.TreeAt(tree.TileX, tree.TileY));
         Assert.False(world.HitsTree(tree.X, tree.Y, SimConfig.BodyRadius));
-        Assert.Equal(ItemUse.LogsFrom(tree.Size), inv.Count(ItemId.OakLog));
-        Assert.Equal(1, inv.Count(ItemId.OakAcorn));
+        // Nothing goes straight into the inventory: it all lies around the stump.
+        Assert.Equal(0, inv.Count(ItemId.OakLog));
+        Assert.Equal(ItemUse.LogsFrom(tree.Size), world.Drops.All.Count(d => d.Item == ItemId.OakLog));
+        Assert.Equal(1, world.Drops.All.Count(d => d.Item == ItemId.OakAcorn));
         Assert.Contains(edits, e => e.Kind == EditKind.RemoveTree);
         Assert.True(ItemUse.LogsFrom(TreeSize.Small) < ItemUse.LogsFrom(TreeSize.Medium));
         Assert.True(ItemUse.LogsFrom(TreeSize.Medium) < ItemUse.LogsFrom(TreeSize.Tall));
@@ -84,6 +86,9 @@ public class ItemTests
         var edits = new List<EditOp>();
         while (world.TreeAt(tree.TileX, tree.TileY) != null)
             ItemUse.Use(world, ItemId.SimpleAxe, s, inv, 0, 1, edits);
+        // Pick up what fell: everything lands within reach of where we stand.
+        Run(world, s, inv, 3f);
+        Assert.Empty(world.Drops.All);
 
         // Plant the acorn where the tree stood.
         var planted = ItemUse.Use(world, ItemId.OakAcorn, s, inv, 2.0, 1, edits);
@@ -139,5 +144,85 @@ public class ItemTests
                 Assert.Equal(host.Edits.HasSapling(x, y), joiner.Edits.HasSapling(x, y));
             }
         Assert.NotNull(joiner.TreeAt(sx + 2, sy));
+    }
+
+    static void Run(IslandWorld world, PlayerState s, Inventory inv, float seconds)
+    {
+        var players = new[] { new KeyValuePair<int, PlayerState>(1, s) };
+        for (int i = 0; i < seconds * SimConfig.TicksPerSecond; i++)
+            world.Drops.Step(world, SimConfig.TickSeconds, players, (_, item, count) => inv.Add(item, count));
+    }
+
+    [Fact]
+    public void DropsLandThenGoToAPlayerWhoWalksUp()
+    {
+        var (world, tree, s) = FacingATree();
+        var inv = Inventory.Starter();
+        int ground = world.NaturalHeight(tree.TileX, tree.TileY);
+        world.Drops.Spawn(ItemId.OakLog, 2, tree.X - 60f, tree.Y, ground + 1f, 3f);
+
+        // Far away: it falls to the ground and stays.
+        Run(world, s, inv, 2f);
+        var d = Assert.Single(world.Drops.All);
+        Assert.True(d.Resting);
+        Assert.Equal(world.FloorBelowAtPixel(d.X, d.Y, d.Z), d.Z);
+        Assert.Equal(0, inv.Count(ItemId.OakLog));
+
+        // Standing next to it: it slides over and is picked up, whole stack.
+        s.X = d.X + 12f; s.Y = d.Y; s.Z = d.Z;
+        Run(world, s, inv, 1f);
+        Assert.Empty(world.Drops.All);
+        Assert.Equal(2, inv.Count(ItemId.OakLog));
+    }
+
+    [Fact]
+    public void AFreshDropCannotBePickedUpStraightAway()
+    {
+        var (world, _, s) = FacingATree();
+        var inv = Inventory.Starter();
+        world.Drops.Spawn(ItemId.OakAcorn, 1, s.X, s.Y, s.Z);
+        Run(world, s, inv, Drops.PickupDelay * 0.5f);
+        Assert.Single(world.Drops.All);
+        Run(world, s, inv, Drops.PickupDelay);
+        Assert.Empty(world.Drops.All);
+        Assert.Equal(1, inv.Count(ItemId.OakAcorn));
+    }
+
+    [Fact]
+    public void ClientsAnimateDropsButNeverTakeThem()
+    {
+        var (world, _, s) = FacingATree();
+        world.Drops.Spawn(ItemId.OakLog, 1, s.X + 10f, s.Y, s.Z);
+        var players = new[] { new KeyValuePair<int, PlayerState>(1, s) };
+        for (int i = 0; i < 60; i++) world.Drops.Step(world, SimConfig.TickSeconds, players, null);
+        var d = Assert.Single(world.Drops.All);
+        Assert.True(System.MathF.Abs(d.X - s.X) < 1f);
+    }
+
+    [Fact]
+    public void DropsOverOpenSkyHangWhereTheyAre()
+    {
+        var world = new IslandWorld(1);
+        // Far out between islands: find a sky hex.
+        int q = 0, r = 0;
+        while (world.NaturalHeight(q, r) != IslandWorld.NoGround) q--;
+        var (x, y) = Hex.Center(q - 2, r);
+        world.Drops.Spawn(ItemId.OakLog, 1, x, y, 2.2f, 3f);
+        for (int i = 0; i < 90; i++) world.Drops.Step(world, SimConfig.TickSeconds, System.Array.Empty<KeyValuePair<int, PlayerState>>(), null);
+        var d = Assert.Single(world.Drops.All);
+        Assert.Equal(2.2f, d.Z, 3);
+    }
+
+    [Fact]
+    public void DropListSurvivesTheWire()
+    {
+        var a = new Drops();
+        a.Spawn(ItemId.OakLog, 3, 10.5f, -4f, 1.25f, 2f);
+        a.Spawn(ItemId.OakAcorn, 1, 0f, 7f, 0f);
+        var b = new Drops();
+        Assert.True(b.Decode(a.Encode()));
+        Assert.Equal(a.All, b.All);
+        Assert.False(b.Decode(new byte[] { 5, 0, 1 }));
+        Assert.Equal(2, b.All.Count);
     }
 }

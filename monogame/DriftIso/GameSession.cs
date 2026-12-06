@@ -65,6 +65,8 @@ public sealed class GameSession : IDisposable
     readonly Dictionary<int, double> _lastUse = new();          // host: per player, in session seconds
     readonly List<EditOp> _pendingEdits = new();                // host: to broadcast this tick
     double _myLastUse = -10;
+    int _dropsSent;                                             // host: Drops.Version last broadcast
+    readonly List<KeyValuePair<int, PlayerState>> _dropPlayers = new();   // client: scratch list
     double _now;                                                // seconds since the session started
 
     /// <summary>This player's items. On a client it's the host's latest copy.</summary>
@@ -156,6 +158,17 @@ public sealed class GameSession : IDisposable
         w.Put(EditOp.EncodeList(World.Edits.ToOps()));
         _net.SendTo(id, DeliveryMethod.ReliableOrdered);
         SendInventory(id);
+        SendDrops(id);
+    }
+
+    /// <summary>Host: send the whole list of dropped items, to one player or (0) everyone.</summary>
+    void SendDrops(int to = 0)
+    {
+        if (_net == null || _net.PeerCount == 0) return;
+        var w = _net.Begin(NetLink.Msg.Drops);
+        w.Put(World!.Drops.Encode());
+        if (to == 0) _net.SendAll(DeliveryMethod.ReliableOrdered);
+        else _net.SendTo(to, DeliveryMethod.ReliableOrdered);
     }
 
     void SendInventory(int id)
@@ -272,6 +285,11 @@ public sealed class GameSession : IDisposable
         if (id == _myId && _options.StartLogs > 0) inv.Add(ItemId.OakLog, _options.StartLogs);
         _inventories[id] = inv;
         if (id == _myId) MyInventory = inv;
+        for (int i = 0; id == _myId && i < _options.StartDrops; i++)
+        {
+            float a = i * MathF.Tau / _options.StartDrops;
+            World.Drops.Spawn(i % 3 == 2 ? ItemId.OakAcorn : ItemId.OakLog, 1, cx + MathF.Cos(a) * 34f, cy + MathF.Sin(a) * 34f, 2f);
+        }
     }
 
     void HostTick(Vector2 localMove, bool jump, bool fastTime)
@@ -289,6 +307,15 @@ public sealed class GameSession : IDisposable
 
         Clock.Advance(SimConfig.TickSeconds * (fastTime ? FastTimeScale : 1f));
         _tick++;
+
+        // Dropped items fall, slide to players near them, and get picked up.
+        World!.Drops.Step(World, SimConfig.TickSeconds, _states, (peer, item, count) =>
+        {
+            if (!_inventories.TryGetValue(peer, out var inv)) return;
+            inv.Add(item, count);
+            SendInventory(peer);
+        });
+        if (World.Drops.Version != _dropsSent) { _dropsSent = World.Drops.Version; SendDrops(); }
 
         ItemUse.GrowSaplings(World!, Clock.TotalDays, _states.Values, _pendingEdits);
         if (_pendingEdits.Count > 0)
@@ -350,6 +377,10 @@ public sealed class GameSession : IDisposable
 
                 case NetLink.Msg.Inventory when !IsHost:
                     if (Inventory.Decode(r.GetRemainingBytes()) is { } inv) MyInventory.CopyFrom(inv);
+                    break;
+
+                case NetLink.Msg.Drops when !IsHost:
+                    World?.Drops.Decode(r.GetRemainingBytes());
                     break;
 
                 case NetLink.Msg.Edits when !IsHost:
@@ -415,6 +446,12 @@ public sealed class GameSession : IDisposable
         _localPrev = _prediction.State;
         var input = new InputFrame(++_inputSeq, localMove.X, localMove.Y, jump);
         _prediction.ApplyLocalInput(input);
+
+        // Animate dropped items the way the host does; only the host hands them out.
+        _dropPlayers.Clear();
+        _dropPlayers.Add(new(_myId, _prediction.State));
+        foreach (var (id, h) in _remoteHistory) if (h.Count > 0) _dropPlayers.Add(new(id, h[^1].State));
+        World!.Drops.Step(World, SimConfig.TickSeconds, _dropPlayers, null);
 
         _recentInputs.Add(input);
         if (_recentInputs.Count > InputRedundancy) _recentInputs.RemoveAt(0);
@@ -541,7 +578,7 @@ public sealed class GameSession : IDisposable
         if (_prediction != null) sb.Append($" corr={_prediction.LastCorrection:0.00}");
         sb.Append(" items:");
         foreach (var r in MyInventory.Rows) sb.Append($" {r.Id}x{r.Count}");
-        if (World != null) sb.Append($" saplings={World.Edits.Saplings.Count}");
+        if (World != null) sb.Append($" saplings={World.Edits.Saplings.Count} drops={World.Drops.All.Count}");
         return sb.ToString();
     }
 }

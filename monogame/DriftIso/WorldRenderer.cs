@@ -35,7 +35,7 @@ public sealed class WorldRenderer
     readonly List<Actor> _actors = new();
     readonly List<(Vector2 Screen, float Depth, float Z)> _playerScreens = new();
 
-    readonly record struct Actor(int Slot, float Depth, PlayerVisual? Player, Tree? Tree, (int X, int Y)? Sapling = null);
+    readonly record struct Actor(int Slot, float Depth, PlayerVisual? Player, Tree? Tree, (int X, int Y)? Sapling = null, Drop? Drop = null);
 
     /// <summary>Trees that were just hit, and until when they shake (in <see cref="Now"/> seconds).</summary>
     public IReadOnlyDictionary<(int, int), double>? ShakeUntil;
@@ -130,6 +130,12 @@ public sealed class WorldRenderer
             _actors.Add(new Actor(SlotFor(depth, dMin, dMax), depth, p, null));
             if (p.State.Mode == PlayerMode.Walking)
                 _playerScreens.Add((Iso.ToScreen(p.WorldPos.X, p.WorldPos.Y) - new Vector2(0, p.State.Z * Art.LevelPx), depth, p.State.Z));
+        }
+        foreach (var drop in _world.Drops.All)
+        {
+            float depth = Iso.Depth(drop.X, drop.Y);
+            if (depth < dMin - 1 || depth > dMax + 1) continue;
+            _actors.Add(new Actor(SlotFor(depth, dMin, dMax), depth, null, null, null, drop));
         }
         for (int d = dMin; d <= dMax; d++)
         {
@@ -446,11 +452,31 @@ public sealed class WorldRenderer
     {
         if (a.Player is { } p) DrawPlayer(sb, p, darkness);
         else if (a.Tree is { } t) DrawTree(sb, t, a.Depth);
+        else if (a.Drop is { } drop) DrawDrop(sb, drop);
         else if (a.Sapling is { } sp)
         {
             var b = Iso.HexCenter(sp.X, sp.Y) - new Vector2(0, _tiles.NaturalHeight(sp.X, sp.Y) * Art.LevelPx);
             sb.Draw(_art.Sapling, new Vector2(MathF.Round(b.X) - _art.Sapling.Width / 2, MathF.Round(b.Y) - _art.Sapling.Height + 1), Color.White);
         }
+    }
+
+    /// <summary>An item lying in the world: its icon at half size, bobbing a little, over a small shadow.</summary>
+    void DrawDrop(SpriteBatch sb, Drop d)
+    {
+        if (!_art.Icons.TryGetValue(d.Item, out var icon)) return;
+        var ground = Iso.ToScreen(d.X, d.Y);
+        int floor = _world.FloorBelowAtPixel(d.X, d.Y, d.Z + 0.01f);
+        if (floor != IslandWorld.NoGround)
+        {
+            float shrink = Math.Clamp(0.6f - (d.Z - floor) * 0.15f, 0.3f, 0.6f);
+            sb.Draw(_art.Shadow, new Vector2(MathF.Round(ground.X), MathF.Round(ground.Y - floor * Art.LevelPx)), null,
+                Color.White * 0.8f, 0, new Vector2(7, 3), shrink, SpriteEffects.None, 0);
+        }
+        float bob = d.Resting ? MathF.Round(MathF.Sin((float)Now * 3f + d.Id * 1.7f)) : 0f;
+        var pos = new Vector2(MathF.Round(ground.X), MathF.Round(ground.Y - d.Z * Art.LevelPx) - 2 + bob);
+        // Just dropped: can't be picked up yet, so it blinks in.
+        float alpha = d.Age < Drops.PickupDelay ? 0.75f : 1f;
+        sb.Draw(icon, pos, null, Color.White * alpha, 0, new Vector2(icon.Width / 2f, icon.Height), 0.5f, SpriteEffects.None, 0);
     }
 
     void DrawTree(SpriteBatch sb, Tree t, float depth)

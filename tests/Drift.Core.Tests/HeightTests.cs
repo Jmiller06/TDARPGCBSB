@@ -208,7 +208,9 @@ public class HeightTests
         var result = ItemUse.Use(world, ItemId.SimpleAxe, s, inv, 0, 1, new List<EditOp>());
         Assert.Equal(UseOutcome.TookBlock, result.Outcome);
         Assert.Equal(0, world.Edits.BlockCount(q + 1, r));
-        Assert.Equal(1, inv.Count(ItemId.OakLog));
+        // The log drops where the block stood, to be picked up.
+        Assert.Equal(0, inv.Count(ItemId.OakLog));
+        Assert.Equal(ItemId.OakLog, Assert.Single(world.Drops.All).Item);
     }
 
     [Fact]
@@ -225,7 +227,7 @@ public class HeightTests
         // The axe takes a block back from a selected hex, whichever way you face.
         Assert.True(ItemUse.WouldActAt(world, ItemId.SimpleAxe, s, new Pick(q - 2, r + 1, 0), players));
         Assert.Equal(UseOutcome.TookBlock, ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, new Pick(q - 2, r + 1, 0), 0, 1, players, edits).Outcome);
-        Assert.Equal(1, inv.Count(ItemId.OakLog));
+        Assert.Single(world.Drops.All);
         Assert.False(ItemUse.WouldActAt(world, ItemId.SimpleAxe, s, new Pick(q - 2, r + 1, 0), players));
 
         // Out of reach does nothing; an acorn plants on the selected hex.
