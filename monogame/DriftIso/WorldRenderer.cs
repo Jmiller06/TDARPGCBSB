@@ -318,13 +318,37 @@ public sealed class WorldRenderer
             int variant = (int)(Hash.Mix(_world.Seed, tx, ty, 5) % Art.TileVariants);
             sb.Draw(_art.Tops[(int)kind, variant], new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - nat * Art.LevelPx), tint);
         }
-        foreach (var (level, _) in _world.Edits.BlocksIn(tx, ty))
+        var blocks = _world.Edits.BlocksIn(tx, ty);
+        if (blocks.Count == 0) return;
+        // A log hanging over the ground shades it, straight down.
+        if (kind != TileKind.Sky)
         {
+            int nat = _tiles.NaturalHeight(tx, ty);
+            if (blocks[0].Key > nat) DrawDropShadow(sb, c, nat, blocks[0].Key);
+        }
+        for (int i = 0; i < blocks.Count; i++)
+        {
+            int level = blocks[i].Key;
             var tint = HeightTint(level + 1);
             var area = new Rectangle((int)c.X - Art.LogW / 2, (int)(c.Y - (level + 1) * Art.LevelPx - Art.LogH / 2), Art.LogW, Art.LevelPx + Art.LogH);
-            if (Hides(area, level + 1, ty)) tint *= SeeThrough;
+            bool faded = Hides(area, level + 1, ty);
+            if (faded) tint *= SeeThrough;
             DrawLog(sb, c, level, tint);
+            // ...and a log hanging over another log shades that one's top.
+            if (i + 1 < blocks.Count && blocks[i + 1].Key > level + 1)
+                DrawDropShadow(sb, c, level + 1, blocks[i + 1].Key, faded ? SeeThrough : 1f);
         }
+    }
+
+    /// <summary>
+    /// The shadow of a log at <paramref name="casterLevel"/> on the surface at
+    /// <paramref name="surface"/> below it: light is straight overhead, so it's
+    /// the log's own hex, fainter the bigger the drop.
+    /// </summary>
+    void DrawDropShadow(SpriteBatch sb, Vector2 c, int surface, int casterLevel, float alpha = 1f)
+    {
+        float strength = Math.Clamp(0.42f - 0.04f * (casterLevel - surface), 0.18f, 0.42f) * alpha;
+        sb.Draw(_art.LogShadow, new Vector2(c.X - Art.LogW / 2, c.Y - Art.LogH / 2 - surface * Art.LevelPx), Color.White * strength);
     }
 
     /// <summary>How see-through ground and logs get when they hide a player.</summary>

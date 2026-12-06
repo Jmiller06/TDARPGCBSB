@@ -51,6 +51,8 @@ What's in it:
   of them. A see-through ghost shows where the next one goes. You bump your
   head on low ones and fit under anything two levels up. Logs and higher
   ground that hide you turn see-through, like tree canopies.
+- **Shadows.** A log with open space under it casts its hex shadow straight
+  down (light is overhead), fainter the bigger the drop.
 - **Height shading.** Each level down is drawn 10% darker (full brightness
   from 2 levels up), so plateaus and stacks read apart.
 - **Simple Axe.** Everyone starts with one. Use it facing a tree (E or

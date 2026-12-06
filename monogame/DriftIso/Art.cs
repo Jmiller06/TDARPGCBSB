@@ -54,6 +54,8 @@ public sealed class Art : IDisposable
     public readonly Texture2D TileOutline;
     /// <summary>16x10 outline for the top of a log block you're aiming at.</summary>
     public readonly Texture2D LogOutline;
+    /// <summary>16x10 shadow a floating log casts straight down (black; tint for strength).</summary>
+    public readonly Texture2D LogShadow;
 
     /// <summary>Sizes of the built-in oaks. Replacement PNGs can be any size; the base is assumed bottom centre.</summary>
     public static readonly (int W, int H)[] OakSizes = { (32, 40), (42, 52), (52, 66) };
@@ -140,6 +142,7 @@ public sealed class Art : IDisposable
             bool edge = !InLogHex(x - 1, y) || !InLogHex(x + 1, y) || !InLogHex(x, y - 1) || !InLogHex(x, y + 1);
             return edge ? Color.White : new Color(255, 255, 255) * 0.18f;
         });
+        LogShadow = Make(gd, LogW, LogH, (x, y) => InLogHex(x, y) ? Color.Black : Color.Transparent);
         Lantern = Make(gd, 4, 5, (x, y) =>
         {
             if (y == 0) return x is 1 or 2 ? new Color(60, 50, 40) : Color.Transparent;
@@ -554,7 +557,7 @@ public sealed class Art : IDisposable
     {
         foreach (var t in Oaks) t.Dispose();
         foreach (var t in Icons.Values) t.Dispose();
-        Sapling.Dispose(); TileOutline.Dispose(); LogOutline.Dispose(); LogTop.Dispose(); LogWallLeft.Dispose(); LogWallRight.Dispose();
+        Sapling.Dispose(); TileOutline.Dispose(); LogOutline.Dispose(); LogShadow.Dispose(); LogTop.Dispose(); LogWallLeft.Dispose(); LogWallRight.Dispose();
         foreach (var t in WallLeft) t.Dispose();
         foreach (var t in WallRight) t.Dispose();
         TreeShadow.Dispose();
