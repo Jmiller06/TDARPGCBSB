@@ -3,6 +3,8 @@
        the same engine-free Drift.Core project the Godot prototype uses; this
        project only draws, reads input and moves bytes over the network. -->
   <PropertyGroup>
+    <!-- The game's version. Bump it for each release: the updater and the co-op version check both read it. -->
+    <Version>0.1.0</Version>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
@@ -17,6 +19,7 @@
   <ItemGroup>
     <PackageReference Include="MonoGame.Framework.DesktopGL" Version="3.8.6.1" />
     <PackageReference Include="LiteNetLib" Version="1.3.1" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
   <ItemGroup>
     <!-- Replacement art (PixelLab or hand drawn). Anything here is copied next to the exe. -->

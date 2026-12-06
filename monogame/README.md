@@ -140,6 +140,34 @@ After `--`: `--solo` (single player), `--host`, `--join=IP`, `--port=7777`,
 (start with it open), `--log`, `--quit-after=SECONDS`, `--screenshot=PATH`, plus
 `--windowed=1600x900`. Example: `dotnet run -- --host --seed=42 --time=0.9`.
 
+## Releases and auto update
+
+Friends install the game once with `Driftlanders-win-Setup.exe` from the
+repo's [Releases page](https://github.com/Jmiller06/TDARPGCBSB/releases).
+After that the game updates itself: each time it starts it asks GitHub for
+the newest release, downloads it while the menu is up, and restarts into it.
+If you're already in a game by then, the update is applied the next time the
+game starts. The version is shown in the menu's bottom-left corner.
+
+To publish a new version:
+
+1. Merge what you want released into `main`.
+2. On GitHub: **Actions > Publish release > Run workflow**, type the new
+   version (three numbers, bigger than the last one, for example `0.2.0`)
+   and press **Run workflow**.
+3. A few minutes later the release is on the Releases page and installed
+   copies pick it up on their next start.
+
+Good to know:
+
+- The installer isn't code-signed, so Windows shows "Windows protected your
+  PC" the first time; choose **More info > Run anyway**.
+- A host only lets in players on the same version, and tells the others
+  which version each side has.
+- A copy run with `dotnet run` (not installed) never updates itself, and
+  `--no-update` turns the check off. It uses [Velopack](https://velopack.io)
+  (`Updater.cs`, `.github/workflows/release.yml`).
+
 ## How the code is laid out
 
 ```

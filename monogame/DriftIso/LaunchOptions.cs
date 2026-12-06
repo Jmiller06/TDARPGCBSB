@@ -38,6 +38,8 @@ public sealed class LaunchOptions
     public float QuitAfter;
     public string? Screenshot;
     public int WindowW = 1280, WindowH = 720;
+    /// <summary>Skip the update check (it's also skipped when a game is started from the command line).</summary>
+    public bool NoUpdate;
     /// <summary>Test aid: pretend the mouse is at these points of the 640x360 view (the next one after each fake click).</summary>
     public System.Collections.Generic.List<(int X, int Y)>? FakeMouse;
     /// <summary>Test aid: click at the (fake) mouse this often, in seconds.</summary>
@@ -80,6 +82,7 @@ public sealed class LaunchOptions
                     break;
                 case "click-every": if (float.TryParse(val, NumberStyles.Float, inv, out var ce)) o.ClickEvery = ce; break;
                 case "logs": if (int.TryParse(val, out var nl)) o.StartLogs = nl; break;
+                case "no-update": o.NoUpdate = true; break;
                 case "windowed":
                     var wh = (val ?? "").Split('x');
                     if (wh.Length == 2 && int.TryParse(wh[0], out var w) && int.TryParse(wh[1], out var h)) { o.WindowW = w; o.WindowH = h; }

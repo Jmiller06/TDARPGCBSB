@@ -15,7 +15,7 @@ namespace Drift.Iso;
 /// </summary>
 public sealed class NetLink : IDisposable
 {
-    public const string ConnectKey = "the-drift-m0";
+    public const string ConnectKey = "driftlanders";
     public const int MaxClients = 7; // 8 players including the host
 
     public enum Msg : byte { Welcome = 1, Inputs = 2, Snapshot = 3, UseItem = 4, Inventory = 5, Edits = 6, UseAt = 7 }
@@ -50,8 +50,17 @@ public sealed class NetLink : IDisposable
 
         _listener.ConnectionRequestEvent += req =>
         {
-            if (IsHost && _net.ConnectedPeersCount < MaxClients) req.AcceptIfKey(ConnectKey);
-            else req.Reject();
+            // A joiner sends the key and their game version. Only the same version gets in:
+            // both sides run the same rules code, so a mismatch would go wrong in odd ways.
+            if (!IsHost || !req.Data.TryGetString(out var key) || key != ConnectKey) { req.Reject(); return; }
+            req.Data.TryGetString(out var theirVersion);
+            string? refusal = theirVersion != GameVersion.Current
+                ? $"The host is on version {GameVersion.Current}, you are on {theirVersion ?? "an older one"}. Update both and try again."
+                : _net.ConnectedPeersCount >= MaxClients ? "That world is full." : null;
+            if (refusal == null) { req.Accept(); return; }
+            var why = new NetDataWriter();
+            why.Put(refusal);
+            req.Reject(why);
         };
         _listener.PeerConnectedEvent += peer =>
         {
@@ -65,7 +74,8 @@ public sealed class NetLink : IDisposable
             {
                 DisconnectReason.ConnectionFailed => "Could not reach the host.",
                 DisconnectReason.Timeout => "Lost connection to the host.",
-                DisconnectReason.ConnectionRejected => "The host turned us away (full, or a different version).",
+                DisconnectReason.ConnectionRejected => info.AdditionalData != null && info.AdditionalData.TryGetString(out var why)
+                    ? why : "The host turned us away (full, or a different version).",
                 DisconnectReason.RemoteConnectionClose => "The host closed the world.",
                 _ => $"Disconnected ({info.Reason}).",
             });
@@ -102,7 +112,10 @@ public sealed class NetLink : IDisposable
         }
         try
         {
-            link._server = link._net.Connect(address, port, ConnectKey);
+            var hello = new NetDataWriter();
+            hello.Put(ConnectKey);
+            hello.Put(GameVersion.Current);
+            link._server = link._net.Connect(address, port, hello);
         }
         catch (Exception e) when (e is SocketException or ArgumentException or FormatException)
         {

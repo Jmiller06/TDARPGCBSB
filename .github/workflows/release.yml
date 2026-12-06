@@ -1,0 +1,59 @@
+# Publishes a new version of Driftlanders to GitHub Releases.
+#
+# How to release: on GitHub open Actions > "Publish release" > Run workflow,
+# type the new version (for example 0.2.0) and press the green button.
+# Installed copies of the game pick it up the next time they start.
+name: Publish release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "New version, bigger than the last one (for example 0.2.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write   # create the release and upload its files
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ inputs.version }}
+      REPO_URL: https://github.com/${{ github.repository }}
+    steps:
+      - name: Check the version looks like 1.2.3
+        shell: bash
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Version must be three numbers like 0.2.0, got '$VERSION'"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Run the tests
+        run: dotnet test monogame/DriftIso.sln -c Release
+
+      - name: Build the game
+        run: dotnet publish monogame/DriftIso/DriftIso.csproj -c Release -o publish -r win-x64 --self-contained true -p:Version=${{ env.VERSION }}
+
+      - name: Install the Velopack packaging tool
+        run: dotnet tool install -g vpk --version 1.2.161
+
+      # Fetches the previous release so this one can ship as a small "delta" download.
+      # There is nothing to fetch for the very first release, so a failure here is fine.
+      - name: Fetch the previous release
+        continue-on-error: true
+        run: vpk download github --repoUrl ${{ env.REPO_URL }} --token ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Package installer and update files
+        run: vpk pack -u Driftlanders -v ${{ env.VERSION }} -p publish -e DriftIso.exe --packTitle Driftlanders
+
+      - name: Publish to GitHub Releases
+        run: vpk upload github --repoUrl ${{ env.REPO_URL }} --token ${{ secrets.GITHUB_TOKEN }} --publish --releaseName "Driftlanders ${{ env.VERSION }}" --tag v${{ env.VERSION }} --targetCommitish ${{ github.sha }}

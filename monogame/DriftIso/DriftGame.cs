@@ -28,6 +28,7 @@ public sealed class DriftGame : Game
     InventoryUi? _ui;
     WorldRenderer? _renderer;
     string _menuStatus = "";
+    readonly Updater _updater = new();
     string _address = "127.0.0.1";
     bool _debug;
     float _zoom;
@@ -60,6 +61,8 @@ public sealed class DriftGame : Game
         IsMouseVisible = true;
         Window.AllowUserResizing = true;
         Window.Title = "Driftlanders";
+        // Scripted runs (bots, tests) go straight into a game: leave them alone.
+        if (!options.AutoStart && !options.NoUpdate) _updater.Start();
     }
 
     protected override void LoadContent()
@@ -148,6 +151,8 @@ public sealed class DriftGame : Game
 
         if (_session == null)
         {
+            // Only restart into an update from the menu, never out from under a game.
+            if (_updater.ReadyToRestart) _updater.ApplyAndRestart();
             bool click = mouse.LeftButton == ButtonState.Pressed && _prevMouse.LeftButton == ButtonState.Released;
             var m = WindowToView(mouse.Position);
             if (Pressed(keys, Keys.Escape)) Exit();
@@ -502,6 +507,8 @@ public sealed class DriftGame : Game
         int cx = WorldRenderer.ViewW / 2;
         DrawCentered("DRIFTLANDERS", 70, Color.White, 3);
         DrawCentered("hex prototype (MonoGame)", 100, new Color(40, 60, 90), 1);
+        _font.Draw(_sb, $"v{GameVersion.Current}", new Vector2(4, WorldRenderer.ViewH - 11), new Color(40, 60, 90));
+        if (_updater.Status.Length > 0) DrawCentered(_updater.Status, 300, new Color(30, 70, 40), 1);
 
         _soloButton = new Rectangle(cx - 90, 126, 180, 24);
         _hostButton = new Rectangle(cx - 90, 160, 180, 24);
