@@ -314,8 +314,20 @@ public sealed partial class DriftGame : Game
         var pick = _renderer.PickFace(mouseView.ToVector2(), Nearby(s), Ok, shift);
         _ghostUnderMouse = !shift && _renderer.PickFace(mouseView.ToVector2(), Nearby(s), Ok, true) is { IsWall: false } g
             && _renderer.IsGhost(g.Q, g.R, g.Level);
+        // With an axe out, a tree under the mouse is what's selected (unless a block or wall the axe takes is).
+        _treeTarget = null;
+        bool axe = _ui != null && ItemCatalog.ToolOf(_ui.Toolbar.SelectedItem) == ToolKind.Axe;
+        bool onBlock = pick is { } pk && (pk.IsWall || world.Edits.BlockAt(pk.Q, pk.R, pk.Level) != BlockKind.None);
+        if (axe && !onBlock && _renderer.PickTree(mouseView.ToVector2(), Nearby(s)) is { } tree)
+        {
+            var under = new Pick(tree.Q, tree.R, world.NaturalHeight(tree.Q, tree.R) - 1);
+            if (Ok(under)) { _treeTarget = tree; _ghostUnderMouse = false; return under; }
+        }
         return pick;
     }
+
+    /// <summary>The tree under the mouse while an axe is held; the selection is then the ground it stands on.</summary>
+    (int Q, int R)? _treeTarget;
 
     /// <summary>The mouse is over a see-through block that Shift would pick.</summary>
     bool _ghostUnderMouse;
@@ -512,6 +524,20 @@ public sealed partial class DriftGame : Game
         _renderer.Target = AimTarget(session, world);
         // A face under the mouse: its border in green, the block it belongs to in yellow.
         _renderer.TargetBlock = _placeTarget != null && _renderer.Target is { } shown && shown.Pick == _placeTarget;
+        // A tree picked with the axe: the tree itself is outlined, not the ground under it.
+        _renderer.TreeTarget = null;
+        if (_treeTarget is { } tr && _placeTarget is { } onTree && onTree.Q == tr.Q && onTree.R == tr.R)
+        {
+            _renderer.TreeTarget = (tr.Q, tr.R, new Color(70, 255, 70));
+            _renderer.Target = null;
+        }
+        else if (_placeTarget == null && _ui != null && ItemCatalog.ToolOf(_ui.Toolbar.SelectedItem) == ToolKind.Axe
+            && _renderer.Target is { Pick: { IsWall: false, Side: < 0 } fp } && world.TreeAt(fp.Q, fp.R) != null)
+        {
+            // No mouse pick: the tree the axe would hit in front of you, marked the same way.
+            _renderer.TreeTarget = (fp.Q, fp.R, new Color(70, 255, 70));
+            _renderer.Target = null;
+        }
         _renderer.Viewer = session.MyState is { Mode: PlayerMode.Walking } me ? (me.X, me.Y, me.Z) : null;
         // Full brightness follows you down, so the ground around you keeps its steps of shade underground.
         float shadeTarget = 2f + MathF.Min(0f, session.FocusZ);

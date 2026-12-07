@@ -65,8 +65,16 @@ public sealed partial class Art : IDisposable
     /// in black where the surface stops, so each level patch of ground gets one outline.
     /// </summary>
     public readonly Texture2D[] TopEdges;
-    /// <summary>Outline of a whole block's silhouette (top and three front sides), for a cell of ground and for a log.</summary>
-    public readonly Texture2D BlockOutline, LogBlockOutline;
+    /// <summary>
+    /// Outline of a block's silhouette for a cell of ground, by which of its faces show: bit 0 the
+    /// top, bits 1 to 3 the south-west, south and south-east sides. Index 15 is the whole block.
+    /// </summary>
+    public readonly Texture2D[] BlockOutlines;
+    /// <summary>Outline of a whole log or beam block.</summary>
+    public readonly Texture2D LogBlockOutline;
+    /// <summary>The oaks as plain white shapes, for drawing an outline round a selected tree, and which of their pixels are solid.</summary>
+    public readonly Texture2D[] OakMasks;
+    public readonly bool[][] OakSolid;
     /// <summary>16x8 shadow a floating log casts straight down (black; tint for strength).</summary>
     public readonly Texture2D LogShadow;
 
@@ -165,8 +173,20 @@ public sealed partial class Art : IDisposable
                 return its == want ? Color.White : Color.Transparent;
             });
         }
-        BlockOutline = MakeBlockOutline(gd, Iso.HexW);
-        LogBlockOutline = MakeBlockOutline(gd, LogW);
+        BlockOutlines = new Texture2D[16];
+        for (int mask = 1; mask < 16; mask++) BlockOutlines[mask] = MakeBlockOutline(gd, Iso.HexW, mask);
+        LogBlockOutline = MakeBlockOutline(gd, LogW, 15);
+        OakMasks = new Texture2D[Oaks.Length];
+        OakSolid = new bool[Oaks.Length][];
+        for (int i = 0; i < Oaks.Length; i++)
+        {
+            var px = new Color[Oaks[i].Width * Oaks[i].Height];
+            Oaks[i].GetData(px);
+            OakSolid[i] = Array.ConvertAll(px, c => c.A > 40);
+            var solid = OakSolid[i];
+            int w = Oaks[i].Width;
+            OakMasks[i] = Make(gd, w, Oaks[i].Height, (x, y) => solid[y * w + x] ? Color.White : Color.Transparent);
+        }
         LogShadow = Make(gd, LogW, LogH, (x, y) => InLogHex(x, y) ? Color.Black : Color.Transparent);
         Lantern = Make(gd, 4, 5, (x, y) =>
         {
@@ -502,18 +522,19 @@ public sealed partial class Art : IDisposable
     }
 
     /// <summary>
-    /// The outline of a whole hex block w wide and one level tall: its top and the three
-    /// sides under it as one shape. Its top-left goes at the top-left of the block's top.
+    /// The outline of a hex block w wide and one level tall: those of its top (bit 0) and three
+    /// front sides (bits 1 to 3) that are asked for, as one shape. Its top-left goes at the
+    /// top-left of the block's top.
     /// </summary>
-    static Texture2D MakeBlockOutline(GraphicsDevice gd, int w)
+    static Texture2D MakeBlockOutline(GraphicsDevice gd, int w, int faces)
     {
         int k = w / 4;
         bool In(int x, int y)
         {
             if (x < 0 || x >= w) return false;
-            if (InFlatHex(x, y, w)) return true;
+            if (InFlatHex(x, y, w)) return (faces & 1) != 0;
             int ry = y - k - WallTop(x, w);
-            return ry >= 0 && ry < LevelPx;
+            return ry >= 0 && ry < LevelPx && (faces & (2 << WallFace(x, w))) != 0;
         }
         return Make(gd, w, w / 2 + LevelPx, (x, y) =>
             In(x, y) && !(In(x - 1, y) && In(x + 1, y) && In(x, y - 1) && In(x, y + 1)) ? Color.White : Color.Transparent);
@@ -645,7 +666,7 @@ public sealed partial class Art : IDisposable
         foreach (var t in Oaks) t.Dispose();
         foreach (var t in Icons.Values) t.Dispose();
         DisposeTerrainArt();
-        Sapling.Dispose(); TileOutline.Dispose(); LogOutline.Dispose(); foreach (var t in FaceOutlines) t.Dispose(); foreach (var t in LogFaceOutlines) t.Dispose(); LogShadow.Dispose(); BlockOutline.Dispose(); LogBlockOutline.Dispose(); foreach (var t in TopEdges) t.Dispose(); LogTop.Dispose(); BeamTop.Dispose(); BeamWalls.Dispose(); WallSouthEast.Dispose(); WallNorthEast.Dispose(); WallNorth.Dispose(); LogWalls.Dispose();
+        Sapling.Dispose(); TileOutline.Dispose(); LogOutline.Dispose(); foreach (var t in FaceOutlines) t.Dispose(); foreach (var t in LogFaceOutlines) t.Dispose(); LogShadow.Dispose(); foreach (var t in BlockOutlines) t?.Dispose(); foreach (var t in OakMasks) t.Dispose(); LogBlockOutline.Dispose(); foreach (var t in TopEdges) t.Dispose(); LogTop.Dispose(); BeamTop.Dispose(); BeamWalls.Dispose(); WallSouthEast.Dispose(); WallNorthEast.Dispose(); WallNorth.Dispose(); LogWalls.Dispose();
         TreeShadow.Dispose();
         Pixel.Dispose(); Player.Dispose(); Shadow.Dispose(); Light.Dispose(); Cloud.Dispose(); Lantern.Dispose();
         foreach (var t in Tops) t?.Dispose();

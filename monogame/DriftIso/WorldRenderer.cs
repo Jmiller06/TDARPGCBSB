@@ -61,6 +61,8 @@ public sealed class WorldRenderer
     /// and the camera)? Then the lens is on, and only what they can see should be selectable.
     /// </summary>
     public bool Underground { get; private set; }
+    /// <summary>A tree to outline (the one an axe would chop), by its hex, and in what colour.</summary>
+    public (int Q, int R, Color Color)? TreeTarget;
     static readonly Color BlockYellow = new(255, 226, 60);
     /// <summary>How strongly the black rim around each level patch of ground is drawn.</summary>
     const float RimAlpha = 0.8f;
@@ -825,7 +827,16 @@ public sealed class WorldRenderer
         {
             // The whole block in yellow, under the face's own border.
             if (block) sb.Draw(_art.LogBlockOutline, new Vector2(c.X - Art.LogW / 2, c.Y - Art.LogH / 2), BlockYellow);
-            else sb.Draw(_art.BlockOutline, new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2), BlockYellow);
+            else
+            {
+                // Only round the faces that show: not the sides sunk in the ground next door, nor a covered top.
+                bool Open(int q, int r, int level) => !_world.GroundAt(q, r, level) || _ghost.Contains((q, r, level));
+                int faces = (Open(p.Q, p.R, p.Level + 1) ? 1 : 0) | (Open(p.Q - 1, p.R + 1, p.Level) ? 2 : 0)
+                          | (Open(p.Q, p.R + 1, p.Level) ? 4 : 0) | (Open(p.Q + 1, p.R, p.Level) ? 8 : 0);
+                // The face being pointed at always counts.
+                faces |= p.Side < 0 ? 1 : p.Side == Hex.SouthWest ? 2 : p.Side == Hex.South ? 4 : p.Side == Hex.SouthEast ? 8 : 0;
+                if (faces != 0) sb.Draw(_art.BlockOutlines[faces], new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2), BlockYellow);
+            }
         }
         // The three sides that face the camera, as the wall textures number them.
         int face = p.Side == Hex.SouthWest ? 0 : p.Side == Hex.South ? 1 : p.Side == Hex.SouthEast ? 2 : -1;
@@ -901,6 +912,32 @@ public sealed class WorldRenderer
         sb.Draw(icon, pos, null, Color.White * alpha, 0, new Vector2(icon.Width / 2f, icon.Height), 0.5f, SpriteEffects.None, 0);
     }
 
+    static readonly Vector2[] OutlineSteps = { new(-1, 0), new(1, 0), new(0, -1), new(0, 1) };
+
+    /// <summary>
+    /// The tree whose picture is under a point on screen (view pixels), among the
+    /// hexes given; the one nearest the camera if several overlap.
+    /// </summary>
+    public (int Q, int R)? PickTree(Vector2 viewPoint, IEnumerable<(int Q, int R)> columns)
+    {
+        var p = Vector2.Transform(viewPoint, Matrix.Invert(CameraMatrix()));
+        (int, int)? best = null;
+        float bestDepth = float.MinValue;
+        foreach (var (q, r) in columns)
+        {
+            if (_tiles.TreeAt(q, r) is not { } t) continue;
+            var tex = _art.Oaks[(int)t.Size];
+            var b = Iso.ToScreen(t.X, t.Y) - new Vector2(0, _tiles.NaturalHeight(q, r) * Art.LevelPx);
+            int x = (int)MathF.Floor(p.X - (MathF.Round(b.X) - tex.Width / 2f)), y = (int)MathF.Floor(p.Y - (MathF.Round(b.Y) - (tex.Height - 2)));
+            if (x < 0 || y < 0 || x >= tex.Width || y >= tex.Height) continue;
+            if ((Hash.Mix(_world.Seed, q, r, 24) & 1) != 0) x = tex.Width - 1 - x;   // drawn mirrored
+            float depth = Iso.Depth(t.X, t.Y);
+            if (!_art.OakSolid[(int)t.Size][y * tex.Width + x] || depth <= bestDepth) continue;
+            best = (q, r); bestDepth = depth;
+        }
+        return best;
+    }
+
     void DrawTree(SpriteBatch sb, Tree t, float depth)
     {
         var tex = _art.Oaks[(int)t.Size];
@@ -923,7 +960,15 @@ public sealed class WorldRenderer
         }
         // Mirror some trees so groves don't look stamped.
         var fx = (Hash.Mix(_world.Seed, t.TileX, t.TileY, 24) & 1) == 0 ? SpriteEffects.None : SpriteEffects.FlipHorizontally;
-        sb.Draw(tex, pos, null, Color.White * alpha, 0, new Vector2(tex.Width / 2f, tex.Height - 2), 1f, fx, 0);
+        var origin = new Vector2(tex.Width / 2f, tex.Height - 2);
+        if (TreeTarget is { } tt && tt.Q == t.TileX && tt.R == t.TileY)
+        {
+            // Selected: its shape in the selection colour, a pixel out each way, shows as an outline round it.
+            alpha = 1f;
+            var mask = _art.OakMasks[(int)t.Size];
+            foreach (var off in OutlineSteps) sb.Draw(mask, pos + off, null, tt.Color, 0, origin, 1f, fx, 0);
+        }
+        sb.Draw(tex, pos, null, Color.White * alpha, 0, origin, 1f, fx, 0);
     }
 
     void DrawPlayer(SpriteBatch sb, PlayerVisual p, float darkness)
