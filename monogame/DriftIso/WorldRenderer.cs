@@ -742,7 +742,7 @@ public sealed class WorldRenderer
                     sb.Draw(_art.Tops[(int)kind, variant], topAt, ft == 2 ? CutColor : tint);
                     // A thin black rim wherever the surface stops: next door there's no ground at this
                     // level, or more ground on top of it. A level patch of hexes ends up with one outline.
-                    if (ft == 1)
+                    if (ft == 1 && !ghost)   // not on see-through blocks: their rims only add clutter
                         for (int side = 0; side < 6; side++)
                         {
                             int nq = tx + Hex.Neighbors[side].Dq, nr = ty + Hex.Neighbors[side].Dr;
