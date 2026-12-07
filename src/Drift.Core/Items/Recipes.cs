@@ -1,0 +1,58 @@
+using System.Collections.Generic;
+
+namespace Drift.Core.Items;
+
+/// <summary>
+/// One thing you can craft: the inputs it uses up and what it makes.
+/// Id is sent over the network: never reuse or renumber one.
+/// </summary>
+public sealed record Recipe(byte Id, ItemStack[] Inputs, ItemStack Output)
+{
+    public bool Uses(ItemId item)
+    {
+        foreach (var i in Inputs) if (i.Id == item) return true;
+        return false;
+    }
+}
+
+/// <summary>The recipe book. Add new recipes here.</summary>
+public static class RecipeCatalog
+{
+    static readonly Recipe[] Recipes =
+    {
+        new(1, new[] { new ItemStack(ItemId.OakLog, 1) }, new ItemStack(ItemId.OakBeam, 1)),
+    };
+
+    public static IReadOnlyList<Recipe> All => Recipes;
+
+    public static Recipe? Get(byte id)
+    {
+        foreach (var r in Recipes) if (r.Id == id) return r;
+        return null;
+    }
+
+    /// <summary>Recipes that use this item as an ingredient, in book order.</summary>
+    public static IEnumerable<Recipe> UsedIn(ItemId item)
+    {
+        foreach (var r in Recipes) if (r.Uses(item)) yield return r;
+    }
+}
+
+/// <summary>Crafting rules. The host runs Craft; everyone can ask CanCraft to decide what to show.</summary>
+public static class Crafting
+{
+    public static bool CanCraft(Inventory inv, Recipe recipe)
+    {
+        foreach (var i in recipe.Inputs) if (inv.Count(i.Id) < i.Count) return false;
+        return true;
+    }
+
+    /// <summary>Takes the inputs and adds the output. False (and no change) if something is missing.</summary>
+    public static bool Craft(Inventory inv, Recipe recipe)
+    {
+        if (!CanCraft(inv, recipe)) return false;
+        foreach (var i in recipe.Inputs) inv.Remove(i.Id, i.Count);
+        inv.Add(recipe.Output.Id, recipe.Output.Count);
+        return true;
+    }
+}

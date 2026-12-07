@@ -85,6 +85,50 @@ public sealed class InventoryUi
     Point _mouse;
     int _hoverRow = -1;
 
+    // The description and crafting panel, which slides out to the left of the inventory.
+    const int DetailW = 190, RecipeTop = PanelY + 122, RecipeRowH = 32;
+    const double SlideSeconds = 0.15;
+    static readonly RasterizerState Clip = new() { ScissorTestEnable = true, CullMode = CullMode.None };
+    /// <summary>The item whose description and recipes are shown, or None.</summary>
+    public ItemId Inspected { get; private set; }
+    /// <summary>Called when the player presses CRAFT on a recipe.</summary>
+    public Action<Recipe>? CraftRequested;
+    ItemId _detailShown;          // what the panel draws: stays set while it slides shut
+    float _slide;                 // 0 tucked behind the inventory, 1 fully out
+    double _lastDraw;
+    double _nextCraftRepeat;
+
+    /// <summary>Opens the description panel for an item (None closes it).</summary>
+    public void Inspect(ItemId item)
+    {
+        Inspected = item;
+        if (item != ItemId.None) _detailShown = item;
+    }
+
+    Rectangle DetailRect
+    {
+        get
+        {
+            float t = 1f - (1f - _slide) * (1f - _slide);   // ease out
+            return new Rectangle(PanelX - (int)MathF.Round((DetailW - 1) * t), PanelY, DetailW, PanelH);
+        }
+    }
+
+    /// <summary>Where each recipe of the shown item sits, and its CRAFT button.</summary>
+    IEnumerable<(Recipe Recipe, Rectangle Row, Rectangle Button)> RecipeRows()
+    {
+        if (_detailShown == ItemId.None) yield break;
+        var d = DetailRect;
+        int y = RecipeTop;
+        foreach (var recipe in RecipeCatalog.UsedIn(_detailShown))
+        {
+            if (y + RecipeRowH > d.Bottom - 14) yield break;
+            var row = new Rectangle(d.X + 4, y, d.Width - 8, RecipeRowH - 2);
+            yield return (recipe, row, new Rectangle(row.Right - 40, row.Y + 8, 37, 13));
+            y += RecipeRowH;
+        }
+    }
+
     public InventoryUi(Art art, PixelFont font)
     {
         _art = art;
@@ -104,6 +148,7 @@ public sealed class InventoryUi
     public bool MouseOverUi(Point m)
     {
         if (Open && PanelRect.Contains(m)) return true;
+        if (Open && _slide > 0f && DetailRect.Contains(m)) return true;
         for (int i = 0; i < Toolbar.Slots; i++) if (SlotRect(i).Contains(m)) return true;
         return _dragging;
     }
@@ -142,6 +187,7 @@ public sealed class InventoryUi
     {
         _mouse = m;
         if (pressed(Keys.I)) Open = !Open;
+        if (!Open) Inspected = ItemId.None;
         if (Open && pressed(Keys.Tab)) { _filter = (_filter + 1) % Filters.Length; _scroll = 0; }
 
         RefreshVisible(inv);
@@ -174,6 +220,17 @@ public sealed class InventoryUi
         bool down = mouse.LeftButton == ButtonState.Pressed, wasDown = prevMouse.LeftButton == ButtonState.Pressed;
         bool rightClick = mouse.RightButton == ButtonState.Pressed && prevMouse.RightButton == ButtonState.Released;
 
+        // CRAFT: once per click, then repeating while the button is held.
+        if (Open && Inspected != ItemId.None && down && m.X < PanelX)
+        {
+            foreach (var (recipe, _, button) in RecipeRows())
+            {
+                if (!button.Contains(m) || !Crafting.CanCraft(inv, recipe)) continue;
+                if (!wasDown) { CraftRequested?.Invoke(recipe); _nextCraftRepeat = _now + 0.4; }
+                else if (_now >= _nextCraftRepeat) { CraftRequested?.Invoke(recipe); _nextCraftRepeat = _now + 0.1; }
+            }
+        }
+
         if (down && !wasDown)
         {
             if (Open)
@@ -204,6 +261,9 @@ public sealed class InventoryUi
                 else if (target >= 0) Toolbar.Assign(target, _dragItem);
                 else if (_dragFromSlot >= 0) Toolbar.Clear(_dragFromSlot);  // dragged off the bar
             }
+            // A plain click on a list row opens that item's description; clicking it again closes it.
+            else if (Open && _dragFromSlot < 0 && _hoverRow >= 0 && _visible[_hoverRow].Id == _dragItem)
+                Inspect(Inspected == _dragItem ? ItemId.None : _dragItem);
             _dragItem = ItemId.None;
             _dragFromSlot = -1;
             _dragging = false;
@@ -271,10 +331,81 @@ public sealed class InventoryUi
             ty -= 10;
         }
 
+        // The description panel eases out from behind the inventory, and back.
+        float step = (float)(Math.Clamp(_now - _lastDraw, 0, 0.1) / SlideSeconds);
+        _lastDraw = _now;
+        _slide = Math.Clamp(_slide + (Open && Inspected != ItemId.None ? step : -step), 0f, 1f);
+        if (!Open) _slide = 0f;
+        if (_slide <= 0f) _detailShown = Inspected;
+        if (Open && _slide > 0f && _detailShown != ItemId.None)
+        {
+            // Clipped at the inventory's edge, so it never shows through that panel.
+            sb.End();
+            sb.GraphicsDevice.ScissorRectangle = new Rectangle(0, 0, PanelX, WorldRenderer.ViewH);
+            sb.Begin(samplerState: SamplerState.PointClamp, rasterizerState: Clip);
+            DrawDetail(sb, inv, panelBg, line);
+            sb.End();
+            sb.Begin(samplerState: SamplerState.PointClamp);
+        }
+
         if (Open) DrawPanel(sb, inv, panelBg, line);
 
         if (_dragging && _dragItem != ItemId.None)
             sb.Draw(_art.Icons[_dragItem], new Vector2(_mouse.X - 8, _mouse.Y - 8), Color.White * 0.9f);
+    }
+
+    void DrawDetail(SpriteBatch sb, Inventory inv, Color bg, Color line)
+    {
+        var d = DetailRect;
+        var def = ItemCatalog.Get(_detailShown);
+        sb.Draw(_art.Pixel, d, bg);
+        Outline(sb, d, line);
+
+        // Top: what the item is.
+        var iconBox = new Rectangle(d.X + 8, d.Y + 8, 36, 36);
+        sb.Draw(_art.Pixel, iconBox, new Color(40, 52, 78) * 0.9f);
+        Outline(sb, iconBox, line);
+        sb.Draw(_art.Icons[_detailShown], new Vector2(iconBox.X + 2, iconBox.Y + 2), null, Color.White, 0, Vector2.Zero, 2f, SpriteEffects.None, 0);
+        _font.Draw(sb, def.Name, new Vector2(d.X + 52, d.Y + 10), Color.White);
+        _font.Draw(sb, def.Category.ToString(), new Vector2(d.X + 52, d.Y + 21), new Color(255, 230, 150) * 0.8f);
+        _font.Draw(sb, $"You have {inv.Count(_detailShown)}", new Vector2(d.X + 52, d.Y + 32), Color.White * 0.55f);
+        _font.Draw(sb, Wrap(def.Description, d.Width - 16), new Vector2(d.X + 8, d.Y + 52), Color.White * 0.85f);
+
+        // Bottom: recipes it goes into.
+        sb.Draw(_art.Pixel, new Rectangle(d.X + 4, RecipeTop - 18, d.Width - 8, 1), line);
+        _font.Draw(sb, "Used in", new Vector2(d.X + 8, RecipeTop - 12), Color.White * 0.6f);
+        bool any = false;
+        foreach (var (recipe, row, button) in RecipeRows())
+        {
+            any = true;
+            sb.Draw(_art.Pixel, row, new Color(40, 52, 78) * 0.6f);
+            int x = row.X + 4;
+            foreach (var input in recipe.Inputs)
+            {
+                bool enough = inv.Count(input.Id) >= input.Count;
+                sb.Draw(_art.Icons[input.Id], new Vector2(x, row.Y + 2), Color.White * (enough ? 1f : 0.45f));
+                string n = $"x{input.Count}";
+                _font.Draw(sb, n, new Vector2(x + 18, row.Y + 7), enough ? Color.White : new Color(255, 130, 130));
+                x += 20 + _font.Measure(n) + 4;
+            }
+            _font.Draw(sb, ">", new Vector2(x, row.Y + 7), Color.White * 0.6f);
+            x += 10;
+            sb.Draw(_art.Icons[recipe.Output.Id], new Vector2(x, row.Y + 2), Color.White);
+            _font.Draw(sb, $"x{recipe.Output.Count}", new Vector2(x + 18, row.Y + 7), Color.White);
+            _font.Draw(sb, ItemCatalog.Get(recipe.Output.Id).Name, new Vector2(row.X + 4, row.Y + 20), Color.White * 0.7f);
+
+            // CRAFT only shows when you hold everything the recipe needs.
+            if (Crafting.CanCraft(inv, recipe))
+            {
+                bool hot = button.Contains(_mouse);
+                sb.Draw(_art.Pixel, button, hot ? new Color(96, 150, 90) : new Color(62, 110, 66));
+                Outline(sb, button, hot ? new Color(220, 255, 200) : new Color(140, 200, 130));
+                _font.Draw(sb, "CRAFT", new Vector2(button.X + 4, button.Y + 3), Color.White);
+            }
+        }
+        if (!any)
+            _font.Draw(sb, "Nothing yet.", new Vector2(d.X + 8, RecipeTop + 4), Color.White * 0.45f);
+        _font.Draw(sb, "Click the item again to close", new Vector2(d.X + 8, d.Bottom - 12), Color.White * 0.4f);
     }
 
     void DrawPanel(SpriteBatch sb, Inventory inv, Color bg, Color line)
@@ -300,7 +431,8 @@ public sealed class InventoryUi
             var stack = _visible[row + _scroll];
             var def = ItemCatalog.Get(stack.Id);
             var r = new Rectangle(p.X + 4, ListTop + row * RowH, p.Width - 8, RowH - 1);
-            if (row + _scroll == _hoverRow) sb.Draw(_art.Pixel, r, new Color(60, 80, 120) * 0.9f);
+            if (stack.Id == Inspected) sb.Draw(_art.Pixel, r, new Color(84, 104, 150) * 0.9f);
+            else if (row + _scroll == _hoverRow) sb.Draw(_art.Pixel, r, new Color(60, 80, 120) * 0.9f);
             sb.Draw(_art.Icons[stack.Id], new Vector2(r.X + 2, r.Y + 1), Color.White);
             _font.Draw(sb, def.Name, new Vector2(r.X + 22, r.Y + 5), Color.White);
             string count = $"x{stack.Count}";
@@ -315,7 +447,7 @@ public sealed class InventoryUi
         sb.Draw(_art.Pixel, new Rectangle(p.X + 4, fy - 4, p.Width - 8, 1), line);
         if (_hoverRow >= 0)
             _font.Draw(sb, Wrap(ItemCatalog.Get(_visible[_hoverRow].Id).Description, p.Width - 16), new Vector2(p.X + 8, fy), Color.White * 0.85f);
-        _font.Draw(sb, "Drag to the bar, or hover\nand press 1-0. Tab: filter", new Vector2(p.X + 8, p.Bottom - 20), Color.White * 0.45f);
+        _font.Draw(sb, "Click: details and recipes\nDrag to the bar. Tab: filter", new Vector2(p.X + 8, p.Bottom - 20), Color.White * 0.45f);
     }
 
     string Wrap(string text, int width)

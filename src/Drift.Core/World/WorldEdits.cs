@@ -21,7 +21,7 @@ public enum EditKind : byte
 }
 
 /// <summary>Kinds of placeable block. Values are sent over the network: only append.</summary>
-public enum BlockKind : byte { None = 0, OakLog = 1 }
+public enum BlockKind : byte { None = 0, OakLog = 1, OakBeam = 2 }
 
 /// <summary>One change to the world, as the host sends it.</summary>
 /// <remarks>Level is a block's height: it fills Level to Level + 1, so it stands on ground of height Level.</remarks>

@@ -48,12 +48,20 @@ public sealed class Art : IDisposable
     public readonly Texture2D LogTop;
     /// <summary>One level of log bark under the log top's lower-left / lower-right edge. 8 x (3 + LevelPx).</summary>
     public readonly Texture2D LogWallLeft, LogWallRight;
+    /// <summary>
+    /// A placed oak beam: a cube drawn isometrically, 16 wide. An 8 px tall diamond of cut wood
+    /// on top, and two faces one level tall under its lower edges. 16 x (8 + LevelPx).
+    /// </summary>
+    public const int BeamTopH = 8;
+    public readonly Texture2D BeamBlock;
     /// <summary>A planted acorn, 12x14, base at bottom centre.</summary>
     public readonly Texture2D Sapling;
     /// <summary>32x20 hex outline for the tile you're aiming at.</summary>
     public readonly Texture2D TileOutline;
     /// <summary>16x10 outline for the top of a log block you're aiming at.</summary>
     public readonly Texture2D LogOutline;
+    /// <summary>16x8 outline for the diamond top of a beam block you're aiming at.</summary>
+    public readonly Texture2D BeamOutline;
     /// <summary>16x10 shadow a floating log casts straight down (black; tint for strength).</summary>
     public readonly Texture2D LogShadow;
 
@@ -128,6 +136,8 @@ public sealed class Art : IDisposable
         LogWallRight = MakeLogWall(gd, false);
         Icons[ItemId.SimpleAxe] = TryLoad("icon_simple_axe.png") ?? MakeAxeIcon(gd);
         Icons[ItemId.OakLog] = TryLoad("icon_oak_log.png") ?? MakeLogIcon(gd);
+        BeamBlock = TryLoad("block_oak_beam.png") ?? Make(gd, 16, BeamTopH + LevelPx, (x, y) => BeamPixel(x, y, LevelPx));
+        Icons[ItemId.OakBeam] = TryLoad("icon_oak_beam.png") ?? Make(gd, 16, 16, (x, y) => BeamPixel(x, y, 8));
         Icons[ItemId.OakAcorn] = TryLoad("icon_oak_acorn.png") ?? MakeAcornIcon(gd);
         Sapling = TryLoad("oak_sapling.png") ?? MakeSapling(gd);
         TileOutline = Make(gd, Iso.HexW, Iso.HexH, (x, y) =>
@@ -141,6 +151,11 @@ public sealed class Art : IDisposable
             if (!InLogHex(x, y)) return Color.Transparent;
             bool edge = !InLogHex(x - 1, y) || !InLogHex(x + 1, y) || !InLogHex(x, y - 1) || !InLogHex(x, y + 1);
             return edge ? Color.White : new Color(255, 255, 255) * 0.18f;
+        });
+        BeamOutline = Make(gd, 16, BeamTopH, (x, y) =>
+        {
+            bool In(int px, int py) => px >= 0 && px < 16 && py >= 0 && py < BeamTopH && BeamPixel(px, py, 0).A > 0;
+            return In(x, y) && !(In(x - 1, y) && In(x + 1, y) && In(x, y - 1) && In(x, y + 1)) ? Color.White : Color.Transparent;
         });
         LogShadow = Make(gd, LogW, LogH, (x, y) => InLogHex(x, y) ? Color.Black : Color.Transparent);
         Lantern = Make(gd, 4, 5, (x, y) =>
@@ -444,6 +459,46 @@ public sealed class Art : IDisposable
         });
     }
 
+    /// <summary>
+    /// One pixel of an isometric cube of planed oak, 16 wide: a diamond top with
+    /// the grain running along it, a long-grain face on the left and an end-grain
+    /// face (one square growth ring) on the right, each <paramref name="sideH"/> tall.
+    /// </summary>
+    static Color BeamPixel(int x, int y, int sideH)
+    {
+        float ax = MathF.Abs(x + 0.5f - 8f), py = y + 0.5f;
+        float half = BeamTopH / 2f * (1f - (ax - 0.5f) / 8f);   // the diamond's half height in this column
+        float mid = BeamTopH / 2f;
+        if (py >= mid - half && py <= mid + half)
+        {
+            var c = new Color(226, 188, 128);
+            int band = (x + 2 * y) / 2;                          // lines along the diamond's upper-right edge
+            if (band % 3 == 0) c = new Color(206, 166, 108);
+            if (py > mid + half - 1f) c = new Color(240, 208, 152);   // lit front edges
+            return c;
+        }
+        float ry = py - (mid + half);
+        if (ry <= 0 || ry > sideH) return Color.Transparent;
+        int v = (int)ry;
+        if (x < 8)
+        {
+            var c = new Color(184, 142, 90);
+            if (v % 4 == 2) c = new Color(162, 122, 76);         // long grain
+            if (v >= sideH - 1) c = new Color(120, 88, 54);      // seam where blocks stack
+            if (x == 7) c = Shade(c, 1.12f);                     // the near corner catches the light
+            return c;
+        }
+        else
+        {
+            int u = x - 8;
+            var c = new Color(150, 112, 70);
+            bool ring = u >= 2 && u <= 5 && v >= 2 && v <= sideH - 4 && (u == 2 || u == 5 || v == 2 || v == sideH - 4);
+            if (ring) c = new Color(124, 90, 56);
+            if (v >= sideH - 1) c = new Color(98, 70, 44);
+            return c;
+        }
+    }
+
     static readonly Color Ink = new(28, 24, 30);
 
     static Texture2D FromRows(GraphicsDevice gd, string[] rows, System.Collections.Generic.Dictionary<char, Color> palette)
@@ -557,7 +612,7 @@ public sealed class Art : IDisposable
     {
         foreach (var t in Oaks) t.Dispose();
         foreach (var t in Icons.Values) t.Dispose();
-        Sapling.Dispose(); TileOutline.Dispose(); LogOutline.Dispose(); LogShadow.Dispose(); LogTop.Dispose(); LogWallLeft.Dispose(); LogWallRight.Dispose();
+        Sapling.Dispose(); TileOutline.Dispose(); LogOutline.Dispose(); LogShadow.Dispose(); LogTop.Dispose(); BeamBlock.Dispose(); BeamOutline.Dispose(); LogWallLeft.Dispose(); LogWallRight.Dispose();
         foreach (var t in WallLeft) t.Dispose();
         foreach (var t in WallRight) t.Dispose();
         TreeShadow.Dispose();

@@ -10,6 +10,7 @@ public enum ItemId : byte
     SimpleAxe = 1,
     OakLog = 2,
     OakAcorn = 3,
+    OakBeam = 4,
 }
 
 /// <summary>Inventory filter groups.</summary>
@@ -25,13 +26,14 @@ public static class ItemCatalog
     {
         [ItemId.SimpleAxe] = new(ItemId.SimpleAxe, "Simple Axe", ItemCategory.Tool, "Chops down trees, and takes placed logs back."),
         [ItemId.OakLog] = new(ItemId.OakLog, "Oak Log", ItemCategory.Material, "Sturdy wood from an oak. Place it as a block to build up.", BlockKind.OakLog),
+        [ItemId.OakBeam] = new(ItemId.OakBeam, "Oak Beam", ItemCategory.Material, "A log cut square, with smooth planed faces. Place it as a block to build with.", BlockKind.OakBeam),
         [ItemId.OakAcorn] = new(ItemId.OakAcorn, "Oak Acorn", ItemCategory.Seed, "Plant on grass. Grows into an oak in a day."),
     };
 
     public static ItemDef Get(ItemId id) => Defs[id];
 
     /// <summary>The item you get back when a block is taken off.</summary>
-    public static ItemId ItemFor(BlockKind block) => block switch { BlockKind.OakLog => ItemId.OakLog, _ => ItemId.None };
+    public static ItemId ItemFor(BlockKind block) => block switch { BlockKind.OakLog => ItemId.OakLog, BlockKind.OakBeam => ItemId.OakBeam, _ => ItemId.None };
     public static bool Exists(ItemId id) => Defs.ContainsKey(id);
     public static IEnumerable<ItemDef> All => Defs.Values;
 }

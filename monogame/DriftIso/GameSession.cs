@@ -210,6 +210,26 @@ public sealed class GameSession : IDisposable
         return true;
     }
 
+    /// <summary>Host: one player crafts a recipe. Checked against what they really hold.</summary>
+    void HostCraft(int id, byte recipeId)
+    {
+        if (RecipeCatalog.Get(recipeId) is not { } recipe || !_inventories.TryGetValue(id, out var inv)) return;
+        if (Crafting.Craft(inv, recipe)) SendInventory(id);
+    }
+
+    /// <summary>Craft a recipe once. The result arrives in the inventory when the host has checked it.</summary>
+    public void Craft(Recipe recipe)
+    {
+        if (World == null) return;
+        if (IsHost) HostCraft(HostId, recipe.Id);
+        else
+        {
+            var w = _net!.Begin(NetLink.Msg.Craft);
+            w.Put(recipe.Id);
+            _net.SendAll(DeliveryMethod.ReliableOrdered);
+        }
+    }
+
     static double CooldownFor(ItemId item) =>
         ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places != BlockKind.None ? SimConfig.UseCooldown * 0.6 : SimConfig.UseCooldown;
 
@@ -282,7 +302,7 @@ public sealed class GameSession : IDisposable
         _prevStates[id] = spawn;
         if (id != HostId) _queues[id] = new HostInputQueue();
         var inv = Inventory.Starter();
-        if (id == _myId && _options.StartLogs > 0) inv.Add(ItemId.OakLog, _options.StartLogs);
+        if (_options.StartLogs > 0) inv.Add(ItemId.OakLog, _options.StartLogs);
         _inventories[id] = inv;
         if (id == _myId) MyInventory = inv;
         for (int i = 0; id == _myId && i < _options.StartDrops; i++)
@@ -364,6 +384,10 @@ public sealed class GameSession : IDisposable
 
                 case NetLink.Msg.UseItem when IsHost:
                     HostUse(from, (ItemId)r.GetByte());
+                    break;
+
+                case NetLink.Msg.Craft when IsHost:
+                    HostCraft(from, r.GetByte());
                     break;
 
                 case NetLink.Msg.UseAt when IsHost:

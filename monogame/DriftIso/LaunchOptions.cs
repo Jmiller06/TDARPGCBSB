@@ -14,6 +14,9 @@ namespace Drift.Iso;
 ///   --bot / --bot=edge     move automatically (circle, or walk off the edge)
 ///   --bot=chop             chop the nearest trees and plant their acorns
 ///   --drops=8              start with items lying around the spawn point (test aid)
+///   --select=OakBeam       with --logs: hold this item once you have it (test aid)
+///   --inspect=OakLog       open that item's description and crafting panel (test aid)
+///   --craft=3              craft the first recipe this many times (test aid)
 ///   --inventory            start with the inventory open
 ///   --time=0.5             starting time of day when hosting (0 midnight, 0.5 noon)
 ///   --zoom=0.5             start zoomed out
@@ -49,6 +52,11 @@ public sealed class LaunchOptions
     public int StartLogs;
     /// <summary>Test aid: this many items lying in a ring around the spawn point.</summary>
     public int StartDrops;
+    /// <summary>Test aid: open this item's description panel (an ItemId name); craft the first recipe this many times.</summary>
+    public string? Inspect;
+    /// <summary>Test aid, with --logs: hold this item (an ItemId name) instead of logs once you have it.</summary>
+    public string? Select;
+    public int CraftTimes;
 
     public bool AutoStart => Solo || Host || JoinAddress != null;
 
@@ -85,6 +93,9 @@ public sealed class LaunchOptions
                     break;
                 case "click-every": if (float.TryParse(val, NumberStyles.Float, inv, out var ce)) o.ClickEvery = ce; break;
                 case "logs": if (int.TryParse(val, out var nl)) o.StartLogs = nl; break;
+                case "select": o.Select = val; break;
+                case "inspect": o.Inspect = val; break;
+                case "craft": int.TryParse(val, out o.CraftTimes); break;
                 case "drops": int.TryParse(val, out o.StartDrops); break;
                 case "no-update": o.NoUpdate = true; break;
                 case "windowed":

@@ -119,6 +119,8 @@ public sealed class DriftGame : Game
         if (session == null) { _menuStatus = error ?? "Something went wrong."; Console.WriteLine($"[drift] {_menuStatus}"); return; }
         _session = session;
         _ui = new InventoryUi(_art, _font) { Open = _options.OpenInventory };
+        _ui.CraftRequested = recipe => _session?.Craft(recipe);
+        if (_options.Inspect is { } inspect && Enum.TryParse<ItemId>(inspect, true, out var inspected)) _ui.Inspect(inspected);
         _renderer = null;
         _cameraPlaced = false;
         Window.Title = session.IsOffline ? "Driftlanders - single player"
@@ -180,8 +182,9 @@ public sealed class DriftGame : Game
                 // Selected face: the top or side of the ground or a block under the mouse, if it's in
                 // reach (3 hexes, 3 levels). Shown for every item; E or click acts on it (blocks go
                 // against it). Without one (mouse off the world, gamepad), tools act on what you face.
-                if (_options.StartLogs > 0 && _options.Bot == null && _session.MyInventory.Has(ItemId.OakLog) && ui.Toolbar.SelectedItem != ItemId.OakLog)
-                { ui.Toolbar.Assign(2, ItemId.OakLog); ui.Toolbar.Selected = 2; }
+                var hold = Enum.TryParse<ItemId>(_options.Select, true, out var sel) ? sel : ItemId.OakLog;
+                if (_options.StartLogs > 0 && _options.Bot == null && _session.MyInventory.Has(hold) && ui.Toolbar.SelectedItem != hold)
+                { ui.Toolbar.Assign(2, hold); ui.Toolbar.Selected = 2; }
                 var item = ui.Toolbar.SelectedItem;
                 bool placing = item != ItemId.None && ItemCatalog.Get(item).Places != BlockKind.None;
                 bool overUi = ui.MouseOverUi(m);
@@ -203,6 +206,12 @@ public sealed class DriftGame : Game
                         if (WouldActHere(item, pt)) _session.UseItemAt(item, pt);
                     }
                     else if (!placing) _session.UseItem(item);
+                }
+                // Test aid: craft the first recipe in the book a few times.
+                if (_crafted < _options.CraftTimes && _elapsed > 1.0 + _crafted * 0.1)
+                {
+                    _crafted++;
+                    _session.Craft(RecipeCatalog.All[0]);
                 }
                 ui.Sync(_session.MyInventory, _session.Now);
 
@@ -336,6 +345,7 @@ public sealed class DriftGame : Game
         return dir;
     }
     double _fps = 60;
+    int _crafted;
 
     /// <summary>Movement as the player sees it on screen: x right, y down.</summary>
     Vector2 ReadScreenMove(KeyboardState k, GamePadState pad)
@@ -401,6 +411,8 @@ public sealed class DriftGame : Game
         _renderer.ShakeUntil = session.TreeShakeUntil;
         _renderer.Now = session.Now;
         _renderer.Target = AimTarget(session, world);
+        if (_ui?.Toolbar.SelectedItem is { } held && held != ItemId.None && ItemCatalog.Get(held).Places is var gk && gk != BlockKind.None)
+            _renderer.GhostKind = gk;
 
         float brightness = session.Clock.SkyBrightness;
         float darkness = 1f - brightness;

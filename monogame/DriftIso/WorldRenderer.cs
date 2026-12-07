@@ -43,6 +43,8 @@ public sealed class WorldRenderer
     /// <summary>The tile the local player is aiming at, outlined in this colour.</summary>
     /// <summary>The selected face, outlined; with Ghost, a see-through log shows where a block would go.</summary>
     public (Pick Pick, Color Color, bool Ghost)? Target;
+    /// <summary>Which block the ghost preview shows.</summary>
+    public BlockKind GhostKind = BlockKind.OakLog;
     readonly List<Vector2> _lights = new();
 
     public Vector2 Camera;   // iso screen position at the centre of the view
@@ -180,7 +182,7 @@ public sealed class WorldRenderer
                 {
                     if (tg.Pick.Q == tx && tg.Pick.R == ty) DrawOutline(sb, tg.Pick, tg.Color);
                     var (gq, gr, gl) = tg.Pick.PlaceCell;
-                    if (tg.Ghost && gq == tx && gr == ty) DrawLog(sb, Iso.HexCenter(tx, ty), gl, tg.Color * 0.55f);
+                    if (tg.Ghost && gq == tx && gr == ty) DrawLog(sb, Iso.HexCenter(tx, ty), gl, tg.Color * 0.55f, GhostKind);
                 }
             }
             while (next < _actors.Count && _actors[next].Slot <= d) DrawActor(sb, _actors[next++], darkness);
@@ -339,7 +341,7 @@ public sealed class WorldRenderer
             var area = new Rectangle((int)c.X - Art.LogW / 2, (int)(c.Y - (level + 1) * Art.LevelPx - Art.LogH / 2), Art.LogW, Art.LevelPx + Art.LogH);
             bool faded = Hides(area, level + 1, ty);
             if (faded) tint *= SeeThrough;
-            DrawLog(sb, c, level, tint);
+            DrawLog(sb, c, level, tint, blocks[i].Value);
             // ...and a log hanging over another log shades that one's top.
             if (i + 1 < blocks.Count && blocks[i + 1].Key > level + 1)
                 DrawDropShadow(sb, c, level + 1, blocks[i + 1].Key, faded ? SeeThrough : 1f);
@@ -368,8 +370,14 @@ public sealed class WorldRenderer
     }
 
     /// <summary>One log block filling <paramref name="level"/> to level + 1 in the hex centred at c.</summary>
-    void DrawLog(SpriteBatch sb, Vector2 c, int level, Color color)
+    void DrawLog(SpriteBatch sb, Vector2 c, int level, Color color, BlockKind kind = BlockKind.OakLog)
     {
+        if (kind == BlockKind.OakBeam)
+        {
+            // An isometric cube: its diamond top is centred where a log's hex top would be.
+            sb.Draw(_art.BeamBlock, new Vector2(c.X - 8, c.Y - Art.BeamTopH / 2 - (level + 1) * Art.LevelPx), color);
+            return;
+        }
         const float edge = Art.LogH / 4f;   // side corners sit a quarter of the height below the centre
         float y = MathF.Round(c.Y + edge - (level + 1) * Art.LevelPx);
         sb.Draw(_art.LogWallLeft, new Vector2(c.X - Art.LogW / 2, y), color);
@@ -397,7 +405,10 @@ public sealed class WorldRenderer
     void DrawOutline(SpriteBatch sb, Pick p, Color color)
     {
         var c = Iso.HexCenter(p.Q, p.R) - new Vector2(0, (p.Level + 1) * Art.LevelPx);
-        if (_world.Edits.BlockAt(p.Q, p.R, p.Level) != BlockKind.None)
+        var block = _world.Edits.BlockAt(p.Q, p.R, p.Level);
+        if (block == BlockKind.OakBeam)
+            sb.Draw(_art.BeamOutline, new Vector2(c.X - 8, c.Y - Art.BeamTopH / 2), color * 0.9f);
+        else if (block != BlockKind.None)
             sb.Draw(_art.LogOutline, new Vector2(c.X - Art.LogW / 2, c.Y - Art.LogH / 2), color * 0.9f);
         else
             sb.Draw(_art.TileOutline, new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2), color * 0.8f);

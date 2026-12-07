@@ -225,4 +225,45 @@ public class ItemTests
         Assert.False(b.Decode(new byte[] { 5, 0, 1 }));
         Assert.Equal(2, b.All.Count);
     }
+
+    [Fact]
+    public void OakLogsCraftIntoOakBeamsOneForOne()
+    {
+        var recipe = Assert.Single(RecipeCatalog.UsedIn(ItemId.OakLog));
+        Assert.Equal(new ItemStack(ItemId.OakBeam, 1), recipe.Output);
+        Assert.Empty(RecipeCatalog.UsedIn(ItemId.OakBeam));
+        Assert.Same(recipe, RecipeCatalog.Get(recipe.Id));
+        Assert.Null(RecipeCatalog.Get(200));
+
+        var inv = Inventory.Starter();
+        Assert.False(Crafting.CanCraft(inv, recipe));
+        Assert.False(Crafting.Craft(inv, recipe));
+        inv.Add(ItemId.OakLog, 2);
+        Assert.True(Crafting.Craft(inv, recipe));
+        Assert.True(Crafting.Craft(inv, recipe));
+        Assert.False(Crafting.Craft(inv, recipe));
+        Assert.Equal(0, inv.Count(ItemId.OakLog));
+        Assert.Equal(2, inv.Count(ItemId.OakBeam));
+    }
+
+    [Fact]
+    public void OakBeamsPlaceAsBlocksAndComeBackAsBeams()
+    {
+        var (world, _, s) = FacingATree();
+        var (q, r) = Hex.FromPixel(s.X, s.Y);
+        int h = world.NaturalHeight(q + 1, r);
+        var inv = Inventory.Starter();
+        inv.Add(ItemId.OakBeam, 1);
+        var players = new[] { s };
+        var edits = new List<EditOp>();
+        var ground = new Pick(q + 1, r, h - 1);
+        if (!ItemUse.WouldActAt(world, ItemId.OakBeam, s, ground, players)) ground = new Pick(q - 1, r, world.NaturalHeight(q - 1, r) - 1);
+        Assert.Equal(UseOutcome.Placed, ItemUse.UseAt(world, ItemId.OakBeam, s, inv, ground, 0, 1, players, edits).Outcome);
+        var (bq, br, bl) = ground.PlaceCell;
+        Assert.Equal(BlockKind.OakBeam, world.Edits.BlockAt(bq, br, bl));
+        Assert.Equal(0, inv.Count(ItemId.OakBeam));
+
+        Assert.Equal(UseOutcome.TookBlock, ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, new Pick(bq, br, bl), 0, 1, players, edits).Outcome);
+        Assert.Equal(ItemId.OakBeam, Assert.Single(world.Drops.All).Item);
+    }
 }
