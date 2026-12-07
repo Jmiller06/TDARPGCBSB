@@ -101,8 +101,9 @@ public sealed class WorldRenderer
         var own = _tiles.Span(pq, pr);
         for (int level = Math.Max(own.Lo, zi + 1); level < own.Hi; level++)
             if (_tiles.GroundAt(own, pq, pr, level)) Add(pq, pr, level);
-        // In front: every hex on and between the two front rays, out to the island's edge, at or above their level.
-        for (int d = 1; d <= 96; d++)
+        // In front: every hex on and between the two front rays, as far as reach, at or above their level.
+        // (Further off, only what still covers their body: see Uncover.)
+        for (int d = 1; d <= SimConfig.PlaceRange; d++)
             for (int q = pq - d; q <= pq; q++)
             {
                 int r = pr + d;
