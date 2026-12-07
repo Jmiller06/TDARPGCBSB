@@ -115,7 +115,10 @@ public sealed class WorldRenderer
         }
         foreach (var (q, r, level) in _cave) Add(q, r, level);
         foreach (var cell in _caveShell) _shell.Add(cell);
+        int before = _ghost.Count;
         Uncover(v.X, v.Y, v.Z);
+        // Underground (under a roof, or with ground between them and the camera): a lens around them as well.
+        if (_ghost.Count > before || Roofed(pq, pr, zi)) Lens(v.X, v.Y, pr, zi);
         // Out of any cave (a pit, behind a cliff): what's see-through right beside or over them counts too.
         for (int i = -1; i < 6; i++)
             for (int level = zi; level <= zi + 2; level++)
@@ -202,6 +205,40 @@ public sealed class WorldRenderer
             foreach (var (dq, dr) in Hex.Neighbors)
                 if (_caveSeen.Contains((q + dq, r + dr, level))) { beside = true; break; }
             if (!beside) _roofOnly.Add((q, r, level));
+        }
+    }
+
+    /// <summary>Radius of the underground lens, in screen pixels before zoom: about two hexes.</summary>
+    public const float LensRadius = 64f;
+
+    /// <summary>
+    /// A circle on screen around the player in which the ground is cut down to
+    /// a floor plan of their level: in the rows in front of them everything at
+    /// or above their feet goes, and beside and behind them everything from two
+    /// levels up (the roof), so the walls of the space they're in stay standing.
+    /// </summary>
+    void Lens(float x, float y, int pr, int zi)
+    {
+        var c = Iso.ToScreen(x, y) - new Vector2(0, zi * Art.LevelPx + 8);
+        const float R = LensRadius;
+        for (int d = -6; d <= 40; d++)
+        {
+            int r = pr + d;
+            float rowY = Iso.RowH * r;
+            int lo = Math.Max(d >= 1 ? zi : zi + 2, (int)MathF.Ceiling((rowY - c.Y - R) / Art.LevelPx - 0.5f));
+            int hi = (int)MathF.Floor((rowY - c.Y + R) / Art.LevelPx - 0.5f);
+            if (lo > hi) { if (d > 0) break; continue; }
+            int qFrom = (int)MathF.Ceiling((c.X - R - Iso.HexW / 2 * r) / Iso.HexW), qTo = (int)MathF.Floor((c.X + R - Iso.HexW / 2 * r) / Iso.HexW);
+            for (int q = qFrom; q <= qTo; q++)
+            {
+                var col = _tiles.Span(q, r);
+                float dx = Iso.HexCenter(q, r).X - c.X;
+                for (int level = Math.Max(col.Lo, lo); level < col.Hi && level <= hi; level++)
+                {
+                    float dy = rowY - (level + 0.5f) * Art.LevelPx - c.Y;
+                    if (dx * dx + dy * dy <= R * R && _tiles.GroundAt(col, q, r, level)) Add(q, r, level);
+                }
+            }
         }
     }
 
@@ -418,8 +455,9 @@ public sealed class WorldRenderer
     /// the top or a front wall of any cell of ground or of a log, or, just
     /// around a log's top, the side of it in that direction (so you can build
     /// out to any side). Whatever is drawn last (nearest the viewer) wins.
-    /// Ground drawn see-through is skipped, so you point at what's behind it,
-    /// unless <paramref name="pickGhosts"/> asks for it. Faces for which
+    /// Ground drawn faintly is skipped, so you point at what's behind it, unless
+    /// <paramref name="pickGhosts"/> asks for it; the translucent cells right
+    /// against the player's space can be pointed at like any other. Faces for which
     /// <paramref name="accept"/> says no are skipped.
     /// </summary>
     public Pick? PickFace(Vector2 viewPoint, IEnumerable<(int Q, int R)> columns, Func<Pick, bool> accept, bool pickGhosts = false)
@@ -437,7 +475,7 @@ public sealed class WorldRenderer
         }
         // Ground as the mouse sees it: see-through cells aren't there.
         bool Has(TerrainCache.ColInfo col, int q, int r, int level) =>
-            _tiles.GroundAt(col, q, r, level) && (pickGhosts || !_ghost.Contains((q, r, level)));
+            _tiles.GroundAt(col, q, r, level) && (pickGhosts || !_ghost.Contains((q, r, level)) || _shell.Contains((q, r, level)));
 
         foreach (var (q, r) in columns)
         {
