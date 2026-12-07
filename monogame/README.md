@@ -1,7 +1,7 @@
 # Driftlanders, hex prototype (MonoGame)
 
 The Milestone 0 prototype: MonoGame 3.8 (DesktopGL), a 3/4 view of a hex
-grid (pointy-top hexes, 32x20 on screen), plain C# and plain `dotnet run`. Game rules (world generation,
+grid (flat-top hexes, 32x16 on screen), plain C# and plain `dotnet run`. Game rules (world generation,
 movement, falling, day/night, snapshots, client prediction) live in the
 engine-free `src/Drift.Core` project; this folder only draws, reads input and
 does networking.
@@ -207,7 +207,7 @@ Things worth knowing:
 - **Placeholder art** is generated in `Art.cs`. Trees can already be replaced
   without code: drop `oak_small.png`, `oak_medium.png`, `oak_tall.png` into
   `DriftIso/art/` (see the README there). For other art, load PNGs the same
-  way in `Art.cs` and keep the sizes: tile tops are 32x20 pointy-top hexes,
-  cliff faces 16 px wide, the player 16x24 with feet at the bottom centre.
+  way in `Art.cs` and keep the sizes: tile tops are 32x16 flat-top hexes,
+  a level of side faces 32x20 (south-west 8 px, south 16, south-east 8), the player 16x24 with feet at the bottom centre.
 
 Run all tests from the `monogame` folder with `dotnet test`.

@@ -174,8 +174,11 @@ public class ItemTests
     {
         var (world, tree, s) = FacingATree();
         var inv = Inventory.Starter();
-        int ground = world.NaturalHeight(tree.TileX, tree.TileY);
-        world.Drops.Spawn(ItemId.OakLog, 2, tree.X - 60f, tree.Y, ground + 1f, 3f);
+        // On the spawn hex, which is always land and well away from the tree.
+        var (sq, sr) = world.SpawnTile;
+        var (dropX, dropY) = Hex.Center(sq, sr);
+        Assert.True(System.MathF.Abs(dropX - s.X) + System.MathF.Abs(dropY - s.Y) > 60f);
+        world.Drops.Spawn(ItemId.OakLog, 2, dropX, dropY, world.NaturalHeight(sq, sr) + 1f, 3f);
 
         // Far away: it falls to the ground and stays.
         Run(world, s, inv, 2f);

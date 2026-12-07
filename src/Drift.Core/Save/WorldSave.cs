@@ -18,7 +18,7 @@ public sealed record PlayerSave(string Name, bool IsHost, PlayerState State, Inv
 public sealed class WorldSave
 {
     const uint Magic = 0x54465244;   // "DRFT"
-    public const int FormatVersion = 2;
+    public const int FormatVersion = 3;
 
     public int Seed { get; init; }
     public float TimeOfDay { get; init; }

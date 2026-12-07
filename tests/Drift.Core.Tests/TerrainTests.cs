@@ -58,13 +58,13 @@ public class TerrainTests
     static (IslandWorld World, PlayerState S, int Q, int R) OnDeepGrass()
     {
         var world = new IslandWorld(42);
-        // Two hexes west of the spawn point, facing east: the hex in front is deep grass.
+        // Two hexes north of the spawn point, facing south: the hex in front is deep grass.
         var (q, r) = world.SpawnTile;
-        q -= 2;
+        r -= 2;
         var (x, y) = Hex.Center(q, r);
-        Assert.True(world.GetTile(q + 1, r).IsGrass());
-        Assert.True(world.GroundBottom(q + 1, r) <= -6);
-        return (world, PlayerState.SpawnAt(x, y), q + 1, r);
+        Assert.True(world.GetTile(q, r + 1).IsGrass());
+        Assert.True(world.GroundBottom(q, r + 1) <= -6);
+        return (world, PlayerState.SpawnAt(x, y), q, r + 1);
     }
 
     static UseOutcome Hit(IslandWorld world, ItemId tool, PlayerState s, int q, int r) =>
@@ -153,23 +153,23 @@ public class TerrainTests
     public void YouWalkUpGroundOneHigherAndOutOfAOneDeepHole()
     {
         var (world, s, q, r) = OnDeepGrass();
-        var (x, _) = Hex.Center(q, r);
-        // Raise the hex to the east by one, and the one beyond by three.
+        var (_, y0) = Hex.Center(q, r);
+        // Raise the hex to the south by one, and the one beyond by three.
         world.Edits.Apply(new EditOp(EditKind.FillGround, q, r, Data: (byte)TileKind.Dirt, Level: 0));
-        for (int i = 0; i < 3; i++) world.Edits.Apply(new EditOp(EditKind.FillGround, q + 1, r, Data: (byte)TileKind.Dirt, Level: i));
-        for (int i = 0; i < 90; i++) PlayerSim.Step(ref s, new InputFrame(i, 1, 0), world);
+        for (int i = 0; i < 3; i++) world.Edits.Apply(new EditOp(EditKind.FillGround, q, r + 1, Data: (byte)TileKind.Dirt, Level: i));
+        for (int i = 0; i < 90; i++) PlayerSim.Step(ref s, new InputFrame(i, 0, 1), world);
         Assert.Equal(1f, s.Z);
         Assert.Equal((q, r), Hex.FromPixel(s.X, s.Y));
 
         // Dig the hex we came from one down, drop in, and walk back out.
-        world.Edits.Apply(new EditOp(EditKind.DigGround, q - 1, r, Level: -1));
-        for (int i = 0; i < 60 && Hex.FromPixel(s.X, s.Y) != (q - 1, r); i++) PlayerSim.Step(ref s, new InputFrame(100 + i, -1, 0), world);
+        world.Edits.Apply(new EditOp(EditKind.DigGround, q, r - 1, Level: -1));
+        for (int i = 0; i < 60 && Hex.FromPixel(s.X, s.Y) != (q, r - 1); i++) PlayerSim.Step(ref s, new InputFrame(100 + i, 0, -1), world);
         for (int i = 0; i < 20; i++) PlayerSim.Step(ref s, new InputFrame(180 + i, 0, 0), world);
-        Assert.Equal((q - 1, r), Hex.FromPixel(s.X, s.Y));
+        Assert.Equal((q, r - 1), Hex.FromPixel(s.X, s.Y));
         Assert.Equal(-1f, s.Z);
-        for (int i = 0; i < 30; i++) PlayerSim.Step(ref s, new InputFrame(200 + i, -1, 0), world);
+        for (int i = 0; i < 30; i++) PlayerSim.Step(ref s, new InputFrame(200 + i, 0, -1), world);
         Assert.Equal(0f, s.Z);
-        Assert.True(s.X < x - 30f);
+        Assert.True(s.Y < y0 - 30f);
     }
 
     [Fact]

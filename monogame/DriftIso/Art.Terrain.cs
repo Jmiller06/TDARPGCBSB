@@ -14,10 +14,16 @@ namespace Drift.Iso;
 /// </summary>
 public sealed partial class Art
 {
-    /// <summary>One level of wall under a hex's lower-left / lower-right edge, by the TileKind of the cell. 16 x (5 + LevelPx).</summary>
-    public Texture2D[] CellWallLeft = null!, CellWallRight = null!;
-    /// <summary>Ragged tips hanging under the lowest cell of a column, where it faces open sky. A few variants, 16 x 14.</summary>
-    public Texture2D[] FringeLeft = null!, FringeRight = null!;
+    /// <summary>
+    /// One level of a cell's three front sides (south-west 8 px, south 16, south-east 8) in one
+    /// texture, by the TileKind of the cell. 32 x (8 + LevelPx); see WallTop for placement.
+    /// </summary>
+    public Texture2D[] CellWalls = null!;
+    /// <summary>Ragged tips hanging under the lowest cell of a column, where it faces open sky. A few variants, laid out like CellWalls.</summary>
+    public Texture2D[] Fringes = null!;
+    public const int FringeLen = 10;
+    /// <summary>The part of a wall texture w wide that holds one front side (0 south-west, 1 south, 2 south-east).</summary>
+    public static Rectangle FaceRect(int face, int w, int h) => face == 0 ? new Rectangle(0, 0, w / 4, h) : face == 1 ? new Rectangle(w / 4, 0, w / 2, h) : new Rectangle(w - w / 4, 0, w / 4, h);
     public const int FringeVariants = 4;
     /// <summary>A placed torch, 7x15, base at bottom centre.</summary>
     public Texture2D TorchSprite = null!;
@@ -29,20 +35,10 @@ public sealed partial class Art
     void BuildTerrainArt(GraphicsDevice gd)
     {
         int kinds = Enum.GetValues<TileKind>().Length;
-        CellWallLeft = new Texture2D[kinds];
-        CellWallRight = new Texture2D[kinds];
-        for (int k = 1; k < kinds; k++)
-        {
-            CellWallLeft[k] = MakeCellWall(gd, true, (TileKind)k);
-            CellWallRight[k] = MakeCellWall(gd, false, (TileKind)k);
-        }
-        FringeLeft = new Texture2D[FringeVariants];
-        FringeRight = new Texture2D[FringeVariants];
-        for (int v = 0; v < FringeVariants; v++)
-        {
-            FringeLeft[v] = MakeFringe(gd, true, v);
-            FringeRight[v] = MakeFringe(gd, false, v);
-        }
+        CellWalls = new Texture2D[kinds];
+        for (int k = 1; k < kinds; k++) CellWalls[k] = MakeCellWall(gd, (TileKind)k);
+        Fringes = new Texture2D[FringeVariants];
+        for (int v = 0; v < FringeVariants; v++) Fringes[v] = MakeFringe(gd, v);
 
         var steel = new Dictionary<char, Color> { ['o'] = Ink, ['S'] = new Color(170, 176, 186), ['W'] = new Color(230, 236, 240), ['H'] = new Color(150, 104, 62) };
         var fero = new Dictionary<char, Color> { ['o'] = Ink, ['S'] = FeroRust, ['W'] = new Color(226, 150, 96), ['H'] = new Color(150, 104, 62) };
@@ -72,10 +68,8 @@ public sealed partial class Art
 
     void DisposeTerrainArt()
     {
-        foreach (var t in CellWallLeft) t?.Dispose();
-        foreach (var t in CellWallRight) t?.Dispose();
-        foreach (var t in FringeLeft) t.Dispose();
-        foreach (var t in FringeRight) t.Dispose();
+        foreach (var t in CellWalls) t?.Dispose();
+        foreach (var t in Fringes) t.Dispose();
         TorchSprite.Dispose();
     }
 
@@ -90,21 +84,19 @@ public sealed partial class Art
     };
 
     /// <summary>
-    /// One level of wall of a kind of cell. Same placement as the old walls:
-    /// top-left at the hex's lower-left corner (left) or bottom point (right).
+    /// One level of the three front sides of a kind of cell, each lit by the way it faces.
     /// </summary>
-    static Texture2D MakeCellWall(GraphicsDevice gd, bool left, TileKind kind)
+    static Texture2D MakeCellWall(GraphicsDevice gd, TileKind kind)
     {
-        float light = left ? 0.80f : 0.62f;
-        int salt = (int)kind * 2 + (left ? 0 : 1);
-        return Make(gd, 16, 5 + LevelPx, (x, y) =>
+        int salt = (int)kind * 2;
+        return Make(gd, Iso.HexW, Iso.HexW / 4 + LevelPx, (x, y) =>
         {
-            float top = left ? x * 5f / 16f : 5f - (x + 1) * 5f / 16f;
-            float ry = y - top;
+            int ry = y - WallTop(x, Iso.HexW), face = WallFace(x, Iso.HexW);
             if (ry < 0 || ry >= LevelPx) return Color.Transparent;
+            float light = FaceLight[face];
             var c = WallColor(kind);
             float n = Hash.Unit(salt, x, y, 31);
-            float blob = Hash.Unit(salt, x / 2, (int)ry / 2, 41);   // 2x2 lumps: pebbles, ore, veins
+            float blob = Hash.Unit(salt, x / 2, ry / 2, 41);   // 2x2 lumps: pebbles, ore, veins
             switch (kind)
             {
                 case TileKind.Grass or TileKind.GrassDark or TileKind.Flowers:
@@ -115,7 +107,7 @@ public sealed partial class Art
                     else if (blob > 0.8f) c = new Color(98, 94, 90);
                     break;
                 case TileKind.Stone:
-                    if ((int)ry == LevelPx - 1 || (x + (int)ry / 6 * 5) % 9 == 0 && (int)ry % 6 != 0) c = Shade(c, 0.82f);   // cracks between blocks
+                    if (ry == LevelPx - 1 || (x + ry / 6 * 5) % 9 == 0 && ry % 6 != 0) c = Shade(c, 0.82f);   // cracks between blocks
                     break;
                 case TileKind.IncendiumOre:
                     if (blob < 0.24f) c = n < 0.4f ? IncendiumCore : IncendiumHot;
@@ -125,8 +117,8 @@ public sealed partial class Art
                     break;
                 case TileKind.Aetherroot:
                     // Pale root-like veins wandering down through dark rock.
-                    int wander = (int)(Hash.Unit(salt, 0, (int)ry / 3, 51) * 3f);
-                    if ((x + wander) % 6 == 2) c = (int)ry % 5 == 4 ? AetherDark : AetherVein;
+                    int wander = (int)(Hash.Unit(salt, 0, ry / 3, 51) * 3f);
+                    if ((x + wander) % 6 == 2) c = ry % 5 == 4 ? AetherDark : AetherVein;
                     else if (n < 0.2f) c = Shade(c, 0.8f);
                     break;
             }
@@ -138,50 +130,39 @@ public sealed partial class Art
                 else if (n > 0.9f) c = Shade(c, 1.08f);
                 c = Shade(c, light);
             }
-            else if (c == AetherVein) c = Shade(c, left ? 0.8f : 0.6f);
+            else if (c == AetherVein) c = Shade(c, light);
             return c;
         });
     }
 
     /// <summary>Root tips hanging under the island's lowest rock: uneven teeth of Aetherroot.</summary>
-    static Texture2D MakeFringe(GraphicsDevice gd, bool left, int variant)
+    static Texture2D MakeFringe(GraphicsDevice gd, int variant) => Make(gd, Iso.HexW, Iso.HexW / 4 + FringeLen, (x, y) =>
     {
-        float light = left ? 0.80f : 0.62f;
-        return Make(gd, 16, 5 + 10, (x, y) =>
-        {
-            float top = left ? x * 5f / 16f : 5f - (x + 1) * 5f / 16f;
-            float ry = y - top;
-            float len = 2f + Hash.Unit(variant * 2 + (left ? 0 : 1), x / 2, 0, 61) * 7f;
-            if (ry < 0 || ry >= len) return Color.Transparent;
-            var c = (x / 2) % 3 == 1 && ry > 1 ? Shade(AetherVein, left ? 0.7f : 0.55f) : Shade(AetherDark, light * (1f - ry * 0.03f));
-            return c;
-        });
-    }
+        int ry = y - WallTop(x, Iso.HexW);
+        float light = FaceLight[WallFace(x, Iso.HexW)];
+        float len = 2f + Hash.Unit(variant * 2, x / 2, 0, 61) * 7f;
+        if (ry < 0 || ry >= len) return Color.Transparent;
+        return (x / 2) % 3 == 1 && ry > 1 ? Shade(AetherVein, light * 0.85f) : Shade(AetherDark, light * (1f - ry * 0.03f));
+    });
 
     /// <summary>A little hex block of ground for the inventory: its top over its side.</summary>
     Texture2D MakeBlockIcon(GraphicsDevice gd, TileKind kind) => Make(gd, 16, 16, (x, y) =>
     {
-        float px = x + 0.5f - 8f, py = y + 0.5f;
-        float tdy = MathF.Abs(py - 5f), adx = MathF.Abs(px);
-        bool inTop = adx <= 7f && tdy <= 4f - adx * 2f / 7f;
-        float lower = 5f + 4f - adx * 2f / 7f;
-        bool inSide = adx <= 7f && py > lower - 0.5f && py <= lower + 6f;
+        int part = IconBlockPart(x, y, out _);
+        if (part == 0) return Color.Transparent;
+        if (part == 5) return Ink;
         float n = Hash.Unit((int)kind, x, y, 88);
-        if (inTop)
+        if (part == 1)
         {
-            var c = TileColor(kind);
-            if (n < 0.2f) c = Shade(c, 0.86f); else if (n > 0.88f) c = Shade(c, 1.1f);
-            return c;
+            var t = TileColor(kind);
+            if (n < 0.2f) t = Shade(t, 0.86f); else if (n > 0.88f) t = Shade(t, 1.1f);
+            return t;
         }
-        if (inSide)
-        {
-            if (adx > 6.4f || py > lower + 5.2f) return Ink;
-            var c = WallColor(kind);
-            if (kind == TileKind.Grass && py < lower + 1.5f) c = new Color(70, 130, 60);
-            if (n < 0.2f) c = Shade(c, 0.86f);
-            return px < 0 ? c : Shade(c, 0.8f);
-        }
-        return Color.Transparent;
+        var c = WallColor(kind);
+        float lower = 5.5f + MathF.Min(3.5f, 7f - MathF.Abs(x + 0.5f - 8f));
+        if (kind == TileKind.Grass && y + 0.5f < lower + 1.5f) c = new Color(70, 130, 60);
+        if (n < 0.2f) c = Shade(c, 0.86f);
+        return Shade(c, FaceLight[part - 2] + 0.14f);
     });
 
     static readonly string[] AxeRows =

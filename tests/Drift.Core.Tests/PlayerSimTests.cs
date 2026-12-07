@@ -112,12 +112,16 @@ public class PlayerSimTests
 
     static Tree FindTree(IslandWorld world)
     {
-        // A tree with open ground on its west side, so the test starts on solid land.
+        // A tree with open, level ground all round it, so the test starts on solid land.
         for (int y = -200; y < 200; y++)
             for (int x = -200; x < 200; x++)
-                if (world.TreeAt(x, y) is { } t && world.IsGround(x - 1, y) && world.TreeAt(x - 1, y) == null
-                    && world.TreeAt(x - 1, y - 1) == null && world.TreeAt(x, y - 1) == null && world.TreeAt(x - 1, y + 1) == null)
-                    return t;
+            {
+                if (world.TreeAt(x, y) is not { } t) continue;
+                bool open = true;
+                foreach (var (dq, dr) in Hex.Neighbors)
+                    open &= world.TreeAt(x + dq, y + dr) == null && world.NaturalHeight(x + dq, y + dr) == world.NaturalHeight(x, y);
+                if (open) return t;
+            }
         throw new System.InvalidOperationException("No tree found");
     }
 

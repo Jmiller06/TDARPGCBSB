@@ -8,19 +8,24 @@ namespace Drift.Iso;
 /// The camera projection, and nothing else. Drift.Core works on a flat
 /// ground plane in world pixels with a hex grid on it (see Hex). On screen we
 /// look at that plane from the south at an angle, so it is squashed
-/// vertically: a pointy-top hex becomes 32 pixels wide and 20 tall, and rows
-/// are 15 pixels apart.
+/// vertically: a flat-top hex becomes 32 pixels wide (corner to corner) and
+/// 16 tall, columns are 24 pixels apart and each is half a hex (8 pixels)
+/// lower than the one to its left.
+///
+/// Things are drawn back to front by "half row": h = 2r + q, which is a
+/// hex centre's screen y divided by 8.
 ///
 /// Screen coordinates here are unzoomed pixels in the 640x360 view.
 /// (The class keeps its old name; the view is now a 3/4 hex view.)
 /// </summary>
 public static class Iso
 {
-    public const int HexW = 32;       // hex width on screen (flat side to flat side)
-    public const int HexH = 20;       // hex height on screen (point to point)
-    public const int RowH = 15;       // screen distance between rows
-    const float SX = HexW / Hex.Width;      // 1.6
-    const float SY = RowH / Hex.RowStep;    // ~0.866
+    public const int HexW = 32;       // hex width on screen (corner to corner)
+    public const int HexH = 16;       // hex height on screen (flat side to flat side)
+    public const int ColW = 24;       // screen distance between columns
+    public const int HalfRow = HexH / 2;
+    const float SX = ColW / Hex.ColStep;    // ~1.386
+    const float SY = HexH / Hex.Width;      // 0.8
 
     /// <summary>World pixels (core coordinates) to screen pixels.</summary>
     public static Vector2 ToScreen(float wx, float wy) => new(wx * SX, wy * SY);
@@ -29,7 +34,10 @@ public static class Iso
     public static Vector2 ToWorld(float sx, float sy) => new(sx / SX, sy / SY);
 
     /// <summary>Screen position of a hex's centre. Whole pixels.</summary>
-    public static Vector2 HexCenter(int q, int r) => new(HexW * q + HexW / 2 * r, RowH * r);
+    public static Vector2 HexCenter(int q, int r) => new(ColW * q, HexH * r + HalfRow * q);
+
+    /// <summary>The half row a hex is drawn in: further back first.</summary>
+    public static int HalfRowOf(int q, int r) => 2 * r + q;
 
     /// <summary>
     /// Turns a stick or WASD direction, as the player sees it on screen, into
@@ -43,6 +51,6 @@ public static class Iso
         return screenDir / len * MathF.Min(len, 1f);
     }
 
-    /// <summary>Draw order for things standing on the ground: further back (smaller y) first. In rows.</summary>
-    public static float Depth(float wx, float wy) => wy / Hex.RowStep;
+    /// <summary>Draw order for things standing on the ground: further back (smaller y) first. In half rows.</summary>
+    public static float Depth(float wx, float wy) => wy * SY / HalfRow;
 }

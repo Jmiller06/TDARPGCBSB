@@ -9,7 +9,7 @@ the exe on build). Straight (normal) alpha, transparent background.
 | `oak_medium.png` | Medium oak | 42x52 | trunk base at bottom centre |
 | `oak_tall.png` | Tall oak | 52x66 | trunk base at bottom centre |
 | `oak_sapling.png` | Planted acorn | 12x14 | base at bottom centre |
-| `block_oak_log_top.png` | Top of a placed log block | 32x20 pointy-top hex | |
+| `block_oak_log_top.png` | Top of a placed log block | 16x8 flat-top hex | |
 | `icon_simple_axe.png` | Item icon | 16x16 | |
 | `icon_oak_log.png` | Item icon | 16x16 | |
 | `icon_oak_acorn.png` | Item icon | 16x16 | |

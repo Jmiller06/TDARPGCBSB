@@ -516,9 +516,9 @@ public sealed class IslandWorld
     {
         float dx = MathF.Abs(x - island.CenterX);
         float dy = MathF.Abs(y - island.CenterY);
-        // Hexagonal distance (pointy-top, corners at one radius) so islands are
-        // hex-shaped, like everything else the world grows.
-        float d = MathF.Max(dx, 0.5f * dx + 0.8660254f * dy) / (0.8660254f * island.Radius);
+        // Hexagonal distance (flat-top like the grid, corners at one radius) so
+        // islands are hex-shaped, like everything else the world grows.
+        float d = MathF.Max(dy, 0.5f * dy + 0.8660254f * dx) / (0.8660254f * island.Radius);
         if (d > MaxReach) return 0f;
         // Ragged coastline: noise at a scale tied to the island, so small
         // islands get chunky outlines and big ones get bays and headlands.
