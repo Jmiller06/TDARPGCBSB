@@ -562,9 +562,8 @@ public sealed class WorldRenderer
         var (dq, dr) = Hex.Neighbors[dir];
         bool blockA = _world.Edits.BlockAt(q, r, level).IsSolid(), blockB = _world.Edits.BlockAt(q + dq, r + dr, level).IsSolid();
         var foot = Iso.HexCenter(q, r) - new Vector2(0, level * Art.LevelPx);
-        // A wall coming up from the south to a block is seen end on, and being a touch taller it would
-        // climb over the block's front: it's cut off under the block's lower edge, so the block stays in front.
-        float clip = dir == 2 && blockB ? foot.Y - Iso.HexH + Art.LogH / 2 : float.MinValue;
+        // A wall coming up from the south stands in front of the block it meets; nothing is cut.
+        const float clip = float.MinValue;
         for (int i = 0; i < 4; i++)
         {
             if ((i == 0 && blockA) || (i == 3 && blockB)) continue;
