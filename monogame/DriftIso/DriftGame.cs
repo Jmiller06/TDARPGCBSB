@@ -303,8 +303,17 @@ public sealed partial class DriftGame : Game
     Pick? HoveredFace(Point mouseView)
     {
         if (_renderer == null || _session?.World is not { } world || _session.MyState is not { Mode: PlayerMode.Walking } s) return null;
-        return _renderer.PickFace(mouseView.ToVector2(), Nearby(s), p => ItemUse.InReach(world, s, p));
+        // Ground between you and the camera is see-through and the mouse goes past it; Shift picks it instead.
+        var keys = Keyboard.GetState();
+        bool shift = keys.IsKeyDown(Keys.LeftShift) || keys.IsKeyDown(Keys.RightShift);
+        var pick = _renderer.PickFace(mouseView.ToVector2(), Nearby(s), p => ItemUse.InReach(world, s, p), shift);
+        _ghostUnderMouse = !shift && _renderer.PickFace(mouseView.ToVector2(), Nearby(s), p => ItemUse.InReach(world, s, p), true) is { IsWall: false } g
+            && _renderer.IsGhost(g.Q, g.R, g.Level);
+        return pick;
     }
+
+    /// <summary>The mouse is over a see-through block that Shift would pick.</summary>
+    bool _ghostUnderMouse;
 
     /// <summary>Hexes within PlaceRange steps of the player (sky ones too: blocks can hang out there).</summary>
     static System.Collections.Generic.IEnumerable<(int Q, int R)> Nearby(PlayerState s)
@@ -496,6 +505,10 @@ public sealed partial class DriftGame : Game
         _renderer.GroundHitUntil = session.GroundHitUntil;
         _renderer.Now = session.Now;
         _renderer.Target = AimTarget(session, world);
+        _renderer.Viewer = session.MyState is { Mode: PlayerMode.Walking } me ? (me.X, me.Y, me.Z) : null;
+        // Full brightness follows you down, so the ground around you keeps its steps of shade underground.
+        float shadeTarget = 2f + MathF.Min(0f, session.FocusZ);
+        _renderer.ShadeRef += (shadeTarget - _renderer.ShadeRef) * (1f - MathF.Exp(-5f * (float)dt));
         if (_ui?.Toolbar.SelectedItem is { } held && held != ItemId.None && ItemCatalog.Get(held).Places is var gk && gk != BlockKind.None)
             _renderer.GhostKind = gk;
         _renderer.GhostWall = null;
@@ -578,6 +591,9 @@ public sealed partial class DriftGame : Game
         var item = _ui.Toolbar.SelectedItem;
         bool placing = item != ItemId.None && ItemCatalog.Get(item).Places != BlockKind.None;
         if (item == ItemId.OakWall && session.MyInventory.Has(item)) return null;   // walls show their own marker and ghost
+        // Buried: a digging tool goes for the ground around your feet, wherever you point.
+        if (ItemCatalog.ToolOf(item) is ToolKind.Shovel or ToolKind.Pickaxe && GravelFall.BuriedCell(world, s) is { } feet)
+            return (new Pick(feet.Q, feet.R, feet.Level), ItemUse.CanDig(world, item, feet.Q, feet.R, feet.Level) ? new Color(140, 255, 140) : new Color(255, 110, 110), false);
         if (_placeTarget is { } pt)
         {
             bool has = session.MyInventory.Has(item);
@@ -588,12 +604,7 @@ public sealed partial class DriftGame : Game
         switch (item)
         {
             case ItemId.SimpleShovel or ItemId.FeroShovel or ItemId.SimplePickaxe or ItemId.FeroPickaxe:
-            {
-                var (dq, dr) = ItemUse.PlantTile(s);
-                int top = world.NaturalHeight(dq, dr);
-                if (top == IslandWorld.NoGround || MathF.Abs(top - s.Z) > 1.01f || !ItemUse.CanDig(world, item, dq, dr)) return null;
-                return (new Pick(dq, dr, top - 1), new Color(255, 240, 200), false);
-            }
+                return ItemUse.FacingDigCell(world, item, s) is { } cell ? (new Pick(cell.Q, cell.R, cell.Level), new Color(255, 240, 200), false) : null;
             case ItemId.SimpleAxe or ItemId.FeroAxe:
                 if (ItemUse.ChopTarget(world, s) is { } t)
                     return (new Pick(t.TileX, t.TileY, world.NaturalHeight(t.TileX, t.TileY) - 1), new Color(255, 240, 200), false);
@@ -643,6 +654,11 @@ public sealed partial class DriftGame : Game
         }
         string help = session.IsHost ? "E/click use  Space jump  I items  T time  Z zoom  Esc menu" : "E/click use  Space jump  I items  Z zoom  Esc menu";
         _font.Draw(_sb, help, new Vector2(WorldRenderer.ViewW - _font.Measure(help) - 4, 3), Color.White * 0.6f);
+        if (_wallNote.Length == 0 && session.World is { } hw && session.MyState is { } hs)
+        {
+            if (GravelFall.BuriedCell(hw, hs) != null) _wallNote = "Buried! Dig yourself out with a shovel.";
+            else if (_ghostUnderMouse && _placeTarget != null) _wallNote = "Hold Shift to pick the see-through block in front.";
+        }
         if (_wallNote.Length > 0 && _ui is not { Open: true })
         {
             int nw = _font.Measure(_wallNote);

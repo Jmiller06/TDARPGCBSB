@@ -67,31 +67,39 @@ public static class ItemUse
         {
             case ToolKind.Axe: return Chop(world, s, inv, peer, edits);
             case ToolKind.Shovel or ToolKind.Pickaxe:
-            {
-                // The ground in front of your feet, if its top is about where you stand.
-                var (q, r) = PlantTile(s);
-                int top = world.NaturalHeight(q, r);
-                if (top == IslandWorld.NoGround || MathF.Abs(top - s.Z) > 1.01f) return default;
-                return Dig(world, item, q, r, peer, edits);
-            }
+                return FacingDigCell(world, item, s) is { } cell ? Dig(world, item, cell.Q, cell.R, cell.Level, peer, edits) : default;
         }
         return item == ItemId.OakAcorn ? Plant(world, s, inv, nowDays, edits) : default;
     }
 
     /// <summary>
-    /// Can this tool dig the top of the ground in a hex? A shovel digs soil, a
-    /// pickaxe rock; nothing digs Aetherroot. Not under a tree, a sapling or a
-    /// placed block.
+    /// The cell a digging tool works on with no face picked: if you're buried,
+    /// the ground your feet are in. Otherwise, in the hex you face, the first of
+    /// the cell at head height, at foot height, and the one you'd be standing
+    /// on, that this tool can dig.
     /// </summary>
-    public static bool CanDig(IslandWorld world, ItemId item, int q, int r)
+    public static (int Q, int R, int Level)? FacingDigCell(IslandWorld world, ItemId item, in PlayerState s)
     {
-        int top = world.NaturalHeight(q, r);
-        if (top == IslandWorld.NoGround) return false;
-        var kind = world.CellKind(q, r, top - 1);
+        if (GravelFall.BuriedCell(world, s) is { } feet) return CanDig(world, item, feet.Q, feet.R, feet.Level) ? feet : null;
+        var (q, r) = PlantTile(s);
+        int foot = (int)MathF.Floor(s.Z + 0.01f);
+        for (int level = foot + 1; level >= foot - 1; level--)
+            if (world.GroundAt(q, r, level)) return CanDig(world, item, q, r, level) ? (q, r, level) : null;
+        return null;
+    }
+
+    /// <summary>
+    /// Can this tool dig the cell of ground at (q, r, level)? A shovel digs
+    /// soil, a pickaxe rock; nothing digs Aetherroot. The top of a column can't
+    /// be dug from under a tree or a sapling.
+    /// </summary>
+    public static bool CanDig(IslandWorld world, ItemId item, int q, int r, int level)
+    {
+        var kind = world.CellKind(q, r, level);
         bool match = ItemCatalog.ToolOf(item) switch { ToolKind.Shovel => kind.IsSoil(), ToolKind.Pickaxe => kind.IsRock(), _ => false };
         if (!match) return false;
-        if (world.TreeAt(q, r) != null || world.Edits.HasSapling(q, r)) return false;
-        return world.Edits.BlockAt(q, r, top) == BlockKind.None;
+        if (level == world.NaturalHeight(q, r) - 1 && (world.TreeAt(q, r) != null || world.Edits.HasSapling(q, r))) return false;
+        return true;
     }
 
     public static int HitsToDig(TileKind kind) =>
@@ -100,20 +108,19 @@ public static class ItemUse
     /// <summary>How many ore chunks a cell gives: 1 to 3, fixed by the cell so it can't be rerolled.</summary>
     public static int OreChunks(IslandWorld world, int q, int r, int level) => 1 + (int)(Hash.Mix(world.Seed, q, r, 700 + level) % 3);
 
-    /// <summary>One tool hit on the top of the ground in a hex. Enough hits dig the cell out, and it drops as a block (plus chunks, for ore).</summary>
-    static UseResult Dig(IslandWorld world, ItemId item, int q, int r, int peer, List<EditOp> edits)
+    /// <summary>One tool hit on a cell of ground. Enough hits dig the cell out, and it drops as a block (plus chunks, for ore).</summary>
+    static UseResult Dig(IslandWorld world, ItemId item, int q, int r, int level, int peer, List<EditOp> edits)
     {
-        if (!CanDig(world, item, q, r)) return default;
-        int level = world.NaturalHeight(q, r) - 1;
+        if (!CanDig(world, item, q, r, level)) return default;
         var kind = world.CellKind(q, r, level);
-        int hits = world.Edits.DigHits.GetValueOrDefault((q, r)) + 1;
-        edits.Add(new EditOp(EditKind.DigHit, q, r, Peer: peer));
+        int hits = world.Edits.DigHits.GetValueOrDefault((q, r, level)) + 1;
+        edits.Add(new EditOp(EditKind.DigHit, q, r, Peer: peer, Level: level));
         if (hits < HitsToDig(kind))
         {
-            world.Edits.DigHits[(q, r)] = hits;
+            world.Edits.DigHits[(q, r, level)] = hits;
             return new UseResult(UseOutcome.DugHit, q, r);
         }
-        var op = new EditOp(EditKind.DigGround, q, r);
+        var op = new EditOp(EditKind.DigGround, q, r, Level: level);
         world.Edits.Apply(op);
         edits.Add(op);
         var (cx, cy) = Hex.Center(q, r);
@@ -131,18 +138,13 @@ public static class ItemUse
     }
 
     /// <summary>
-    /// Whether a cell of ground can be put at (q, r, level): right on top of
-    /// that hex's ground, in reach, with no block, tree, sapling or player in the way.
+    /// Whether a cell of ground can be put at (q, r, level): the same rules as
+    /// a block (empty, in reach, against something solid, clear of trees), and
+    /// not in a hex someone is standing in at that height.
     /// </summary>
     public static bool CanFillAt(IslandWorld world, in PlayerState s, int q, int r, int level, IEnumerable<PlayerState> players)
     {
-        if (s.Mode != PlayerMode.Walking) return false;
-        int top = world.NaturalHeight(q, r);
-        if (top == IslandWorld.NoGround || level != top || level >= IslandWorld.MaxLevel) return false;
-        var (pq, pr) = Hex.FromPixel(s.X, s.Y);
-        if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange || MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return false;
-        if (world.Edits.BlockAt(q, r, level) != BlockKind.None) return false;
-        if (world.TreeAt(q, r) != null || world.Edits.HasSapling(q, r)) return false;
+        if (!CanPlaceAt(world, s, q, r, level, players)) return false;
         foreach (var p in players)
         {
             if (p.Mode != PlayerMode.Walking) continue;
@@ -156,7 +158,7 @@ public static class ItemUse
     {
         var kind = ItemCatalog.Get(item).Fills;
         if (kind == TileKind.Sky || !CanFillAt(world, s, q, r, level, players) || !inv.Remove(item)) return default;
-        var op = new EditOp(EditKind.FillGround, q, r, Data: (byte)kind);
+        var op = new EditOp(EditKind.FillGround, q, r, Data: (byte)kind, Level: level);
         world.Edits.Apply(op);
         edits.Add(op);
         return new UseResult(UseOutcome.Filled, q, r);
@@ -259,6 +261,17 @@ public static class ItemUse
         return Hex.Distance(pq, pr, p.Q, p.R) <= SimConfig.PlaceRange && MathF.Abs(p.Level + 1 - s.Z) <= SimConfig.PlaceRange;
     }
 
+    /// <summary>
+    /// The cell of ground a digging tool works on for a picked face: the picked
+    /// cell itself, whichever face of it you pointed at. Buried, it's always the
+    /// ground your feet are in.
+    /// </summary>
+    public static (int Q, int R, int Level)? DigCell(IslandWorld world, ItemId item, in PlayerState s, Pick p)
+    {
+        if (GravelFall.BuriedCell(world, s) is { } feet) return feet;
+        return !p.IsWall && world.GroundAt(p.Q, p.R, p.Level) ? (p.Q, p.R, p.Level) : null;
+    }
+
     /// <summary>Is the picked cell the ground surface itself (not a block, not deeper ground)?</summary>
     static bool IsGroundTop(IslandWorld world, Pick p) =>
         !p.IsWall && p.Level == world.NaturalHeight(p.Q, p.R) - 1 && world.Edits.BlockAt(p.Q, p.R, p.Level) == BlockKind.None;
@@ -270,7 +283,8 @@ public static class ItemUse
     /// </summary>
     public static bool WouldActAt(IslandWorld world, ItemId item, in PlayerState s, Pick p, IEnumerable<PlayerState> players)
     {
-        if (!InReach(world, s, p)) return false;
+        bool diggingOut = ItemCatalog.ToolOf(item) is ToolKind.Shovel or ToolKind.Pickaxe && GravelFall.BuriedCell(world, s) != null;
+        if (!diggingOut && !InReach(world, s, p)) return false;
         if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places != BlockKind.None)
         {
             var (q, r, level) = p.PlaceCell;
@@ -286,7 +300,7 @@ public static class ItemUse
             case ToolKind.Axe:
                 return p.IsWall || world.Edits.BlockAt(p.Q, p.R, p.Level) != BlockKind.None || (IsGroundTop(world, p) && world.TreeAt(p.Q, p.R) != null);
             case ToolKind.Shovel or ToolKind.Pickaxe:
-                return IsGroundTop(world, p) && CanDig(world, item, p.Q, p.R);
+                return DigCell(world, item, s, p) is { } cell && CanDig(world, item, cell.Q, cell.R, cell.Level);
         }
         return item == ItemId.OakAcorn && p.IsTop && IsGroundTop(world, p) && world.CanPlantAt(p.Q, p.R);
     }
@@ -295,7 +309,9 @@ public static class ItemUse
     public static UseResult UseAt(IslandWorld world, ItemId item, in PlayerState s, Inventory inv, Pick p,
         double nowDays, int peer, IEnumerable<PlayerState> players, List<EditOp> edits)
     {
-        if (!ItemCatalog.Exists(item) || !inv.Has(item) || !InReach(world, s, p)) return default;
+        if (!ItemCatalog.Exists(item) || !inv.Has(item)) return default;
+        bool diggingOut = ItemCatalog.ToolOf(item) is ToolKind.Shovel or ToolKind.Pickaxe && GravelFall.BuriedCell(world, s) != null;
+        if (!diggingOut && !InReach(world, s, p)) return default;
         if (ItemCatalog.Get(item).Places != BlockKind.None)
         {
             var (q, r, level) = p.PlaceCell;
@@ -314,7 +330,7 @@ public static class ItemUse
                 if (IsGroundTop(world, p) && world.TreeAt(p.Q, p.R) is { } tree) return Fell(world, tree, inv, peer, edits);
                 return default;
             case ToolKind.Shovel or ToolKind.Pickaxe:
-                return IsGroundTop(world, p) ? Dig(world, item, p.Q, p.R, peer, edits) : default;
+                return DigCell(world, item, s, p) is { } cell ? Dig(world, item, cell.Q, cell.R, cell.Level, peer, edits) : default;
         }
         return item == ItemId.OakAcorn && p.IsTop && IsGroundTop(world, p) ? PlantAt(world, p.Q, p.R, inv, nowDays, edits) : default;
     }

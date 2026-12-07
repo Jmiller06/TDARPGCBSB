@@ -20,6 +20,14 @@ public static class PlayerSim
             return;
         }
 
+        // Buried in fallen gravel: you can't move until you dig your feet out.
+        if (GravelFall.BuriedCell(world, s) != null)
+        {
+            s.VZ = 0;
+            s.OnGround = true;
+            return;
+        }
+
         float mx = input.MoveX, my = input.MoveY;
         if (float.IsNaN(mx) || float.IsNaN(my)) { mx = 0; my = 0; }  // never trust the wire
         float len = MathF.Sqrt(mx * mx + my * my);
@@ -111,14 +119,7 @@ public static class PlayerSim
         s.FallTime = 0f;
         s.Health -= SimConfig.FallDamage;
 
-        if (s.Health <= 0)
-        {
-            // Out of health: back to the start island, fully healed.
-            var (tx, ty) = world.SpawnTile;
-            var (cx, cy) = Hex.Center(tx, ty);
-            s = PlayerState.SpawnAt(cx, cy);
-            return;
-        }
+        if (s.Health <= 0) { Respawn(ref s, world); return; }
 
         s.X = s.SafeX;
         s.Y = s.SafeY;
@@ -126,6 +127,16 @@ public static class PlayerSim
         s.Z = top == IslandWorld.NoGround ? 0 : top;
         s.VZ = 0;
         s.OnGround = true;
+    }
+
+    /// <summary>Out of health: back to the start island, fully healed, on top of whatever is there now.</summary>
+    public static void Respawn(ref PlayerState s, IslandWorld world)
+    {
+        var (tx, ty) = world.SpawnTile;
+        var (cx, cy) = Hex.Center(tx, ty);
+        s = PlayerState.SpawnAt(cx, cy);
+        int top = world.ColumnTop(tx, ty);
+        if (top != IslandWorld.NoGround) s.Z = top;
     }
 
     public static bool IsSafeSpot(IslandWorld world, float x, float y)

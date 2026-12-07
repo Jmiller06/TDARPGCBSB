@@ -84,7 +84,11 @@ public class TerrainTests
             var kind = world.CellKind(q, r, top - 1);
             var right = kind.IsSoil() ? ItemId.SimpleShovel : ItemId.SimplePickaxe;
             var wrong = kind.IsSoil() ? ItemId.SimplePickaxe : ItemId.SimpleShovel;
-            s.Z = top;   // stand level with it so it stays in reach
+            // Stand level with it so it stays in reach: our own hex is dug down alongside.
+            var (pq, pr) = Hex.FromPixel(s.X, s.Y);
+            int stand = System.Math.Max(top, world.GroundBottom(pq, pr) + 1);
+            for (int l = world.NaturalHeight(pq, pr) - 1; l >= stand; l--) world.Edits.Apply(new EditOp(EditKind.DigGround, pq, pr, Level: l));
+            s.Z = stand;
             Assert.False(ItemUse.WouldActAt(world, wrong, s, new Pick(q, r, top - 1), new[] { s }));
             Assert.Equal(UseOutcome.Nothing, Hit(world, wrong, s, q, r));
             Assert.Equal(UseOutcome.Nothing, Hit(world, ItemId.SimpleAxe, s, q, r));
@@ -106,7 +110,6 @@ public class TerrainTests
 
         // Down to the Aetherroot, which nothing breaks.
         Assert.Equal(TileKind.Aetherroot, world.GetTile(q, r));
-        s.Z = world.NaturalHeight(q, r);
         foreach (var tool in new[] { ItemId.SimpleShovel, ItemId.SimplePickaxe, ItemId.FeroPickaxe, ItemId.SimpleAxe })
             Assert.Equal(UseOutcome.Nothing, Hit(world, tool, s, q, r));
         Assert.Equal(ItemId.GrassBlock, got[0]);
@@ -152,14 +155,14 @@ public class TerrainTests
         var (world, s, q, r) = OnDeepGrass();
         var (x, _) = Hex.Center(q, r);
         // Raise the hex to the east by one, and the one beyond by three.
-        world.Edits.Apply(new EditOp(EditKind.FillGround, q, r, Data: (byte)TileKind.Dirt));
-        for (int i = 0; i < 3; i++) world.Edits.Apply(new EditOp(EditKind.FillGround, q + 1, r, Data: (byte)TileKind.Dirt));
+        world.Edits.Apply(new EditOp(EditKind.FillGround, q, r, Data: (byte)TileKind.Dirt, Level: 0));
+        for (int i = 0; i < 3; i++) world.Edits.Apply(new EditOp(EditKind.FillGround, q + 1, r, Data: (byte)TileKind.Dirt, Level: i));
         for (int i = 0; i < 90; i++) PlayerSim.Step(ref s, new InputFrame(i, 1, 0), world);
         Assert.Equal(1f, s.Z);
         Assert.Equal((q, r), Hex.FromPixel(s.X, s.Y));
 
         // Dig the hex we came from one down, drop in, and walk back out.
-        world.Edits.Apply(new EditOp(EditKind.DigGround, q - 1, r));
+        world.Edits.Apply(new EditOp(EditKind.DigGround, q - 1, r, Level: -1));
         for (int i = 0; i < 60 && Hex.FromPixel(s.X, s.Y) != (q - 1, r); i++) PlayerSim.Step(ref s, new InputFrame(100 + i, -1, 0), world);
         for (int i = 0; i < 20; i++) PlayerSim.Step(ref s, new InputFrame(180 + i, 0, 0), world);
         Assert.Equal((q - 1, r), Hex.FromPixel(s.X, s.Y));

@@ -57,8 +57,105 @@ public sealed class WorldRenderer
     public BlockKind GhostKind = BlockKind.OakLog;
     readonly List<Vector2> _lights = new();
     readonly List<Vector2> _glows = new();
-    /// <summary>Hexes of ground just hit with a tool, and until when they jolt (in <see cref="Now"/> seconds).</summary>
-    public IReadOnlyDictionary<(int, int), double>? GroundHitUntil;
+    /// <summary>Cells of ground just hit with a tool, and until when they jolt (in <see cref="Now"/> seconds).</summary>
+    public IReadOnlyDictionary<(int, int, int), double>? GroundHitUntil;
+
+    /// <summary>
+    /// The local player (world position and height). Ground between them and
+    /// the camera is drawn see-through, so they can be seen underground and
+    /// behind cliffs.
+    /// </summary>
+    public (float X, float Y, float Z)? Viewer;
+    /// <summary>Ground cells drawn see-through this frame, and the columns that have any.</summary>
+    readonly HashSet<(int, int, int)> _ghost = new();
+    readonly HashSet<(int, int)> _ghostCols = new();
+    /// <summary>How see-through a ghosted cell is.</summary>
+    const float GhostAlpha = 0.10f;
+    /// <summary>What shows where a ghosted cell is cut away from solid ground behind or under it.</summary>
+    static readonly Color CutColor = new(9, 9, 13);
+
+    /// <summary>
+    /// The level that is drawn at full brightness; each level below it is 10%
+    /// darker. It follows the local player down, so the ground around them
+    /// keeps the same clear steps of shade however deep they are.
+    /// </summary>
+    public float ShadeRef = 2f;
+
+    /// <summary>Is this cell of ground drawn see-through this frame?</summary>
+    public bool IsGhost(int q, int r, int level) => _ghost.Contains((q, r, level));
+
+    void BuildGhosts(IReadOnlyList<PlayerVisual> players)
+    {
+        _ghost.Clear();
+        _ghostCols.Clear();
+        // Everyone else: just enough to see them where they stand.
+        foreach (var other in players)
+            if (other.State.Mode == PlayerMode.Walking) Uncover(other.WorldPos.X, other.WorldPos.Y, other.State.Z);
+        if (Viewer is not { } v) return;
+        var (pq, pr) = Hex.FromPixel(v.X, v.Y);
+        int floor = _world.FloorBelowAtPixel(v.X, v.Y, v.Z + 0.01f);
+        int zi = floor == IslandWorld.NoGround ? (int)MathF.Floor(v.Z) : floor;
+
+        // Beside and behind, within reach: only what roofs over the space at head height.
+        int n = SimConfig.PlaceRange;
+        for (int d = -n; d <= 0; d++)
+            for (int q = pq - n; q <= pq + n; q++)
+            {
+                int r = pr + d;
+                if (Hex.Distance(q, r, pq, pr) > n) continue;
+                var col = _tiles.Span(q, r);
+                for (int level = Math.Max(col.Lo, zi + 2); level < col.Hi; level++)
+                    if (_tiles.GroundAt(col, q, r, level)) Add(q, r, level);
+            }
+
+        // In front, as wide as your reach: everything that rises across the line of sight to the
+        // space around you (one level higher each row), however far off, as long as it covers that space.
+        float px = Iso.ToScreen(v.X, v.Y).X, halfWidth = (n + 0.5f) * Iso.HexW;
+        for (int d = 1; d <= 48; d++)
+        {
+            int r = pr + d;
+            int top = zi + (Iso.RowH * d + 95) / Art.LevelPx;     // above this it's over the top of the view of that space
+            int qFrom = (int)MathF.Ceiling((px - halfWidth - Iso.HexW / 2 * r) / Iso.HexW), qTo = (int)MathF.Floor((px + halfWidth - Iso.HexW / 2 * r) / Iso.HexW);
+            bool any = false;
+            for (int q = qFrom; q <= qTo; q++)
+            {
+                var col = _tiles.Span(q, r);
+                if (col.Hi > zi + d) any = true;
+                for (int level = Math.Max(col.Lo, zi + d); level < col.Hi && level <= top; level++)
+                    if (_tiles.GroundAt(col, q, r, level)) Add(q, r, level);
+            }
+            if (!any && zi + d >= IslandWorld.MaxLevel) break;
+        }
+
+        Uncover(v.X, v.Y, v.Z);
+    }
+
+    void Add(int q, int r, int level)
+    {
+        if (_ghost.Add((q, r, level))) _ghostCols.Add((q, r));
+    }
+
+    /// <summary>Marks see-through whatever ground, in any row in front, actually covers a player's body.</summary>
+    void Uncover(float x, float y, float z)
+    {
+        var (_, pr) = Hex.FromPixel(x, y);
+        var feet = Iso.ToScreen(x, y) - new Vector2(0, z * Art.LevelPx);
+        for (int d = 1; d <= 48; d++)
+        {
+            int r = pr + d;
+            float rowY = Iso.RowH * r;
+            int from = (int)MathF.Floor((rowY - feet.Y - 4) / Art.LevelPx), to = (int)MathF.Ceiling((rowY - feet.Y + 44) / Art.LevelPx) - 1;
+            if (from >= IslandWorld.MaxLevel) break;
+            int qMid = (int)MathF.Round((feet.X - Iso.HexW / 2 * r) / Iso.HexW);
+            for (int q = qMid - 1; q <= qMid + 1; q++)
+            {
+                if (MathF.Abs(Iso.HexCenter(q, r).X - feet.X) >= Iso.HexW / 2 + 4) continue;
+                var col = _tiles.Span(q, r);
+                for (int level = Math.Max(col.Lo, from); level < col.Hi && level <= to; level++)
+                    if (level + 1 > z + 0.01f && _tiles.GroundAt(col, q, r, level)) Add(q, r, level);
+            }
+        }
+    }
 
     public Vector2 Camera;   // iso screen position at the centre of the view
     public float Zoom = 1f;
@@ -139,6 +236,7 @@ public sealed class WorldRenderer
         int dMax = (int)MathF.Ceiling(bottom / Iso.RowH) + 1 + TallMargin;
         (int, int) Columns(int r) => ((int)MathF.Floor((left - Iso.HexW) / Iso.HexW - r / 2f), (int)MathF.Ceiling((right + Iso.HexW) / Iso.HexW - r / 2f));
 
+        BuildGhosts(players);
         _actors.Clear();
         _rearWalls.Clear();
         _playerScreens.Clear();
@@ -173,7 +271,7 @@ public sealed class WorldRenderer
                 if (_world.Edits.WallCount > 0)
                     foreach (var (dir, level) in _world.Edits.WallsFrom(tx, d))
                     {
-                        AddWall(tx, d, dir, level, HeightTint(level + 1), 0f, dMin, dMax);
+                        AddWall(tx, d, dir, level, Tint(level + 1), 0f, dMin, dMax);
                         if (Target is { Pick: { IsWall: true } wp, Color: var wc } && wp.Q == tx && wp.R == d && wp.WallDir == dir && wp.Level == level)
                             AddWall(tx, d, dir, level, wc * 0.45f, 0.01f, dMin, dMax);
                     }
@@ -204,13 +302,7 @@ public sealed class WorldRenderer
             for (int tx = txMin; tx <= txMax; tx++)
             {
                 int ty = d;
-                var kind = _tiles.Get(tx, ty);
-                bool hasBlocks = _world.Edits.BlockCount(tx, ty) > 0;
-                if (kind != TileKind.Sky || hasBlocks)
-                {
-                    DrawTile(sb, tx, ty, kind);
-                    drawn++;
-                }
+                if (DrawTile(sb, tx, ty)) drawn++;
                 if (Marker is { } mk && mk.Q == tx && mk.R == ty)
                 {
                     bool onBlock = _world.Edits.BlockAt(mk.Q, mk.R, mk.Level).IsSolid();
@@ -248,12 +340,14 @@ public sealed class WorldRenderer
 
     /// <summary>
     /// The face under a point on screen (view pixels), among the columns given:
-    /// the top or a front wall of the ground or of a log, or, just around a
-    /// log's top, the side of it in that direction (so you can build out to
-    /// any side). Whatever is drawn last (nearest the viewer) wins. Faces for
-    /// which <paramref name="accept"/> says no are skipped.
+    /// the top or a front wall of any cell of ground or of a log, or, just
+    /// around a log's top, the side of it in that direction (so you can build
+    /// out to any side). Whatever is drawn last (nearest the viewer) wins.
+    /// Ground drawn see-through is skipped, so you point at what's behind it,
+    /// unless <paramref name="pickGhosts"/> asks for it. Faces for which
+    /// <paramref name="accept"/> says no are skipped.
     /// </summary>
-    public Pick? PickFace(Vector2 viewPoint, IEnumerable<(int Q, int R)> columns, Func<Pick, bool> accept)
+    public Pick? PickFace(Vector2 viewPoint, IEnumerable<(int Q, int R)> columns, Func<Pick, bool> accept, bool pickGhosts = false)
     {
         var p = Vector2.Transform(viewPoint, Matrix.Invert(CameraMatrix()));
         Pick? best = null;
@@ -266,55 +360,56 @@ public sealed class WorldRenderer
             if (key.CompareTo(bestKey) <= 0 || !accept(pick)) return;
             best = pick; bestKey = key;
         }
+        // Ground as the mouse sees it: see-through cells aren't there.
+        bool Has(TerrainCache.ColInfo col, int q, int r, int level) =>
+            _tiles.GroundAt(col, q, r, level) && (pickGhosts || !_ghost.Contains((q, r, level)));
 
         foreach (var (q, r) in columns)
         {
             var c = Iso.HexCenter(q, r);
-            int nat = _tiles.NaturalHeight(q, r);
-            if (nat != IslandWorld.NoGround)
+            float dx = p.X - c.X;
+            var col = _tiles.Span(q, r);
+            if (col.Any && MathF.Abs(dx) <= Iso.HexW / 2f)
             {
-                // Ground: front walls (level by level, down into the cliff where it faces sky), then the top.
-                float topY = c.Y - nat * L;
-                float dx = p.X - c.X;
-                if (MathF.Abs(dx) <= Iso.HexW / 2f)
+                bool leftWall = dx < 0;
+                var (nq, nr) = leftWall ? (q - 1, r + 1) : (q, r + 1);
+                var front = _tiles.Span(nq, nr);
+                float edge = 5f + (leftWall ? (dx + 16f) : (16f - dx)) * 5f / 16f;   // from a cell's top centre down to its wall's top edge
+                for (int level = col.Lo; level < col.Hi; level++)
                 {
-                    bool leftWall = dx < 0;
-                    float edgeY = topY + 5f + (leftWall ? (dx + 16f) : (16f - dx)) * 5f / 16f;
-                    var (nq, nr) = leftWall ? (q - 1, r + 1) : (q, r + 1);
-                    int nnat = _tiles.NaturalHeight(nq, nr);
-                    int from = Math.Max(nnat == IslandWorld.NoGround ? IslandWorld.MinLevel : nnat, _world.GroundBottom(q, r));
-                    if (p.Y >= edgeY && p.Y < edgeY + (nat - from) * L)
+                    if (!Has(col, q, r, level)) continue;
+                    float topY = c.Y - (level + 1) * L;
+                    // Its front wall on this side, if nothing stands in front of it.
+                    if (p.Y >= topY + edge && p.Y < topY + edge + L && !Has(front, nq, nr, level))
+                        Consider(new Pick(q, r, level, (sbyte)(leftWall ? SW : SE)), (r, q, level, 0));
+                    // Its top, if nothing lies on it.
+                    if (MathF.Abs(p.Y - topY) <= Iso.HexH / 2f - MathF.Abs(dx) * 5f / 16f && !Has(col, q, r, level + 1))
                     {
-                        int level = nat - 1 - (int)MathF.Floor((p.Y - edgeY) / L);
-                        Consider(new Pick(q, r, level, (sbyte)(leftWall ? SW : SE)), (r, q, -100, 0));
-                    }
-                    if (MathF.Abs(p.Y - topY) <= Iso.HexH / 2f - MathF.Abs(dx) * 5f / 16f)
-                    {
-                        // Grass showing around a log that stands on it means the side of that log.
-                        if (_world.Edits.BlockAt(q, r, nat) != BlockKind.None)
-                            Consider(new Pick(q, r, nat, SideToward(dx, p.Y - topY)), (r, q, nat, 1));
+                        // Ground showing around a log that stands on it means the side of that log.
+                        if (_world.Edits.BlockAt(q, r, level + 1) != BlockKind.None)
+                            Consider(new Pick(q, r, level + 1, SideToward(dx, p.Y - topY)), (r, q, level + 1, 3));
                         else
-                            Consider(new Pick(q, r, nat - 1), (r, q, -100, 1));
+                            Consider(new Pick(q, r, level), (r, q, level, 1));
                     }
                 }
             }
             foreach (var (level, _) in _world.Edits.BlocksIn(q, r))
             {
                 float cy = c.Y - (level + 1) * L;   // centre of the log's top
-                float dx = p.X - c.X, dy = p.Y - cy;
+                float dy = p.Y - cy;
                 float hw = Art.LogW / 2f, slope = (Art.LogH / 4f) / hw;
                 // Front walls.
                 if (MathF.Abs(dx) <= hw)
                 {
                     float edgeY = cy + Art.LogH / 4f + (dx < 0 ? (dx + hw) : (hw - dx)) * slope;
                     if (p.Y >= edgeY && p.Y < edgeY + L)
-                        Consider(new Pick(q, r, level, (sbyte)(dx < 0 ? SW : SE)), (r, q, level, 0));
+                        Consider(new Pick(q, r, level, (sbyte)(dx < 0 ? SW : SE)), (r, q, level, 2));
                 }
                 // Top, and the ring around it: a full hex's worth of room to point at a side.
                 if (MathF.Abs(dx) <= hw && MathF.Abs(dy) <= Art.LogH / 2f - MathF.Abs(dx) * slope)
-                    Consider(new Pick(q, r, level), (r, q, level, 2));
+                    Consider(new Pick(q, r, level), (r, q, level, 4));
                 else if (MathF.Abs(dx) <= Iso.HexW / 2f && MathF.Abs(dy) <= Iso.HexH / 2f - MathF.Abs(dx) * 5f / 16f)
-                    Consider(new Pick(q, r, level, SideToward(dx, dy)), (r, q, level, 1));
+                    Consider(new Pick(q, r, level, SideToward(dx, dy)), (r, q, level, 3));
             }
             if (!PickWalls) continue;
             foreach (var (dir, level) in _world.Edits.WallsFrom(q, r))
@@ -398,42 +493,28 @@ public sealed class WorldRenderer
     }
 
     /// <summary>
-    /// One hex column: walls under its two lower edges wherever the neighbour
-    /// there is lower (grass lip or dirt), the rocky island underside where the
-    /// neighbour is open sky, then its top. Placed logs are half-width hex
-    /// blocks, about as thick as a tree trunk, at their own levels (they can
-    /// hang out over the sky). A log that hides a player turns see-through.
+    /// One hex column, cell by cell from the bottom up. A cell of ground shows
+    /// a wall under each of its two lower edges where nothing stands in front of
+    /// it there, and its top where nothing lies on it; each is shaded by its
+    /// height. Cells between the player and the camera are drawn see-through,
+    /// and where that cuts into solid ground the cut shows black. Placed logs
+    /// are half-width hex blocks at their own levels; one that hides a player
+    /// turns see-through too. Returns whether anything was there.
     /// </summary>
-    void DrawTile(SpriteBatch sb, int tx, int ty, TileKind kind)
+    bool DrawTile(SpriteBatch sb, int tx, int ty)
     {
-        var c = Iso.HexCenter(tx, ty);
-        if (kind != TileKind.Sky)
-        {
-            int nat = _tiles.NaturalHeight(tx, ty);
-            // Higher ground is a shade brighter, so levels read apart.
-            var tint = HeightTint(nat);
-            var area = new Rectangle((int)c.X - Iso.HexW / 2, (int)(c.Y - nat * Art.LevelPx - Iso.HexH / 2), Iso.HexW, nat * Art.LevelPx + Iso.HexH);
-            if (Hides(area, nat, ty)) tint *= SeeThrough;
-            DrawWalls(sb, c, tx - 1, ty + 1, left: true, nat, tx, ty, tint);   // south-west edge
-            DrawWalls(sb, c, tx, ty + 1, left: false, nat, tx, ty, tint);      // south-east edge
-            int variant = (int)(Hash.Mix(_world.Seed, tx, ty, 5) % Art.TileVariants);
-            // A tool just hit it: the top jolts down a pixel.
-            float jolt = GroundHitUntil != null && GroundHitUntil.TryGetValue((tx, ty), out var until) && Now < until ? 1f : 0f;
-            sb.Draw(_art.Tops[(int)kind, variant], new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - nat * Art.LevelPx + jolt), tint);
-            if (kind == TileKind.IncendiumOre) _glows.Add(WorldToView(new Vector2(c.X, c.Y - nat * Art.LevelPx)));
-        }
+        var col = _tiles.Span(tx, ty);
         var blocks = _world.Edits.BlocksIn(tx, ty);
-        if (blocks.Count == 0) return;
-        // A log hanging over the ground shades it, straight down.
-        if (kind != TileKind.Sky)
-        {
-            int nat = _tiles.NaturalHeight(tx, ty);
-            if (blocks[0].Key > nat) DrawDropShadow(sb, c, nat, blocks[0].Key);
-        }
-        for (int i = 0; i < blocks.Count; i++)
+        if (!col.Any && blocks.Count == 0) return false;
+        var c = Iso.HexCenter(tx, ty);
+        int bi = 0;
+
+        void Block(int i)
         {
             int level = blocks[i].Key;
-            var tint = HeightTint(level + 1);
+            // A log hanging over the ground shades it, straight down.
+            if (i == 0 && col.Any && level > col.Hi) DrawDropShadow(sb, c, col.Hi, level);
+            var tint = Tint(level + 1);
             var area = new Rectangle((int)c.X - Art.LogW / 2, (int)(c.Y - (level + 1) * Art.LevelPx - Art.LogH / 2), Art.LogW, Art.LevelPx + Art.LogH);
             bool faded = Hides(area, level + 1, ty);
             if (faded) tint *= SeeThrough;
@@ -444,6 +525,50 @@ public sealed class WorldRenderer
             if (i + 1 < blocks.Count && blocks[i + 1].Key > level + 1)
                 DrawDropShadow(sb, c, level + 1, blocks[i + 1].Key, faded ? SeeThrough : 1f);
         }
+
+        if (col.Any)
+        {
+            int lq = tx - 1, lr = ty + 1, rq = tx, rr = ty + 1;   // the hexes in front: south-west and south-east
+            var left = _tiles.Span(lq, lr);
+            var right = _tiles.Span(rq, rr);
+            bool ghosts = _ghostCols.Count > 0 && (_ghostCols.Contains((tx, ty)) || _ghostCols.Contains((lq, lr)) || _ghostCols.Contains((rq, rr)));
+            int variant = (int)(Hash.Mix(_world.Seed, tx, ty, 5) % Art.TileVariants);
+            int genBottom = _world.Gen(tx, ty) is { Ground: true } g ? g.Bottom : int.MinValue;
+
+            for (int level = col.Lo; level < col.Hi; level++)
+            {
+                while (bi < blocks.Count && blocks[bi].Key < level) Block(bi++);
+                if (!_tiles.GroundAt(col, tx, ty, level)) continue;
+                bool ghost = ghosts && _ghost.Contains((tx, ty, level));
+                // What shows of each face: 0 nothing, 1 the face itself, 2 a black cut where a see-through cell was against it.
+                int Face(TerrainCache.ColInfo n, int nq, int nr, int nl) =>
+                    !_tiles.GroundAt(n, nq, nr, nl) ? 1 : !ghost && ghosts && _ghost.Contains((nq, nr, nl)) ? 2 : 0;
+                int fl = Face(left, lq, lr, level), fr = Face(right, rq, rr, level), ft = Face(col, tx, ty, level + 1);
+                if ((fl | fr | ft) == 0) continue;
+
+                var kind = _world.CellKind(tx, ty, level);
+                var tint = Tint(level + 1);
+                if (ghost) tint *= GhostAlpha;
+                // A tool just hit it: it jolts down a pixel.
+                float jolt = GroundHitUntil != null && GroundHitUntil.TryGetValue((tx, ty, level), out var until) && Now < until ? 1f : 0f;
+                float wallY = c.Y + 5 - (level + 1) * Art.LevelPx + jolt;
+                if (fl != 0) sb.Draw(_art.CellWallLeft[(int)kind], new Vector2(c.X - Iso.HexW / 2, wallY), fl == 2 ? CutColor : tint);
+                if (fr != 0) sb.Draw(_art.CellWallRight[(int)kind], new Vector2(c.X, wallY), fr == 2 ? CutColor : tint);
+                // Root tips hang under the island's lowest cell where it faces open sky.
+                if (level == genBottom)
+                {
+                    var dim = new Color((byte)(tint.R * 0.7f), (byte)(tint.G * 0.7f), (byte)(tint.B * 0.7f), tint.A);
+                    if (fl == 1) sb.Draw(_art.FringeLeft[(int)(Hash.Mix(_world.Seed, tx, ty, 6) % Art.FringeVariants)], new Vector2(c.X - Iso.HexW / 2, c.Y + 5 - level * Art.LevelPx), dim);
+                    if (fr == 1) sb.Draw(_art.FringeRight[(int)(Hash.Mix(_world.Seed, tx, ty, 7) % Art.FringeVariants)], new Vector2(c.X, c.Y + 5 - level * Art.LevelPx), dim);
+                }
+                if (ft != 0)
+                    sb.Draw(_art.Tops[(int)kind, variant], new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - (level + 1) * Art.LevelPx + jolt), ft == 2 ? CutColor : tint);
+                if (kind == TileKind.IncendiumOre && !ghost && (fl == 1 || fr == 1 || ft == 1))
+                    _glows.Add(WorldToView(new Vector2(c.X, c.Y - (level + 0.5f) * Art.LevelPx)));
+            }
+        }
+        while (bi < blocks.Count) Block(bi++);
+        return true;
     }
 
     /// <summary>
@@ -460,10 +585,13 @@ public sealed class WorldRenderer
     /// <summary>How see-through ground and logs get when they hide a player.</summary>
     const float SeeThrough = 0.4f;
 
-    /// <summary>Brightness by surface height: each level down is 10% darker; full brightness from 2 levels up.</summary>
-    public static Color HeightTint(int surface)
+    /// <summary>
+    /// Brightness by a surface's height: each level below <see cref="ShadeRef"/>
+    /// is 10% darker, down to a floor that still shows what things are made of.
+    /// </summary>
+    public Color Tint(int surface)
     {
-        float k = Math.Clamp(0.80f + 0.10f * surface, 0.6f, 1f);
+        float k = Math.Clamp(1f - 0.10f * (ShadeRef - surface), 0.3f, 1f);
         return new Color(k, k, k);
     }
 
@@ -502,46 +630,20 @@ public sealed class WorldRenderer
         return false;
     }
 
-    /// <summary>Outline on the selected face's cell: a log's small top or the ground's hex.</summary>
+    /// <summary>Outline on the selected face: the top or a front wall of a cell of ground or of a log.</summary>
     void DrawOutline(SpriteBatch sb, Pick p, Color color)
     {
         var c = Iso.HexCenter(p.Q, p.R) - new Vector2(0, (p.Level + 1) * Art.LevelPx);
-        var block = _world.Edits.BlockAt(p.Q, p.R, p.Level);
-        if (block != BlockKind.None)
+        bool block = _world.Edits.BlockAt(p.Q, p.R, p.Level) != BlockKind.None;
+        bool front = p.Side is 4 or 5, leftSide = p.Side == 4;
+        if (block && front)
+            sb.Draw(leftSide ? _art.LogFaceOutlineLeft : _art.LogFaceOutlineRight, new Vector2(leftSide ? c.X - Art.LogW / 2 : c.X, c.Y + Art.LogH / 4f), color * 0.9f);
+        else if (block)
             sb.Draw(_art.LogOutline, new Vector2(c.X - Art.LogW / 2, c.Y - Art.LogH / 2), color * 0.9f);
+        else if (front)
+            sb.Draw(leftSide ? _art.FaceOutlineLeft : _art.FaceOutlineRight, new Vector2(leftSide ? c.X - Iso.HexW / 2 : c.X, c.Y + 5), color * 0.9f);
         else
             sb.Draw(_art.TileOutline, new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2), color * 0.8f);
-    }
-
-    /// <summary>
-    /// The wall under one of a column's two lower edges: every cell from its
-    /// bottom to its top that the neighbour on that side doesn't cover, each
-    /// drawn as what it's made of (soil, stone, ore, Aetherroot). Deeper cells
-    /// are a little darker. Root tips hang under the lowest cell where there's
-    /// nothing in front of it.
-    /// </summary>
-    void DrawWalls(SpriteBatch sb, Vector2 c, int nq, int nr, bool left, int nat, int tx, int ty, Color tint)
-    {
-        int bottom = _world.GroundBottom(tx, ty);
-        int nTop = _tiles.NaturalHeight(nq, nr);
-        bool sky = nTop == IslandWorld.NoGround;
-        int nBottom = sky ? 0 : _world.GroundBottom(nq, nr);
-        float x = left ? c.X - Iso.HexW / 2 : c.X;
-        var tex = left ? _art.CellWallLeft : _art.CellWallRight;
-        for (int level = bottom; level < nat; level++)
-        {
-            if (!sky && level >= nBottom && level < nTop) continue;   // the neighbour stands in front of this cell
-            var kind = _world.CellKind(tx, ty, level);
-            float k = Math.Clamp(1f - 0.05f * (nat - 1 - level), 0.6f, 1f);
-            var pos = new Vector2(x, c.Y + 5 - (level + 1) * Art.LevelPx);
-            sb.Draw(tex[(int)kind], pos, new Color((byte)(tint.R * k), (byte)(tint.G * k), (byte)(tint.B * k), tint.A));
-            if (kind == TileKind.IncendiumOre) _glows.Add(WorldToView(pos + new Vector2(8, 9)));
-        }
-        if (sky || bottom < nBottom)
-        {
-            int v = (int)(Hash.Mix(_world.Seed, tx, ty, left ? 6 : 7) % Art.FringeVariants);
-            sb.Draw((left ? _art.FringeLeft : _art.FringeRight)[v], new Vector2(x, c.Y + 5 - bottom * Art.LevelPx), new Color((byte)(tint.R * 0.7f), (byte)(tint.G * 0.7f), (byte)(tint.B * 0.7f), tint.A));
-        }
     }
 
     static readonly Color[] Palette =

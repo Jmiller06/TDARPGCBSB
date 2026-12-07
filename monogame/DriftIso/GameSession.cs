@@ -86,7 +86,7 @@ public sealed class GameSession : IDisposable
     /// <summary>The tool each player last swung, for drawing the swing.</summary>
     public readonly Dictionary<int, ItemId> SwingItem = new();
     /// <summary>Hexes of ground recently hit with a tool, and until when they jolt (session seconds).</summary>
-    public readonly Dictionary<(int, int), double> GroundHitUntil = new();
+    public readonly Dictionary<(int, int, int), double> GroundHitUntil = new();
     public double Now => _now;
     public const double SwingSeconds = 0.25;
 
@@ -419,7 +419,7 @@ public sealed class GameSession : IDisposable
         }
         else if (op.Kind == EditKind.DigHit)
         {
-            GroundHitUntil[(op.X, op.Y)] = _now + 0.1;
+            GroundHitUntil[(op.X, op.Y, op.Level)] = _now + 0.1;
             if (op.Peer != _myId) StartSwing(op.Peer, (ItemId)op.Data);
         }
         else if (op.Kind == EditKind.RemoveTree) TreeShakeUntil.Remove((op.X, op.Y));
@@ -457,6 +457,32 @@ public sealed class GameSession : IDisposable
         if (_options.StartLogs > 0) inv.Add(ItemId.OakLog, _options.StartLogs);
         _inventories[id] = inv;
         if (id == _myId) MyInventory = inv;
+        if (id == _myId && IsHost && _options.DemoCave != null)
+        {
+            void Cell(int q, int r, int level, TileKind kind = TileKind.Sky)
+            {
+                var op = kind == TileKind.Sky ? new EditOp(EditKind.DigGround, q, r, Level: level) : new EditOp(EditKind.FillGround, q, r, Data: (byte)kind, Level: level);
+                World.Edits.Apply(op);
+                _pendingEdits.Add(op);
+            }
+            const int floor = -5;
+            for (int level = -1; level >= floor; level--) Cell(sx, sy, level);
+            if (_options.DemoCave == "tunnel")
+            {
+                for (int i = 1; i <= 3; i++) { Cell(sx + i, sy, floor); Cell(sx + i, sy, floor + 1); }
+                Cell(sx + 2, sy - 1, floor); Cell(sx + 2, sy - 1, floor + 1);
+            }
+            if (_options.DemoGravel > 0)
+            {
+                Cell(sx, sy, floor + 2, TileKind.Stone);
+                for (int i = 0; i < _options.DemoGravel; i++) Cell(sx, sy, floor + 3 + i, TileKind.Gravel);
+                _demoPlug = (sx, sy, floor + 2);
+            }
+            spawn.Z = floor;
+            if (_options.DemoCave == "tunnel" && _options.DemoGravel == 0) (spawn.X, spawn.Y) = Hex.Center(sx + 2, sy);
+            _states[id] = spawn;
+            _prevStates[id] = spawn;
+        }
         if (id == _myId && IsHost && _options.DemoWalls)
         {
             int lv = World.NaturalHeight(sx, sy);
@@ -484,6 +510,10 @@ public sealed class GameSession : IDisposable
         }
     }
 
+    readonly HashSet<(int, int)> _settled = new();
+    (int Q, int R, int Level)? _demoPlug;
+    readonly Dictionary<int, float> _buriedFor = new();
+
     void HostTick(Vector2 localMove, bool jump, bool fastTime)
     {
         foreach (var id in _states.Keys.ToList())
@@ -510,6 +540,36 @@ public sealed class GameSession : IDisposable
         if (World.Drops.Version != _dropsSent) { _dropsSent = World.Drops.Version; SendDrops(); }
 
         ItemUse.GrowSaplings(World!, Clock.TotalDays, _states.Values, _pendingEdits);
+
+        if (_demoPlug is { } plug && _now > 3)
+        {
+            _demoPlug = null;
+            var op = new EditOp(EditKind.DigGround, plug.Q, plug.R, Level: plug.Level);
+            World.Edits.Apply(op);
+            _pendingEdits.Add(op);
+        }
+        // Gravel left hanging by this tick's digging comes down, on whoever is under it.
+        _settled.Clear();
+        for (int i = 0; i < _pendingEdits.Count; i++)
+        {
+            var op = _pendingEdits[i];
+            if (op.Kind is not (EditKind.DigGround or EditKind.FillGround or EditKind.RemoveBlock) || !_settled.Add((op.X, op.Y))) continue;
+            foreach (var fall in GravelFall.Settle(World, op.X, op.Y, _pendingEdits))
+                foreach (var id in _states.Keys.ToList())
+                {
+                    var s = _states[id];
+                    if (GravelFall.Hit(World, ref s, fall)) _states[id] = s;
+                }
+        }
+        // Anyone buried runs out of air.
+        foreach (var id in _states.Keys.ToList())
+        {
+            var s = _states[id];
+            float air = _buriedFor.GetValueOrDefault(id);
+            if (GravelFall.Suffocate(World, ref s, ref air, SimConfig.TickSeconds)) _states[id] = s;
+            _buriedFor[id] = air;
+        }
+
         if (_pendingEdits.Count > 0)
         {
             foreach (var op in _pendingEdits) OnEditEffect(op);

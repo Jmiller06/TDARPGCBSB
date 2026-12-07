@@ -165,14 +165,26 @@ public sealed class IslandWorld
     /// <summary>The kind of ground in a cell as it is now, after digging and filling. Sky if there's none.</summary>
     public TileKind CellKind(int x, int y, int level)
     {
+        var c = Edits.Cells(x, y);
+        if (c != null && c.TryGetValue(level, out var kind)) return kind;
+        return GeneratedCell(x, y, level);
+    }
+
+    /// <summary>
+    /// The levels a column's ground lies between as it is now: its lowest
+    /// cell, and one past its highest. There can be holes in between. Lo equals
+    /// Hi where there is no ground at all.
+    /// </summary>
+    public (int Lo, int Hi) GroundSpan(int x, int y)
+    {
         var g = Gen(x, y);
-        if (!g.Ground || level < g.Bottom) return TileKind.Sky;
-        var e = Edits.Column(x, y);
-        if (e == null) return GeneratedCell(x, y, level);
-        int kept = g.Height - e.Dug;                    // generated cells still there end below this level
-        if (level < kept) return GeneratedCell(x, y, level);
-        int i = level - kept;
-        return i < e.Added.Count ? e.Added[i] : TileKind.Sky;
+        var c = Edits.Cells(x, y);
+        if (c == null) return g.Ground ? (g.Bottom, g.Height) : (0, 0);
+        int lo = g.Ground ? g.Bottom : int.MaxValue, hi = g.Ground ? g.Height : int.MinValue;
+        if (c.Count > 0) { lo = Math.Min(lo, c.Keys[0]); hi = Math.Max(hi, c.Keys[c.Count - 1] + 1); }
+        while (hi > lo && CellKind(x, y, hi - 1) == TileKind.Sky) hi--;
+        while (lo < hi && CellKind(x, y, lo) == TileKind.Sky) lo++;
+        return lo < hi ? (lo, hi) : (0, 0);
     }
 
     /// <summary>The surface of a hex as it is now: the kind of its top cell of ground, or Sky.</summary>
@@ -188,8 +200,8 @@ public sealed class IslandWorld
     /// <summary>Marks a column with no ground at all (open sky).</summary>
     public const int NoGround = -1000;
 
-    /// <summary>Blocks can go from MinLevel (a little below the islands' surface, for bridges) up to MaxLevel - 1.</summary>
-    public const int MinLevel = -3, MaxLevel = 16;
+    /// <summary>Blocks can go from MinLevel (below the deepest island, so you can build in tunnels and under overhangs) up to MaxLevel - 1.</summary>
+    public const int MinLevel = -(MaxDepth + 4), MaxLevel = 16;
 
     /// <summary>Levels above its ground that a tree takes up: no blocks go there.</summary>
     public const int TreeSpan = 6;
@@ -201,28 +213,52 @@ public sealed class IslandWorld
     /// </summary>
     public int NaturalHeight(int x, int y)
     {
-        var g = Gen(x, y);
-        if (!g.Ground) return NoGround;
-        var e = Edits.Column(x, y);
-        return e == null ? g.Height : g.Height - e.Dug + e.Added.Count;
+        var (lo, hi) = GroundSpan(x, y);
+        return lo == hi ? NoGround : hi;
     }
 
-    /// <summary>The level of a column's lowest cell (its Aetherroot), or NoGround.</summary>
+    /// <summary>The level of a column's lowest cell of ground (its Aetherroot, on an island), or NoGround.</summary>
     public int GroundBottom(int x, int y)
     {
-        var g = Gen(x, y);
-        return g.Ground ? g.Bottom : NoGround;
+        var (lo, hi) = GroundSpan(x, y);
+        return lo == hi ? NoGround : lo;
     }
 
+    /// <summary>Is there ground in the cell (x, y, level)?</summary>
+    public bool GroundAt(int x, int y, int level) => CellKind(x, y, level) != TileKind.Sky;
+
     /// <summary>
-    /// Is the cell (x, y, level) solid? Natural ground fills every level below
-    /// its height; placed blocks fill their own level.
+    /// Is the cell (x, y, level) solid? Ground fills its own cells (there can be
+    /// hollows dug under it); placed blocks fill their own level.
     /// </summary>
-    public bool IsSolid(int x, int y, int level)
+    public bool IsSolid(int x, int y, int level) => GroundAt(x, y, level) || Edits.BlockAt(x, y, level).IsSolid();
+
+    /// <summary>The top of the highest cell of ground in a column that is no higher than <paramref name="limit"/>, or NoGround.</summary>
+    int GroundFloor(int q, int r, float limit)
     {
-        int h = NaturalHeight(x, y);
-        if (h != NoGround && level < h && level >= Gen(x, y).Bottom) return true;
-        return Edits.BlockAt(x, y, level).IsSolid();
+        var g = Gen(q, r);
+        if (Edits.Cells(q, r) == null)
+        {
+            if (!g.Ground) return NoGround;
+            if (g.Height <= limit) return g.Height;
+            int inside = (int)MathF.Floor(limit);
+            return inside > g.Bottom ? inside : NoGround;
+        }
+        var (lo, hi) = GroundSpan(q, r);
+        for (int h = Math.Min((int)MathF.Floor(limit), hi); h > lo; h--)
+            if (GroundAt(q, r, h - 1)) return h;
+        return NoGround;
+    }
+
+    /// <summary>Is there ground in a column anywhere between two heights?</summary>
+    bool GroundBetween(int q, int r, float from, float to)
+    {
+        var g = Gen(q, r);
+        if (Edits.Cells(q, r) == null) return g.Ground && g.Height > from && g.Bottom < to - 0.001f;
+        var (lo, hi) = GroundSpan(q, r);
+        for (int level = Math.Max(lo, (int)MathF.Floor(from)); level < hi && level < to - 0.001f; level++)
+            if (level + 1 > from && GroundAt(q, r, level)) return true;
+        return false;
     }
 
     /// <summary>Highest standing surface in a hex column (ground or the top of its highest block). NoGround if none.</summary>
@@ -261,9 +297,7 @@ public sealed class IslandWorld
     public int FloorBelowAtPixel(float px, float py, float z, float stepUp = 0f)
     {
         var (q, r) = Hex.FromPixel(px, py);
-        int best = NoGround;
-        int h = NaturalHeight(q, r);
-        if (h != NoGround && h <= z + stepUp + 0.001f) best = h;
+        int best = GroundFloor(q, r, z + stepUp + 0.001f);
         for (int i = -1; i < 6; i++)
         {
             int bq = q, br = r;
@@ -285,8 +319,7 @@ public sealed class IslandWorld
     public bool BodyBlockedAtPixel(float px, float py, float z, float radius, float height, float stepUp)
     {
         var (q, r) = Hex.FromPixel(px, py);
-        int h = NaturalHeight(q, r);
-        if (h != NoGround && h > z + stepUp) return true;
+        if (GroundBetween(q, r, z + stepUp, z + height)) return true;
         for (int i = -1; i < 6; i++)
         {
             int bq = q, br = r;
@@ -303,8 +336,7 @@ public sealed class IslandWorld
     public bool SolidOverAtPixel(float px, float py, int level, float radius)
     {
         var (q, r) = Hex.FromPixel(px, py);
-        int h = NaturalHeight(q, r);
-        if (h != NoGround && level < h && level >= Gen(q, r).Bottom) return true;
+        if (GroundAt(q, r, level)) return true;
         for (int i = -1; i < 6; i++)
         {
             int bq = q, br = r;

@@ -66,6 +66,8 @@ public sealed partial class Art : IDisposable
     public readonly Texture2D TileOutline;
     /// <summary>16x10 outline for the top of a log block you're aiming at.</summary>
     public readonly Texture2D LogOutline;
+    /// <summary>Outlines for a front wall of a cell of ground (16 x 17) and of a log (8 x 15), left and right.</summary>
+    public readonly Texture2D FaceOutlineLeft, FaceOutlineRight, LogFaceOutlineLeft, LogFaceOutlineRight;
     /// <summary>16x10 shadow a floating log casts straight down (black; tint for strength).</summary>
     public readonly Texture2D LogShadow;
 
@@ -163,6 +165,10 @@ public sealed partial class Art : IDisposable
             bool edge = !InLogHex(x - 1, y) || !InLogHex(x + 1, y) || !InLogHex(x, y - 1) || !InLogHex(x, y + 1);
             return edge ? Color.White : new Color(255, 255, 255) * 0.18f;
         });
+        FaceOutlineLeft = MakeFaceOutline(gd, Iso.HexW / 2, true);
+        FaceOutlineRight = MakeFaceOutline(gd, Iso.HexW / 2, false);
+        LogFaceOutlineLeft = MakeFaceOutline(gd, LogW / 2, true);
+        LogFaceOutlineRight = MakeFaceOutline(gd, LogW / 2, false);
         LogShadow = Make(gd, LogW, LogH, (x, y) => InLogHex(x, y) ? Color.Black : Color.Transparent);
         Lantern = Make(gd, 4, 5, (x, y) =>
         {
@@ -530,6 +536,28 @@ public sealed partial class Art : IDisposable
         return new Color(214, 174, 114);
     });
 
+    /// <summary>
+    /// The outline of one level of wall under a hex's lower-left or lower-right
+    /// edge, w wide: a parallelogram that slopes 5 in 16, with a faint fill.
+    /// </summary>
+    static Texture2D MakeFaceOutline(GraphicsDevice gd, int w, bool left)
+    {
+        const float slope = 5f / 16f;
+        int drop = (int)MathF.Ceiling(w * slope);
+        bool In(int x, int y)
+        {
+            if (x < 0 || x >= w) return false;
+            float top = left ? x * slope : w * slope - (x + 1) * slope;
+            return y - top >= 0 && y - top < LevelPx;
+        }
+        return Make(gd, w, drop + LevelPx, (x, y) =>
+        {
+            if (!In(x, y)) return Color.Transparent;
+            bool edge = !In(x - 1, y) || !In(x + 1, y) || !In(x, y - 1) || !In(x, y + 1);
+            return edge ? Color.White : new Color(255, 255, 255) * 0.22f;
+        });
+    }
+
     static readonly Color Ink = new(28, 24, 30);
 
     static Texture2D FromRows(GraphicsDevice gd, string[] rows, System.Collections.Generic.Dictionary<char, Color> palette)
@@ -646,7 +674,7 @@ public sealed partial class Art : IDisposable
         foreach (var t in Oaks) t.Dispose();
         foreach (var t in Icons.Values) t.Dispose();
         DisposeTerrainArt();
-        Sapling.Dispose(); TileOutline.Dispose(); LogOutline.Dispose(); LogShadow.Dispose(); LogTop.Dispose(); BeamTop.Dispose(); BeamWallLeft.Dispose(); BeamWallRight.Dispose(); WallEast.Dispose(); WallNorthEast.Dispose(); WallNorthWest.Dispose(); LogWallLeft.Dispose(); LogWallRight.Dispose();
+        Sapling.Dispose(); TileOutline.Dispose(); LogOutline.Dispose(); FaceOutlineLeft.Dispose(); FaceOutlineRight.Dispose(); LogFaceOutlineLeft.Dispose(); LogFaceOutlineRight.Dispose(); LogShadow.Dispose(); LogTop.Dispose(); BeamTop.Dispose(); BeamWallLeft.Dispose(); BeamWallRight.Dispose(); WallEast.Dispose(); WallNorthEast.Dispose(); WallNorthWest.Dispose(); LogWallLeft.Dispose(); LogWallRight.Dispose();
         foreach (var t in WallLeft) t.Dispose();
         foreach (var t in WallRight) t.Dispose();
         TreeShadow.Dispose();

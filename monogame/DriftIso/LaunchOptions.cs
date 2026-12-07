@@ -62,6 +62,10 @@ public sealed class LaunchOptions
     public int StartDrops;
     /// <summary>Test aid: start with a few beams, logs and walls standing by the spawn point.</summary>
     public bool DemoWalls;
+    /// <summary>Test aid: start at the bottom of a dug shaft, "tunnel" (with a tunnel leading east) or "shaft" (closed in).</summary>
+    public string? DemoCave;
+    /// <summary>Test aid, with DemoCave: this many cells of gravel are held over your head, and let go after 3 seconds.</summary>
+    public int DemoGravel;
     /// <summary>Test aid: open this item's description panel (an ItemId name); craft the first recipe this many times.</summary>
     /// <summary>With --solo or --host: carry on from the saved world instead of a new one.</summary>
     public bool Load;
@@ -133,6 +137,8 @@ public sealed class LaunchOptions
                 case "craft": int.TryParse(val, out o.CraftTimes); break;
                 case "drops": int.TryParse(val, out o.StartDrops); break;
                 case "demo-walls": o.DemoWalls = true; break;
+                case "demo-cave": o.DemoCave = string.IsNullOrEmpty(val) ? "tunnel" : val; break;
+                case "demo-gravel": int.TryParse(val, out o.DemoGravel); break;
                 case "no-update": o.NoUpdate = true; break;
                 case "windowed":
                     var wh = (val ?? "").Split('x');
