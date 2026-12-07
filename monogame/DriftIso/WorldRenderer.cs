@@ -96,37 +96,20 @@ public sealed class WorldRenderer
         int floor = _world.FloorBelowAtPixel(v.X, v.Y, v.Z + 0.01f);
         int zi = floor == IslandWorld.NoGround ? (int)MathF.Floor(v.Z) : floor;
 
-        // Beside and behind, within reach: only what roofs over the space at head height.
-        int n = SimConfig.PlaceRange;
-        for (int d = -n; d <= 0; d++)
-            for (int q = pq - n; q <= pq + n; q++)
+        // Three rays from the player toward the camera: straight up, and out through the two
+        // hexes in front (south-west and south-east). Above: whatever is over their head.
+        var own = _tiles.Span(pq, pr);
+        for (int level = Math.Max(own.Lo, zi + 1); level < own.Hi; level++)
+            if (_tiles.GroundAt(own, pq, pr, level)) Add(pq, pr, level);
+        // In front: every hex on and between the two front rays, out to the island's edge, at or above their level.
+        for (int d = 1; d <= 96; d++)
+            for (int q = pq - d; q <= pq; q++)
             {
                 int r = pr + d;
-                if (Hex.Distance(q, r, pq, pr) > n) continue;
                 var col = _tiles.Span(q, r);
-                for (int level = Math.Max(col.Lo, zi + 2); level < col.Hi; level++)
+                for (int level = Math.Max(col.Lo, zi); level < col.Hi; level++)
                     if (_tiles.GroundAt(col, q, r, level)) Add(q, r, level);
             }
-
-        // In front, as wide as your reach: everything that rises across the line of sight to the
-        // space around you (one level higher each row), however far off, as long as it covers that space.
-        float px = Iso.ToScreen(v.X, v.Y).X, halfWidth = (n + 0.5f) * Iso.HexW;
-        for (int d = 1; d <= 48; d++)
-        {
-            int r = pr + d;
-            int top = zi + (Iso.RowH * d + 95) / Art.LevelPx;     // above this it's over the top of the view of that space
-            int qFrom = (int)MathF.Ceiling((px - halfWidth - Iso.HexW / 2 * r) / Iso.HexW), qTo = (int)MathF.Floor((px + halfWidth - Iso.HexW / 2 * r) / Iso.HexW);
-            bool any = false;
-            for (int q = qFrom; q <= qTo; q++)
-            {
-                var col = _tiles.Span(q, r);
-                if (col.Hi > zi + d) any = true;
-                for (int level = Math.Max(col.Lo, zi + d); level < col.Hi && level <= top; level++)
-                    if (_tiles.GroundAt(col, q, r, level)) Add(q, r, level);
-            }
-            if (!any && zi + d >= IslandWorld.MaxLevel) break;
-        }
-
         Uncover(v.X, v.Y, v.Z);
     }
 
