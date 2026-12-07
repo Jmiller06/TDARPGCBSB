@@ -140,6 +140,7 @@ public sealed class WorldRenderer
         (int, int) Columns(int r) => ((int)MathF.Floor((left - Iso.HexW) / Iso.HexW - r / 2f), (int)MathF.Ceiling((right + Iso.HexW) / Iso.HexW - r / 2f));
 
         _actors.Clear();
+        _rearWalls.Clear();
         _playerScreens.Clear();
         foreach (var p in players)
         {
@@ -343,10 +344,16 @@ public sealed class WorldRenderer
         for (int i = 0; i < 4; i++)
         {
             if ((i == 0 && blockA) || (i == 3 && blockB)) continue;
+            // A wall leaving a block by one of its two rear sides is behind that block:
+            // its nearest quarter is drawn with the tile, just before the block itself.
+            if (i == 1 && blockA && dir != 0) { _rearWalls.Add((q, r, level, new WallPiece(foot, dir, i, color))); continue; }
             float depth = r + dr * (i + 0.5f) / 4f + bias;
             _actors.Add(new Actor(SlotFor(depth, dMin, dMax), depth, null, null, Wall: new WallPiece(foot, dir, i, color)));
         }
     }
+
+    /// <summary>Wall quarters to draw just before the block at (q, r, level), which stands in front of them.</summary>
+    readonly List<(int Q, int R, int Level, WallPiece Piece)> _rearWalls = new();
 
     void DrawWallPiece(SpriteBatch sb, WallPiece w)
     {
@@ -430,6 +437,8 @@ public sealed class WorldRenderer
             var area = new Rectangle((int)c.X - Art.LogW / 2, (int)(c.Y - (level + 1) * Art.LevelPx - Art.LogH / 2), Art.LogW, Art.LevelPx + Art.LogH);
             bool faded = Hides(area, level + 1, ty);
             if (faded) tint *= SeeThrough;
+            foreach (var rw in _rearWalls)
+                if (rw.Q == tx && rw.R == ty && rw.Level == level) DrawWallPiece(sb, rw.Piece);
             DrawLog(sb, c, level, tint, blocks[i].Value);
             // ...and a log hanging over another log shades that one's top.
             if (i + 1 < blocks.Count && blocks[i + 1].Key > level + 1)

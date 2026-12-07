@@ -474,6 +474,8 @@ public sealed class GameSession : IDisposable
             for (int i = 0; i < 2; i++) Do(EditKind.PlaceWall, sx + 2 - i, sy - 1 + i, 4);      // beam to log, south-west
             for (int i = 0; i < 2; i++) Do(EditKind.PlaceWall, sx + 5, sy - 1 + i, 5);          // beam to an empty tile, south-east
             for (int i = 0; i < 2; i++) Do(EditKind.PlaceWall, sx - 4 + i, sy - 1, 0);          // empty tile to empty tile
+            Do(EditKind.PlaceBlock, sx - 2, sy + 2, (int)BlockKind.OakBeam);
+            for (int i = 0; i < 2; i++) Do(EditKind.PlaceWall, sx - 2, sy + 2 - i, 2);          // beam, north-west to an empty tile
         }
         for (int i = 0; id == _myId && i < _options.StartDrops; i++)
         {
