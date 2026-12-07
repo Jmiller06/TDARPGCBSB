@@ -25,6 +25,7 @@ public enum ItemId : byte
     FeroAxe = 16,
     FeroShovel = 17,
     FeroPickaxe = 18,
+    OakWall = 19,
 }
 
 /// <summary>Inventory filter groups.</summary>
@@ -69,6 +70,7 @@ public static class ItemCatalog
         new(ItemId.OakLog, "Oak Log", Material, "Sturdy wood from an oak. Place it as a block to build up.", BlockKind.OakLog, P),
         new(ItemId.OakBeam, "Oak Beam", Material, "A log cut square, with smooth planed faces. Place it as a block to build with.", BlockKind.OakBeam, P),
         new(ItemId.OakPlanks, "Oak Planks", Material, "Boards sawn from an oak beam."),
+        new(ItemId.OakWall, "Oak Wall", Material, "A plank wall. Pick a tile, then a second one in line with it, to run a wall between them.", Supertypes: P),
         new(ItemId.Stick, "Stick", Material, "A straight bit of branch. Handy for handles and torches."),
         new(ItemId.Torch, "Torch", Material, "Burns with Incendium. Place it to light the dark.", BlockKind.Torch, P),
         new(ItemId.GrassBlock, "Grass Block", Material, "A sod of earth with grass on top. Put it back on the ground.", Supertypes: P, Fills: TileKind.Grass),

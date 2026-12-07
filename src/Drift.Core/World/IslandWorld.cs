@@ -314,6 +314,51 @@ public sealed class IslandWorld
         return false;
     }
 
+    /// <summary>Half a wall's thickness, in world pixels.</summary>
+    public const float WallHalfWidth = 1.5f;
+
+    /// <summary>
+    /// How close a point is to the nearest wall section standing anywhere
+    /// between height z and z + height (levels). float.MaxValue if none is near.
+    /// </summary>
+    public float WallDistance(float px, float py, float z, float height)
+    {
+        if (Edits.WallCount == 0) return float.MaxValue;
+        var (q, r) = Hex.FromPixel(px, py);
+        float best = float.MaxValue;
+        for (int i = -1; i < 6; i++)
+        {
+            int hq = q, hr = r;
+            if (i >= 0) { hq += Hex.Neighbors[i].Dq; hr += Hex.Neighbors[i].Dr; }
+            var walls = Edits.WallsFrom(hq, hr);
+            if (walls.Count == 0) continue;
+            var (ax, ay) = Hex.Center(hq, hr);
+            foreach (var (dir, level) in walls)
+            {
+                if (level + 1 <= z + 0.01f || level >= z + height - 0.001f) continue;
+                var (bx, by) = Hex.Center(hq + Hex.Neighbors[dir].Dq, hr + Hex.Neighbors[dir].Dr);
+                float dx = bx - ax, dy = by - ay;
+                float t = Math.Clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy), 0f, 1f);
+                float ex = px - (ax + dx * t), ey = py - (ay + dy * t);
+                best = MathF.Min(best, MathF.Sqrt(ex * ex + ey * ey));
+            }
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// Does a wall stop a body moving from one point to another at height z? It
+    /// does if the move ends touching a wall and closer to it than it began, so
+    /// you can always back away from one (or out of one built through you).
+    /// Walls are too thin to step up onto: go round, or jump over.
+    /// </summary>
+    public bool WallBlocksMove(float fromX, float fromY, float toX, float toY, float z, float radius, float height)
+    {
+        float to = WallDistance(toX, toY, z, height);
+        if (to >= WallHalfWidth + radius) return false;
+        return to < WallDistance(fromX, fromY, z, height) - 0.001f;
+    }
+
     public static float DistToCenter(float px, float py, int q, int r)
     {
         var (cx, cy) = Hex.Center(q, r);

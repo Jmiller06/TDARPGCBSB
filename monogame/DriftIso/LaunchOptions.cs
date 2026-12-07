@@ -60,6 +60,8 @@ public sealed class LaunchOptions
     public int StartLogs;
     /// <summary>Test aid: this many items lying in a ring around the spawn point.</summary>
     public int StartDrops;
+    /// <summary>Test aid: start with a few beams, logs and walls standing by the spawn point.</summary>
+    public bool DemoWalls;
     /// <summary>Test aid: open this item's description panel (an ItemId name); craft the first recipe this many times.</summary>
     /// <summary>With --solo or --host: carry on from the saved world instead of a new one.</summary>
     public bool Load;
@@ -130,6 +132,7 @@ public sealed class LaunchOptions
                 case "inspect": o.Inspect = val; break;
                 case "craft": int.TryParse(val, out o.CraftTimes); break;
                 case "drops": int.TryParse(val, out o.StartDrops); break;
+                case "demo-walls": o.DemoWalls = true; break;
                 case "no-update": o.NoUpdate = true; break;
                 case "windowed":
                     var wh = (val ?? "").Split('x');

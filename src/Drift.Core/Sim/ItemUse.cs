@@ -17,9 +17,17 @@ public readonly record struct Pick(int Q, int R, int Level, sbyte Side = -1)
 {
     public bool IsTop => Side < 0;
 
-    /// <summary>Where a block placed against this face goes: on top, or beside it at the same level.</summary>
+    /// <summary>
+    /// Sides from WallSide up name a wall section instead of a cell's face: the
+    /// one from hex (Q, R) toward neighbour Side - WallSide (0 to 2) at Level.
+    /// </summary>
+    public const sbyte WallSide = 6;
+    public bool IsWall => Side >= WallSide;
+    public int WallDir => Side - WallSide;
+
+    /// <summary>Where a block placed against this face goes: on top, or beside it at the same level. For a wall: the tile it starts in.</summary>
     public (int Q, int R, int Level) PlaceCell =>
-        Side < 0 ? (Q, R, Level + 1) : (Q + Hex.Neighbors[Side].Dq, R + Hex.Neighbors[Side].Dr, Level);
+        Side < 0 ? (Q, R, Level + 1) : IsWall ? (Q, R, Level) : (Q + Hex.Neighbors[Side].Dq, R + Hex.Neighbors[Side].Dr, Level);
 }
 
 /// <summary>
@@ -242,14 +250,18 @@ public static class ItemUse
     public static bool InReach(IslandWorld world, in PlayerState s, Pick p)
     {
         if (s.Mode != PlayerMode.Walking) return false;
-        if (!world.IsSolid(p.Q, p.R, p.Level) && world.Edits.BlockAt(p.Q, p.R, p.Level) == BlockKind.None) return false;
+        if (p.IsWall)
+        {
+            if (p.WallDir > 2 || !world.Edits.HasWall(p.Q, p.R, p.WallDir, p.Level)) return false;
+        }
+        else if (!world.IsSolid(p.Q, p.R, p.Level) && world.Edits.BlockAt(p.Q, p.R, p.Level) == BlockKind.None) return false;
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
         return Hex.Distance(pq, pr, p.Q, p.R) <= SimConfig.PlaceRange && MathF.Abs(p.Level + 1 - s.Z) <= SimConfig.PlaceRange;
     }
 
     /// <summary>Is the picked cell the ground surface itself (not a block, not deeper ground)?</summary>
     static bool IsGroundTop(IslandWorld world, Pick p) =>
-        p.Level == world.NaturalHeight(p.Q, p.R) - 1 && world.Edits.BlockAt(p.Q, p.R, p.Level) == BlockKind.None;
+        !p.IsWall && p.Level == world.NaturalHeight(p.Q, p.R) - 1 && world.Edits.BlockAt(p.Q, p.R, p.Level) == BlockKind.None;
 
     /// <summary>
     /// Whether using the item on a picked face would do something: take that
@@ -272,7 +284,7 @@ public static class ItemUse
         switch (ItemCatalog.ToolOf(item))
         {
             case ToolKind.Axe:
-                return world.Edits.BlockAt(p.Q, p.R, p.Level) != BlockKind.None || (IsGroundTop(world, p) && world.TreeAt(p.Q, p.R) != null);
+                return p.IsWall || world.Edits.BlockAt(p.Q, p.R, p.Level) != BlockKind.None || (IsGroundTop(world, p) && world.TreeAt(p.Q, p.R) != null);
             case ToolKind.Shovel or ToolKind.Pickaxe:
                 return IsGroundTop(world, p) && CanDig(world, item, p.Q, p.R);
         }
@@ -297,6 +309,7 @@ public static class ItemUse
         switch (ItemCatalog.ToolOf(item))
         {
             case ToolKind.Axe:
+                if (p.IsWall) return TakeWall(world, p, edits);
                 if (world.Edits.BlockAt(p.Q, p.R, p.Level) != BlockKind.None) return TakeBlock(world, p.Q, p.R, p.Level, inv, edits);
                 if (IsGroundTop(world, p) && world.TreeAt(p.Q, p.R) is { } tree) return Fell(world, tree, inv, peer, edits);
                 return default;
@@ -304,6 +317,92 @@ public static class ItemUse
                 return IsGroundTop(world, p) ? Dig(world, item, p.Q, p.R, peer, edits) : default;
         }
         return item == ItemId.OakAcorn && p.IsTop && IsGroundTop(world, p) ? PlantAt(world, p.Q, p.R, inv, nowDays, edits) : default;
+    }
+
+    /// <summary>The axe takes one section of wall down; it drops as an Oak Wall.</summary>
+    static UseResult TakeWall(IslandWorld world, Pick p, List<EditOp> edits)
+    {
+        var op = new EditOp(EditKind.RemoveWall, p.Q, p.R, Data: (byte)p.WallDir, Level: p.Level);
+        world.Edits.Apply(op);
+        edits.Add(op);
+        var (ax, ay) = Hex.Center(p.Q, p.R);
+        var (bx, by) = Hex.Center(p.Q + Hex.Neighbors[p.WallDir].Dq, p.R + Hex.Neighbors[p.WallDir].Dr);
+        world.Drops.Spawn(ItemId.OakWall, 1, (ax + bx) / 2, (ay + by) / 2, p.Level + 0.3f, 3f);
+        return new UseResult(UseOutcome.TookBlock, p.Q, p.R);
+    }
+
+    /// <summary>
+    /// The cell a wall starts or ends in when you pick a face: the block's own
+    /// cell if you pick a log or beam (the wall joins it), else the cell a block
+    /// would go in (on top of the ground, or beside the face).
+    /// </summary>
+    public static (int Q, int R, int Level) WallCell(IslandWorld world, Pick p) =>
+        !p.IsWall && world.Edits.BlockAt(p.Q, p.R, p.Level).IsSolid() ? (p.Q, p.R, p.Level) : p.PlaceCell;
+
+    /// <summary>Longest wall one placement can make: both ends have to be within reach.</summary>
+    public const int MaxWallLength = SimConfig.PlaceRange * 2;
+
+    /// <summary>
+    /// Why a wall can't run from cell (q, r, level) for <paramref name="length"/>
+    /// steps toward neighbour <paramref name="dir"/> (0 to 5), or null if it can.
+    /// It must be a straight run with both ends in reach, through tiles whose
+    /// ground is no higher than the wall's foot and clear of trees; each end
+    /// stands on something, or joins a block; and you need a Wall per new section.
+    /// </summary>
+    public static string? WallProblem(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int dir, int length)
+    {
+        if (s.Mode != PlayerMode.Walking) return "You can't build right now.";
+        if (dir < 0 || dir > 5 || length < 1 || length > MaxWallLength) return "Pick a second tile in a straight line.";
+        if (level < IslandWorld.MinLevel || level >= IslandWorld.MaxLevel) return "Too high or too low.";
+        var (dq, dr) = Hex.Neighbors[dir];
+        int eq = q + dq * length, er = r + dr * length;
+        var (pq, pr) = Hex.FromPixel(s.X, s.Y);
+        if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange || Hex.Distance(pq, pr, eq, er) > SimConfig.PlaceRange
+            || MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return "Out of reach.";
+
+        for (int i = 0; i <= length; i++)
+        {
+            int hq = q + dq * i, hr = r + dr * i;
+            int ground = world.NaturalHeight(hq, hr);
+            if (ground != IslandWorld.NoGround && ground > level) return "The ground is in the way.";
+            if (ground != IslandWorld.NoGround && world.TreeAt(hq, hr) != null && level < ground + IslandWorld.TreeSpan) return "A tree is in the way.";
+        }
+        bool Held(int hq, int hr) => world.IsSolid(hq, hr, level - 1) || world.Edits.BlockAt(hq, hr, level).IsSolid();
+        if (!Held(q, r) || !Held(eq, er)) return "Each end needs something to stand on.";
+
+        int cost = WallCost(world, q, r, level, dir, length);
+        if (cost == 0) return "There's already a wall there.";
+        if (inv.Count(ItemId.OakWall) < cost) return $"Needs {cost} Oak Walls.";
+        return null;
+    }
+
+    /// <summary>Walls this run uses up: one per step, less any sections already standing.</summary>
+    public static int WallCost(IslandWorld world, int q, int r, int level, int dir, int length)
+    {
+        if (dir < 0 || dir > 5) return 0;
+        var (dq, dr) = Hex.Neighbors[dir];
+        int cost = 0;
+        for (int i = 0; i < length; i++)
+            if (!world.Edits.HasWall(q + dq * i, r + dr * i, dir, level)) cost++;
+        return cost;
+    }
+
+    /// <summary>Host: runs a wall from cell (q, r, level) for length steps toward dir, if allowed.</summary>
+    public static UseResult PlaceWall(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int dir, int length, List<EditOp> edits)
+    {
+        if (WallProblem(world, s, inv, q, r, level, dir, length) != null) return default;
+        var (dq, dr) = Hex.Neighbors[dir];
+        for (int i = 0; i < length; i++)
+        {
+            int hq = q + dq * i, hr = r + dr * i;
+            if (world.Edits.HasWall(hq, hr, dir, level)) continue;
+            var (wx, wy, wd) = WorldEdits.WallHome(hq, hr, dir);
+            var op = new EditOp(EditKind.PlaceWall, wx, wy, Data: (byte)wd, Level: level);
+            world.Edits.Apply(op);
+            edits.Add(op);
+            inv.Remove(ItemId.OakWall);
+        }
+        return new UseResult(UseOutcome.Placed, q, r);
     }
 
     /// <summary>

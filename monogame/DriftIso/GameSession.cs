@@ -379,6 +379,28 @@ public sealed class GameSession : IDisposable
         return true;
     }
 
+    /// <summary>Host: one player runs a wall from a cell along a hex axis. Checked again here.</summary>
+    void HostPlaceWall(int id, int q, int r, int level, int dir, int length)
+    {
+        if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
+        int before = inv.Version;
+        ItemUse.PlaceWall(World!, s, inv, q, r, level, dir, length, _pendingEdits);
+        if (inv.Version != before) SendInventory(id);
+    }
+
+    /// <summary>Run a wall from cell (q, r, level) for length steps toward neighbour dir (0 to 5).</summary>
+    public void PlaceWall(int q, int r, int level, int dir, int length)
+    {
+        if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
+        if (IsHost) HostPlaceWall(HostId, q, r, level, dir, length);
+        else
+        {
+            var w = _net!.Begin(NetLink.Msg.PlaceWall);
+            w.Put(q); w.Put(r); w.Put(level); w.Put((byte)dir); w.Put((byte)length);
+            _net.SendAll(DeliveryMethod.ReliableOrdered);
+        }
+    }
+
     /// <summary>Everyone's current state (host: true; client: predicted self plus latest snapshot), for placement checks.</summary>
     public IEnumerable<PlayerState> AllPlayers()
     {
@@ -435,6 +457,24 @@ public sealed class GameSession : IDisposable
         if (_options.StartLogs > 0) inv.Add(ItemId.OakLog, _options.StartLogs);
         _inventories[id] = inv;
         if (id == _myId) MyInventory = inv;
+        if (id == _myId && IsHost && _options.DemoWalls)
+        {
+            int lv = World.NaturalHeight(sx, sy);
+            void Do(EditKind kind, int q, int r, int data)
+            {
+                var (hq, hr, hd) = kind == EditKind.PlaceWall ? WorldEdits.WallHome(q, r, data) : (q, r, data);
+                var op = new EditOp(kind, hq, hr, Data: (byte)hd, Level: lv);
+                World.Edits.Apply(op);
+                _pendingEdits.Add(op);
+            }
+            Do(EditKind.PlaceBlock, sx + 2, sy - 1, (int)BlockKind.OakBeam);
+            Do(EditKind.PlaceBlock, sx + 5, sy - 1, (int)BlockKind.OakBeam);
+            Do(EditKind.PlaceBlock, sx, sy + 1, (int)BlockKind.OakLog);
+            for (int i = 0; i < 3; i++) Do(EditKind.PlaceWall, sx + 2 + i, sy - 1, 0);          // beam to beam, east
+            for (int i = 0; i < 2; i++) Do(EditKind.PlaceWall, sx + 2 - i, sy - 1 + i, 4);      // beam to log, south-west
+            for (int i = 0; i < 2; i++) Do(EditKind.PlaceWall, sx + 5, sy - 1 + i, 5);          // beam to an empty tile, south-east
+            for (int i = 0; i < 2; i++) Do(EditKind.PlaceWall, sx - 4 + i, sy - 1, 0);          // empty tile to empty tile
+        }
         for (int i = 0; id == _myId && i < _options.StartDrops; i++)
         {
             float a = i * MathF.Tau / _options.StartDrops;
@@ -532,12 +572,19 @@ public sealed class GameSession : IDisposable
                     HostCraft(from, r.GetByte());
                     break;
 
+                case NetLink.Msg.PlaceWall when IsHost:
+                    {
+                    int q = r.GetInt(), rr = r.GetInt(), level = r.GetInt();
+                    HostPlaceWall(from, q, rr, level, r.GetByte(), r.GetByte());
+                    }
+                    break;
+
                 case NetLink.Msg.UseAt when IsHost:
                     {
                     var item = (ItemId)r.GetByte();
                     int q = r.GetInt(), rr = r.GetInt(), level = r.GetInt();
                     sbyte side = r.GetSByte();
-                    if (side >= -1 && side < 6) HostUseAt(from, item, new Pick(q, rr, level, side));
+                    if (side >= -1 && side < Pick.WallSide + 3) HostUseAt(from, item, new Pick(q, rr, level, side));
                     }
                     break;
 

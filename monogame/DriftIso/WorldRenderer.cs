@@ -35,7 +35,17 @@ public sealed class WorldRenderer
     readonly List<Actor> _actors = new();
     readonly List<(Vector2 Screen, float Depth, float Z)> _playerScreens = new();
 
-    readonly record struct Actor(int Slot, float Depth, PlayerVisual? Player, Tree? Tree, (int X, int Y)? Sapling = null, Drop? Drop = null);
+    readonly record struct Actor(int Slot, float Depth, PlayerVisual? Player, Tree? Tree, (int X, int Y)? Sapling = null, Drop? Drop = null, WallPiece? Wall = null);
+
+    /// <summary>A quarter of a wall section (0 is nearest its home hex), cut up so players sort in front of or behind each part.</summary>
+    readonly record struct WallPiece(Vector2 Foot, int Dir, int Quarter, Color Color);
+
+    /// <summary>A wall that would be built: from a cell, toward a neighbour direction (0 to 5), so many steps. Drawn see-through.</summary>
+    public (int Q, int R, int Level, int Dir, int Length, Color Color)? GhostWall;
+    /// <summary>A cell to mark (where a wall starts, or would): outlined in this colour.</summary>
+    public (int Q, int R, int Level, Color Color)? Marker;
+    /// <summary>Should PickFace offer wall sections? Only while holding something that acts on them.</summary>
+    public bool PickWalls;
 
     /// <summary>Trees that were just hit, and until when they shake (in <see cref="Now"/> seconds).</summary>
     public IReadOnlyDictionary<(int, int), double>? ShakeUntil;
@@ -159,6 +169,22 @@ public sealed class WorldRenderer
                     float depth = d;
                     _actors.Add(new Actor(SlotFor(depth, dMin, dMax), depth, null, null, (tx, d)));
                 }
+                if (_world.Edits.WallCount > 0)
+                    foreach (var (dir, level) in _world.Edits.WallsFrom(tx, d))
+                    {
+                        AddWall(tx, d, dir, level, HeightTint(level + 1), 0f, dMin, dMax);
+                        if (Target is { Pick: { IsWall: true } wp, Color: var wc } && wp.Q == tx && wp.R == d && wp.WallDir == dir && wp.Level == level)
+                            AddWall(tx, d, dir, level, wc * 0.45f, 0.01f, dMin, dMax);
+                    }
+            }
+        }
+        if (GhostWall is { } gw)
+        {
+            var (gdq, gdr) = Hex.Neighbors[gw.Dir];
+            for (int i = 0; i < gw.Length; i++)
+            {
+                var (hx, hy, hd) = WorldEdits.WallHome(gw.Q + gdq * i, gw.R + gdr * i, gw.Dir);
+                AddWall(hx, hy, hd, gw.Level, gw.Color * 0.55f, 0.01f, dMin, dMax);
             }
         }
         _actors.Sort((a, b) => a.Slot != b.Slot ? a.Slot.CompareTo(b.Slot) : a.Depth.CompareTo(b.Depth));
@@ -184,7 +210,14 @@ public sealed class WorldRenderer
                     DrawTile(sb, tx, ty, kind);
                     drawn++;
                 }
-                if (Target is { } tg)
+                if (Marker is { } mk && mk.Q == tx && mk.R == ty)
+                {
+                    bool onBlock = _world.Edits.BlockAt(mk.Q, mk.R, mk.Level).IsSolid();
+                    var mc = Iso.HexCenter(tx, ty) - new Vector2(0, (mk.Level + (onBlock ? 1 : 0)) * Art.LevelPx);
+                    if (onBlock) sb.Draw(_art.LogOutline, new Vector2(mc.X - Art.LogW / 2, mc.Y - Art.LogH / 2), mk.Color * 0.9f);
+                    else sb.Draw(_art.TileOutline, new Vector2(mc.X - Iso.HexW / 2, mc.Y - Iso.HexH / 2), mk.Color * 0.8f);
+                }
+                if (Target is { Pick.IsWall: false } tg)
                 {
                     if (tg.Pick.Q == tx && tg.Pick.R == ty) DrawOutline(sb, tg.Pick, tg.Color);
                     var (gq, gr, gl) = tg.Pick.PlaceCell;
@@ -282,8 +315,55 @@ public sealed class WorldRenderer
                 else if (MathF.Abs(dx) <= Iso.HexW / 2f && MathF.Abs(dy) <= Iso.HexH / 2f - MathF.Abs(dx) * 5f / 16f)
                     Consider(new Pick(q, r, level, SideToward(dx, dy)), (r, q, level, 1));
             }
+            if (!PickWalls) continue;
+            foreach (var (dir, level) in _world.Edits.WallsFrom(q, r))
+            {
+                // A wall's face: one level tall over the line from this hex's centre to the neighbour's.
+                float along = dir == 0 ? p.X - c.X : dir == 1 ? (p.X - c.X) * 2f : (c.X - p.X) * 2f;   // 0 to 32
+                if (along < 0 || along >= 32) continue;
+                float footY = c.Y - level * L - (dir == 0 ? 0f : along * Art.WallRise / 32f);
+                if (p.Y > footY + 1 || p.Y < footY + 1 - Art.WallTexH) continue;
+                Consider(new Pick(q, r, level, (sbyte)(Pick.WallSide + dir)), (r, 100000 + q, level, 3));
+            }
         }
         return best;
+    }
+
+    /// <summary>
+    /// Queues one wall section (from hex (q, r) toward neighbour dir 0 to 2, at
+    /// level) for drawing, as four quarters. A quarter that would sit inside a
+    /// log or beam standing in an end tile is left out, so the wall meets the
+    /// block's face; at an empty end it runs to the tile's centre.
+    /// </summary>
+    void AddWall(int q, int r, int dir, int level, Color color, float bias, int dMin, int dMax)
+    {
+        var (dq, dr) = Hex.Neighbors[dir];
+        bool blockA = _world.Edits.BlockAt(q, r, level).IsSolid(), blockB = _world.Edits.BlockAt(q + dq, r + dr, level).IsSolid();
+        var foot = Iso.HexCenter(q, r) - new Vector2(0, level * Art.LevelPx);
+        for (int i = 0; i < 4; i++)
+        {
+            if ((i == 0 && blockA) || (i == 3 && blockB)) continue;
+            float depth = r + dr * (i + 0.5f) / 4f + bias;
+            _actors.Add(new Actor(SlotFor(depth, dMin, dMax), depth, null, null, Wall: new WallPiece(foot, dir, i, color)));
+        }
+    }
+
+    void DrawWallPiece(SpriteBatch sb, WallPiece w)
+    {
+        // The face's bottom row sits a pixel below the line between the two centres.
+        float top = w.Foot.Y + 1 - Art.WallTexH;
+        switch (w.Dir)
+        {
+            case 0:
+                sb.Draw(_art.WallEast, new Vector2(w.Foot.X + w.Quarter * 8, top), new Rectangle(w.Quarter * 8, 0, 8, Art.WallTexH), w.Color);
+                break;
+            case 1:
+                sb.Draw(_art.WallNorthEast, new Vector2(w.Foot.X + w.Quarter * 4, top - Art.WallRise), new Rectangle(w.Quarter * 4, 0, 4, Art.WallRise + Art.WallTexH), w.Color);
+                break;
+            default:
+                sb.Draw(_art.WallNorthWest, new Vector2(w.Foot.X - 4 - w.Quarter * 4, top - Art.WallRise), new Rectangle(12 - w.Quarter * 4, 0, 4, Art.WallRise + Art.WallTexH), w.Color);
+                break;
+        }
     }
 
     /// <summary>Which of the six hex sides a screen offset from a hex's centre points at.</summary>
@@ -388,17 +468,13 @@ public sealed class WorldRenderer
             if (color.A > 200) _lights.Add(WorldToView(foot - new Vector2(0, 11)));
             return;
         }
-        if (kind == BlockKind.OakBeam)
-        {
-            // An isometric cube: its diamond top is centred where a log's hex top would be.
-            sb.Draw(_art.BeamBlock, new Vector2(c.X - 8, c.Y - Art.BeamTopH / 2 - (level + 1) * Art.LevelPx), color);
-            return;
-        }
+        // Logs and beams are the same hex block: bark and end grain, or planed wood.
+        bool beam = kind == BlockKind.OakBeam;
         const float edge = Art.LogH / 4f;   // side corners sit a quarter of the height below the centre
         float y = MathF.Round(c.Y + edge - (level + 1) * Art.LevelPx);
-        sb.Draw(_art.LogWallLeft, new Vector2(c.X - Art.LogW / 2, y), color);
-        sb.Draw(_art.LogWallRight, new Vector2(c.X, y), color);
-        sb.Draw(_art.LogTop, new Vector2(c.X - Art.LogW / 2, c.Y - Art.LogH / 2 - (level + 1) * Art.LevelPx), color);
+        sb.Draw(beam ? _art.BeamWallLeft : _art.LogWallLeft, new Vector2(c.X - Art.LogW / 2, y), color);
+        sb.Draw(beam ? _art.BeamWallRight : _art.LogWallRight, new Vector2(c.X, y), color);
+        sb.Draw(beam ? _art.BeamTop : _art.LogTop, new Vector2(c.X - Art.LogW / 2, c.Y - Art.LogH / 2 - (level + 1) * Art.LevelPx), color);
     }
 
     /// <summary>
@@ -422,9 +498,7 @@ public sealed class WorldRenderer
     {
         var c = Iso.HexCenter(p.Q, p.R) - new Vector2(0, (p.Level + 1) * Art.LevelPx);
         var block = _world.Edits.BlockAt(p.Q, p.R, p.Level);
-        if (block == BlockKind.OakBeam)
-            sb.Draw(_art.BeamOutline, new Vector2(c.X - 8, c.Y - Art.BeamTopH / 2), color * 0.9f);
-        else if (block != BlockKind.None)
+        if (block != BlockKind.None)
             sb.Draw(_art.LogOutline, new Vector2(c.X - Art.LogW / 2, c.Y - Art.LogH / 2), color * 0.9f);
         else
             sb.Draw(_art.TileOutline, new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2), color * 0.8f);
@@ -483,6 +557,7 @@ public sealed class WorldRenderer
         if (a.Player is { } p) DrawPlayer(sb, p, darkness);
         else if (a.Tree is { } t) DrawTree(sb, t, a.Depth);
         else if (a.Drop is { } drop) DrawDrop(sb, drop);
+        else if (a.Wall is { } wall) DrawWallPiece(sb, wall);
         else if (a.Sapling is { } sp)
         {
             var b = Iso.HexCenter(sp.X, sp.Y) - new Vector2(0, _tiles.NaturalHeight(sp.X, sp.Y) * Art.LevelPx);

@@ -245,8 +245,9 @@ public class ItemTests
     [Fact]
     public void OakLogsCraftIntoOakBeamsOneForOne()
     {
-        var recipe = Assert.Single(RecipeCatalog.UsedIn(ItemId.OakLog));
-        Assert.Empty(RecipeCatalog.UsedIn(ItemId.OakPlanks));
+        var recipe = RecipeCatalog.UsedIn(ItemId.OakLog).Single(x => x.Output.Id == ItemId.OakBeam);
+        Assert.Equal(new ItemStack(ItemId.OakPlanks, 4), RecipeCatalog.UsedIn(ItemId.OakLog).Single(x => x.Output.Id == ItemId.OakPlanks).Output);
+        Assert.Equal(new ItemStack(ItemId.OakWall, 1), Assert.Single(RecipeCatalog.UsedIn(ItemId.OakPlanks)).Output);
         Assert.Equal(new ItemStack(ItemId.OakBeam, 1), recipe.Output);
         Assert.Equal(new ItemStack(ItemId.OakPlanks, 4), Assert.Single(RecipeCatalog.UsedIn(ItemId.OakBeam)).Output);
         Assert.Same(recipe, RecipeCatalog.Get(recipe.Id));

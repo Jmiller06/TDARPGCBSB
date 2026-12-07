@@ -24,6 +24,10 @@ public enum EditKind : byte
     FillGround = 8,
     /// <summary>Someone hit the ground in hex (X, Y) with a tool (effect only, not stored). Peer is who.</summary>
     DigHit = 9,
+    /// <summary>A wall section from hex (X, Y) to its neighbour in direction Data (0 east, 1 north-east, 2 north-west), at Level.</summary>
+    PlaceWall = 10,
+    /// <summary>That wall section was taken down.</summary>
+    RemoveWall = 11,
 }
 
 /// <summary>Kinds of placeable block. Values are sent over the network: only append.</summary>
@@ -77,6 +81,33 @@ public sealed class WorldEdits
     readonly Dictionary<(int, int), double> _saplings = new();
     readonly HashSet<(int, int)> _grown = new();
     readonly Dictionary<(int, int), List<KeyValuePair<int, BlockKind>>> _blocks = new();   // sorted by level
+
+    /// <summary>
+    /// Wall sections, each running from a hex's centre to a neighbour's centre
+    /// at one level. Kept under the end that has the neighbour to its east,
+    /// north-east or north-west (directions 0 to 2), so each section has one home.
+    /// </summary>
+    readonly Dictionary<(int, int), List<(byte Dir, int Level)>> _walls = new();
+
+    /// <summary>The same section named from its home end: directions 3 to 5 are 0 to 2 seen from the other hex.</summary>
+    public static (int X, int Y, int Dir) WallHome(int x, int y, int dir) =>
+        dir < 3 ? (x, y, dir) : (x + Hex.Neighbors[dir].Dq, y + Hex.Neighbors[dir].Dr, dir - 3);
+
+    /// <summary>Is there a wall section from (x, y) toward neighbour <paramref name="dir"/> (0 to 5) at this level?</summary>
+    public bool HasWall(int x, int y, int dir, int level)
+    {
+        var (hx, hy, hd) = WallHome(x, y, dir);
+        return _walls.TryGetValue((hx, hy), out var l) && l.Contains(((byte)hd, level));
+    }
+
+    /// <summary>Wall sections whose home end is this hex: direction (0 to 2) and level.</summary>
+    public IReadOnlyList<(byte Dir, int Level)> WallsFrom(int x, int y) =>
+        _walls.TryGetValue((x, y), out var l) ? l : Array.Empty<(byte, int)>();
+
+    /// <summary>Every hex that is the home end of some wall section (for drawing ones out over the sky).</summary>
+    public IEnumerable<(int X, int Y)> WallHexes => _walls.Keys;
+
+    public int WallCount { get; private set; }
 
     /// <summary>How a column of ground differs from what the seed grew: cells dug off the top, then cells put back on.</summary>
     public sealed class ColumnEdit
@@ -168,6 +199,22 @@ public sealed class WorldEdits
                 if (col.Count == 0) _blocks.Remove(key);
                 break;
             }
+            case EditKind.PlaceWall:
+            {
+                if (op.Data > 2) return;
+                if (!_walls.TryGetValue(key, out var l)) _walls[key] = l = new();
+                if (l.Contains((op.Data, op.Level))) return;
+                l.Add((op.Data, op.Level));
+                WallCount++;
+                break;
+            }
+            case EditKind.RemoveWall:
+            {
+                if (!_walls.TryGetValue(key, out var l) || !l.Remove((op.Data, op.Level))) return;
+                if (l.Count == 0) _walls.Remove(key);
+                WallCount--;
+                break;
+            }
             case EditKind.DigGround:
             {
                 if (!_columns.TryGetValue(key, out var col)) _columns[key] = col = new();
@@ -206,6 +253,8 @@ public sealed class WorldEdits
             for (int i = 0; i < c.Dug; i++) ops.Add(new EditOp(EditKind.DigGround, x, y));
             foreach (var kind in c.Added) ops.Add(new EditOp(EditKind.FillGround, x, y, Data: (byte)kind));
         }
+        foreach (var ((x, y), l) in _walls)
+            foreach (var (dir, level) in l) ops.Add(new EditOp(EditKind.PlaceWall, x, y, Data: dir, Level: level));
         foreach (var ((x, y), col) in _blocks)
             foreach (var (level, b) in col) ops.Add(new EditOp(EditKind.PlaceBlock, x, y, Data: (byte)b, Level: level));
         return ops;

@@ -26,6 +26,8 @@ public static class RecipeCatalog
         new(4, new[] { new ItemStack(ItemId.SimpleAxe, 1), new ItemStack(ItemId.Fero, 5) }, new ItemStack(ItemId.FeroAxe, 1)),
         new(5, new[] { new ItemStack(ItemId.SimpleShovel, 1), new ItemStack(ItemId.Fero, 5) }, new ItemStack(ItemId.FeroShovel, 1)),
         new(6, new[] { new ItemStack(ItemId.SimplePickaxe, 1), new ItemStack(ItemId.Fero, 5) }, new ItemStack(ItemId.FeroPickaxe, 1)),
+        new(7, new[] { new ItemStack(ItemId.OakLog, 1) }, new ItemStack(ItemId.OakPlanks, 4)),
+        new(8, new[] { new ItemStack(ItemId.OakPlanks, 2) }, new ItemStack(ItemId.OakWall, 1)),
     };
 
     public static IReadOnlyList<Recipe> All => Recipes;

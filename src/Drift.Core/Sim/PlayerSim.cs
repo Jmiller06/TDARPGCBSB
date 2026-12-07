@@ -37,9 +37,9 @@ public static class PlayerSim
         // On your feet you step up onto anything up to a block higher; in the air only a small lip.
         float step = s.OnGround ? SimConfig.WalkStepUp : SimConfig.StepUp;
         float nx = s.X + mx * SimConfig.WalkSpeed * dt;
-        if (CanEnter(world, nx, s.Y, s.Z, step)) s.X = nx;
+        if (CanEnter(world, nx, s.Y, s.Z, step) && !world.WallBlocksMove(s.X, s.Y, nx, s.Y, s.Z, SimConfig.BodyRadius, SimConfig.BodyHeight)) s.X = nx;
         float ny = s.Y + my * SimConfig.WalkSpeed * dt;
-        if (CanEnter(world, s.X, ny, s.Z, step)) s.Y = ny;
+        if (CanEnter(world, s.X, ny, s.Z, step) && !world.WallBlocksMove(s.X, s.Y, s.X, ny, s.Z, SimConfig.BodyRadius, SimConfig.BodyHeight)) s.Y = ny;
 
         // Height: jump, fall, land, bump your head.
         int floor = world.FloorBelowAtPixel(s.X, s.Y, s.Z, step);

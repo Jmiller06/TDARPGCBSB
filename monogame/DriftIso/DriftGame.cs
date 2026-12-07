@@ -199,8 +199,31 @@ public sealed partial class DriftGame : Game
                 bool clickPressed = clickHeld && _prevMouse.LeftButton == ButtonState.Released;
                 if (_options.ClickEvery > 0 && _elapsed - _lastFakeClick >= _options.ClickEvery && _elapsed > 1.5)
                 { _lastFakeClick = _elapsed; clickPressed = clickHeld = true; _fakeClicks++; }
+                if (_renderer != null) _renderer.PickWalls = ItemCatalog.ToolOf(item) == ToolKind.Axe;
+                // Walls take two picks: the tile one starts in, then a tile in line with it.
+                bool walling = item == ItemId.OakWall && _session.MyInventory.Has(item);
+                _wallRun = null;
+                if (!walling || _session.World == null || _session.MyState is not { Mode: PlayerMode.Walking }) _wallStart = null;
+                else
+                {
+                    bool press = Pressed(keys, Keys.E) || clickPressed;
+                    if (IsActive && mouse.RightButton == ButtonState.Pressed) _wallStart = null;
+                    (int Q, int R, int Level)? hover = _placeTarget is { } hp ? ItemUse.WallCell(_session.World, hp) : null;
+                    if (_wallStart is not { } ws) { if (press && hover != null) _wallStart = hover; }
+                    else if (hover is { } h)
+                    {
+                        _wallRun = SnapLine(ws.Q, ws.R, h.Q, h.R);
+                        if (press && _wallRun is not { } run) _wallStart = null;   // the same tile again: never mind
+                        else if (press && ItemUse.WallProblem(_session.World, _session.MyState.Value, _session.MyInventory, ws.Q, ws.R, ws.Level, _wallRun!.Value.Dir, _wallRun.Value.Length) == null)
+                        {
+                            _session.PlaceWall(ws.Q, ws.R, ws.Level, _wallRun.Value.Dir, _wallRun.Value.Length);
+                            _wallStart = null;
+                            _wallRun = null;
+                        }
+                    }
+                }
                 // Blocks: one per press, so a held button doesn't build a tower by accident. Tools: keep going while held.
-                bool act = placing ? Pressed(keys, Keys.E) || clickPressed || _botWantsUse
+                bool act = walling ? false : placing ? Pressed(keys, Keys.E) || clickPressed || _botWantsUse
                                    : keys.IsKeyDown(Keys.E) || clickHeld || _botWantsUse;
                 if (act && item != ItemId.None)
                 {
@@ -251,6 +274,30 @@ public sealed partial class DriftGame : Game
     double _lastFakeClick;
     int _fakeClicks;
     Pick? _placeTarget;
+    /// <summary>Building a wall: the cell picked first, and where the mouse would run it to.</summary>
+    (int Q, int R, int Level)? _wallStart;
+    (int Dir, int Length)? _wallRun;
+    string _wallNote = "";
+
+    /// <summary>
+    /// The straight run from hex a that best matches pointing at hex b: the
+    /// nearest of the six directions, and how many steps along it. Null for the same hex.
+    /// </summary>
+    static (int Dir, int Length)? SnapLine(int aq, int ar, int bq, int br)
+    {
+        if (aq == bq && ar == br) return null;
+        var (ax, ay) = Hex.Center(aq, ar);
+        var (bx, by) = Hex.Center(bq, br);
+        int best = 0;
+        float bestDot = float.MinValue;
+        for (int i = 0; i < 6; i++)
+        {
+            var (nx, ny) = Hex.Center(Hex.Neighbors[i].Dq, Hex.Neighbors[i].Dr);
+            float dot = ((bx - ax) * nx + (by - ay) * ny) / (nx * nx + ny * ny);
+            if (dot > bestDot) { bestDot = dot; best = i; }
+        }
+        return (best, Math.Clamp((int)MathF.Round(bestDot), 1, ItemUse.MaxWallLength));
+    }
 
     /// <summary>The face under the mouse, among those within reach.</summary>
     Pick? HoveredFace(Point mouseView)
@@ -451,6 +498,34 @@ public sealed partial class DriftGame : Game
         _renderer.Target = AimTarget(session, world);
         if (_ui?.Toolbar.SelectedItem is { } held && held != ItemId.None && ItemCatalog.Get(held).Places is var gk && gk != BlockKind.None)
             _renderer.GhostKind = gk;
+        _renderer.GhostWall = null;
+        _renderer.Marker = null;
+        _wallNote = "";
+        if (_ui?.Toolbar.SelectedItem == ItemId.OakWall && session.MyInventory.Has(ItemId.OakWall) && session.MyState is { Mode: PlayerMode.Walking } ws)
+        {
+            Color good = new(140, 255, 140), bad = new(255, 110, 110);
+            if (_wallStart is { } from)
+            {
+                _renderer.Marker = (from.Q, from.R, from.Level, Color.White);
+                _wallNote = "Pick a second tile in line with the first. Right click cancels.";
+                if (_wallRun is { } run)
+                {
+                    string? problem = ItemUse.WallProblem(world, ws, session.MyInventory, from.Q, from.R, from.Level, run.Dir, run.Length);
+                    int cost = ItemUse.WallCost(world, from.Q, from.R, from.Level, run.Dir, run.Length);
+                    _renderer.GhostWall = (from.Q, from.R, from.Level, run.Dir, run.Length, problem == null ? good : bad);
+                    _wallNote = problem ?? $"Click to build: uses {cost} Oak Wall{(cost == 1 ? "" : "s")}. Right click cancels.";
+                }
+            }
+            else
+            {
+                _wallNote = "Oak Wall: pick the tile it starts in.";
+                if (_placeTarget is { } hp)
+                {
+                    var cell = ItemUse.WallCell(world, hp);
+                    _renderer.Marker = (cell.Q, cell.R, cell.Level, good);
+                }
+            }
+        }
 
         float brightness = session.Clock.SkyBrightness;
         float darkness = 1f - brightness;
@@ -502,6 +577,7 @@ public sealed partial class DriftGame : Game
         if (_ui == null || session.MyState is not { Mode: PlayerMode.Walking } s) return null;
         var item = _ui.Toolbar.SelectedItem;
         bool placing = item != ItemId.None && ItemCatalog.Get(item).Places != BlockKind.None;
+        if (item == ItemId.OakWall && session.MyInventory.Has(item)) return null;   // walls show their own marker and ghost
         if (_placeTarget is { } pt)
         {
             bool has = session.MyInventory.Has(item);
@@ -567,6 +643,12 @@ public sealed partial class DriftGame : Game
         }
         string help = session.IsHost ? "E/click use  Space jump  I items  T time  Z zoom  Esc menu" : "E/click use  Space jump  I items  Z zoom  Esc menu";
         _font.Draw(_sb, help, new Vector2(WorldRenderer.ViewW - _font.Measure(help) - 4, 3), Color.White * 0.6f);
+        if (_wallNote.Length > 0 && _ui is not { Open: true })
+        {
+            int nw = _font.Measure(_wallNote);
+            _sb.Draw(_art.Pixel, new Rectangle((WorldRenderer.ViewW - nw) / 2 - 4, 294, nw + 8, 11), new Color(0, 0, 0, 120));
+            _font.Draw(_sb, _wallNote, new Vector2((WorldRenderer.ViewW - nw) / 2, 296), Color.White);
+        }
         _ui?.Draw(_sb, session.MyInventory);
         _sb.End();
     }

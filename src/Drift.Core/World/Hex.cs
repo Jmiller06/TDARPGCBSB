@@ -45,6 +45,21 @@ public static class Hex
         return (q, r);
     }
 
+    /// <summary>
+    /// Is b in a straight line from a along one of the grid's three axes? If so,
+    /// which neighbour direction (index into Neighbors) leads there, and how many steps.
+    /// </summary>
+    public static bool TryLine(int aq, int ar, int bq, int br, out int dir, out int length)
+    {
+        int dq = bq - aq, dr = br - ar;
+        dir = -1;
+        length = Distance(aq, ar, bq, br);
+        if (length == 0 || !(dq == 0 || dr == 0 || dq == -dr)) return false;
+        var step = (Math.Sign(dq), Math.Sign(dr));
+        dir = Array.IndexOf(Neighbors, step);
+        return dir >= 0;
+    }
+
     /// <summary>Steps between two hexes.</summary>
     public static int Distance(int q1, int r1, int q2, int r2)
     {
