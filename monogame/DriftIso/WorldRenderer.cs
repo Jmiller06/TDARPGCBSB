@@ -69,8 +69,17 @@ public sealed class WorldRenderer
     /// <summary>Ground cells drawn see-through this frame, and the columns that have any.</summary>
     readonly HashSet<(int, int, int)> _ghost = new();
     readonly HashSet<(int, int)> _ghostCols = new();
-    /// <summary>How see-through a ghosted cell is.</summary>
-    const float GhostAlpha = 0.10f;
+    /// <summary>
+    /// How much shows of a see-through cell: the ones right against the space
+    /// you're in (its near wall and roof) enough to tell what they are, the
+    /// rest of what's in the way only faintly.
+    /// </summary>
+    const float ShellAlpha = 0.28f, GhostAlpha = 0.10f;
+    /// <summary>See-through cells that touch the open space around the player.</summary>
+    readonly HashSet<(int, int, int)> _shell = new();
+    readonly HashSet<(int, int, int)> _caveShell = new();
+    /// <summary>Shell cells that are only roof (over the space, not beside it): just their tops are drawn, so they don't veil the far wall.</summary>
+    readonly HashSet<(int, int, int)> _roofOnly = new();
     /// <summary>What shows where a ghosted cell is cut away from solid ground behind or under it.</summary>
     static readonly Color CutColor = new(9, 9, 13);
 
@@ -88,6 +97,7 @@ public sealed class WorldRenderer
     {
         _ghost.Clear();
         _ghostCols.Clear();
+        _shell.Clear();
         // Everyone else: just enough to see them where they stand.
         foreach (var other in players)
             if (other.State.Mode == PlayerMode.Walking) Uncover(other.WorldPos.X, other.WorldPos.Y, other.State.Z);
@@ -104,7 +114,15 @@ public sealed class WorldRenderer
             FindCave(pq, pr, zi);
         }
         foreach (var (q, r, level) in _cave) Add(q, r, level);
+        foreach (var cell in _caveShell) _shell.Add(cell);
         Uncover(v.X, v.Y, v.Z);
+        // Out of any cave (a pit, behind a cliff): what's see-through right beside or over them counts too.
+        for (int i = -1; i < 6; i++)
+            for (int level = zi; level <= zi + 2; level++)
+            {
+                var cell = (pq + (i < 0 ? 0 : Hex.Neighbors[i].Dq), pr + (i < 0 ? 0 : Hex.Neighbors[i].Dr), level);
+                if (_ghost.Contains(cell)) _shell.Add(cell);
+            }
     }
 
     (int, int, int, int) _caveKey = (int.MinValue, 0, 0, 0);
@@ -133,6 +151,7 @@ public sealed class WorldRenderer
     void FindCave(int pq, int pr, int zi)
     {
         _cave.Clear();
+        _caveShell.Clear();
         _caveSeen.Clear();
         _caveQueue.Clear();
         void Visit(int q, int r, int level)
@@ -167,6 +186,22 @@ public sealed class WorldRenderer
                         if (_tiles.GroundAt(col, cq, r + d, l)) _cave.Add((cq, r + d, l));
                 }
             }
+        }
+
+        // The hiding cells that touch the space itself: its near walls and its roof.
+        foreach (var (q, r, level) in _caveSeen)
+        {
+            foreach (var (dq, dr) in Hex.Neighbors)
+                if (_cave.Contains((q + dq, r + dr, level))) _caveShell.Add((q + dq, r + dr, level));
+            if (_cave.Contains((q, r, level + 1))) _caveShell.Add((q, r, level + 1));
+        }
+        _roofOnly.Clear();
+        foreach (var (q, r, level) in _caveShell)
+        {
+            bool beside = false;
+            foreach (var (dq, dr) in Hex.Neighbors)
+                if (_caveSeen.Contains((q + dq, r + dr, level))) { beside = true; break; }
+            if (!beside) _roofOnly.Add((q, r, level));
         }
     }
 
@@ -218,7 +253,7 @@ public sealed class WorldRenderer
     Matrix CameraMatrix(float parallax = 1f)
     {
         var cam = Camera * parallax;
-        if (Zoom == 1f) cam = new Vector2(MathF.Round(cam.X), MathF.Round(cam.Y)); // keep pixels crisp
+        if (Zoom >= 1f) cam = new Vector2(MathF.Round(cam.X * Zoom) / Zoom, MathF.Round(cam.Y * Zoom) / Zoom); // keep pixels crisp
         return Matrix.CreateTranslation(-cam.X, -cam.Y, 0) * Matrix.CreateScale(Zoom, Zoom, 1) * Matrix.CreateTranslation(ViewW / 2f, ViewH / 2f, 0);
     }
 
@@ -580,15 +615,22 @@ public sealed class WorldRenderer
                 while (bi < blocks.Count && blocks[bi].Key < level) Block(bi++);
                 if (!_tiles.GroundAt(col, tx, ty, level)) continue;
                 bool ghost = ghosts && _ghost.Contains((tx, ty, level));
+                bool shell = ghost && _shell.Contains((tx, ty, level));
                 // What shows of each face: 0 nothing, 1 the face itself, 2 a black cut where a see-through cell was against it.
-                int Face(TerrainCache.ColInfo n, int nq, int nr, int nl) =>
-                    !_tiles.GroundAt(n, nq, nr, nl) ? 1 : !ghost && ghosts && _ghost.Contains((nq, nr, nl)) ? 2 : 0;
+                // A cell against the player's space shows its faces even where fainter see-through cells are in front of it.
+                int Face(TerrainCache.ColInfo n, int nq, int nr, int nl)
+                {
+                    if (!_tiles.GroundAt(n, nq, nr, nl)) return 1;
+                    if (!ghosts || !_ghost.Contains((nq, nr, nl))) return 0;
+                    return !ghost ? 2 : shell && !_shell.Contains((nq, nr, nl)) ? 1 : 0;
+                }
                 int fl = Face(left, lq, lr, level), fr = Face(right, rq, rr, level), ft = Face(col, tx, ty, level + 1);
+                if (shell && _roofOnly.Contains((tx, ty, level))) fl = fr = 0;
                 if ((fl | fr | ft) == 0) continue;
 
                 var kind = _world.CellKind(tx, ty, level);
                 var tint = Tint(level + 1);
-                if (ghost) tint *= GhostAlpha;
+                if (ghost) tint *= shell ? ShellAlpha : GhostAlpha;
                 // A tool just hit it: it jolts down a pixel.
                 float jolt = GroundHitUntil != null && GroundHitUntil.TryGetValue((tx, ty, level), out var until) && Now < until ? 1f : 0f;
                 float wallY = c.Y + 5 - (level + 1) * Art.LevelPx + jolt;

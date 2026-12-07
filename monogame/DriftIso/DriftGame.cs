@@ -172,7 +172,8 @@ public sealed partial class DriftGame : Game
             else
             {
                 if (Pressed(keys, Keys.F3)) _debug = !_debug;
-                if (Pressed(keys, Keys.Z)) _zoom = _zoom < 1f ? 1f : 0.5f;
+                // Z steps through three zoom levels: normal, close (twice the size), far (half).
+                if (Pressed(keys, Keys.Z)) _zoom = _zoom < 1f ? 1f : _zoom < 2f ? 2f : 0.5f;
                 var m = _options.FakeMouse is { } fm ? new Point(fm[Math.Min(_fakeClicks, fm.Count - 1)].X, fm[Math.Min(_fakeClicks, fm.Count - 1)].Y) : WindowToView(mouse.Position);
                 ui.Update(_session.MyInventory, k => Pressed(keys, k), IsActive ? mouse : _prevMouse, _prevMouse, m);
 
