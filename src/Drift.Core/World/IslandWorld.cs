@@ -233,6 +233,45 @@ public sealed class IslandWorld
     /// </summary>
     public bool IsSolid(int x, int y, int level) => GroundAt(x, y, level) || Edits.BlockAt(x, y, level).IsSolid();
 
+    /// <summary>World pixels that count as one level of height when measuring a line through the air.</summary>
+    const float LevelSpan = 15f;
+
+    /// <summary>
+    /// Is the straight line between two points (world pixels, heights in levels)
+    /// free of ground? Logs and beams are thin posts and don't count.
+    /// </summary>
+    public bool ClearLine(float x0, float y0, float z0, float x1, float y1, float z1)
+    {
+        float dx = x1 - x0, dy = y1 - y0, dz = (z1 - z0) * LevelSpan;
+        int steps = (int)MathF.Ceiling(MathF.Sqrt(dx * dx + dy * dy + dz * dz) / 2f);
+        for (int i = 1; i < steps; i++)
+        {
+            float t = i / (float)steps;
+            var (q, r) = Hex.FromPixel(x0 + dx * t, y0 + dy * t);
+            if (GroundAt(q, r, (int)MathF.Floor(z0 + (z1 - z0) * t))) return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Can an eye at this point see the cell: is there a clear line to just
+    /// outside any of its eight faces (six sides, top, bottom) that is open?
+    /// </summary>
+    public bool CanSeeCell(float ex, float ey, float ez, int q, int r, int level)
+    {
+        var (cx, cy) = Hex.Center(q, r);
+        if (!GroundAt(q, r, level + 1) && ClearLine(ex, ey, ez, cx, cy, level + 1.1f)) return true;
+        if (!GroundAt(q, r, level - 1) && ClearLine(ex, ey, ez, cx, cy, level - 0.1f)) return true;
+        foreach (var (dq, dr) in Hex.Neighbors)
+        {
+            if (GroundAt(q + dq, r + dr, level)) continue;
+            var (nx, ny) = Hex.Center(dq, dr);
+            const float Out = 0.5f + 1.5f / Hex.Width;   // just past the shared side
+            if (ClearLine(ex, ey, ez, cx + nx * Out, cy + ny * Out, level + 0.5f)) return true;
+        }
+        return false;
+    }
+
     /// <summary>The top of the highest cell of ground in a column that is no higher than <paramref name="limit"/>, or NoGround.</summary>
     int GroundFloor(int q, int r, float limit)
     {

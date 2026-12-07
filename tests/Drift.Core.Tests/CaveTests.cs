@@ -198,4 +198,34 @@ public class CaveTests
         Assert.Equal(SimConfig.MaxHealth, s.Health);
         Assert.Equal(world.SpawnTile, Hex.FromPixel(s.X, s.Y));
     }
+
+    [Fact]
+    public void YouSeeTheWallsOfYourTunnelButNotWhatIsBehindThem()
+    {
+        var world = new IslandWorld(42);
+        var (q, r) = world.SpawnTile;
+        // A pocket two cells tall, well under the surface, in solid ground.
+        int level = world.NaturalHeight(q, r) - 4;
+        Assert.True(world.GroundBottom(q, r) < level - 1);
+        world.Edits.Apply(new EditOp(EditKind.DigGround, q, r, Level: level));
+        world.Edits.Apply(new EditOp(EditKind.DigGround, q, r, Level: level + 1));
+        var (x, y) = Hex.Center(q, r);
+        float eye = level + 1.2f;
+
+        // The floor, the roof and every wall of the pocket are in sight.
+        Assert.True(world.CanSeeCell(x, y, eye, q, r, level - 1));
+        Assert.True(world.CanSeeCell(x, y, eye, q, r, level + 2));
+        foreach (var (dq, dr) in Hex.Neighbors)
+        {
+            Assert.True(world.GroundAt(q + dq, r + dr, level));
+            Assert.True(world.CanSeeCell(x, y, eye, q + dq, r + dr, level));
+            // The cell behind each wall, and the surface overhead, are not.
+            Assert.False(world.CanSeeCell(x, y, eye, q + dq * 2, r + dr * 2, level));
+        }
+        Assert.False(world.CanSeeCell(x, y, eye, q + 1, r, world.NaturalHeight(q + 1, r) - 1));
+
+        // Open the wall to the south: now the cell beyond it shows.
+        world.Edits.Apply(new EditOp(EditKind.DigGround, q, r + 1, Level: level));
+        Assert.True(world.CanSeeCell(x, y, eye, q, r + 2, level));
+    }
 }

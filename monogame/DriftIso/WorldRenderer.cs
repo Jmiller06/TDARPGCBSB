@@ -54,6 +54,18 @@ public sealed class WorldRenderer
     /// <summary>The tile the local player is aiming at, outlined in this colour.</summary>
     /// <summary>The selected face, outlined; with Ghost, a see-through log shows where a block would go.</summary>
     public (Pick Pick, Color Color, bool Ghost)? Target;
+    /// <summary>With Target: also outline the whole block it belongs to (in yellow), as for a face under the mouse.</summary>
+    public bool TargetBlock;
+    /// <summary>
+    /// Is the local player underground this frame (under a roof, or with ground between them
+    /// and the camera)? Then the lens is on, and only what they can see should be selectable.
+    /// </summary>
+    public bool Underground { get; private set; }
+    static readonly Color BlockYellow = new(255, 226, 60);
+    /// <summary>How strongly the black rim around each level patch of ground is drawn.</summary>
+    const float RimAlpha = 0.8f;
+    /// <summary>How much shows of a see-through cell while it is the one selected.</summary>
+    const float HotAlpha = 0.5f;
     /// <summary>Which block the ghost preview shows.</summary>
     public BlockKind GhostKind = BlockKind.OakLog;
     readonly List<Vector2> _lights = new();
@@ -99,6 +111,7 @@ public sealed class WorldRenderer
         _ghost.Clear();
         _ghostCols.Clear();
         _shell.Clear();
+        Underground = false;
         // Everyone else: just enough to see them where they stand.
         foreach (var other in players)
             if (other.State.Mode == PlayerMode.Walking) Uncover(other.WorldPos.X, other.WorldPos.Y, other.State.Z);
@@ -117,7 +130,8 @@ public sealed class WorldRenderer
         foreach (var (q, r, level) in _cave) Add(q, r, level);
         foreach (var cell in _caveShell) _shell.Add(cell);
         // Underground (under a roof, or with ground between them and the camera): a lens around them as well.
-        if (Uncover(v.X, v.Y, v.Z) || Roofed(pq, pr, zi)) Lens(v.X, v.Y, Iso.HalfRowOf(pq, pr), zi);
+        Underground = Uncover(v.X, v.Y, v.Z) || Roofed(pq, pr, zi);
+        if (Underground) Lens(v.X, v.Y, Iso.HalfRowOf(pq, pr), zi);
         // Out of any cave (a pit, behind a cliff): what's see-through right beside or over them counts too.
         for (int i = -1; i < 6; i++)
             for (int level = zi; level <= zi + 2; level++)
@@ -428,7 +442,6 @@ public sealed class WorldRenderer
                 }
                 if (Target is { Pick.IsWall: false } tg)
                 {
-                    if (tg.Pick.Q == tx && tg.Pick.R == ty) DrawOutline(sb, tg.Pick, tg.Color);
                     var (gq, gr, gl) = tg.Pick.PlaceCell;
                     if (tg.Ghost && gq == tx && gr == ty) DrawLog(sb, Iso.HexCenter(tx, ty), gl, tg.Color * 0.55f, GhostKind);
                 }
@@ -436,6 +449,8 @@ public sealed class WorldRenderer
             while (next < _actors.Count && _actors[next].Slot <= d) DrawActor(sb, _actors[next++], darkness);
         }
         while (next < _actors.Count) DrawActor(sb, _actors[next++], darkness);
+        // The selection goes over everything, so it's never lost behind what stands in front.
+        if (Target is { Pick.IsWall: false } sel) DrawOutline(sb, sel.Pick, sel.Color);
         sb.End();
 
         // Names on top of everything, so they're readable behind cliffs and trees.
@@ -672,6 +687,8 @@ public sealed class WorldRenderer
             int variant = (int)(Hash.Mix(_world.Seed, tx, ty, 5) % Art.TileVariants);
             int genBottom = _world.Gen(tx, ty) is { Ground: true } g ? g.Bottom : int.MinValue;
             const int W = Iso.HexW, WallH = Iso.HexW / 4 + Art.LevelPx;
+            // The cell the selection is on: if it's see-through, it shows more solidly while selected.
+            int hotLevel = Target is { Pick: { IsWall: false } hp } && hp.Q == tx && hp.R == ty ? hp.Level : int.MinValue;
 
             for (int level = col.Lo; level < col.Hi; level++)
             {
@@ -679,21 +696,23 @@ public sealed class WorldRenderer
                 if (!_tiles.GroundAt(col, tx, ty, level)) continue;
                 bool ghost = ghosts && _ghost.Contains((tx, ty, level));
                 bool shell = ghost && _shell.Contains((tx, ty, level));
+                bool hot = ghost && level == hotLevel;
                 // What shows of each face: 0 nothing, 1 the face itself, 2 a black cut where a see-through cell was against it.
                 // A cell against the player's space shows its faces even where fainter see-through cells are in front of it.
                 int Face(TerrainCache.ColInfo n, int nq, int nr, int nl)
                 {
                     if (!_tiles.GroundAt(n, nq, nr, nl)) return 1;
                     if (!ghosts || !_ghost.Contains((nq, nr, nl))) return 0;
-                    return !ghost ? 2 : shell && !_shell.Contains((nq, nr, nl)) ? 1 : 0;
+                    return !ghost ? 2 : hot || shell && !_shell.Contains((nq, nr, nl)) ? 1 : 0;
                 }
                 int fl = Face(left, lq, lr, level), fm = Face(mid, mq, mr, level), fr = Face(right, rq, rr, level), ft = Face(col, tx, ty, level + 1);
-                if (shell && _roofOnly.Contains((tx, ty, level))) fl = fm = fr = 0;
+                if (shell && !hot && _roofOnly.Contains((tx, ty, level))) fl = fm = fr = 0;
                 if ((fl | fm | fr | ft) == 0) continue;
 
                 var kind = _world.CellKind(tx, ty, level);
                 var tint = Tint(level + 1);
-                if (ghost) tint *= shell ? ShellAlpha : GhostAlpha;
+                float fade = !ghost ? 1f : hot ? HotAlpha : shell ? ShellAlpha : GhostAlpha;
+                tint *= fade;
                 // A tool just hit it: it jolts down a pixel.
                 float jolt = GroundHitUntil != null && GroundHitUntil.TryGetValue((tx, ty, level), out var until) && Now < until ? 1f : 0f;
                 var wallAt = new Vector2(c.X - W / 2, c.Y - (level + 1) * Art.LevelPx + jolt);
@@ -718,7 +737,20 @@ public sealed class WorldRenderer
                     }
                 }
                 if (ft != 0)
-                    sb.Draw(_art.Tops[(int)kind, variant], new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - (level + 1) * Art.LevelPx + jolt), ft == 2 ? CutColor : tint);
+                {
+                    var topAt = new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - (level + 1) * Art.LevelPx + jolt);
+                    sb.Draw(_art.Tops[(int)kind, variant], topAt, ft == 2 ? CutColor : tint);
+                    // A thin black rim wherever the surface stops: next door there's no ground at this
+                    // level, or more ground on top of it. A level patch of hexes ends up with one outline.
+                    if (ft == 1)
+                        for (int side = 0; side < 6; side++)
+                        {
+                            int nq = tx + Hex.Neighbors[side].Dq, nr = ty + Hex.Neighbors[side].Dr;
+                            var n = side == Hex.SouthWest ? left : side == Hex.South ? mid : side == Hex.SouthEast ? right : _tiles.Span(nq, nr);
+                            if (_tiles.GroundAt(n, nq, nr, level) && !_tiles.GroundAt(n, nq, nr, level + 1)) continue;
+                            sb.Draw(_art.TopEdges[side], topAt, Color.Black * (RimAlpha * fade));
+                        }
+                }
                 if (kind == TileKind.IncendiumOre && !ghost && (fl == 1 || fm == 1 || fr == 1 || ft == 1))
                     _glows.Add(WorldToView(new Vector2(c.X, c.Y - (level + 0.5f) * Art.LevelPx)));
             }
@@ -789,16 +821,22 @@ public sealed class WorldRenderer
     {
         var c = Iso.HexCenter(p.Q, p.R) - new Vector2(0, (p.Level + 1) * Art.LevelPx);
         bool block = _world.Edits.BlockAt(p.Q, p.R, p.Level) != BlockKind.None;
+        if (TargetBlock)
+        {
+            // The whole block in yellow, under the face's own border.
+            if (block) sb.Draw(_art.LogBlockOutline, new Vector2(c.X - Art.LogW / 2, c.Y - Art.LogH / 2), BlockYellow);
+            else sb.Draw(_art.BlockOutline, new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2), BlockYellow);
+        }
         // The three sides that face the camera, as the wall textures number them.
         int face = p.Side == Hex.SouthWest ? 0 : p.Side == Hex.South ? 1 : p.Side == Hex.SouthEast ? 2 : -1;
         if (block && face >= 0)
-            sb.Draw(_art.LogFaceOutlines[face], new Vector2(c.X - Art.LogW / 2, c.Y), color * 0.9f);
+            sb.Draw(_art.LogFaceOutlines[face], new Vector2(c.X - Art.LogW / 2, c.Y), color);
         else if (block)
-            sb.Draw(_art.LogOutline, new Vector2(c.X - Art.LogW / 2, c.Y - Art.LogH / 2), color * 0.9f);
+            sb.Draw(_art.LogOutline, new Vector2(c.X - Art.LogW / 2, c.Y - Art.LogH / 2), color);
         else if (face >= 0)
-            sb.Draw(_art.FaceOutlines[face], new Vector2(c.X - Iso.HexW / 2, c.Y), color * 0.9f);
+            sb.Draw(_art.FaceOutlines[face], new Vector2(c.X - Iso.HexW / 2, c.Y), color);
         else
-            sb.Draw(_art.TileOutline, new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2), color * 0.8f);
+            sb.Draw(_art.TileOutline, new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2), color);
     }
 
     static readonly Color[] Palette =
@@ -875,7 +913,10 @@ public sealed class WorldRenderer
         // See-through when the canopy hides someone standing behind it.
         var rect = new Rectangle((int)pos.X - tex.Width / 2, (int)pos.Y - tex.Height + 2, tex.Width, tex.Height - 4);
         float alpha = 1f;
-        foreach (var (ps, pd, _, _) in _playerScreens)
+        // Standing on ground that's been cut away to show what's under it: fade with it.
+        int under = _tiles.NaturalHeight(t.TileX, t.TileY) - 1;
+        if (_ghost.Contains((t.TileX, t.TileY, under))) alpha = _shell.Contains((t.TileX, t.TileY, under)) ? ShellAlpha : GhostAlpha;
+        else foreach (var (ps, pd, _, _) in _playerScreens)
         {
             if (pd >= depth) continue; // they're in front
             if (rect.Contains((int)ps.X, (int)ps.Y - 10)) { alpha = 0.45f; break; }

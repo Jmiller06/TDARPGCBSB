@@ -307,8 +307,12 @@ public sealed partial class DriftGame : Game
         // Ground between you and the camera is see-through and the mouse goes past it; Shift picks it instead.
         var keys = Keyboard.GetState();
         bool shift = keys.IsKeyDown(Keys.LeftShift) || keys.IsKeyDown(Keys.RightShift);
-        var pick = _renderer.PickFace(mouseView.ToVector2(), Nearby(s), p => ItemUse.InReach(world, s, p), shift);
-        _ghostUnderMouse = !shift && _renderer.PickFace(mouseView.ToVector2(), Nearby(s), p => ItemUse.InReach(world, s, p), true) is { IsWall: false } g
+        // Underground you can only pick what you could see from where you stand: nothing through solid rock.
+        bool sightOnly = _renderer.Underground;
+        const float Eye = 1.2f;
+        bool Ok(Pick p) => ItemUse.InReach(world, s, p) && (!sightOnly || p.IsWall || world.CanSeeCell(s.X, s.Y, s.Z + Eye, p.Q, p.R, p.Level));
+        var pick = _renderer.PickFace(mouseView.ToVector2(), Nearby(s), Ok, shift);
+        _ghostUnderMouse = !shift && _renderer.PickFace(mouseView.ToVector2(), Nearby(s), Ok, true) is { IsWall: false } g
             && _renderer.IsGhost(g.Q, g.R, g.Level);
         return pick;
     }
@@ -506,6 +510,8 @@ public sealed partial class DriftGame : Game
         _renderer.GroundHitUntil = session.GroundHitUntil;
         _renderer.Now = session.Now;
         _renderer.Target = AimTarget(session, world);
+        // A face under the mouse: its border in green, the block it belongs to in yellow.
+        _renderer.TargetBlock = _placeTarget != null && _renderer.Target is { } shown && shown.Pick == _placeTarget;
         _renderer.Viewer = session.MyState is { Mode: PlayerMode.Walking } me ? (me.X, me.Y, me.Z) : null;
         // Full brightness follows you down, so the ground around you keeps its steps of shade underground.
         float shadeTarget = 2f + MathF.Min(0f, session.FocusZ);
@@ -598,9 +604,11 @@ public sealed partial class DriftGame : Game
         if (_placeTarget is { } pt)
         {
             bool has = session.MyInventory.Has(item);
-            if (WouldActHere(item, pt)) return (pt, new Color(140, 255, 140), placing);
+            var brightGreen = new Color(70, 255, 70);
+            if (WouldActHere(item, pt)) return (pt, brightGreen, placing);
+            // Something to place that can't go here shows red; otherwise the face is simply marked.
             bool puts = item != ItemId.None && ItemCatalog.Get(item).IsPlaceable;
-            return (pt, puts && has ? new Color(255, 110, 110) : new Color(255, 255, 255, 160), false);
+            return (pt, puts && has ? new Color(255, 110, 110) : brightGreen, false);
         }
         switch (item)
         {
