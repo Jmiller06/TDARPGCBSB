@@ -1,0 +1,218 @@
+using System.Collections.Generic;
+using System.Linq;
+using Drift.Core.Items;
+using Drift.Core.Save;
+using Drift.Core.Sim;
+using Drift.Core.World;
+using Xunit;
+
+namespace Drift.Core.Tests;
+
+public class TerrainTests
+{
+    static IEnumerable<(int Q, int R)> StartIslandHexes(IslandWorld world)
+    {
+        var (sq, sr) = world.SpawnTile;
+        for (int r = sr - 30; r <= sr + 30; r++)
+            for (int q = sq - 30; q <= sq + 30; q++)
+                if (world.IsGround(q, r)) yield return (q, r);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(42)]
+    [InlineData(98765)]
+    public void EveryColumnIsSoilOverStoneOverAetherroot(int seed)
+    {
+        var world = new IslandWorld(seed);
+        var depths = new HashSet<int>();
+        int stone = 0, fero = 0, incendium = 0;
+        foreach (var (q, r) in StartIslandHexes(world))
+        {
+            int top = world.NaturalHeight(q, r), bottom = world.GroundBottom(q, r);
+            depths.Add(bottom);
+            Assert.InRange(-bottom, IslandWorld.MinDepth, IslandWorld.MaxDepth);
+            Assert.Equal(TileKind.Aetherroot, world.CellKind(q, r, bottom));
+            Assert.Equal(TileKind.Sky, world.CellKind(q, r, bottom - 1));
+            Assert.Equal(TileKind.Sky, world.CellKind(q, r, top));
+            Assert.False(world.IsSolid(q, r, bottom - 1));
+
+            // Going down: never soil again once you've hit rock, and Aetherroot only at the very bottom.
+            bool rock = false;
+            for (int level = top - 1; level > bottom; level--)
+            {
+                var kind = world.CellKind(q, r, level);
+                Assert.NotEqual(TileKind.Aetherroot, kind);
+                if (kind.IsRock()) rock = true;
+                else Assert.False(rock, $"soil under rock at {q},{r},{level}");
+                if (kind == TileKind.Stone) stone++;
+                if (kind == TileKind.FeroOre) fero++;
+                if (kind == TileKind.IncendiumOre) incendium++;
+            }
+        }
+        Assert.True(depths.Count >= 4, "the underside should be uneven");
+        Assert.True(stone > 200 && fero > 10 && incendium > 5, $"stone {stone}, fero {fero}, incendium {incendium}");
+        Assert.True(fero > incendium);
+    }
+
+    static (IslandWorld World, PlayerState S, int Q, int R) OnDeepGrass()
+    {
+        var world = new IslandWorld(42);
+        // Two hexes west of the spawn point, facing east: the hex in front is deep grass.
+        var (q, r) = world.SpawnTile;
+        q -= 2;
+        var (x, y) = Hex.Center(q, r);
+        Assert.True(world.GetTile(q + 1, r).IsGrass());
+        Assert.True(world.GroundBottom(q + 1, r) <= -6);
+        return (world, PlayerState.SpawnAt(x, y), q + 1, r);
+    }
+
+    static UseOutcome Hit(IslandWorld world, ItemId tool, PlayerState s, int q, int r) =>
+        ItemUse.UseAt(world, tool, s, Inventory.Starter(), new Pick(q, r, world.NaturalHeight(q, r) - 1), 0, 1, new[] { s }, new List<EditOp>()).Outcome;
+
+    [Fact]
+    public void ShovelDigsSoilPickaxeDigsStoneNothingDigsAetherroot()
+    {
+        var (world, s, q, r) = OnDeepGrass();
+        int bottom = world.GroundBottom(q, r);
+        var got = new List<ItemId>();
+        s.Z = 0;
+
+        for (int guard = 0; guard < 200 && world.NaturalHeight(q, r) - 1 > bottom; guard++)
+        {
+            int top = world.NaturalHeight(q, r);
+            var kind = world.CellKind(q, r, top - 1);
+            var right = kind.IsSoil() ? ItemId.SimpleShovel : ItemId.SimplePickaxe;
+            var wrong = kind.IsSoil() ? ItemId.SimplePickaxe : ItemId.SimpleShovel;
+            s.Z = top;   // stand level with it so it stays in reach
+            Assert.False(ItemUse.WouldActAt(world, wrong, s, new Pick(q, r, top - 1), new[] { s }));
+            Assert.Equal(UseOutcome.Nothing, Hit(world, wrong, s, q, r));
+            Assert.Equal(UseOutcome.Nothing, Hit(world, ItemId.SimpleAxe, s, q, r));
+
+            int hits = ItemUse.HitsToDig(kind);
+            for (int i = 1; i < hits; i++) Assert.Equal(UseOutcome.DugHit, Hit(world, right, s, q, r));
+            Assert.Equal(top, world.NaturalHeight(q, r));
+            Assert.Equal(UseOutcome.Dug, Hit(world, right, s, q, r));
+            Assert.Equal(top - 1, world.NaturalHeight(q, r));
+
+            // It drops as its block; ore adds 1 to 3 chunks.
+            var drops = world.Drops.All.Select(d => d.Item).ToList();
+            world.Drops.Decode(new Drops().Encode());
+            Assert.Contains(ItemCatalog.ItemFor(kind), drops);
+            if (ItemCatalog.OreIn(kind) is var ore && ore != ItemId.None) Assert.InRange(drops.Count(d => d == ore), 1, 3);
+            else Assert.Single(drops);
+            got.AddRange(drops);
+        }
+
+        // Down to the Aetherroot, which nothing breaks.
+        Assert.Equal(TileKind.Aetherroot, world.GetTile(q, r));
+        s.Z = world.NaturalHeight(q, r);
+        foreach (var tool in new[] { ItemId.SimpleShovel, ItemId.SimplePickaxe, ItemId.FeroPickaxe, ItemId.SimpleAxe })
+            Assert.Equal(UseOutcome.Nothing, Hit(world, tool, s, q, r));
+        Assert.Equal(ItemId.GrassBlock, got[0]);
+        Assert.Contains(ItemId.DirtBlock, got);
+        Assert.Contains(ItemId.StoneBlock, got);
+    }
+
+    [Fact]
+    public void DugBlocksGoBackOnTheGroundAndSurviveASave()
+    {
+        var (world, s, q, r) = OnDeepGrass();
+        for (int i = 0; i < SimConfig.SoilHits; i++) Hit(world, ItemId.SimpleShovel, s, q, r);
+        Assert.Equal(-1, world.NaturalHeight(q, r));
+        Assert.Equal(TileKind.Dirt, world.GetTile(q, r));
+
+        var inv = Inventory.Starter();
+        inv.Add(ItemId.StoneBlock, 2);
+        var edits = new List<EditOp>();
+        var players = new[] { s };
+        // Onto the bottom of the hole, then one more on top of that.
+        Assert.Equal(UseOutcome.Filled, ItemUse.UseAt(world, ItemId.StoneBlock, s, inv, new Pick(q, r, -2), 0, 1, players, edits).Outcome);
+        Assert.Equal(UseOutcome.Filled, ItemUse.UseAt(world, ItemId.StoneBlock, s, inv, new Pick(q, r, -1), 0, 1, players, edits).Outcome);
+        Assert.Equal(1, world.NaturalHeight(q, r));
+        Assert.Equal(TileKind.Stone, world.CellKind(q, r, 0));
+        Assert.Equal(TileKind.Stone, world.CellKind(q, r, -1));
+        Assert.Equal(TileKind.Dirt, world.CellKind(q, r, -2));
+        Assert.Equal(0, inv.Count(ItemId.StoneBlock));
+
+        // Not in mid-air, not on open sky, not where someone stands.
+        inv.Add(ItemId.DirtBlock, 3);
+        Assert.Equal(UseOutcome.Nothing, ItemUse.UseAt(world, ItemId.DirtBlock, s, inv, new Pick(q, r, 3), 0, 1, players, edits).Outcome);
+        var (pq, pr) = Hex.FromPixel(s.X, s.Y);
+        Assert.Equal(UseOutcome.Nothing, ItemUse.UseAt(world, ItemId.DirtBlock, s, inv, new Pick(pq, pr, -1), 0, 1, players, edits).Outcome);
+
+        var back = WorldSave.Decode(WorldSave.Capture(world, new DayNightClock()).Encode())!.Restore(new DayNightClock());
+        Assert.Equal(1, back.NaturalHeight(q, r));
+        for (int level = -3; level <= 1; level++) Assert.Equal(world.CellKind(q, r, level), back.CellKind(q, r, level));
+    }
+
+    [Fact]
+    public void YouWalkUpGroundOneHigherAndOutOfAOneDeepHole()
+    {
+        var (world, s, q, r) = OnDeepGrass();
+        var (x, _) = Hex.Center(q, r);
+        // Raise the hex to the east by one, and the one beyond by three.
+        world.Edits.Apply(new EditOp(EditKind.FillGround, q, r, Data: (byte)TileKind.Dirt));
+        for (int i = 0; i < 3; i++) world.Edits.Apply(new EditOp(EditKind.FillGround, q + 1, r, Data: (byte)TileKind.Dirt));
+        for (int i = 0; i < 90; i++) PlayerSim.Step(ref s, new InputFrame(i, 1, 0), world);
+        Assert.Equal(1f, s.Z);
+        Assert.Equal((q, r), Hex.FromPixel(s.X, s.Y));
+
+        // Dig the hex we came from one down, drop in, and walk back out.
+        world.Edits.Apply(new EditOp(EditKind.DigGround, q - 1, r));
+        for (int i = 0; i < 60 && Hex.FromPixel(s.X, s.Y) != (q - 1, r); i++) PlayerSim.Step(ref s, new InputFrame(100 + i, -1, 0), world);
+        for (int i = 0; i < 20; i++) PlayerSim.Step(ref s, new InputFrame(180 + i, 0, 0), world);
+        Assert.Equal((q - 1, r), Hex.FromPixel(s.X, s.Y));
+        Assert.Equal(-1f, s.Z);
+        for (int i = 0; i < 30; i++) PlayerSim.Step(ref s, new InputFrame(200 + i, -1, 0), world);
+        Assert.Equal(0f, s.Z);
+        Assert.True(s.X < x - 30f);
+    }
+
+    [Fact]
+    public void NewRecipesAndFeroTools()
+    {
+        ItemStack Out(ItemId input, ItemId output) => RecipeCatalog.UsedIn(input).Single(x => x.Output.Id == output).Output;
+        Assert.Equal(4, Out(ItemId.OakBeam, ItemId.OakPlanks).Count);
+        Assert.Equal(6, Out(ItemId.Stick, ItemId.Torch).Count);
+        Assert.Equal(6, Out(ItemId.Incendium, ItemId.Torch).Count);
+
+        foreach (var (simple, fero) in new[] { (ItemId.SimpleAxe, ItemId.FeroAxe), (ItemId.SimpleShovel, ItemId.FeroShovel), (ItemId.SimplePickaxe, ItemId.FeroPickaxe) })
+        {
+            var recipe = RecipeCatalog.UsedIn(simple).Single();
+            Assert.Equal(fero, recipe.Output.Id);
+            Assert.Contains(new ItemStack(ItemId.Fero, 5), recipe.Inputs);
+            Assert.Equal(ItemCatalog.ToolOf(simple), ItemCatalog.ToolOf(fero));
+            Assert.Equal(1.2f, ItemCatalog.Get(fero).Speed / ItemCatalog.Get(simple).Speed, 3);
+
+            var inv = Inventory.Starter();
+            inv.Add(ItemId.Fero, 4);
+            Assert.False(Crafting.Craft(inv, recipe));
+            inv.Add(ItemId.Fero, 1);
+            Assert.True(Crafting.Craft(inv, recipe));
+            Assert.False(inv.Has(simple));
+            Assert.True(inv.Has(fero));
+            Assert.False(inv.Has(ItemId.Fero));
+        }
+        foreach (var id in new[] { ItemId.OakPlanks, ItemId.Stick, ItemId.Incendium, ItemId.Fero })
+            Assert.Equal(ItemCategory.Material, ItemCatalog.Get(id).Category);
+    }
+
+    [Fact]
+    public void ATorchIsPlacedButDoesNotBlockYou()
+    {
+        var (world, s, q, r) = OnDeepGrass();
+        var inv = Inventory.Starter();
+        inv.Add(ItemId.Torch, 1);
+        var players = new[] { s };
+        Assert.Equal(UseOutcome.Placed, ItemUse.UseAt(world, ItemId.Torch, s, inv, new Pick(q, r, -1), 0, 1, players, new List<EditOp>()).Outcome);
+        Assert.Equal(BlockKind.Torch, world.Edits.BlockAt(q, r, 0));
+        Assert.False(world.IsSolid(q, r, 0));
+        for (int i = 0; i < 12; i++) PlayerSim.Step(ref s, new InputFrame(i, 1, 0), world);
+        Assert.Equal(0f, s.Z);
+        Assert.True(s.X > Hex.Center(q, r).X + 5f, "the torch stopped us");
+        // The axe takes it back.
+        Assert.Equal(UseOutcome.TookBlock, ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, new Pick(q, r, 0), 0, 1, players, new List<EditOp>()).Outcome);
+        Assert.Equal(ItemId.Torch, world.Drops.All[^1].Item);
+    }
+}

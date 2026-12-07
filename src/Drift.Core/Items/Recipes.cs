@@ -21,6 +21,11 @@ public static class RecipeCatalog
     static readonly Recipe[] Recipes =
     {
         new(1, new[] { new ItemStack(ItemId.OakLog, 1) }, new ItemStack(ItemId.OakBeam, 1)),
+        new(2, new[] { new ItemStack(ItemId.OakBeam, 1) }, new ItemStack(ItemId.OakPlanks, 4)),
+        new(3, new[] { new ItemStack(ItemId.Stick, 1), new ItemStack(ItemId.Incendium, 1) }, new ItemStack(ItemId.Torch, 6)),
+        new(4, new[] { new ItemStack(ItemId.SimpleAxe, 1), new ItemStack(ItemId.Fero, 5) }, new ItemStack(ItemId.FeroAxe, 1)),
+        new(5, new[] { new ItemStack(ItemId.SimpleShovel, 1), new ItemStack(ItemId.Fero, 5) }, new ItemStack(ItemId.FeroShovel, 1)),
+        new(6, new[] { new ItemStack(ItemId.SimplePickaxe, 1), new ItemStack(ItemId.Fero, 5) }, new ItemStack(ItemId.FeroPickaxe, 1)),
     };
 
     public static IReadOnlyList<Recipe> All => Recipes;

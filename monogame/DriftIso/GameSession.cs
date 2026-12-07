@@ -83,6 +83,10 @@ public sealed class GameSession : IDisposable
     public readonly Dictionary<(int, int), double> TreeShakeUntil = new();
     /// <summary>Players recently swinging an axe, and when the swing started.</summary>
     public readonly Dictionary<int, double> SwingStart = new();
+    /// <summary>The tool each player last swung, for drawing the swing.</summary>
+    public readonly Dictionary<int, ItemId> SwingItem = new();
+    /// <summary>Hexes of ground recently hit with a tool, and until when they jolt (session seconds).</summary>
+    public readonly Dictionary<(int, int), double> GroundHitUntil = new();
     public double Now => _now;
     public const double SwingSeconds = 0.25;
 
@@ -144,6 +148,7 @@ public sealed class GameSession : IDisposable
         _states[id] = p.State;
         _prevStates[id] = p.State;
         _inventories[id].CopyFrom(p.Inventory);
+        _inventories[id].EnsureStarterTools();   // saves from before a tool existed
     }
 
     /// <summary>Host: the world as it stands, to write to disk. Players who left are kept in it.</summary>
@@ -276,8 +281,9 @@ public sealed class GameSession : IDisposable
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
         if (_now - _lastUse.GetValueOrDefault(id, -10) < SimConfig.UseCooldown * 0.8) return; // a little slack for jitter
         _lastUse[id] = _now;
-        int before = inv.Version;
+        int before = inv.Version, firstEdit = _pendingEdits.Count;
         ItemUse.Use(World!, item, s, inv, Clock.TotalDays, id, _pendingEdits);
+        StampHits(firstEdit, item);
         if (inv.Version != before) SendInventory(id);
     }
 
@@ -290,7 +296,7 @@ public sealed class GameSession : IDisposable
         if (World == null || item == ItemId.None || _now - _myLastUse < SimConfig.UseCooldown) return false;
         if (MyState is not { Mode: PlayerMode.Walking }) return false;
         _myLastUse = _now;
-        if (item == ItemId.SimpleAxe) SwingStart[_myId] = _now; // feel instant, even before the host answers
+        StartSwing(_myId, item); // feel instant, even before the host answers
         if (IsHost) HostUse(HostId, item);
         else
         {
@@ -321,8 +327,28 @@ public sealed class GameSession : IDisposable
         }
     }
 
-    static double CooldownFor(ItemId item) =>
-        ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places != BlockKind.None ? SimConfig.UseCooldown * 0.6 : SimConfig.UseCooldown;
+    /// <summary>Time between uses: quicker for putting blocks down, and for faster tools (Fero: 20% faster).</summary>
+    static double CooldownFor(ItemId item)
+    {
+        if (!ItemCatalog.Exists(item)) return SimConfig.UseCooldown;
+        var def = ItemCatalog.Get(item);
+        if (def.Places != BlockKind.None || def.Fills != TileKind.Sky) return SimConfig.UseCooldown * 0.6;
+        return SimConfig.UseCooldown / def.Speed;
+    }
+
+    void StartSwing(int id, ItemId item)
+    {
+        if (ItemCatalog.ToolOf(item) == ToolKind.None) return;
+        SwingStart[id] = _now;
+        SwingItem[id] = item;
+    }
+
+    /// <summary>Host: note on this use's hit effects which tool made them, so everyone draws the right swing.</summary>
+    void StampHits(int firstEdit, ItemId item)
+    {
+        for (int i = firstEdit; i < _pendingEdits.Count; i++)
+            if (_pendingEdits[i].Kind is EditKind.ChopHit or EditKind.DigHit) _pendingEdits[i] = _pendingEdits[i] with { Data = (byte)item };
+    }
 
     /// <summary>Host: one player uses an item on the face they picked with the mouse. Validated here.</summary>
     void HostUseAt(int id, ItemId item, Pick pick)
@@ -330,8 +356,9 @@ public sealed class GameSession : IDisposable
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
         if (_now - _lastUse.GetValueOrDefault(id, -10) < CooldownFor(item) * 0.8) return;
         _lastUse[id] = _now;
-        int before = inv.Version;
+        int before = inv.Version, firstEdit = _pendingEdits.Count;
         ItemUse.UseAt(World!, item, s, inv, pick, Clock.TotalDays, id, _states.Values, _pendingEdits);
+        StampHits(firstEdit, item);
         if (inv.Version != before) SendInventory(id);
     }
 
@@ -341,7 +368,7 @@ public sealed class GameSession : IDisposable
         if (World == null || item == ItemId.None || _now - _myLastUse < CooldownFor(item)) return false;
         if (MyState is not { Mode: PlayerMode.Walking }) return false;
         _myLastUse = _now;
-        if (item == ItemId.SimpleAxe) SwingStart[_myId] = _now;
+        StartSwing(_myId, item);
         if (IsHost) HostUseAt(HostId, item, pick);
         else
         {
@@ -366,7 +393,12 @@ public sealed class GameSession : IDisposable
         if (op.Kind == EditKind.ChopHit)
         {
             TreeShakeUntil[(op.X, op.Y)] = _now + 0.3;
-            if (op.Peer != _myId) SwingStart[op.Peer] = _now;
+            if (op.Peer != _myId) StartSwing(op.Peer, (ItemId)op.Data);
+        }
+        else if (op.Kind == EditKind.DigHit)
+        {
+            GroundHitUntil[(op.X, op.Y)] = _now + 0.1;
+            if (op.Peer != _myId) StartSwing(op.Peer, (ItemId)op.Data);
         }
         else if (op.Kind == EditKind.RemoveTree) TreeShakeUntil.Remove((op.X, op.Y));
     }
@@ -399,6 +431,7 @@ public sealed class GameSession : IDisposable
         _prevStates[id] = spawn;
         if (id != HostId) _queues[id] = new HostInputQueue();
         var inv = Inventory.Starter();
+        foreach (var (give, n) in _options.Give) inv.Add(give, n);
         if (_options.StartLogs > 0) inv.Add(ItemId.OakLog, _options.StartLogs);
         _inventories[id] = inv;
         if (id == _myId) MyInventory = inv;
@@ -671,7 +704,7 @@ public sealed class GameSession : IDisposable
             {
                 var pos = Smooth(_prevStates[id], s, frac);
                 var shown = s with { Z = MathHelper.Lerp(_prevStates[id].Z, s.Z, frac) };
-                _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id)));
+                _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id)));
                 if (id == HostId && s.Mode == PlayerMode.Walking) { focus = pos; FocusZ = shown.Z; }
             }
         }
@@ -682,13 +715,13 @@ public sealed class GameSession : IDisposable
                 var s = _prediction.State;
                 var pos = Smooth(_localPrev, s, frac);
                 var shown = s with { Z = MathHelper.Lerp(_localPrev.Z, s.Z, frac) };
-                _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(_myId - 1), NameOf(_myId), Swing(_myId)));
+                _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(_myId - 1), NameOf(_myId), Swing(_myId), SwingItem.GetValueOrDefault(_myId)));
                 if (s.Mode == PlayerMode.Walking) { focus = pos; FocusZ = shown.Z; }
             }
             foreach (var (id, history) in _remoteHistory)
             {
                 var s = Interpolate(history, _renderTick);
-                _visuals.Add(new PlayerVisual(new Vector2(s.X, s.Y), s, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id)));
+                _visuals.Add(new PlayerVisual(new Vector2(s.X, s.Y), s, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id)));
             }
         }
         return _visuals;

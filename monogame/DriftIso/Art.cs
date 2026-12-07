@@ -15,7 +15,7 @@ namespace Drift.Iso;
 /// <summary>What a level of wall is made of.</summary>
 public enum WallKind { GrassTop = 0, Dirt = 1, LogBark = 2 }
 
-public sealed class Art : IDisposable
+public sealed partial class Art : IDisposable
 {
     public const int FaceVariants = 4;
     public static readonly int[] FaceDepths = { 12, 20, 30, 42 };
@@ -135,6 +135,7 @@ public sealed class Art : IDisposable
         LogWallLeft = MakeLogWall(gd, true);
         LogWallRight = MakeLogWall(gd, false);
         Icons[ItemId.SimpleAxe] = TryLoad("icon_simple_axe.png") ?? MakeAxeIcon(gd);
+        BuildTerrainArt(gd);
         Icons[ItemId.OakLog] = TryLoad("icon_oak_log.png") ?? MakeLogIcon(gd);
         BeamBlock = TryLoad("block_oak_beam.png") ?? Make(gd, 16, BeamTopH + LevelPx, (x, y) => BeamPixel(x, y, LevelPx));
         Icons[ItemId.OakBeam] = TryLoad("icon_oak_beam.png") ?? Make(gd, 16, 16, (x, y) => BeamPixel(x, y, 8));
@@ -196,7 +197,9 @@ public sealed class Art : IDisposable
         TileKind.GrassDark => new Color(70, 138, 66),
         TileKind.Flowers => new Color(98, 168, 80),
         TileKind.Dirt => new Color(150, 116, 78),
-        TileKind.Stone => new Color(132, 136, 140),
+        TileKind.Stone or TileKind.IncendiumOre or TileKind.FeroOre => new Color(132, 136, 140),
+        TileKind.Gravel => new Color(150, 144, 134),
+        TileKind.Aetherroot => new Color(66, 60, 96),
         _ => Color.Magenta,
     };
 
@@ -230,6 +233,12 @@ public sealed class Art : IDisposable
             if (kind == TileKind.Flowers && r > 0.965f)
                 c = (x + y) % 2 == 0 ? new Color(240, 220, 90) : new Color(235, 120, 150);
             if (kind == TileKind.Stone && (x + y * 3 + variant) % 11 == 0) c = Shade(baseC, 0.8f);
+            // Lumps two pixels across: pebbles, ore showing in the rock, veins in the Aetherroot.
+            float blob = Hash.Unit(variant * 31 + (int)kind, x / 2, y / 2, 78);
+            if (kind == TileKind.Gravel) c = blob < 0.3f ? new Color(166, 160, 150) : blob > 0.82f ? new Color(128, 122, 114) : c;
+            if (kind == TileKind.IncendiumOre && blob < 0.2f) c = r < 0.5f ? IncendiumCore : IncendiumHot;
+            if (kind == TileKind.FeroOre && blob < 0.22f) c = r < 0.5f ? FeroRust : FeroDark;
+            if (kind == TileKind.Aetherroot && (x + y / 2 + variant * 3) % 7 == 3 && y % 4 != 0) c = AetherVein;
             if (rim) c = Shade(c, 0.93f);
             return c;
         });
@@ -612,6 +621,7 @@ public sealed class Art : IDisposable
     {
         foreach (var t in Oaks) t.Dispose();
         foreach (var t in Icons.Values) t.Dispose();
+        DisposeTerrainArt();
         Sapling.Dispose(); TileOutline.Dispose(); LogOutline.Dispose(); LogShadow.Dispose(); LogTop.Dispose(); BeamBlock.Dispose(); BeamOutline.Dispose(); LogWallLeft.Dispose(); LogWallRight.Dispose();
         foreach (var t in WallLeft) t.Dispose();
         foreach (var t in WallRight) t.Dispose();

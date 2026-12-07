@@ -92,7 +92,21 @@ public sealed class Inventory
     public static Inventory Starter()
     {
         var inv = new Inventory();
-        inv.Add(ItemId.SimpleAxe);
+        inv.EnsureStarterTools();
         return inv;
+    }
+
+    /// <summary>
+    /// Makes sure there's an axe, a shovel and a pickaxe (simple or Fero).
+    /// Also run on players from older saves, made before a tool existed.
+    /// </summary>
+    public void EnsureStarterTools()
+    {
+        foreach (var (simple, kind) in new[] { (ItemId.SimpleAxe, ToolKind.Axe), (ItemId.SimpleShovel, ToolKind.Shovel), (ItemId.SimplePickaxe, ToolKind.Pickaxe) })
+        {
+            bool has = false;
+            foreach (var r in _rows) if (ItemCatalog.ToolOf(r.Id) == kind) has = true;
+            if (!has) Add(simple);
+        }
     }
 }

@@ -177,7 +177,8 @@ public sealed partial class DriftGame : Game
                 ui.Update(_session.MyInventory, k => Pressed(keys, k), IsActive ? mouse : _prevMouse, _prevMouse, m);
 
                 _botJump = false;
-                var move = _options.Bot is "chop" or "build" ? ChopBotMove(ui) : Iso.ScreenDirToWorld(ReadScreenMove(keys, pad));
+                var move = _options.Bot is "chop" or "build" ? ChopBotMove(ui)
+                    : _options.Bot == "dig" ? DigBotMove(ui) : Iso.ScreenDirToWorld(ReadScreenMove(keys, pad));
                 bool jump = keys.IsKeyDown(Keys.Space) || pad.IsButtonDown(Buttons.A) || _botJump;
                 _session.Update(dt, move, jump, fastTime: keys.IsKeyDown(Keys.T));
 
@@ -188,9 +189,9 @@ public sealed partial class DriftGame : Game
                 if (_options.StartLogs > 0 && _options.Bot == null && _session.MyInventory.Has(hold) && ui.Toolbar.SelectedItem != hold)
                 { ui.Toolbar.Assign(2, hold); ui.Toolbar.Selected = 2; }
                 var item = ui.Toolbar.SelectedItem;
-                bool placing = item != ItemId.None && ItemCatalog.Get(item).Places != BlockKind.None;
+                bool placing = item != ItemId.None && (ItemCatalog.Get(item).Places != BlockKind.None || ItemCatalog.Get(item).Fills != TileKind.Sky);
                 bool overUi = ui.MouseOverUi(m);
-                if (_options.Bot != "build")
+                if (_options.Bot is not ("build" or "dig"))
                     _placeTarget = (_options.Bot == null && IsActive || _options.FakeMouse != null) && !overUi ? HoveredFace(m) : null;
 
                 // Interact with the selected item: E, or left click on the world (not on the UI).
@@ -271,6 +272,34 @@ public sealed partial class DriftGame : Game
     bool WouldActHere(ItemId item, Pick p) =>
         _session?.World is { } w && _session.MyState is { } s && _session.MyInventory.Has(item)
         && ItemUse.WouldActAt(w, item, s, p, _session.AllPlayers());
+
+    /// <summary>
+    /// Test bot (--bot=dig): stands still and digs the hexes around it, one
+    /// column at a time as deep as it can reach, with whichever tool fits.
+    /// </summary>
+    Vector2 DigBotMove(InventoryUi ui)
+    {
+        _botWantsUse = false;
+        _placeTarget = null;
+        if (_session?.World is not { } world || _session.MyState is not { Mode: PlayerMode.Walking } s) return Vector2.Zero;
+        var (sq, sr) = Hex.FromPixel(s.X, s.Y);
+        foreach (var c in Nearby(s))
+        {
+            if (Hex.Distance(c.Q, c.R, sq, sr) != 1) continue;
+            int top = world.NaturalHeight(c.Q, c.R);
+            if (top == IslandWorld.NoGround) continue;
+            var pick = new Pick(c.Q, c.R, top - 1);
+            foreach (var row in _session.MyInventory.Rows)
+            {
+                if (ItemCatalog.ToolOf(row.Id) is not (ToolKind.Shovel or ToolKind.Pickaxe) || !WouldActHere(row.Id, pick)) continue;
+                ui.Toolbar.Selected = Math.Max(0, ui.Toolbar.SlotOf(row.Id));
+                _placeTarget = pick;
+                _botWantsUse = true;
+                return Vector2.Zero;
+            }
+        }
+        return Vector2.Zero;
+    }
 
     /// <summary>
     /// Test bot (--bot=chop): walks to the nearest tree, chops it down, plants
@@ -417,6 +446,7 @@ public sealed partial class DriftGame : Game
         }
         _renderer.Zoom = _zoom;
         _renderer.ShakeUntil = session.TreeShakeUntil;
+        _renderer.GroundHitUntil = session.GroundHitUntil;
         _renderer.Now = session.Now;
         _renderer.Target = AimTarget(session, world);
         if (_ui?.Toolbar.SelectedItem is { } held && held != ItemId.None && ItemCatalog.Get(held).Places is var gk && gk != BlockKind.None)
@@ -442,6 +472,13 @@ public sealed partial class DriftGame : Game
             _sb.Draw(_art.Light, new Rectangle((int)(l.X - r * 1.2f), (int)(l.Y - r * 0.5f), (int)(r * 2.4f), (int)(r * 1.2f)), warm);
             float c = r * 0.4f;
             _sb.Draw(_art.Light, new Rectangle((int)(l.X - c), (int)(l.Y - c), (int)(c * 2), (int)(c * 2)), core);
+        }
+        // Incendium showing in the rock glows on its own: a small orange pool, no flicker.
+        var ember = new Color(255, 150, 60) * (darkness * 0.8f);
+        foreach (var g in _renderer.Glows)
+        {
+            float r = 20f * _zoom;
+            _sb.Draw(_art.Light, new Rectangle((int)(g.X - r), (int)(g.Y - r), (int)(r * 2), (int)(r * 2)), ember);
         }
         _sb.End();
 
@@ -474,7 +511,14 @@ public sealed partial class DriftGame : Game
         }
         switch (item)
         {
-            case ItemId.SimpleAxe:
+            case ItemId.SimpleShovel or ItemId.FeroShovel or ItemId.SimplePickaxe or ItemId.FeroPickaxe:
+            {
+                var (dq, dr) = ItemUse.PlantTile(s);
+                int top = world.NaturalHeight(dq, dr);
+                if (top == IslandWorld.NoGround || MathF.Abs(top - s.Z) > 1.01f || !ItemUse.CanDig(world, item, dq, dr)) return null;
+                return (new Pick(dq, dr, top - 1), new Color(255, 240, 200), false);
+            }
+            case ItemId.SimpleAxe or ItemId.FeroAxe:
                 if (ItemUse.ChopTarget(world, s) is { } t)
                     return (new Pick(t.TileX, t.TileY, world.NaturalHeight(t.TileX, t.TileY) - 1), new Color(255, 240, 200), false);
                 return null;

@@ -17,12 +17,12 @@ public class ItemTests
         inv.Add(ItemId.OakLog, 2);
         inv.Add(ItemId.OakAcorn);
         Assert.Equal(5, inv.Count(ItemId.OakLog));
-        Assert.Equal(new[] { ItemId.SimpleAxe, ItemId.OakLog, ItemId.OakAcorn }, inv.Rows.Select(r => r.Id));
+        Assert.Equal(new[] { ItemId.SimpleAxe, ItemId.SimpleShovel, ItemId.SimplePickaxe, ItemId.OakLog, ItemId.OakAcorn }, inv.Rows.Select(r => r.Id));
 
         Assert.False(inv.Remove(ItemId.OakAcorn, 2));
         Assert.True(inv.Remove(ItemId.OakAcorn));
         Assert.False(inv.Has(ItemId.OakAcorn));
-        Assert.Equal(2, inv.Rows.Count);
+        Assert.Equal(4, inv.Rows.Count);
 
         var back = Inventory.Decode(inv.Encode());
         Assert.NotNull(back);
@@ -63,7 +63,8 @@ public class ItemTests
         // Nothing goes straight into the inventory: it all lies around the stump.
         Assert.Equal(0, inv.Count(ItemId.OakLog));
         Assert.Equal(ItemUse.LogsFrom(tree.Size), world.Drops.All.Count(d => d.Item == ItemId.OakLog));
-        Assert.Equal(1, world.Drops.All.Count(d => d.Item == ItemId.OakAcorn));
+        Assert.InRange(world.Drops.All.Count(d => d.Item == ItemId.OakAcorn), 1, 3);
+        Assert.InRange(world.Drops.All.Count(d => d.Item == ItemId.Stick), 2, 5);
         Assert.Contains(edits, e => e.Kind == EditKind.RemoveTree);
         Assert.True(ItemUse.LogsFrom(TreeSize.Small) < ItemUse.LogsFrom(TreeSize.Medium));
         Assert.True(ItemUse.LogsFrom(TreeSize.Medium) < ItemUse.LogsFrom(TreeSize.Tall));
@@ -86,9 +87,12 @@ public class ItemTests
         var edits = new List<EditOp>();
         while (world.TreeAt(tree.TileX, tree.TileY) != null)
             ItemUse.Use(world, ItemId.SimpleAxe, s, inv, 0, 1, edits);
-        // Pick up what fell: everything lands within reach of where we stand.
-        Run(world, s, inv, 3f);
+        // Walk round and pick up what fell.
+        Collect(world, s, inv);
         Assert.Empty(world.Drops.All);
+        Assert.InRange(inv.Count(ItemId.OakAcorn), 1, 3);
+        Assert.InRange(inv.Count(ItemId.Stick), 2, 5);
+        inv.Remove(ItemId.OakAcorn, inv.Count(ItemId.OakAcorn) - 1);
 
         // Plant the acorn where the tree stood.
         var planted = ItemUse.Use(world, ItemId.OakAcorn, s, inv, 2.0, 1, edits);
@@ -144,6 +148,18 @@ public class ItemTests
                 Assert.Equal(host.Edits.HasSapling(x, y), joiner.Edits.HasSapling(x, y));
             }
         Assert.NotNull(joiner.TreeAt(sx + 2, sy));
+    }
+
+    /// <summary>Stands on each drop in turn until it's picked up.</summary>
+    static void Collect(IslandWorld world, PlayerState s, Inventory inv)
+    {
+        Run(world, s, inv, 1f);   // let them land
+        for (int guard = 0; guard < 100 && world.Drops.All.Count > 0; guard++)
+        {
+            var d = world.Drops.All[0];
+            s.X = d.X; s.Y = d.Y; s.Z = d.Z;
+            Run(world, s, inv, 0.2f);
+        }
     }
 
     static void Run(IslandWorld world, PlayerState s, Inventory inv, float seconds)
@@ -230,8 +246,9 @@ public class ItemTests
     public void OakLogsCraftIntoOakBeamsOneForOne()
     {
         var recipe = Assert.Single(RecipeCatalog.UsedIn(ItemId.OakLog));
+        Assert.Empty(RecipeCatalog.UsedIn(ItemId.OakPlanks));
         Assert.Equal(new ItemStack(ItemId.OakBeam, 1), recipe.Output);
-        Assert.Empty(RecipeCatalog.UsedIn(ItemId.OakBeam));
+        Assert.Equal(new ItemStack(ItemId.OakPlanks, 4), Assert.Single(RecipeCatalog.UsedIn(ItemId.OakBeam)).Output);
         Assert.Same(recipe, RecipeCatalog.Get(recipe.Id));
         Assert.Null(RecipeCatalog.Get(200));
 

@@ -9,7 +9,7 @@ using Microsoft.Xna.Framework.Graphics;
 namespace Drift.Iso;
 
 /// <summary>One player as the renderer needs to see them this frame.</summary>
-public readonly record struct PlayerVisual(Vector2 WorldPos, PlayerState State, Color Tint, string Name, float Swing = -1f);
+public readonly record struct PlayerVisual(Vector2 WorldPos, PlayerState State, Color Tint, string Name, float Swing = -1f, ItemId SwingItem = ItemId.None);
 
 /// <summary>
 /// Draws the Drift in a 3/4 hex view: a sky gradient, a cloud sea far below,
@@ -46,6 +46,9 @@ public sealed class WorldRenderer
     /// <summary>Which block the ghost preview shows.</summary>
     public BlockKind GhostKind = BlockKind.OakLog;
     readonly List<Vector2> _lights = new();
+    readonly List<Vector2> _glows = new();
+    /// <summary>Hexes of ground just hit with a tool, and until when they jolt (in <see cref="Now"/> seconds).</summary>
+    public IReadOnlyDictionary<(int, int), double>? GroundHitUntil;
 
     public Vector2 Camera;   // iso screen position at the centre of the view
     public float Zoom = 1f;
@@ -62,6 +65,8 @@ public sealed class WorldRenderer
     public TerrainCache Tiles => _tiles;
     /// <summary>Lantern positions from the last Draw, in view pixels.</summary>
     public IReadOnlyList<Vector2> Lights => _lights;
+    /// <summary>Small glows from the last Draw (Incendium showing in the rock), in view pixels.</summary>
+    public IReadOnlyList<Vector2> Glows => _glows;
 
     Matrix CameraMatrix(float parallax = 1f)
     {
@@ -158,6 +163,7 @@ public sealed class WorldRenderer
         }
         _actors.Sort((a, b) => a.Slot != b.Slot ? a.Slot.CompareTo(b.Slot) : a.Depth.CompareTo(b.Depth));
         _lights.Clear();
+        _glows.Clear();
 
         sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: m);
         int next = 0;
@@ -242,7 +248,7 @@ public sealed class WorldRenderer
                     float edgeY = topY + 5f + (leftWall ? (dx + 16f) : (16f - dx)) * 5f / 16f;
                     var (nq, nr) = leftWall ? (q - 1, r + 1) : (q, r + 1);
                     int nnat = _tiles.NaturalHeight(nq, nr);
-                    int from = nnat == IslandWorld.NoGround ? IslandWorld.MinLevel : Math.Max(nnat, IslandWorld.MinLevel);
+                    int from = Math.Max(nnat == IslandWorld.NoGround ? IslandWorld.MinLevel : nnat, _world.GroundBottom(q, r));
                     if (p.Y >= edgeY && p.Y < edgeY + (nat - from) * L)
                     {
                         int level = nat - 1 - (int)MathF.Floor((p.Y - edgeY) / L);
@@ -324,7 +330,10 @@ public sealed class WorldRenderer
             DrawWalls(sb, c, tx - 1, ty + 1, left: true, nat, tx, ty, tint);   // south-west edge
             DrawWalls(sb, c, tx, ty + 1, left: false, nat, tx, ty, tint);      // south-east edge
             int variant = (int)(Hash.Mix(_world.Seed, tx, ty, 5) % Art.TileVariants);
-            sb.Draw(_art.Tops[(int)kind, variant], new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - nat * Art.LevelPx), tint);
+            // A tool just hit it: the top jolts down a pixel.
+            float jolt = GroundHitUntil != null && GroundHitUntil.TryGetValue((tx, ty), out var until) && Now < until ? 1f : 0f;
+            sb.Draw(_art.Tops[(int)kind, variant], new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - nat * Art.LevelPx + jolt), tint);
+            if (kind == TileKind.IncendiumOre) _glows.Add(WorldToView(new Vector2(c.X, c.Y - nat * Art.LevelPx)));
         }
         var blocks = _world.Edits.BlocksIn(tx, ty);
         if (blocks.Count == 0) return;
@@ -372,6 +381,13 @@ public sealed class WorldRenderer
     /// <summary>One log block filling <paramref name="level"/> to level + 1 in the hex centred at c.</summary>
     void DrawLog(SpriteBatch sb, Vector2 c, int level, Color color, BlockKind kind = BlockKind.OakLog)
     {
+        if (kind == BlockKind.Torch)
+        {
+            var foot = new Vector2(MathF.Round(c.X), MathF.Round(c.Y - level * Art.LevelPx));
+            sb.Draw(_art.TorchSprite, foot - new Vector2(3, 14), color);
+            if (color.A > 200) _lights.Add(WorldToView(foot - new Vector2(0, 11)));
+            return;
+        }
         if (kind == BlockKind.OakBeam)
         {
             // An isometric cube: its diamond top is centred where a log's hex top would be.
@@ -414,32 +430,35 @@ public sealed class WorldRenderer
             sb.Draw(_art.TileOutline, new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2), color * 0.8f);
     }
 
+    /// <summary>
+    /// The wall under one of a column's two lower edges: every cell from its
+    /// bottom to its top that the neighbour on that side doesn't cover, each
+    /// drawn as what it's made of (soil, stone, ore, Aetherroot). Deeper cells
+    /// are a little darker. Root tips hang under the lowest cell where there's
+    /// nothing in front of it.
+    /// </summary>
     void DrawWalls(SpriteBatch sb, Vector2 c, int nq, int nr, bool left, int nat, int tx, int ty, Color tint)
     {
-        int nnat = _tiles.NaturalHeight(nq, nr);
-        bool sky = nnat == IslandWorld.NoGround;
-        int from = sky ? 0 : Math.Max(nnat, 0);
+        int bottom = _world.GroundBottom(tx, ty);
+        int nTop = _tiles.NaturalHeight(nq, nr);
+        bool sky = nTop == IslandWorld.NoGround;
+        int nBottom = sky ? 0 : _world.GroundBottom(nq, nr);
         float x = left ? c.X - Iso.HexW / 2 : c.X;
-        var tex = left ? _art.WallLeft : _art.WallRight;
-        for (int level = from; level < nat; level++)
+        var tex = left ? _art.CellWallLeft : _art.CellWallRight;
+        for (int level = bottom; level < nat; level++)
         {
-            var kind = level == nat - 1 ? WallKind.GrassTop : WallKind.Dirt;
-            sb.Draw(tex[(int)kind], new Vector2(x, c.Y + 5 - (level + 1) * Art.LevelPx), tint);
+            if (!sky && level >= nBottom && level < nTop) continue;   // the neighbour stands in front of this cell
+            var kind = _world.CellKind(tx, ty, level);
+            float k = Math.Clamp(1f - 0.05f * (nat - 1 - level), 0.6f, 1f);
+            var pos = new Vector2(x, c.Y + 5 - (level + 1) * Art.LevelPx);
+            sb.Draw(tex[(int)kind], pos, new Color((byte)(tint.R * k), (byte)(tint.G * k), (byte)(tint.B * k), tint.A));
+            if (kind == TileKind.IncendiumOre) _glows.Add(WorldToView(pos + new Vector2(8, 9)));
         }
-        if (sky)
+        if (sky || bottom < nBottom)
         {
-            int v = FaceVariant(tx, ty);
-            // At level 0 the grass lip is part of the cliff face itself.
-            sb.Draw(left ? _art.LeftFaces[v] : _art.RightFaces[v], new Vector2(x, c.Y + 5), tint);
+            int v = (int)(Hash.Mix(_world.Seed, tx, ty, left ? 6 : 7) % Art.FringeVariants);
+            sb.Draw((left ? _art.FringeLeft : _art.FringeRight)[v], new Vector2(x, c.Y + 5 - bottom * Art.LevelPx), new Color((byte)(tint.R * 0.7f), (byte)(tint.G * 0.7f), (byte)(tint.B * 0.7f), tint.A));
         }
-    }
-
-    /// <summary>Bigger islands get deeper cliffs, with some tile-to-tile variety.</summary>
-    int FaceVariant(int tx, int ty)
-    {
-        float radius = _world.IslandAtTile(tx, ty)?.Radius ?? 4f;
-        int v = (int)(radius / 6f) + (Hash.Unit(_world.Seed, tx, ty, 6) > 0.6f ? 1 : 0);
-        return Math.Clamp(v, 0, Art.FaceVariants - 1);
     }
 
     static readonly Color[] Palette =
@@ -546,7 +565,7 @@ public sealed class WorldRenderer
             float side = fx == SpriteEffects.FlipHorizontally ? -1 : 1;
             float angle = side * MathHelper.Lerp(-1.4f, 1.1f, p.Swing);
             var hand = pos + new Vector2(side * 4, -10);
-            var icon = _art.Icons[ItemId.SimpleAxe];
+            var icon = _art.Icons[p.SwingItem == ItemId.None ? ItemId.SimpleAxe : p.SwingItem];
             sb.Draw(icon, hand, null, Color.White, angle, new Vector2(side < 0 ? 14 : 2, 13), 0.8f,
                 side < 0 ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
         }

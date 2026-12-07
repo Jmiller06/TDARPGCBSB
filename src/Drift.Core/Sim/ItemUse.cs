@@ -5,7 +5,7 @@ using Drift.Core.World;
 
 namespace Drift.Core.Sim;
 
-public enum UseOutcome : byte { Nothing, Hit, Felled, Planted, Placed, TookBlock }
+public enum UseOutcome : byte { Nothing, Hit, Felled, Planted, Placed, TookBlock, DugHit, Dug, Filled }
 
 public readonly record struct UseResult(UseOutcome Outcome, int TileX, int TileY, int Logs = 0, int Acorns = 0);
 
@@ -55,12 +55,103 @@ public static class ItemUse
     public static UseResult Use(IslandWorld world, ItemId item, in PlayerState s, Inventory inv, double nowDays, int peer, List<EditOp> edits)
     {
         if (s.Mode != PlayerMode.Walking || !inv.Has(item)) return default;
-        return item switch
+        switch (ItemCatalog.ToolOf(item))
         {
-            ItemId.SimpleAxe => Chop(world, s, inv, peer, edits),
-            ItemId.OakAcorn => Plant(world, s, inv, nowDays, edits),
-            _ => default,
-        };
+            case ToolKind.Axe: return Chop(world, s, inv, peer, edits);
+            case ToolKind.Shovel or ToolKind.Pickaxe:
+            {
+                // The ground in front of your feet, if its top is about where you stand.
+                var (q, r) = PlantTile(s);
+                int top = world.NaturalHeight(q, r);
+                if (top == IslandWorld.NoGround || MathF.Abs(top - s.Z) > 1.01f) return default;
+                return Dig(world, item, q, r, peer, edits);
+            }
+        }
+        return item == ItemId.OakAcorn ? Plant(world, s, inv, nowDays, edits) : default;
+    }
+
+    /// <summary>
+    /// Can this tool dig the top of the ground in a hex? A shovel digs soil, a
+    /// pickaxe rock; nothing digs Aetherroot. Not under a tree, a sapling or a
+    /// placed block.
+    /// </summary>
+    public static bool CanDig(IslandWorld world, ItemId item, int q, int r)
+    {
+        int top = world.NaturalHeight(q, r);
+        if (top == IslandWorld.NoGround) return false;
+        var kind = world.CellKind(q, r, top - 1);
+        bool match = ItemCatalog.ToolOf(item) switch { ToolKind.Shovel => kind.IsSoil(), ToolKind.Pickaxe => kind.IsRock(), _ => false };
+        if (!match) return false;
+        if (world.TreeAt(q, r) != null || world.Edits.HasSapling(q, r)) return false;
+        return world.Edits.BlockAt(q, r, top) == BlockKind.None;
+    }
+
+    public static int HitsToDig(TileKind kind) =>
+        kind.IsSoil() ? SimConfig.SoilHits : kind == TileKind.Stone ? SimConfig.RockHits : SimConfig.OreHits;
+
+    /// <summary>How many ore chunks a cell gives: 1 to 3, fixed by the cell so it can't be rerolled.</summary>
+    public static int OreChunks(IslandWorld world, int q, int r, int level) => 1 + (int)(Hash.Mix(world.Seed, q, r, 700 + level) % 3);
+
+    /// <summary>One tool hit on the top of the ground in a hex. Enough hits dig the cell out, and it drops as a block (plus chunks, for ore).</summary>
+    static UseResult Dig(IslandWorld world, ItemId item, int q, int r, int peer, List<EditOp> edits)
+    {
+        if (!CanDig(world, item, q, r)) return default;
+        int level = world.NaturalHeight(q, r) - 1;
+        var kind = world.CellKind(q, r, level);
+        int hits = world.Edits.DigHits.GetValueOrDefault((q, r)) + 1;
+        edits.Add(new EditOp(EditKind.DigHit, q, r, Peer: peer));
+        if (hits < HitsToDig(kind))
+        {
+            world.Edits.DigHits[(q, r)] = hits;
+            return new UseResult(UseOutcome.DugHit, q, r);
+        }
+        var op = new EditOp(EditKind.DigGround, q, r);
+        world.Edits.Apply(op);
+        edits.Add(op);
+        var (cx, cy) = Hex.Center(q, r);
+        world.Drops.Spawn(ItemCatalog.ItemFor(kind), 1, cx, cy, level + 0.3f, 4f);
+        if (ItemCatalog.OreIn(kind) is var ore && ore != ItemId.None)
+        {
+            int n = OreChunks(world, q, r, level);
+            for (int i = 0; i < n; i++)
+            {
+                float a = i * MathF.Tau / n + 0.6f;
+                world.Drops.Spawn(ore, 1, cx + MathF.Cos(a) * 5f, cy + MathF.Sin(a) * 5f, level + 0.3f, 5f + i);
+            }
+        }
+        return new UseResult(UseOutcome.Dug, q, r);
+    }
+
+    /// <summary>
+    /// Whether a cell of ground can be put at (q, r, level): right on top of
+    /// that hex's ground, in reach, with no block, tree, sapling or player in the way.
+    /// </summary>
+    public static bool CanFillAt(IslandWorld world, in PlayerState s, int q, int r, int level, IEnumerable<PlayerState> players)
+    {
+        if (s.Mode != PlayerMode.Walking) return false;
+        int top = world.NaturalHeight(q, r);
+        if (top == IslandWorld.NoGround || level != top || level >= IslandWorld.MaxLevel) return false;
+        var (pq, pr) = Hex.FromPixel(s.X, s.Y);
+        if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange || MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return false;
+        if (world.Edits.BlockAt(q, r, level) != BlockKind.None) return false;
+        if (world.TreeAt(q, r) != null || world.Edits.HasSapling(q, r)) return false;
+        foreach (var p in players)
+        {
+            if (p.Mode != PlayerMode.Walking) continue;
+            if (Hex.FromPixel(p.X, p.Y) == (q, r) && level + 1 > p.Z + 0.01f && level < p.Z + SimConfig.BodyHeight) return false;
+        }
+        return true;
+    }
+
+    static UseResult Fill(IslandWorld world, ItemId item, in PlayerState s, Inventory inv, int q, int r, int level,
+        IEnumerable<PlayerState> players, List<EditOp> edits)
+    {
+        var kind = ItemCatalog.Get(item).Fills;
+        if (kind == TileKind.Sky || !CanFillAt(world, s, q, r, level, players) || !inv.Remove(item)) return default;
+        var op = new EditOp(EditKind.FillGround, q, r, Data: (byte)kind);
+        world.Edits.Apply(op);
+        edits.Add(op);
+        return new UseResult(UseOutcome.Filled, q, r);
     }
 
     /// <summary>The tree an axe swing would hit, if any.</summary>
@@ -112,17 +203,22 @@ public static class ItemUse
         world.Edits.Apply(op);
         edits.Add(op);
         int logs = LogsFrom(tree.Size);
-        // The logs and the acorn tumble out in a ring around the stump.
+        // Rolled from the tree's place and the moment it fell: 1 to 3 acorns, 2 to 5 sticks.
+        uint roll = Hash.Mix(world.Seed, tree.TileX, tree.TileY, 31 + world.Edits.Version);
+        int acorns = 1 + (int)(roll % 3), sticks = 2 + (int)((roll >> 8) % 4);
+        // Everything tumbles out in two rings around the stump.
         int ground = world.NaturalHeight(tree.TileX, tree.TileY);
-        float turn = (Hash.Mix(world.Seed, tree.TileX, tree.TileY, 31) & 1023) / 1023f * MathF.Tau;
-        for (int i = 0; i <= logs; i++)
+        int total = logs + acorns + sticks;
+        float turn = (roll >> 16) / 65536f * MathF.Tau;
+        for (int i = 0; i < total; i++)
         {
-            float a = turn + i * MathF.Tau / (logs + 1);
-            float x = tree.X + MathF.Cos(a) * DropScatter, y = tree.Y + MathF.Sin(a) * DropScatter;
+            var item = i < logs ? ItemId.OakLog : i < logs + acorns ? ItemId.OakAcorn : ItemId.Stick;
+            float a = turn + i * MathF.Tau / total, d = i % 2 == 0 ? DropScatter : DropScatter + 6f;
+            float x = tree.X + MathF.Cos(a) * d, y = tree.Y + MathF.Sin(a) * d;
             if (world.FloorBelowAtPixel(x, y, ground + 1f) == IslandWorld.NoGround) { x = tree.X; y = tree.Y; }
-            world.Drops.Spawn(i < logs ? ItemId.OakLog : ItemId.OakAcorn, 1, x, y, ground + 0.5f, 4f + (i % 3));
+            world.Drops.Spawn(item, 1, x, y, ground + 0.5f, 4f + (i % 3));
         }
-        return new UseResult(UseOutcome.Felled, tree.TileX, tree.TileY, logs, 1);
+        return new UseResult(UseOutcome.Felled, tree.TileX, tree.TileY, logs, acorns);
     }
 
     /// <summary>The axe knocks a placed block loose: it drops where it stood, as an item to pick up.</summary>
@@ -145,7 +241,8 @@ public static class ItemUse
     /// </summary>
     public static bool InReach(IslandWorld world, in PlayerState s, Pick p)
     {
-        if (s.Mode != PlayerMode.Walking || !world.IsSolid(p.Q, p.R, p.Level)) return false;
+        if (s.Mode != PlayerMode.Walking) return false;
+        if (!world.IsSolid(p.Q, p.R, p.Level) && world.Edits.BlockAt(p.Q, p.R, p.Level) == BlockKind.None) return false;
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
         return Hex.Distance(pq, pr, p.Q, p.R) <= SimConfig.PlaceRange && MathF.Abs(p.Level + 1 - s.Z) <= SimConfig.PlaceRange;
     }
@@ -167,13 +264,19 @@ public static class ItemUse
             var (q, r, level) = p.PlaceCell;
             return CanPlaceAt(world, s, q, r, level, players);
         }
-        return item switch
+        if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Fills != TileKind.Sky)
         {
-            ItemId.SimpleAxe => world.Edits.BlockAt(p.Q, p.R, p.Level) != BlockKind.None
-                                || (IsGroundTop(world, p) && world.TreeAt(p.Q, p.R) != null),
-            ItemId.OakAcorn => p.IsTop && IsGroundTop(world, p) && world.CanPlantAt(p.Q, p.R),
-            _ => false,
-        };
+            var (q, r, level) = p.PlaceCell;
+            return CanFillAt(world, s, q, r, level, players);
+        }
+        switch (ItemCatalog.ToolOf(item))
+        {
+            case ToolKind.Axe:
+                return world.Edits.BlockAt(p.Q, p.R, p.Level) != BlockKind.None || (IsGroundTop(world, p) && world.TreeAt(p.Q, p.R) != null);
+            case ToolKind.Shovel or ToolKind.Pickaxe:
+                return IsGroundTop(world, p) && CanDig(world, item, p.Q, p.R);
+        }
+        return item == ItemId.OakAcorn && p.IsTop && IsGroundTop(world, p) && world.CanPlantAt(p.Q, p.R);
     }
 
     /// <summary>Host: use an item on a face the player picked with the mouse.</summary>
@@ -186,17 +289,21 @@ public static class ItemUse
             var (q, r, level) = p.PlaceCell;
             return Place(world, item, s, inv, q, r, level, players, edits);
         }
-        switch (item)
+        if (ItemCatalog.Get(item).Fills != TileKind.Sky)
         {
-            case ItemId.SimpleAxe:
+            var (q, r, level) = p.PlaceCell;
+            return Fill(world, item, s, inv, q, r, level, players, edits);
+        }
+        switch (ItemCatalog.ToolOf(item))
+        {
+            case ToolKind.Axe:
                 if (world.Edits.BlockAt(p.Q, p.R, p.Level) != BlockKind.None) return TakeBlock(world, p.Q, p.R, p.Level, inv, edits);
                 if (IsGroundTop(world, p) && world.TreeAt(p.Q, p.R) is { } tree) return Fell(world, tree, inv, peer, edits);
                 return default;
-            case ItemId.OakAcorn:
-                return p.IsTop && IsGroundTop(world, p) ? PlantAt(world, p.Q, p.R, inv, nowDays, edits) : default;
-            default:
-                return default;
+            case ToolKind.Shovel or ToolKind.Pickaxe:
+                return IsGroundTop(world, p) ? Dig(world, item, p.Q, p.R, peer, edits) : default;
         }
+        return item == ItemId.OakAcorn && p.IsTop && IsGroundTop(world, p) ? PlantAt(world, p.Q, p.R, inv, nowDays, edits) : default;
     }
 
     /// <summary>
@@ -209,6 +316,7 @@ public static class ItemUse
     {
         if (s.Mode != PlayerMode.Walking) return false;
         if (level < IslandWorld.MinLevel || level >= IslandWorld.MaxLevel || world.IsSolid(q, r, level)) return false;
+        if (world.Edits.BlockAt(q, r, level) != BlockKind.None) return false;   // a torch is there
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
         if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange) return false;
         if (MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return false;

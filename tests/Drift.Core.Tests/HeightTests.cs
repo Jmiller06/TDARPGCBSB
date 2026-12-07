@@ -57,25 +57,28 @@ public class HeightTests
     }
 
     [Fact]
-    public void ABlockIsAWallUntilYouJumpOntoIt()
+    public void YouWalkUpOneBlockButTwoIsAWall()
     {
         var (world, s) = AtSpawn();
         var (q, r) = world.SpawnTile;
-        // A log on the hex to the east.
+        // One log on the hex to the east, and a stack of two on the hex beyond it... then three.
         world.Edits.Apply(new EditOp(EditKind.PlaceBlock, q + 1, r, Data: (byte)BlockKind.OakLog));
+        for (int level = 0; level < 3; level++)
+            world.Edits.Apply(new EditOp(EditKind.PlaceBlock, q + 2, r, Data: (byte)BlockKind.OakLog, Level: level));
         var (bx, _) = Hex.Center(q + 1, r);
+        var (wx, _) = Hex.Center(q + 2, r);
 
-        Run(ref s, world, 30, mx: 1);
-        Assert.True(s.X < bx - IslandWorld.BlockRadius - SimConfig.BodyRadius + 0.5f, "walked through the block");
-        Assert.Equal(0f, s.Z);
-
-        // Jump while walking east: land on top.
-        PlayerSim.Step(ref s, new InputFrame(100, 1, 0, true), world);
-        for (int i = 0; i < 40 && s.X < bx; i++) PlayerSim.Step(ref s, new InputFrame(101 + i, 1, 0), world);
-        Run(ref s, world, 30);
-        Assert.Equal((q + 1, r), Hex.FromPixel(s.X, s.Y));
+        // Walking east steps up onto the single block, then stops at the stack: 3 is two more than 1.
+        Run(ref s, world, 60, mx: 1);
         Assert.Equal(1f, s.Z);
         Assert.True(s.OnGround);
+        Assert.True(s.X > bx - 4f, "didn't step up onto the block");
+        Assert.True(s.X < wx - IslandWorld.BlockRadius - SimConfig.BodyRadius + 0.5f, "walked through the stack");
+
+        // A jump doesn't make the step any taller: 1.3 up from 1 is still short of 3.
+        PlayerSim.Step(ref s, new InputFrame(100, 1, 0, true), world);
+        Run(ref s, world, 40, mx: 1);
+        Assert.Equal(1f, s.Z);
 
         // Walk back off: drop down without damage.
         Run(ref s, world, 30, mx: -1);

@@ -18,10 +18,22 @@ public enum EditKind : byte
     PlaceBlock = 5,
     /// <summary>The block in hex (X, Y) at Level was taken.</summary>
     RemoveBlock = 6,
+    /// <summary>The top cell of the ground in hex (X, Y) was dug out.</summary>
+    DigGround = 7,
+    /// <summary>A cell of ground was put on top of the ground in hex (X, Y). Data is the TileKind.</summary>
+    FillGround = 8,
+    /// <summary>Someone hit the ground in hex (X, Y) with a tool (effect only, not stored). Peer is who.</summary>
+    DigHit = 9,
 }
 
 /// <summary>Kinds of placeable block. Values are sent over the network: only append.</summary>
-public enum BlockKind : byte { None = 0, OakLog = 1, OakBeam = 2 }
+public enum BlockKind : byte { None = 0, OakLog = 1, OakBeam = 2, Torch = 3 }
+
+public static class BlockKindExtensions
+{
+    /// <summary>Does this block stop you and hold you up? A torch doesn't.</summary>
+    public static bool IsSolid(this BlockKind kind) => kind is not (BlockKind.None or BlockKind.Torch);
+}
 
 /// <summary>One change to the world, as the host sends it.</summary>
 /// <remarks>Level is a block's height: it fills Level to Level + 1, so it stands on ground of height Level.</remarks>
@@ -65,6 +77,24 @@ public sealed class WorldEdits
     readonly Dictionary<(int, int), double> _saplings = new();
     readonly HashSet<(int, int)> _grown = new();
     readonly Dictionary<(int, int), List<KeyValuePair<int, BlockKind>>> _blocks = new();   // sorted by level
+
+    /// <summary>How a column of ground differs from what the seed grew: cells dug off the top, then cells put back on.</summary>
+    public sealed class ColumnEdit
+    {
+        public int Dug;
+        public readonly List<TileKind> Added = new();
+    }
+
+    readonly Dictionary<(int, int), ColumnEdit> _columns = new();
+
+    /// <summary>The changes to a column of ground, or null if it's as the seed grew it.</summary>
+    public ColumnEdit? Column(int x, int y) => _columns.TryGetValue((x, y), out var c) ? c : null;
+
+    /// <summary>Goes up when the ground itself changes (dug or filled), so height caches know to refresh.</summary>
+    public int TerrainVersion { get; private set; }
+
+    /// <summary>Host only: tool hits so far on the top of each column of ground. Cleared when that column changes.</summary>
+    public readonly Dictionary<(int, int), int> DigHits = new();
 
     /// <summary>Host only: chop hits so far on each tree. Not sent; a tree just needs N hits from anyone.</summary>
     public readonly Dictionary<(int, int), int> ChopHits = new();
@@ -138,6 +168,22 @@ public sealed class WorldEdits
                 if (col.Count == 0) _blocks.Remove(key);
                 break;
             }
+            case EditKind.DigGround:
+            {
+                if (!_columns.TryGetValue(key, out var col)) _columns[key] = col = new();
+                if (col.Added.Count > 0) col.Added.RemoveAt(col.Added.Count - 1); else col.Dug++;
+                DigHits.Remove(key);
+                TerrainVersion++;
+                break;
+            }
+            case EditKind.FillGround:
+            {
+                if (!_columns.TryGetValue(key, out var col)) _columns[key] = col = new();
+                col.Added.Add((TileKind)op.Data);
+                DigHits.Remove(key);
+                TerrainVersion++;
+                break;
+            }
             default:
                 return; // effects change nothing
         }
@@ -154,6 +200,11 @@ public sealed class WorldEdits
         {
             ops.Add(new EditOp(EditKind.PlantSapling, x, y));
             ops.Add(new EditOp(EditKind.GrowTree, x, y));
+        }
+        foreach (var ((x, y), c) in _columns)
+        {
+            for (int i = 0; i < c.Dug; i++) ops.Add(new EditOp(EditKind.DigGround, x, y));
+            foreach (var kind in c.Added) ops.Add(new EditOp(EditKind.FillGround, x, y, Data: (byte)kind));
         }
         foreach (var ((x, y), col) in _blocks)
             foreach (var (level, b) in col) ops.Add(new EditOp(EditKind.PlaceBlock, x, y, Data: (byte)b, Level: level));

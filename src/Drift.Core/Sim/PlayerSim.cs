@@ -34,13 +34,17 @@ public static class PlayerSim
 
         // Move one axis at a time so walking into a trunk or a wall slides
         // along it instead of stopping dead.
+        // On your feet you step up onto anything up to a block higher; in the air only a small lip.
+        float step = s.OnGround ? SimConfig.WalkStepUp : SimConfig.StepUp;
         float nx = s.X + mx * SimConfig.WalkSpeed * dt;
-        if (CanEnter(world, nx, s.Y, s.Z)) s.X = nx;
+        if (CanEnter(world, nx, s.Y, s.Z, step)) s.X = nx;
         float ny = s.Y + my * SimConfig.WalkSpeed * dt;
-        if (CanEnter(world, s.X, ny, s.Z)) s.Y = ny;
+        if (CanEnter(world, s.X, ny, s.Z, step)) s.Y = ny;
 
         // Height: jump, fall, land, bump your head.
-        int floor = world.FloorBelowAtPixel(s.X, s.Y, s.Z, SimConfig.StepUp);
+        int floor = world.FloorBelowAtPixel(s.X, s.Y, s.Z, step);
+        // Walked onto something higher (at most a block): you're standing on it.
+        if (s.OnGround && floor != IslandWorld.NoGround && floor > s.Z) s.Z = floor;
         if (s.OnGround && input.Jump)
         {
             s.VZ = SimConfig.JumpVelocity;
@@ -88,9 +92,16 @@ public static class PlayerSim
     /// step above your feet and below the top of your head (a wall: jump onto
     /// it, or a ceiling), or a tree trunk is in the way.
     /// </summary>
-    public static bool CanEnter(IslandWorld world, float x, float y, float z)
+    public static bool CanEnter(IslandWorld world, float x, float y, float z, float stepUp = SimConfig.StepUp)
     {
-        if (world.BodyBlockedAtPixel(x, y, z, SimConfig.BodyRadius, SimConfig.BodyHeight, SimConfig.StepUp)) return false;
+        if (world.BodyBlockedAtPixel(x, y, z, SimConfig.BodyRadius, SimConfig.BodyHeight, stepUp)) return false;
+        // Stepping up needs headroom above the new footing.
+        if (stepUp > SimConfig.StepUp)
+        {
+            int floor = world.FloorBelowAtPixel(x, y, z, stepUp);
+            if (floor != IslandWorld.NoGround && floor > z + SimConfig.StepUp
+                && world.BodyBlockedAtPixel(x, y, floor, SimConfig.BodyRadius, SimConfig.BodyHeight, 0f)) return false;
+        }
         return !world.HitsTree(x, y, SimConfig.BodyRadius, z);
     }
 

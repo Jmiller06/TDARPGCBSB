@@ -165,6 +165,17 @@ public sealed class InventoryUi
             int before = _lastCounts.GetValueOrDefault(row.Id);
             if (row.Count > before && !first)
                 _toasts.Add(($"+{row.Count - before} {ItemCatalog.Get(row.Id).Name}", now + 2.5));
+            // A tool upgraded by a recipe takes over the slot of the tool it was made from.
+            if (before == 0 && Toolbar.SlotOf(row.Id) < 0 && ItemCatalog.ToolOf(row.Id) != ToolKind.None)
+                foreach (var recipe in RecipeCatalog.All)
+                {
+                    if (recipe.Output.Id != row.Id) continue;
+                    foreach (var input in recipe.Inputs)
+                    {
+                        int slot = Toolbar.SlotOf(input.Id);
+                        if (slot >= 0 && !inv.Has(input.Id) && ItemCatalog.ToolOf(input.Id) != ToolKind.None) Toolbar.Assign(slot, row.Id);
+                    }
+                }
             if (before == 0 && Toolbar.SlotOf(row.Id) < 0)
             {
                 for (int i = 0; i < Toolbar.Slots; i++)

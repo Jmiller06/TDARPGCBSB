@@ -21,8 +21,20 @@ public sealed class TerrainCache
 
     public int ChunkCount => _chunks.Count;
 
+    int _terrainVersion;
+
+    /// <summary>Someone dug or filled the ground: forget surfaces and heights, they're cheap to ask for again.</summary>
+    void CheckTerrain()
+    {
+        if (_terrainVersion == _world.Edits.TerrainVersion) return;
+        _terrainVersion = _world.Edits.TerrainVersion;
+        _chunks.Clear();
+        _heights.Clear();
+    }
+
     public TileKind Get(int x, int y)
     {
+        CheckTerrain();
         int cx = IslandWorld.FloorDiv(x, N), cy = IslandWorld.FloorDiv(y, N);
         if (!_chunks.TryGetValue((cx, cy), out var chunk))
         {
@@ -37,9 +49,10 @@ public sealed class TerrainCache
 
     public bool IsGround(int x, int y) => Get(x, y) != TileKind.Sky;
 
-    /// <summary>The ground's own height (no blocks), or NoGround for sky.</summary>
+    /// <summary>The ground's height as it is now (no blocks), or NoGround for sky.</summary>
     public int NaturalHeight(int x, int y)
     {
+        CheckTerrain();
         if (!IsGround(x, y)) return IslandWorld.NoGround;
         int cx = IslandWorld.FloorDiv(x, N), cy = IslandWorld.FloorDiv(y, N);
         if (!_heights.TryGetValue((cx, cy), out var chunk))
@@ -49,7 +62,7 @@ public sealed class TerrainCache
                 for (int lx = 0; lx < N; lx++)
                 {
                     int h = _world.NaturalHeight(cx * N + lx, cy * N + ly);
-                    chunk[ly * N + lx] = (sbyte)(h == IslandWorld.NoGround ? -1 : h);
+                    chunk[ly * N + lx] = (sbyte)(h == IslandWorld.NoGround ? 0 : h);
                 }
             _heights[(cx, cy)] = chunk;
         }

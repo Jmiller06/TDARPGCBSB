@@ -13,8 +13,10 @@ namespace Drift.Iso;
 ///   --seed=1234            world seed when hosting (random if left out)
 ///   --bot / --bot=edge     move automatically (circle, or walk off the edge)
 ///   --bot=chop             chop the nearest trees and plant their acorns
+///   --bot=dig              dig the hexes around you with the shovel and pickaxe
 ///   --drops=8              start with items lying around the spawn point (test aid)
 ///   --select=OakBeam       with --logs: hold this item once you have it (test aid)
+///   --give=Torch:5,Fero:10 start with these items (test aid)
 ///   --inspect=OakLog       open that item's description and crafting panel (test aid)
 ///   --craft=3              craft the first recipe this many times (test aid)
 ///   --load                 with --solo or --host: carry on from the saved world
@@ -67,6 +69,8 @@ public sealed class LaunchOptions
     public bool Menu, Options;
     public string? Screen;
     public float SaveAt;
+    /// <summary>Test aid: extra items every player starts with.</summary>
+    public readonly System.Collections.Generic.List<(Drift.Core.Items.ItemId Item, int Count)> Give = new();
     public string? Inspect;
     /// <summary>Test aid, with --logs: hold this item (an ItemId name) instead of logs once you have it.</summary>
     public string? Select;
@@ -115,6 +119,14 @@ public sealed class LaunchOptions
                 case "options": o.Options = true; break;
                 case "screen": o.Screen = val; break;
                 case "save-at": if (float.TryParse(val, NumberStyles.Float, inv, out var sa)) o.SaveAt = sa; break;
+                case "give":
+                    foreach (var part in (val ?? "").Split(','))
+                    {
+                        var kv = part.Split(':');
+                        if (Enum.TryParse<Drift.Core.Items.ItemId>(kv[0], true, out var gid))
+                            o.Give.Add((gid, kv.Length > 1 && int.TryParse(kv[1], out var gn) ? gn : 1));
+                    }
+                    break;
                 case "inspect": o.Inspect = val; break;
                 case "craft": int.TryParse(val, out o.CraftTimes); break;
                 case "drops": int.TryParse(val, out o.StartDrops); break;

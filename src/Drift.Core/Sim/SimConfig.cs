@@ -29,6 +29,11 @@ public static class SimConfig
     public const float JumpVelocity = 9.12f;
     /// <summary>Ledges up to this many levels can be walked up without jumping.</summary>
     public const float StepUp = 0.3f;
+    /// <summary>
+    /// While walking (feet on something), you step straight up onto anything
+    /// next to you that's no more than this much higher: one block.
+    /// </summary>
+    public const float WalkStepUp = 1f;
     /// <summary>Over open sky, how far below level 0 you drop before the fall into the clouds starts.</summary>
     public const float SkyDropLevels = 1.5f;
     /// <summary>How many hexes away, and how many levels up or down, you can place a block.</summary>
@@ -40,6 +45,8 @@ public static class SimConfig
     public const float UseCooldown = 0.35f;
     /// <summary>How far in front of the player a tool or seed reaches, in pixels.</summary>
     public const float UseReach = 12f;
+    /// <summary>Tool hits to dig out a cell of soil, of stone, and of ore.</summary>
+    public const int SoilHits = 3, RockHits = 5, OreHits = 6;
     /// <summary>Days from planting an acorn to a full tree.</summary>
     public const double AcornGrowDays = 1.0;
 
