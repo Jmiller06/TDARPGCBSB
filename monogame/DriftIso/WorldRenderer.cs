@@ -96,22 +96,78 @@ public sealed class WorldRenderer
         int floor = _world.FloorBelowAtPixel(v.X, v.Y, v.Z + 0.01f);
         int zi = floor == IslandWorld.NoGround ? (int)MathF.Floor(v.Z) : floor;
 
-        // Three rays from the player toward the camera: straight up, and out through the two
-        // hexes in front (south-west and south-east). Above: whatever is over their head.
-        var own = _tiles.Span(pq, pr);
-        for (int level = Math.Max(own.Lo, zi + 1); level < own.Hi; level++)
-            if (_tiles.GroundAt(own, pq, pr, level)) Add(pq, pr, level);
-        // In front: every hex on and between the two front rays, out to the view radius, at or above their level.
-        // (Further off, only what still covers their body: see Uncover.)
-        for (int d = 1; d <= SimConfig.ViewRadius; d++)
-            for (int q = pq - d; q <= pq; q++)
-            {
-                int r = pr + d;
-                var col = _tiles.Span(q, r);
-                for (int level = Math.Max(col.Lo, zi); level < col.Hi; level++)
-                    if (_tiles.GroundAt(col, q, r, level)) Add(q, r, level);
-            }
+        // Underground: the space they're in, worked out again only when they change cell or the world changes.
+        var key = (pq, pr, zi, _world.Edits.Version);
+        if (key != _caveKey)
+        {
+            _caveKey = key;
+            FindCave(pq, pr, zi);
+        }
+        foreach (var (q, r, level) in _cave) Add(q, r, level);
         Uncover(v.X, v.Y, v.Z);
+    }
+
+    (int, int, int, int) _caveKey = (int.MinValue, 0, 0, 0);
+    /// <summary>The ground that hides the roofed space the local player is in (see FindCave).</summary>
+    readonly HashSet<(int, int, int)> _cave = new();
+    readonly HashSet<(int, int, int)> _caveSeen = new();
+    readonly Queue<(int, int, int)> _caveQueue = new();
+
+    /// <summary>Is this cell open with ground somewhere over it? That's what counts as underground.</summary>
+    bool Roofed(int q, int r, int level)
+    {
+        if (_world.IsSolid(q, r, level)) return false;
+        var col = _tiles.Span(q, r);
+        for (int above = Math.Max(level + 1, col.Lo); above < col.Hi; above++)
+            if (_tiles.GroundAt(col, q, r, above)) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Finds the roofed open space connected to the player (their own cell and
+    /// the ones around it, then on through tunnels and rooms out to the view
+    /// radius), and collects every cell of ground that hides any of it from the
+    /// camera: its roof, and whatever stands across the line of sight in the
+    /// rows in front. Out in the open nothing is roofed, so nothing is collected.
+    /// </summary>
+    void FindCave(int pq, int pr, int zi)
+    {
+        _cave.Clear();
+        _caveSeen.Clear();
+        _caveQueue.Clear();
+        void Visit(int q, int r, int level)
+        {
+            if (Hex.Distance(q, r, pq, pr) > SimConfig.ViewRadius || level < zi - 6 || level > zi + 8) return;
+            if (_caveSeen.Count >= 1500 || !Roofed(q, r, level) || !_caveSeen.Add((q, r, level))) return;
+            _caveQueue.Enqueue((q, r, level));
+        }
+        for (int i = -1; i < 6; i++)
+            for (int up = 0; up <= 1; up++)
+                Visit(pq + (i < 0 ? 0 : Hex.Neighbors[i].Dq), pr + (i < 0 ? 0 : Hex.Neighbors[i].Dr), zi + up);
+
+        while (_caveQueue.Count > 0)
+        {
+            var (q, r, level) = _caveQueue.Dequeue();
+            foreach (var (dq, dr) in Hex.Neighbors) Visit(q + dq, r + dr, level);
+            Visit(q, r, level + 1);
+            Visit(q, r, level - 1);
+
+            // What covers this cell on screen: in its own column the cells over it, and each row
+            // toward the camera the one or two hexes in line with it, a bit over a level higher per row.
+            for (int d = 0; d < 40; d++)
+            {
+                int from = d == 0 ? 1 : (int)MathF.Floor((Iso.RowH * d - 26f) / Art.LevelPx) + 1;
+                int to = (int)MathF.Floor((Iso.RowH * d + 26f) / Art.LevelPx);
+                if (level + from >= IslandWorld.MaxLevel) break;
+                int qa = q - (d + 1) / 2, qb = q - d / 2;      // the same hex when d is even
+                for (int cq = qa; cq <= qb; cq++)
+                {
+                    var col = _tiles.Span(cq, r + d);
+                    for (int l = Math.Max(col.Lo, level + from); l < col.Hi && l <= level + to; l++)
+                        if (_tiles.GroundAt(col, cq, r + d, l)) _cave.Add((cq, r + d, l));
+                }
+            }
+        }
     }
 
     void Add(int q, int r, int level)
