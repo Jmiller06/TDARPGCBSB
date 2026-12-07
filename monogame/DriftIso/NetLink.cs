@@ -18,7 +18,7 @@ public sealed class NetLink : IDisposable
     public const string ConnectKey = "driftlanders";
     public const int MaxClients = 7; // 8 players including the host
 
-    public enum Msg : byte { Welcome = 1, Inputs = 2, Snapshot = 3, UseItem = 4, Inventory = 5, Edits = 6, UseAt = 7, Drops = 8, Craft = 9 }
+    public enum Msg : byte { Welcome = 1, Inputs = 2, Snapshot = 3, UseItem = 4, Inventory = 5, Edits = 6, UseAt = 7, Drops = 8, Craft = 9, Hello = 10, Names = 11 }
 
     readonly EventBasedNetListener _listener = new();
     readonly NetManager _net;

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using Drift.Core.Items;
 using Drift.Core.Net;
+using Drift.Core.Save;
 using Drift.Core.Sim;
 using Drift.Core.World;
 using LiteNetLib;
@@ -65,6 +66,12 @@ public sealed class GameSession : IDisposable
     readonly Dictionary<int, double> _lastUse = new();          // host: per player, in session seconds
     readonly List<EditOp> _pendingEdits = new();                // host: to broadcast this tick
     double _myLastUse = -10;
+    // Names and saving.
+    string _myName = "";
+    readonly Dictionary<int, string> _names = new();            // everyone here, by peer id ("" if they set none)
+    /// <summary>Host: players who aren't here now, by name, to give back their spot and items when they return.</summary>
+    readonly Dictionary<string, PlayerSave> _away = new(StringComparer.OrdinalIgnoreCase);
+    readonly HashSet<int> _greeted = new();                     // host: peers whose first Hello we've had
     int _dropsSent;                                             // host: Drops.Version last broadcast
     readonly List<KeyValuePair<int, PlayerState>> _dropPlayers = new();   // client: scratch list
     double _now;                                                // seconds since the session started
@@ -97,37 +104,121 @@ public sealed class GameSession : IDisposable
         }
     }
 
-    public static (GameSession? Session, string? Error) Host(LaunchOptions options, int port, int seed)
+    /// <param name="save">A saved world to carry on from, or null for a new one grown from the seed.</param>
+    public static (GameSession? Session, string? Error) Host(LaunchOptions options, int port, int seed, string name = "", WorldSave? save = null)
     {
         var (link, error) = NetLink.Host(port);
         if (link == null) return (null, error);
-        var s = new GameSession(options, link) { _myId = HostId, Status = "" };
-        if (options.StartTime is { } tod) s.Clock.TimeOfDay = tod;
-        s.World = new IslandWorld(seed);
-        s.AddPlayer(HostId);
-        Console.WriteLine($"[drift] hosting on port {port}, seed {seed}");
+        var s = new GameSession(options, link) { _myId = HostId, Status = "", _myName = name };
+        s.StartWorld(seed, save);
+        Console.WriteLine($"[drift] hosting on port {port}, seed {s.World!.Seed}{(save != null ? " (saved world)" : "")}");
         return (s, null);
+    }
+
+    /// <summary>Host: build the world, new or from a save, and put the host in it.</summary>
+    void StartWorld(int seed, WorldSave? save)
+    {
+        if (save == null)
+        {
+            if (_options.StartTime is { } tod) Clock.TimeOfDay = tod;
+            World = new IslandWorld(seed);
+            AddPlayer(HostId);
+        }
+        else
+        {
+            World = save.Restore(Clock);
+            _dropsSent = World.Drops.Version;
+            AddPlayer(HostId);
+            foreach (var p in save.Players)
+            {
+                if (p.IsHost) PutBack(HostId, p);
+                else if (p.Name.Length > 0) _away[p.Name] = p;
+            }
+        }
+        _names[HostId] = _myName;
+    }
+
+    /// <summary>Host: a returning player gets their saved place and items.</summary>
+    void PutBack(int id, PlayerSave p)
+    {
+        _states[id] = p.State;
+        _prevStates[id] = p.State;
+        _inventories[id].CopyFrom(p.Inventory);
+    }
+
+    /// <summary>Host: the world as it stands, to write to disk. Players who left are kept in it.</summary>
+    public WorldSave? ToSave()
+    {
+        if (!IsHost || World == null) return null;
+        var save = WorldSave.Capture(World, Clock);
+        foreach (var (id, s) in _states)
+        {
+            string name = _names.GetValueOrDefault(id, "");
+            if (id != HostId && name.Length == 0) continue;   // nameless guests can't be matched up later
+            save.Players.Add(WorldSave.PlayerOf(name, id == HostId, s, _inventories[id]));
+        }
+        foreach (var p in _away.Values)
+            if (!save.Players.Exists(q => !q.IsHost && string.Equals(q.Name, p.Name, StringComparison.OrdinalIgnoreCase))) save.Players.Add(p);
+        return save;
+    }
+
+    /// <summary>Change the name others see for this player.</summary>
+    public void SetMyName(string name)
+    {
+        _myName = name;
+        if (IsHost) { _names[HostId] = name; SendNames(); }
+        else if (World != null) SendHello();
+    }
+
+    void SendHello()
+    {
+        var w = _net!.Begin(NetLink.Msg.Hello);
+        w.Put(_myName);
+        _net.SendAll(DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>Host: tell everyone who is who.</summary>
+    void SendNames()
+    {
+        if (_net == null || _net.PeerCount == 0) return;
+        var w = _net.Begin(NetLink.Msg.Names);
+        w.Put((byte)_names.Count);
+        foreach (var (id, name) in _names) { w.Put(id); w.Put(name); }
+        _net.SendAll(DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>Host: a player says who they are. The first time, they get back what a player of that name left behind.</summary>
+    void HostHello(int id, string raw)
+    {
+        if (!_states.ContainsKey(id)) return;
+        string name = GameData.CleanName(raw);
+        _names[id] = name;
+        if (_greeted.Add(id) && name.Length > 0 && _away.Remove(name, out var saved))
+        {
+            PutBack(id, saved);
+            SendInventory(id);
+            Console.WriteLine($"[drift] player {id} is {name}, back where they left off");
+        }
+        SendNames();
     }
 
     /// <summary>
     /// Single player: the same host simulation, minus the network. Nothing is
     /// opened, so it works with no connection and no firewall prompt.
     /// </summary>
-    public static GameSession Solo(LaunchOptions options, int seed)
+    public static GameSession Solo(LaunchOptions options, int seed, string name = "", WorldSave? save = null)
     {
-        var s = new GameSession(options, null) { _myId = HostId, Status = "" };
-        if (options.StartTime is { } tod) s.Clock.TimeOfDay = tod;
-        s.World = new IslandWorld(seed);
-        s.AddPlayer(HostId);
-        Console.WriteLine($"[drift] single player, seed {seed}");
+        var s = new GameSession(options, null) { _myId = HostId, Status = "", _myName = name };
+        s.StartWorld(seed, save);
+        Console.WriteLine($"[drift] single player, seed {s.World!.Seed}{(save != null ? " (saved world)" : "")}");
         return s;
     }
 
-    public static (GameSession? Session, string? Error) Join(LaunchOptions options, string address, int port)
+    public static (GameSession? Session, string? Error) Join(LaunchOptions options, string address, int port, string name = "")
     {
         var (link, error) = NetLink.Join(address, port);
         if (link == null) return (null, error);
-        var s = new GameSession(options, link) { Status = $"Connecting to {address}:{port}..." };
+        var s = new GameSession(options, link) { Status = $"Connecting to {address}:{port}...", _myName = name };
         Console.WriteLine($"[drift] joining {address}:{port}");
         return (s, null);
     }
@@ -283,11 +374,17 @@ public sealed class GameSession : IDisposable
     void OnPeerLeft(int id)
     {
         Console.WriteLine($"[drift] player {id} left");
+        // A named player's place and items wait for them, and go into the save.
+        if (_names.GetValueOrDefault(id, "") is { Length: > 0 } name && _states.TryGetValue(id, out var left) && _inventories.TryGetValue(id, out var items))
+            _away[name] = WorldSave.PlayerOf(name, false, left, items);
         _states.Remove(id);
         _prevStates.Remove(id);
         _queues.Remove(id);
-        _inventories.Remove(id);   // no saving yet: items are lost when you leave
+        _inventories.Remove(id);
         _lastUse.Remove(id);
+        _names.Remove(id);
+        _greeted.Remove(id);
+        SendNames();
     }
 
     void AddPlayer(int id)
@@ -386,6 +483,18 @@ public sealed class GameSession : IDisposable
                     HostUse(from, (ItemId)r.GetByte());
                     break;
 
+                case NetLink.Msg.Hello when IsHost:
+                    HostHello(from, r.GetString(64));
+                    break;
+
+                case NetLink.Msg.Names when !IsHost:
+                    {
+                    _names.Clear();
+                    int n = r.GetByte();
+                    for (int i = 0; i < n; i++) { int who = r.GetInt(); _names[who] = r.GetString(64); }
+                    }
+                    break;
+
                 case NetLink.Msg.Craft when IsHost:
                     HostCraft(from, r.GetByte());
                     break;
@@ -420,6 +529,7 @@ public sealed class GameSession : IDisposable
                     World = new IslandWorld(seed);
                     Status = "";
                     Console.WriteLine($"[drift] welcomed as player {_myId} into world with seed {seed}");
+                    SendHello();
                     break;
 
                 case NetLink.Msg.Snapshot when !IsHost:
@@ -591,7 +701,13 @@ public sealed class GameSession : IDisposable
         ? new Vector2(MathHelper.Lerp(prev.X, s.X, frac), MathHelper.Lerp(prev.Y, s.Y, frac))
         : new Vector2(s.X, s.Y);
 
-    string NameOf(int id) => IsOffline ? "" : (id == HostId ? "Host" : $"Player {id}") + (id == _myId ? " (you)" : "");
+    /// <summary>The name over a player's head: the one they chose, else "Host" or "Player N".</summary>
+    string NameOf(int id)
+    {
+        if (IsOffline) return "";
+        if (_names.GetValueOrDefault(id, "") is { Length: > 0 } chosen) return chosen;
+        return (id == HostId ? "Host" : $"Player {id}") + (id == _myId ? " (you)" : "");
+    }
 
     public string LogLine(double elapsed)
     {

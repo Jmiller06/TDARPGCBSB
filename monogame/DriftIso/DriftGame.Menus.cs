@@ -1,0 +1,262 @@
+using System;
+using Drift.Core.Save;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
+
+namespace Drift.Iso;
+
+/// <summary>
+/// The menus: the title screen, the choice between a new and the saved world,
+/// the in-game menu on Escape, and Options. Buttons are drawn and clicked in
+/// one place (Button); what a click does runs at the start of the next update.
+/// </summary>
+public sealed partial class DriftGame
+{
+    enum TitleScreen { Main, ChooseWorld }
+
+    TitleScreen _title;
+    /// <summary>On the world choice: is it for hosting (else single player)?</summary>
+    bool _chooseForHost;
+    /// <summary>The in-game menu is up (Escape).</summary>
+    bool _menuOpen;
+    /// <summary>Options is up, over the title screen or over the in-game menu.</summary>
+    bool _optionsOpen;
+    string _nameEdit = "";
+    string _optionsStatus = "", _menuNote = "";
+    bool _confirmOverwrite;
+
+    /// <summary>A click that happened this update, for Button to claim while drawing.</summary>
+    bool _clicked;
+    Point _mouseView;
+    /// <summary>What the claimed click does, run at the start of the next update (never mid-draw).</summary>
+    Action? _pending;
+
+    static readonly Color Dim = new(0, 0, 0, 150);
+    static readonly Color PanelBg = new(16, 20, 32, 235), PanelLine = new(90, 110, 150);
+
+    string PlayerName => _options.Name ?? GameData.DisplayName;
+
+    // ---------------------------------------------------------------- actions
+
+    void ChooseWorld(bool host)
+    {
+        _title = TitleScreen.ChooseWorld;
+        _chooseForHost = host;
+        _menuStatus = "";
+    }
+
+    void StartWorld(bool host, bool saved)
+    {
+        WorldSave? save = null;
+        if (saved)
+        {
+            save = GameData.LoadWorld();
+            if (save == null) { _menuStatus = GameData.HasWorld ? "The saved world could not be read." : "No saved world yet."; return; }
+        }
+        if (host)
+        {
+            var (session, error) = GameSession.Host(_options, _options.Port, NewSeed(), PlayerName, save);
+            Begin(session, error);
+        }
+        else Begin(GameSession.Solo(_options, NewSeed(), PlayerName, save), null);
+        if (_session != null) _title = TitleScreen.Main;
+    }
+
+    void OpenOptions()
+    {
+        _optionsOpen = true;
+        _nameEdit = PlayerName;
+        _optionsStatus = "";
+    }
+
+    void SaveName()
+    {
+        string name = GameData.CleanName(_nameEdit);
+        _nameEdit = name;
+        _options.Name = null;   // a typed name replaces one given on the command line
+        _optionsStatus = GameData.SaveDisplayName(name) ?? (name.Length == 0 ? "Name cleared." : $"Saved. You are {name}.");
+        _session?.SetMyName(name);
+    }
+
+    void SaveGame()
+    {
+        if (_session is not { IsHost: true } session || session.ToSave() is not { } save)
+        {
+            _menuNote = "Only the host can save the world.";
+            return;
+        }
+        // One save profile: saving a different world replaces the one on disk, so ask once.
+        if (!_confirmOverwrite && GameData.LoadWorld() is { } onDisk && onDisk.Seed != save.Seed)
+        {
+            _confirmOverwrite = true;
+            _menuNote = "This replaces your other saved\nworld. Press Save Game again.";
+            return;
+        }
+        _confirmOverwrite = false;
+        _menuNote = GameData.SaveWorld(save) ?? "World saved.";
+        Console.WriteLine($"[drift] {_menuNote} ({save.Players.Count} players, {save.Edits.Count} edits)");
+    }
+
+    void CloseMenus()
+    {
+        _menuOpen = _optionsOpen = false;
+        _menuNote = "";
+        _confirmOverwrite = false;
+    }
+
+    /// <summary>Escape and Enter while a menu is up. Returns true if a menu handled this frame's keys.</summary>
+    bool UpdateMenus(KeyboardState keys)
+    {
+        if (_optionsOpen)
+        {
+            if (Pressed(keys, Keys.Escape)) _optionsOpen = false;
+            else if (Pressed(keys, Keys.Enter)) SaveName();
+            return true;
+        }
+        if (_session != null)
+        {
+            if (!_menuOpen) return false;
+            if (Pressed(keys, Keys.Escape)) CloseMenus();
+            return true;
+        }
+        if (_title == TitleScreen.ChooseWorld)
+        {
+            if (Pressed(keys, Keys.Escape)) _title = TitleScreen.Main;
+            return true;
+        }
+        return false;
+    }
+
+    void OnTextInput(object? sender, TextInputEventArgs e)
+    {
+        if (_optionsOpen)
+        {
+            if (e.Key == Keys.Back) { if (_nameEdit.Length > 0) _nameEdit = _nameEdit[..^1]; }
+            else if (GameData.IsNameChar(e.Character) && _nameEdit.Length < GameData.MaxNameLength) _nameEdit += e.Character;
+            _optionsStatus = "";
+            return;
+        }
+        if (_session != null || _title != TitleScreen.Main) return;
+        if (e.Key == Keys.Back) { if (_address.Length > 0) _address = _address[..^1]; return; }
+        char c = e.Character;
+        if (_address.Length < 40 && (char.IsLetterOrDigit(c) || c is '.' or '-' or ':'))
+            _address += c;
+    }
+
+    // ---------------------------------------------------------------- drawing
+
+    /// <summary>Draws a button; a click on it this frame queues <paramref name="onClick"/>.</summary>
+    void Button(Rectangle r, string text, Action onClick, bool enabled = true)
+    {
+        bool hover = enabled && r.Contains(_mouseView);
+        _sb.Draw(_art.Pixel, r, !enabled ? new Color(44, 50, 62) : hover ? new Color(60, 90, 140) : new Color(40, 64, 104));
+        _sb.Draw(_art.Pixel, new Rectangle(r.X, r.Bottom - 2, r.Width, 2), new Color(20, 32, 56));
+        int w = _font.Measure(text);
+        _font.Draw(_sb, text, new Vector2(r.X + (r.Width - w) / 2, r.Y + (r.Height - PixelFont.GlyphH) / 2), enabled ? Color.White : Color.White * 0.4f);
+        if (hover && _clicked) { _clicked = false; _pending = onClick; }
+    }
+
+    void Panel(Rectangle r, string title)
+    {
+        _sb.Draw(_art.Pixel, r, PanelBg);
+        _sb.Draw(_art.Pixel, new Rectangle(r.X, r.Y, r.Width, 1), PanelLine);
+        _sb.Draw(_art.Pixel, new Rectangle(r.X, r.Bottom - 1, r.Width, 1), PanelLine);
+        _sb.Draw(_art.Pixel, new Rectangle(r.X, r.Y, 1, r.Height), PanelLine);
+        _sb.Draw(_art.Pixel, new Rectangle(r.Right - 1, r.Y, 1, r.Height), PanelLine);
+        int w = _font.Measure(title) * 2;
+        _font.Draw(_sb, title, new Vector2(r.X + (r.Width - w) / 2, r.Y + 10), Color.White, 2);
+    }
+
+    void DrawSkyBackdrop()
+    {
+        GraphicsDevice.Clear(new Color(150, 186, 222));
+        // A few clouds so the menu isn't a flat panel.
+        for (int i = 0; i < 7; i++)
+        {
+            float x = (float)((_elapsed * (6 + i) + i * 137) % 760) - 60;
+            _sb.Draw(_art.Cloud, new Vector2(x, 40 + i * 44), null, Color.White * 0.7f, 0, new Vector2(48, 22), 1.5f + (i % 3) * 0.4f, SpriteEffects.None, 0);
+        }
+        _font.Draw(_sb, $"v{GameVersion.Current}", new Vector2(4, WorldRenderer.ViewH - 11), new Color(40, 60, 90));
+    }
+
+    void DrawMenu()
+    {
+        _sb.Begin(samplerState: SamplerState.PointClamp);
+        DrawSkyBackdrop();
+        int cx = WorldRenderer.ViewW / 2;
+        if (_optionsOpen) DrawOptions();
+        else if (_title == TitleScreen.ChooseWorld)
+        {
+            DrawCentered(_chooseForHost ? "HOST A WORLD" : "SINGLE PLAYER", 70, Color.White, 3);
+            var saved = GameData.WorldSavedAt;
+            Button(new Rectangle(cx - 90, 126, 180, 24), "New World", () => StartWorld(_chooseForHost, false));
+            Button(new Rectangle(cx - 90, 160, 180, 24), "Saved World", () => StartWorld(_chooseForHost, true), saved != null);
+            DrawCentered(saved is { } at ? $"Saved {at:MMM d}, {at:h:mm tt}" : "No saved world yet.", 190, new Color(40, 60, 90), 1);
+            Button(new Rectangle(cx - 90, 214, 180, 24), "Back  (Esc)", () => _title = TitleScreen.Main);
+            if (_menuStatus.Length > 0) DrawCentered(_menuStatus, 280, new Color(150, 30, 30), 1);
+        }
+        else
+        {
+            DrawCentered("DRIFTLANDERS", 70, Color.White, 3);
+            DrawCentered("hex prototype (MonoGame)", 100, new Color(40, 60, 90), 1);
+            if (_updater.Status.Length > 0) DrawCentered(_updater.Status, 300, new Color(30, 70, 40), 1);
+            Button(new Rectangle(cx - 90, 126, 180, 24), "Single player  (F1)", () => ChooseWorld(false));
+            Button(new Rectangle(cx - 90, 160, 180, 24), "Host a world  (F2)", () => ChooseWorld(true));
+            DrawCentered($"Address: {_address}{((int)(_elapsed * 2) % 2 == 0 ? "_" : " ")}", 200, new Color(30, 40, 60), 1);
+            Button(new Rectangle(cx - 90, 214, 180, 24), "Join  (Enter)", StartJoin);
+            DrawCentered("Type the host's IP above.  Esc quits.", 250, new Color(40, 60, 90), 1);
+            Button(new Rectangle(WorldRenderer.ViewW - 84, 8, 76, 20), "Options", OpenOptions);
+            string who = PlayerName.Length > 0 ? $"Playing as {PlayerName}" : "No display name set";
+            _font.Draw(_sb, who, new Vector2(WorldRenderer.ViewW - _font.Measure(who) - 8, 32), new Color(40, 60, 90));
+            if (_menuStatus.Length > 0) DrawCentered(_menuStatus, 280, new Color(150, 30, 30), 1);
+        }
+        _sb.End();
+    }
+
+    /// <summary>The in-game menu (or Options) over a dimmed world.</summary>
+    void DrawGameMenus()
+    {
+        if (!_menuOpen && !_optionsOpen) return;
+        _sb.Begin(samplerState: SamplerState.PointClamp);
+        _sb.Draw(_art.Pixel, new Rectangle(0, 0, WorldRenderer.ViewW, WorldRenderer.ViewH), Dim);
+        if (_optionsOpen) DrawOptions();
+        else
+        {
+            int cx = WorldRenderer.ViewW / 2;
+            bool host = _session?.IsHost == true;
+            var panel = new Rectangle(cx - 110, 70, 220, 206);
+            Panel(panel, _session?.IsOffline == true ? "PAUSED" : "MENU");
+            Button(new Rectangle(cx - 90, 104, 180, 24), "Options", OpenOptions);
+            Button(new Rectangle(cx - 90, 134, 180, 24), host ? "Save Game" : "Save Game (host only)", SaveGame, host);
+            Button(new Rectangle(cx - 90, 164, 180, 24), "Exit to Title", () => EndSession(""));
+            Button(new Rectangle(cx - 90, 194, 180, 24), "Return to Game  (Esc)", CloseMenus);
+            string note = _menuNote.Length > 0 ? _menuNote : host ? "Exiting does not save." : "";
+            int y = 230;
+            foreach (var line in note.Split('\n'))
+            {
+                _font.Draw(_sb, line, new Vector2(cx - _font.Measure(line) / 2, y), _menuNote == "World saved." ? new Color(170, 240, 160) : new Color(255, 225, 150));
+                y += 10;
+            }
+        }
+        _sb.End();
+    }
+
+    void DrawOptions()
+    {
+        int cx = WorldRenderer.ViewW / 2;
+        var panel = new Rectangle(cx - 150, 90, 300, 150);
+        Panel(panel, "OPTIONS");
+        _font.Draw(_sb, "Display name", new Vector2(panel.X + 16, panel.Y + 42), Color.White * 0.8f);
+        var box = new Rectangle(panel.X + 16, panel.Y + 54, 196, 20);
+        _sb.Draw(_art.Pixel, box, new Color(8, 10, 18));
+        _sb.Draw(_art.Pixel, new Rectangle(box.X, box.Bottom - 1, box.Width, 1), new Color(255, 230, 150));
+        string caret = (int)(_elapsed * 2) % 2 == 0 ? "_" : "";
+        _font.Draw(_sb, _nameEdit + caret, new Vector2(box.X + 5, box.Y + 6), Color.White);
+        Button(new Rectangle(box.Right + 8, box.Y, 64, 20), "Save", SaveName);
+        _font.Draw(_sb, "Other players see this name over your head.", new Vector2(panel.X + 16, panel.Y + 82), Color.White * 0.5f);
+        if (_optionsStatus.Length > 0)
+            _font.Draw(_sb, _optionsStatus, new Vector2(panel.X + 16, panel.Y + 96), _optionsStatus.StartsWith("Could not") ? new Color(255, 140, 140) : new Color(170, 240, 160));
+        Button(new Rectangle(cx - 60, panel.Bottom - 32, 120, 22), "Back  (Esc)", () => _optionsOpen = false);
+    }
+}

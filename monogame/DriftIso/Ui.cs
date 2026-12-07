@@ -367,7 +367,7 @@ public sealed class InventoryUi
         Outline(sb, iconBox, line);
         sb.Draw(_art.Icons[_detailShown], new Vector2(iconBox.X + 2, iconBox.Y + 2), null, Color.White, 0, Vector2.Zero, 2f, SpriteEffects.None, 0);
         _font.Draw(sb, def.Name, new Vector2(d.X + 52, d.Y + 10), Color.White);
-        _font.Draw(sb, def.Category.ToString(), new Vector2(d.X + 52, d.Y + 21), new Color(255, 230, 150) * 0.8f);
+        _font.Draw(sb, (def.IsPlaceable ? "Placeable " : "") + def.Category, new Vector2(d.X + 52, d.Y + 21), new Color(255, 230, 150) * 0.8f);
         _font.Draw(sb, $"You have {inv.Count(_detailShown)}", new Vector2(d.X + 52, d.Y + 32), Color.White * 0.55f);
         _font.Draw(sb, Wrap(def.Description, d.Width - 16), new Vector2(d.X + 8, d.Y + 52), Color.White * 0.85f);
 

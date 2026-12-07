@@ -15,7 +15,7 @@ namespace Drift.Iso;
 /// Everything is drawn into a 640x360 render target and scaled up to the
 /// window, so pixels stay crisp at any window size.
 /// </summary>
-public sealed class DriftGame : Game
+public sealed partial class DriftGame : Game
 {
     readonly GraphicsDeviceManager _graphics;
     readonly LaunchOptions _options;
@@ -36,7 +36,6 @@ public sealed class DriftGame : Game
     double _elapsed, _logTimer;
     KeyboardState _prevKeys;
     MouseState _prevMouse;
-    Rectangle _soloButton, _hostButton, _joinButton;
 
     static readonly BlendState Multiply = new()
     {
@@ -77,32 +76,20 @@ public sealed class DriftGame : Game
 
         if (_options.AutoStart)
         {
-            if (_options.Solo) StartSolo();
-            else if (_options.Host) StartHost();
+            if (_options.Solo || _options.Host) StartWorld(_options.Host, _options.Load);
             else { _address = _options.JoinAddress!; StartJoin(); }
+            if (_session != null) { _menuOpen = _options.Menu; if (_options.Options) OpenOptions(); }
+        }
+        else
+        {
+            if (_options.Screen == "choose") ChooseWorld(false);
+            if (_options.Options) OpenOptions();
         }
     }
 
     // ---------------------------------------------------------------- menu
 
-    void OnTextInput(object? sender, TextInputEventArgs e)
-    {
-        if (_session != null) return;
-        if (e.Key == Keys.Back) { if (_address.Length > 0) _address = _address[..^1]; return; }
-        char c = e.Character;
-        if (_address.Length < 40 && (char.IsLetterOrDigit(c) || c is '.' or '-' or ':'))
-            _address += c;
-    }
-
     int NewSeed() => _options.Seed ?? Random.Shared.Next(1, int.MaxValue);
-
-    void StartSolo() => Begin(GameSession.Solo(_options, NewSeed()), null);
-
-    void StartHost()
-    {
-        var (session, error) = GameSession.Host(_options, _options.Port, NewSeed());
-        Begin(session, error);
-    }
 
     void StartJoin()
     {
@@ -110,7 +97,7 @@ public sealed class DriftGame : Game
         int port = _options.Port;
         int colon = addr.LastIndexOf(':');
         if (colon > 0 && int.TryParse(addr[(colon + 1)..], out var p)) { port = p; addr = addr[..colon]; }
-        var (session, error) = GameSession.Join(_options, addr.Length == 0 ? "127.0.0.1" : addr, port);
+        var (session, error) = GameSession.Join(_options, addr.Length == 0 ? "127.0.0.1" : addr, port, PlayerName);
         Begin(session, error);
     }
 
@@ -134,6 +121,8 @@ public sealed class DriftGame : Game
         _session = null;
         _renderer = null;
         _menuStatus = reason;
+        CloseMenus();
+        _title = TitleScreen.Main;
         Window.Title = "Driftlanders";
     }
 
@@ -151,22 +140,35 @@ public sealed class DriftGame : Game
 
         if (Pressed(keys, Keys.F11)) _graphics.ToggleFullScreen();
 
-        if (_session == null)
+        // A button clicked last frame acts now, then this frame's click is noted for the buttons drawn next.
+        if (_pending is { } action) { _pending = null; action(); }
+        _mouseView = WindowToView(mouse.Position);
+        _clicked = IsActive && mouse.LeftButton == ButtonState.Pressed && _prevMouse.LeftButton == ButtonState.Released;
+
+        if (UpdateMenus(keys))
+        {
+            // A menu is up. Single player waits; a shared world carries on with us standing still.
+            if (_session is { IsOffline: false } live)
+            {
+                live.Update(dt, Vector2.Zero, false, false);
+                if (live.EndReason is { } why) EndSession(why);
+            }
+            if (_session != null && _options.SaveAt > 0 && _elapsed >= _options.SaveAt) { _options.SaveAt = 0; SaveGame(); }
+        }
+        else if (_session == null)
         {
             // Only restart into an update from the menu, never out from under a game.
             if (_updater.ReadyToRestart) _updater.ApplyAndRestart();
-            bool click = mouse.LeftButton == ButtonState.Pressed && _prevMouse.LeftButton == ButtonState.Released;
-            var m = WindowToView(mouse.Position);
             if (Pressed(keys, Keys.Escape)) Exit();
-            else if (Pressed(keys, Keys.F1) || (click && _soloButton.Contains(m))) StartSolo();
-            else if (Pressed(keys, Keys.F2) || (click && _hostButton.Contains(m))) StartHost();
-            else if (Pressed(keys, Keys.Enter) || (click && _joinButton.Contains(m))) StartJoin();
+            else if (Pressed(keys, Keys.F1)) ChooseWorld(false);
+            else if (Pressed(keys, Keys.F2)) ChooseWorld(true);
+            else if (Pressed(keys, Keys.Enter)) StartJoin();
         }
         else
         {
             var ui = _ui!;
             if (Pressed(keys, Keys.Escape) && ui.Open) ui.Open = false;
-            else if (Pressed(keys, Keys.Escape)) EndSession("You left the world.");
+            else if (Pressed(keys, Keys.Escape)) { _menuOpen = true; _menuNote = ""; }
             else
             {
                 if (Pressed(keys, Keys.F3)) _debug = !_debug;
@@ -214,6 +216,7 @@ public sealed class DriftGame : Game
                     _session.Craft(RecipeCatalog.All[0]);
                 }
                 ui.Sync(_session.MyInventory, _session.Now);
+                if (_options.SaveAt > 0 && _elapsed >= _options.SaveAt) { _options.SaveAt = 0; SaveGame(); }
 
                 if (_session.EndReason is { } reason) EndSession(reason);
             }
@@ -373,8 +376,13 @@ public sealed class DriftGame : Game
         double fdt = gameTime.ElapsedGameTime.TotalSeconds;
         if (fdt > 0) _fps += (1.0 / fdt - _fps) * 0.05;
         GraphicsDevice.SetRenderTarget(_scene);
-        if (_session?.World is { } world) DrawWorld(world, gameTime.TotalGameTime.TotalSeconds, gameTime.ElapsedGameTime.TotalSeconds);
+        if (_session?.World is { } world)
+        {
+            DrawWorld(world, gameTime.TotalGameTime.TotalSeconds, gameTime.ElapsedGameTime.TotalSeconds);
+            DrawGameMenus();
+        }
         else DrawMenu();
+        _clicked = false;
 
         GraphicsDevice.SetRenderTarget(null);
         GraphicsDevice.Clear(Color.Black);
@@ -461,7 +469,7 @@ public sealed class DriftGame : Game
         {
             bool has = session.MyInventory.Has(item);
             if (WouldActHere(item, pt)) return (pt, new Color(140, 255, 140), placing);
-            bool puts = item == ItemId.OakAcorn || placing;
+            bool puts = item != ItemId.None && ItemCatalog.Get(item).IsPlaceable;
             return (pt, puts && has ? new Color(255, 110, 110) : new Color(255, 255, 255, 160), false);
         }
         switch (item)
@@ -513,47 +521,10 @@ public sealed class DriftGame : Game
             int w = _font.Measure(session.Status);
             _font.Draw(_sb, session.Status, new Vector2((WorldRenderer.ViewW - w) / 2, 170), Color.White);
         }
-        string help = session.IsHost ? "E/click use  Space jump  I items  T time  Z zoom" : "E/click use  Space jump  I items  Z zoom";
+        string help = session.IsHost ? "E/click use  Space jump  I items  T time  Z zoom  Esc menu" : "E/click use  Space jump  I items  Z zoom  Esc menu";
         _font.Draw(_sb, help, new Vector2(WorldRenderer.ViewW - _font.Measure(help) - 4, 3), Color.White * 0.6f);
         _ui?.Draw(_sb, session.MyInventory);
         _sb.End();
-    }
-
-    void DrawMenu()
-    {
-        GraphicsDevice.Clear(new Color(150, 186, 222));
-        _sb.Begin(samplerState: SamplerState.PointClamp);
-        // A few clouds so the menu isn't a flat panel.
-        for (int i = 0; i < 7; i++)
-        {
-            float x = (float)((_elapsed * (6 + i) + i * 137) % 760) - 60;
-            _sb.Draw(_art.Cloud, new Vector2(x, 40 + i * 44), null, Color.White * 0.7f, 0, new Vector2(48, 22), 1.5f + (i % 3) * 0.4f, SpriteEffects.None, 0);
-        }
-        int cx = WorldRenderer.ViewW / 2;
-        DrawCentered("DRIFTLANDERS", 70, Color.White, 3);
-        DrawCentered("hex prototype (MonoGame)", 100, new Color(40, 60, 90), 1);
-        _font.Draw(_sb, $"v{GameVersion.Current}", new Vector2(4, WorldRenderer.ViewH - 11), new Color(40, 60, 90));
-        if (_updater.Status.Length > 0) DrawCentered(_updater.Status, 300, new Color(30, 70, 40), 1);
-
-        _soloButton = new Rectangle(cx - 90, 126, 180, 24);
-        _hostButton = new Rectangle(cx - 90, 160, 180, 24);
-        _joinButton = new Rectangle(cx - 90, 214, 180, 24);
-        DrawButton(_soloButton, "Single player  (F1)");
-        DrawButton(_hostButton, "Host a world  (F2)");
-        DrawCentered($"Address: {_address}{((int)(_elapsed * 2) % 2 == 0 ? "_" : " ")}", 200, new Color(30, 40, 60), 1);
-        DrawButton(_joinButton, "Join  (Enter)");
-        DrawCentered("Type the host's IP above.  Esc quits.", 250, new Color(40, 60, 90), 1);
-        if (_menuStatus.Length > 0) DrawCentered(_menuStatus, 280, new Color(150, 30, 30), 1);
-        _sb.End();
-    }
-
-    void DrawButton(Rectangle r, string text)
-    {
-        bool hover = r.Contains(WindowToView(Mouse.GetState().Position));
-        _sb.Draw(_art.Pixel, r, hover ? new Color(60, 90, 140) : new Color(40, 64, 104));
-        _sb.Draw(_art.Pixel, new Rectangle(r.X, r.Bottom - 2, r.Width, 2), new Color(20, 32, 56));
-        int w = _font.Measure(text);
-        _font.Draw(_sb, text, new Vector2(r.X + (r.Width - w) / 2, r.Y + 8), Color.White);
     }
 
     void DrawCentered(string text, int y, Color color, int scale)

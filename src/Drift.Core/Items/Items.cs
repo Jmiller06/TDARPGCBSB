@@ -16,8 +16,19 @@ public enum ItemId : byte
 /// <summary>Inventory filter groups.</summary>
 public enum ItemCategory : byte { Tool, Material, Seed }
 
+/// <summary>
+/// Broad kinds an item belongs to, on top of its category. An item can have
+/// several. Placeable: it can be put down in the world (a block, or a seed in the ground).
+/// </summary>
+[System.Flags]
+public enum ItemSupertype : byte { None = 0, Placeable = 1 }
+
 /// <param name="Places">The block this item puts down when used on a hex, or None.</param>
-public sealed record ItemDef(ItemId Id, string Name, ItemCategory Category, string Description, BlockKind Places = BlockKind.None);
+public sealed record ItemDef(ItemId Id, string Name, ItemCategory Category, string Description, BlockKind Places = BlockKind.None,
+    ItemSupertype Supertypes = ItemSupertype.None)
+{
+    public bool IsPlaceable => (Supertypes & ItemSupertype.Placeable) != 0;
+}
 
 /// <summary>The item catalogue. Add new items here.</summary>
 public static class ItemCatalog
@@ -25,9 +36,9 @@ public static class ItemCatalog
     static readonly Dictionary<ItemId, ItemDef> Defs = new()
     {
         [ItemId.SimpleAxe] = new(ItemId.SimpleAxe, "Simple Axe", ItemCategory.Tool, "Chops down trees, and takes placed logs back."),
-        [ItemId.OakLog] = new(ItemId.OakLog, "Oak Log", ItemCategory.Material, "Sturdy wood from an oak. Place it as a block to build up.", BlockKind.OakLog),
-        [ItemId.OakBeam] = new(ItemId.OakBeam, "Oak Beam", ItemCategory.Material, "A log cut square, with smooth planed faces. Place it as a block to build with.", BlockKind.OakBeam),
-        [ItemId.OakAcorn] = new(ItemId.OakAcorn, "Oak Acorn", ItemCategory.Seed, "Plant on grass. Grows into an oak in a day."),
+        [ItemId.OakLog] = new(ItemId.OakLog, "Oak Log", ItemCategory.Material, "Sturdy wood from an oak. Place it as a block to build up.", BlockKind.OakLog, ItemSupertype.Placeable),
+        [ItemId.OakBeam] = new(ItemId.OakBeam, "Oak Beam", ItemCategory.Material, "A log cut square, with smooth planed faces. Place it as a block to build with.", BlockKind.OakBeam, ItemSupertype.Placeable),
+        [ItemId.OakAcorn] = new(ItemId.OakAcorn, "Oak Acorn", ItemCategory.Seed, "Plant on grass. Grows into an oak in a day.", Supertypes: ItemSupertype.Placeable),
     };
 
     public static ItemDef Get(ItemId id) => Defs[id];

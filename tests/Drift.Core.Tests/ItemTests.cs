@@ -266,4 +266,16 @@ public class ItemTests
         Assert.Equal(UseOutcome.TookBlock, ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, new Pick(bq, br, bl), 0, 1, players, edits).Outcome);
         Assert.Equal(ItemId.OakBeam, Assert.Single(world.Drops.All).Item);
     }
+
+    [Fact]
+    public void LogsBeamsAndAcornsArePlaceableTheAxeIsNot()
+    {
+        Assert.True(ItemCatalog.Get(ItemId.OakLog).IsPlaceable);
+        Assert.True(ItemCatalog.Get(ItemId.OakBeam).IsPlaceable);
+        Assert.True(ItemCatalog.Get(ItemId.OakAcorn).IsPlaceable);
+        Assert.False(ItemCatalog.Get(ItemId.SimpleAxe).IsPlaceable);
+        // Anything that puts down a block has to carry the supertype.
+        foreach (var def in ItemCatalog.All)
+            if (def.Places != BlockKind.None) Assert.True(def.IsPlaceable);
+    }
 }

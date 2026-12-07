@@ -17,6 +17,12 @@ namespace Drift.Iso;
 ///   --select=OakBeam       with --logs: hold this item once you have it (test aid)
 ///   --inspect=OakLog       open that item's description and crafting panel (test aid)
 ///   --craft=3              craft the first recipe this many times (test aid)
+///   --load                 with --solo or --host: carry on from the saved world
+///   --name=Miller          display name for this run
+///   --data-dir=path        where the save and options live (default: app data folder)
+///   --menu / --options     start with the in-game menu or Options open (test aid)
+///   --screen=choose        show the New World / Saved World screen (test aid)
+///   --save-at=5            save the world after this many seconds (test aid)
 ///   --inventory            start with the inventory open
 ///   --time=0.5             starting time of day when hosting (0 midnight, 0.5 noon)
 ///   --zoom=0.5             start zoomed out
@@ -53,6 +59,14 @@ public sealed class LaunchOptions
     /// <summary>Test aid: this many items lying in a ring around the spawn point.</summary>
     public int StartDrops;
     /// <summary>Test aid: open this item's description panel (an ItemId name); craft the first recipe this many times.</summary>
+    /// <summary>With --solo or --host: carry on from the saved world instead of a new one.</summary>
+    public bool Load;
+    /// <summary>Display name for this run, instead of the one saved in Options.</summary>
+    public string? Name;
+    /// <summary>Test aids: start with the in-game menu or Options open, show a title sub-screen ("choose"), save after this many seconds.</summary>
+    public bool Menu, Options;
+    public string? Screen;
+    public float SaveAt;
     public string? Inspect;
     /// <summary>Test aid, with --logs: hold this item (an ItemId name) instead of logs once you have it.</summary>
     public string? Select;
@@ -94,6 +108,13 @@ public sealed class LaunchOptions
                 case "click-every": if (float.TryParse(val, NumberStyles.Float, inv, out var ce)) o.ClickEvery = ce; break;
                 case "logs": if (int.TryParse(val, out var nl)) o.StartLogs = nl; break;
                 case "select": o.Select = val; break;
+                case "load": o.Load = true; break;
+                case "name": o.Name = GameData.CleanName(val ?? ""); break;
+                case "data-dir": if (!string.IsNullOrEmpty(val)) GameData.Dir = val; break;
+                case "menu": o.Menu = true; break;
+                case "options": o.Options = true; break;
+                case "screen": o.Screen = val; break;
+                case "save-at": if (float.TryParse(val, NumberStyles.Float, inv, out var sa)) o.SaveAt = sa; break;
                 case "inspect": o.Inspect = val; break;
                 case "craft": int.TryParse(val, out o.CraftTimes); break;
                 case "drops": int.TryParse(val, out o.StartDrops); break;
