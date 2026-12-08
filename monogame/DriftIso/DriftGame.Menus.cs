@@ -27,6 +27,8 @@ public sealed partial class DriftGame
     string _nameEdit = "";
     string _optionsStatus = "", _menuNote = "";
     bool _confirmOverwrite;
+    /// <summary>The host's address was just copied from the menu.</summary>
+    bool _copied;
 
     /// <summary>A click that happened this update, for Button to claim while drawing.</summary>
     bool _clicked;
@@ -131,6 +133,7 @@ public sealed partial class DriftGame
     void CloseMenus()
     {
         _menuOpen = _optionsOpen = false;
+        _copied = false;
         _menuNote = "";
         _confirmOverwrite = false;
     }
@@ -271,12 +274,16 @@ public sealed partial class DriftGame
         {
             int cx = WorldRenderer.ViewW / 2;
             bool host = _session?.IsHost == true;
-            var panel = new Rectangle(cx - 110, 70, 220, 176);
+            var panel = new Rectangle(cx - 110, 70, 220, 186);
             Panel(panel, _session?.IsOffline == true ? "PAUSED" : "MENU");
             Button(new Rectangle(cx - 90, 104, 180, 24), "Options", OpenOptions);
             Button(new Rectangle(cx - 90, 134, 180, 24), host ? "Save and Exit to Title" : "Exit to Title", SaveAndExit);
             Button(new Rectangle(cx - 90, 164, 180, 24), "Return to Game  (Esc)", CloseMenus);
-            string note = _menuNote.Length > 0 ? _menuNote : host ? "" : "The host saves the world.";
+            // Hosting a shared world: how opening the port went, and the address to give out.
+            var forward = _session?.Forward;
+            string note = _menuNote.Length > 0 ? _menuNote : forward != null ? forward.Note : host ? "" : "The host saves the world.";
+            if (forward?.PublicAddress is { } publicIp)
+                Button(new Rectangle(cx - 90, 226, 180, 18), _copied ? "Copied" : "Copy my IP", () => { Clipboard.SetText(publicIp); _copied = true; });
             int y = 200;
             foreach (var line in note.Split('\n'))
             {

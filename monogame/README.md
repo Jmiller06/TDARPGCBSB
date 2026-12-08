@@ -111,8 +111,11 @@ dotnet run --no-build -- --join=127.0.0.1
 - Same house or LAN: you host; they click **Join by IP** (F3) and type or
   paste (Ctrl+V) your PC's local IP into the box (run `ipconfig` and look for
   *IPv4 Address*), then click **Join**.
-- Over the internet: forward **UDP port 7777** on your router to your PC, and
-  friends join with your public IP.
+- Over the internet: when you host, the game asks your router to open
+  **UDP port 7777** by itself (UPnP). The Esc menu says whether that worked and
+  shows the address to give your friends, with a **Copy my IP** button. If it
+  says the port could not be opened, forward UDP 7777 to your PC on the router
+  by hand. `--no-upnp` turns the automatic try off.
 - The first time you host, Windows Firewall asks whether `DriftIso` may use the
   network: allow it on private networks.
 - To hand friends a build: `dotnet publish -c Release -r win-x64 --self-contained`

@@ -114,6 +114,8 @@ public sealed class GameSession : IDisposable
         var (link, error) = NetLink.Host(port);
         if (link == null) return (null, error);
         var s = new GameSession(options, link) { _myId = HostId, Status = "", _myName = name };
+        // Friends over the internet need the port sent on to this PC: ask the router to do it.
+        if (!options.NoUpnp) s.Forward = new PortForward(port);
         s.StartWorld(seed, save);
         Console.WriteLine($"[drift] hosting on port {port}, seed {s.World!.Seed}{(save != null ? " (saved world)" : "")}");
         return (s, null);
@@ -254,7 +256,14 @@ public sealed class GameSession : IDisposable
         return (s, null);
     }
 
-    public void Dispose() => _net?.Dispose();
+    /// <summary>Host of a shared world: the try at opening the port on the router, for the menu to report.</summary>
+    public PortForward? Forward { get; private set; }
+
+    public void Dispose()
+    {
+        Forward?.Dispose();
+        _net?.Dispose();
+    }
 
     public int MyId => _myId;
     public int PlayerCount => IsHost ? _states.Count : _remoteHistory.Count + (_prediction != null ? 1 : 0);
