@@ -190,9 +190,9 @@ public sealed partial class DriftGame
         {
             DrawCentered(_chooseForHost ? "HOST A WORLD" : "SINGLE PLAYER", 70, Color.White, 3);
             var saved = GameData.WorldSavedAt;
-            Button(new Rectangle(cx - 90, 126, 180, 24), "New World", () => StartWorld(_chooseForHost, false));
-            Button(new Rectangle(cx - 90, 160, 180, 24), "Saved World", () => StartWorld(_chooseForHost, true), saved != null);
-            DrawCentered(saved is { } at ? $"Saved {at:MMM d}, {at:h:mm tt}" : "No saved world yet.", 190, new Color(40, 60, 90), 1);
+            Button(new Rectangle(cx - 90, 126, 180, 24), "Saved World", () => StartWorld(_chooseForHost, true), saved != null);
+            DrawCentered(saved is { } at ? $"Saved {at:MMM d}, {at:h:mm tt}" : "No saved world yet.", 154, new Color(40, 60, 90), 1);
+            Button(new Rectangle(cx - 90, 170, 180, 24), "New World", () => StartWorld(_chooseForHost, false));
             Button(new Rectangle(cx - 90, 214, 180, 24), "Back  (Esc)", () => _title = TitleScreen.Main);
             if (_menuStatus.Length > 0) DrawCentered(_menuStatus, 280, new Color(150, 30, 30), 1);
         }
