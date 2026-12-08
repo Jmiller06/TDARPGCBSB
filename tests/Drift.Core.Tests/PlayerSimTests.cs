@@ -52,7 +52,7 @@ public class PlayerSimTests
         var (world, s) = Spawn();
         int seq = 0;
         // Walk in a straight line, along a path no tree blocks, until we drop off the start island.
-        var (dx, dy) = ClearDirection(world, s);
+        var (dx, dy) = ClearDirection(world, ref s);
         while (s.Mode == PlayerMode.Walking && seq < 1000)
             PlayerSim.Step(ref s, new InputFrame(++seq, dx, dy), world);
 
@@ -73,21 +73,29 @@ public class PlayerSimTests
         Assert.True(PlayerSim.IsSafeSpot(world, s.X, s.Y));
     }
 
-    /// <summary>A compass direction from the spawn point to open sky with no trunk in the way.</summary>
-    static (float, float) ClearDirection(IslandWorld world, PlayerState s)
+    /// <summary>
+    /// Stands the player a few steps in from the coast (the start island is too
+    /// big, and too hilly, to cross in a straight line) and returns the compass
+    /// direction from there to open sky with no trunk or step in the way.
+    /// </summary>
+    static (float, float) ClearDirection(IslandWorld world, ref PlayerState s)
     {
         foreach (var (dx, dy) in new[] { (1f, 0f), (-1f, 0f), (0f, 1f), (0f, -1f) })
         {
             float x = s.X, y = s.Y;
-            bool blocked = false;
-            while (world.IsGroundAtPixel(x, y))
-            {
-                if (!PlayerSim.CanEnter(world, x, y, 0)) { blocked = true; break; }
-                x += dx; y += dy;
-            }
-            if (!blocked) return (dx, dy);
+            while (world.IsGroundAtPixel(x, y)) { x += dx; y += dy; }
+            // Back in from the edge, on level ground all the way out.
+            float bx = x - dx * 30f, by = y - dy * 30f;
+            int floor = world.FloorBelowAtPixel(bx, by, 10f);
+            bool blocked = floor == IslandWorld.NoGround;
+            for (float t = 0; t < 30f && !blocked; t += 1f)
+                if (world.IsGroundAtPixel(bx + dx * t, by + dy * t)
+                    && (world.FloorBelowAtPixel(bx + dx * t, by + dy * t, 10f) != floor || !PlayerSim.CanEnter(world, bx + dx * t, by + dy * t, floor))) blocked = true;
+            if (blocked) continue;
+            s.X = bx; s.Y = by; s.Z = floor;
+            return (dx, dy);
         }
-        throw new System.InvalidOperationException("Every direction from spawn is blocked by trees.");
+        throw new System.InvalidOperationException("Every way off the island is blocked.");
     }
 
     [Fact]

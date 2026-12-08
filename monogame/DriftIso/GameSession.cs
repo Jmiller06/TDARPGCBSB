@@ -508,6 +508,26 @@ public sealed class GameSession : IDisposable
         if (_options.StartLogs > 0) inv.Add(ItemId.OakLog, _options.StartLogs);
         _inventories[id] = inv;
         if (id == _myId) MyInventory = inv;
+        if (id == _myId && IsHost && _options.DemoCoast > 0 && World.StartNeighbours.Count > 0)
+        {
+            // Walk from the middle toward that neighbour and stop two hexes short of the sky.
+            var to = World.StartNeighbours[Math.Min(_options.DemoCoast, World.StartNeighbours.Count) - 1];
+            var from = World.StartIsland;
+            float dx = to.CenterX - from.CenterX, dy = to.CenterY - from.CenterY, len = MathF.Sqrt(dx * dx + dy * dy);
+            float last = 0;
+            for (float t = 0; t < len; t += 0.25f)
+            {
+                var (hq, hr) = Hex.FromPixel((from.CenterX + dx / len * t) * IslandWorld.UnitSize, (from.CenterY + dy / len * t) * IslandWorld.UnitSize);
+                if (World.IslandAtTile(hq, hr) == from) last = t;
+            }
+            last -= 2.5f;
+            spawn.X = (from.CenterX + dx / len * last) * IslandWorld.UnitSize;
+            spawn.Y = (from.CenterY + dy / len * last) * IslandWorld.UnitSize;
+            int ground = World.FloorBelowAtPixel(spawn.X, spawn.Y, 10f);
+            if (ground != IslandWorld.NoGround) spawn.Z = ground;
+            _states[id] = spawn;
+            _prevStates[id] = spawn;
+        }
         if (id == _myId && IsHost && _options.DemoCave != null)
         {
             void Cell(int q, int r, int level, TileKind kind = TileKind.Sky)

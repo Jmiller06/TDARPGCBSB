@@ -1,3 +1,4 @@
+using System;
 using Drift.Core.World;
 using Xunit;
 
@@ -51,6 +52,8 @@ public class IslandWorldTests
             {
                 // Hexes on the border lines between cells are always open sky,
                 // which guarantees islands never merge.
+                // (Not inside the starting island's own block of cells, which it and its neighbours share.)
+                if (Math.Abs(cx) <= IslandWorld.StartBlock && Math.Abs(cy) <= IslandWorld.StartBlock && cx > -IslandWorld.StartBlock && cy > -IslandWorld.StartBlock) continue;
                 float x0 = cx * IslandWorld.CellSize * IslandWorld.UnitSize, y0 = cy * IslandWorld.CellSize * IslandWorld.UnitSize;
                 for (float i = 0; i < IslandWorld.CellSize * IslandWorld.UnitSize; i += 4f)
                 {
@@ -58,6 +61,44 @@ public class IslandWorldTests
                     Assert.False(world.IsGroundAtPixel(x0, y0 + i));
                 }
             }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(42)]
+    [InlineData(777)]
+    [InlineData(98765)]
+    [InlineData(-3)]
+    public void TheStartingIslandIsBigAndHasNeighboursInSightOfItsCoast(int seed)
+    {
+        var world = new IslandWorld(seed);
+        var start = world.StartIsland;
+        var (sq, sr) = world.SpawnTile;
+        // Big: solid ground at least 16 hexes from the spawn point in every direction.
+        for (int i = 0; i < 6; i++)
+            Assert.True(world.IsGround(sq + Hex.Neighbors[i].Dq * 16, sr + Hex.Neighbors[i].Dr * 16));
+
+        Assert.InRange(world.StartNeighbours.Count, 1, 5);
+        foreach (var n in world.StartNeighbours)
+        {
+            // Walk the line from the middle of the starting island to the neighbour's middle:
+            // land, then a stretch of open sky, then the neighbour's land.
+            float dx = n.CenterX - start.CenterX, dy = n.CenterY - start.CenterY;
+            float len = MathF.Sqrt(dx * dx + dy * dy);
+            float lastStart = 0, firstOther = -1;
+            for (float t = 0; t <= len; t += 0.25f)
+            {
+                float u = start.CenterX + dx / len * t, v = start.CenterY + dy / len * t;
+                var (q, r) = Hex.FromPixel(u * IslandWorld.UnitSize, v * IslandWorld.UnitSize);
+                var here = world.IslandAtTile(q, r);
+                if (here == start) lastStart = t;
+                else if (here == n && firstOther < 0) firstOther = t;
+            }
+            Assert.True(firstOther > 0, "the neighbour has no land on the line");
+            float gap = firstOther - lastStart;
+            // Half the 640x360 view is about 14 units; the gap has to be well inside that, and still be a gap.
+            Assert.InRange(gap, 3f, 10f);
+        }
     }
 
     [Fact]

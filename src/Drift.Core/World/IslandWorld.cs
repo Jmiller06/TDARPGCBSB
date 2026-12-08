@@ -35,8 +35,94 @@ public sealed class IslandWorld
 
     public IslandWorld(int seed) => Seed = seed;
 
+    /// <summary>Radius of the starting island, in units: several times any other island.</summary>
+    public const float StartRadius = 48f;
+
+    /// <summary>
+    /// The starting island has a block of cells to itself and its neighbours:
+    /// cells -StartBlock to +StartBlock each way. The ordinary scatter of
+    /// islands begins outside it.
+    /// </summary>
+    public const int StartBlock = 2;
+
+    /// <summary>Open sky between the starting island's coast and each neighbour's, in units: near enough to see across.</summary>
+    public const float NeighbourGap = 6f;
+
     /// <summary>The island every new world starts on, centred in cell (0, 0). In units.</summary>
-    public Island StartIsland => new(0, 0, CellSize / 2f, CellSize / 2f, 14f);
+    public Island StartIsland => new(0, 0, CellSize / 2f, CellSize / 2f, StartRadius);
+
+    static bool InStartBlock(int cellX, int cellY) => Math.Abs(cellX) <= StartBlock && Math.Abs(cellY) <= StartBlock;
+
+    Island[]? _neighbours;
+
+    /// <summary>
+    /// One to five islands (the seed says how many) standing just off the
+    /// starting island's coast, each in its own direction, so that there is
+    /// always somewhere to see and to build toward from its edges.
+    /// </summary>
+    public System.Collections.Generic.IReadOnlyList<Island> StartNeighbours => _neighbours ??= PlaceNeighbours();
+
+    Island[] PlaceNeighbours()
+    {
+        var start = StartIsland;
+        int count = 1 + (int)(Hash.Mix(Seed, 0, 0, 90) % 5);
+        // Six directions to choose from, in an order the seed shuffles.
+        var sectors = new int[] { 0, 1, 2, 3, 4, 5 };
+        for (int i = 5; i > 0; i--)
+        {
+            int j = (int)(Hash.Mix(Seed, i, 0, 91) % (uint)(i + 1));
+            (sectors[i], sectors[j]) = (sectors[j], sectors[i]);
+        }
+        var placed = new System.Collections.Generic.List<Island>();
+        for (int i = 0; i < count; i++)
+        {
+            float angle = (sectors[i] + 0.5f + (Hash.Unit(Seed, i, 1, salt: 92) - 0.5f) * 0.6f) * MathF.PI / 3f;
+            float dx = MathF.Cos(angle), dy = MathF.Sin(angle);
+            float radius = Lerp(5f, 11f, Hash.Unit(Seed, i, 2, salt: 93));
+            // Where the starting island's land ends this way.
+            float coast = 0f;
+            for (float t = 0f; t <= start.Radius * MaxReach + 1f; t += 0.25f)
+                if (CoastMargin(start, start.CenterX + dx * t, start.CenterY + dy * t) > 0f) coast = t;
+            // Push the neighbour out until the sky between the two coasts is wide enough, along the line and all round it.
+            for (float d = coast + NeighbourGap; d < coast + NeighbourGap + radius * 3f; d += 0.5f)
+            {
+                var island = new Island(100 + i, 100, start.CenterX + dx * d, start.CenterY + dy * d, radius);
+                float near = float.MaxValue;   // its first land along the line from the starting island
+                for (float t = coast; t <= d; t += 0.25f)
+                    if (CoastMargin(island, start.CenterX + dx * t, start.CenterY + dy * t) > 0f) { near = t; break; }
+                if (near == float.MaxValue || near - coast < NeighbourGap || TooClose(island, start, NeighbourGap * 0.6f)) continue;
+                placed.Add(island);
+                break;
+            }
+        }
+        return placed.ToArray();
+    }
+
+    /// <summary>Does any of this island's land come within <paramref name="gap"/> units of the other's?</summary>
+    bool TooClose(Island island, Island other, float gap)
+    {
+        float reach = island.Radius * MaxReach;
+        for (float y = -reach; y <= reach; y += 1f)
+            for (float x = -reach; x <= reach; x += 1f)
+            {
+                float px = island.CenterX + x, py = island.CenterY + y;
+                if (CoastMargin(island, px, py) <= 0f) continue;
+                for (int a = 0; a < 8; a++)
+                    if (CoastMargin(other, px + MathF.Cos(a * MathF.PI / 4f) * gap, py + MathF.Sin(a * MathF.PI / 4f) * gap) > 0f) return true;
+            }
+        return false;
+    }
+
+    /// <summary>The island whose land covers a point (in units), if any.</summary>
+    Island? IslandAtUnits(float u, float v)
+    {
+        int cx = CellOf(u), cy = CellOf(v);
+        if (!InStartBlock(cx, cy)) return IslandInCell(cx, cy) is { } one && CoastMargin(one, u, v) > 0f ? one : null;
+        if (CoastMargin(StartIsland, u, v) > 0f) return StartIsland;
+        foreach (var n in StartNeighbours)
+            if (CoastMargin(n, u, v) > 0f) return n;
+        return null;
+    }
 
     /// <summary>Hex where players first appear.</summary>
     public (int X, int Y) SpawnTile => Hex.FromPixel(StartIsland.CenterX * UnitSize, StartIsland.CenterY * UnitSize);
@@ -56,6 +142,8 @@ public sealed class IslandWorld
     {
         if (cellX == 0 && cellY == 0)
             return StartIsland;
+        // The rest of the starting island's block holds only it and its neighbours (see StartNeighbours).
+        if (InStartBlock(cellX, cellY)) return null;
 
         if (Hash.Unit(Seed, cellX, cellY, salt: 1) > 0.6f)
             return null;
@@ -85,9 +173,7 @@ public sealed class IslandWorld
     public Island? IslandAtTile(int x, int y)
     {
         var (u, v) = Units(x, y);
-        var island = IslandInCell(CellOf(u), CellOf(v));
-        if (island is null) return null;
-        return CoastMargin(island.Value, u, v) > 0f ? island : null;
+        return IslandAtUnits(u, v);
     }
 
     /// <summary>
@@ -114,9 +200,8 @@ public sealed class IslandWorld
     ColumnGen Generate(int x, int y)
     {
         var (u, v) = Units(x, y);
-        if (IslandInCell(CellOf(u), CellOf(v)) is not { } island) return default;
+        if (IslandAtUnits(u, v) is not { } island) return default;
         float margin = CoastMargin(island, u, v);
-        if (margin <= 0f) return default;
 
         // What lies on top.
         float n = ValueNoise.Fbm(Seed + 7, u / 6f, v / 6f);
