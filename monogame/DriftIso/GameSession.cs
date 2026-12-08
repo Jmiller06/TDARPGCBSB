@@ -486,10 +486,10 @@ public sealed class GameSession : IDisposable
         if (id == _myId && IsHost && _options.DemoWalls)
         {
             int lv = World.NaturalHeight(sx, sy);
-            void Do(EditKind kind, int q, int r, int data)
+            void Do(EditKind kind, int q, int r, int data, int up = 0)
             {
                 var (hq, hr, hd) = kind == EditKind.PlaceWall ? WorldEdits.WallHome(q, r, data) : (q, r, data);
-                var op = new EditOp(kind, hq, hr, Data: (byte)hd, Level: lv);
+                var op = new EditOp(kind, hq, hr, Data: (byte)hd, Level: lv + up);
                 World.Edits.Apply(op);
                 _pendingEdits.Add(op);
             }
@@ -502,6 +502,12 @@ public sealed class GameSession : IDisposable
             for (int i = 0; i < 2; i++) Do(EditKind.PlaceWall, sx - 4 + i, sy - 1, 0);          // empty tile to empty tile
             Do(EditKind.PlaceBlock, sx - 2, sy + 2, (int)BlockKind.OakBeam);
             for (int i = 0; i < 2; i++) Do(EditKind.PlaceWall, sx - 2, sy + 2 - i, 2);          // beam, north to an empty tile (seen end on)
+            // A second storey on some of them, to check that the higher wall draws over the lower one.
+            Do(EditKind.PlaceBlock, sx + 2, sy - 1, (int)BlockKind.OakBeam, 1);
+            Do(EditKind.PlaceBlock, sx, sy + 1, (int)BlockKind.OakLog, 1);
+            for (int i = 0; i < 2; i++) Do(EditKind.PlaceWall, sx + 2 - i, sy - 1 + i, 4, 1);
+            for (int i = 0; i < 2; i++) Do(EditKind.PlaceWall, sx - 4 + i, sy - 1, 0, 1);
+            for (int i = 0; i < 2; i++) Do(EditKind.PlaceWall, sx + 5, sy - 1 + i, 5, 1);
         }
         for (int i = 0; id == _myId && i < _options.StartDrops; i++)
         {

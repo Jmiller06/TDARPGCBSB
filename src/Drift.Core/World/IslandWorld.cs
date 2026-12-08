@@ -343,8 +343,9 @@ public sealed class IslandWorld
             if (i >= 0) { bq += Hex.Neighbors[i].Dq; br += Hex.Neighbors[i].Dr; }
             var blocks = Edits.BlocksIn(bq, br);
             if (blocks.Count == 0 || DistToCenter(px, py, bq, br) > BlockTopReach) continue;
+            // Only a top with nothing standing on it is a floor: the middle of a stack isn't a step.
             foreach (var (level, kind) in blocks)
-                if (kind.IsSolid() && level + 1 <= z + stepUp + 0.001f && level + 1 > best) best = level + 1;
+                if (kind.IsSolid() && level + 1 <= z + stepUp + 0.001f && level + 1 > best && !IsSolid(bq, br, level + 1)) best = level + 1;
         }
         return best;
     }

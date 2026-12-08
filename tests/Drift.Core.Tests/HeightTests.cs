@@ -256,4 +256,33 @@ public class HeightTests
         var snap = new Snapshot { Tick = 1, Players = { new PlayerSnapshot(1, 1, st) } };
         Assert.Equal(st, Snapshot.Decode(snap.Encode())!.Players[0].State);
     }
+
+    [Fact]
+    public void WalkingIntoAStackOfBlocksDoesNotClimbIt()
+    {
+        foreach (int tall in new[] { 2, 3 })
+        {
+            var (world, start) = AtSpawn();
+            var (q, r) = world.SpawnTile;
+            for (int level = 0; level < tall; level++)
+                world.Edits.Apply(new EditOp(EditKind.PlaceBlock, q, r + 1, Data: (byte)BlockKind.OakLog, Level: level));
+            // Straight at it, and brushing past either side of the post: never lifted off the ground.
+            foreach (float mx in new[] { 0f, 0.35f, -0.35f })
+            {
+                var s = start;
+                var (_, postY) = Hex.Center(q, r + 1);
+                for (int i = 0; i < 90 && s.Y < postY + 9f; i++)
+                {
+                    PlayerSim.Step(ref s, new InputFrame(i + 1, mx, 1), world);
+                    Assert.True(s.Z <= 0f, $"lifted to {s.Z} by a stack of {tall}");
+                }
+            }
+        }
+        // A single block is still a step.
+        var (w1, s1) = AtSpawn();
+        var (q1, r1) = w1.SpawnTile;
+        w1.Edits.Apply(new EditOp(EditKind.PlaceBlock, q1, r1 + 1, Data: (byte)BlockKind.OakLog));
+        for (int i = 0; i < 60 && s1.Z < 1f; i++) PlayerSim.Step(ref s1, new InputFrame(i + 1, 0, 1), w1);
+        Assert.Equal(1f, s1.Z);
+    }
 }
