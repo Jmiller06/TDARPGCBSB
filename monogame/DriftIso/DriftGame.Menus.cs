@@ -99,23 +99,33 @@ public sealed partial class DriftGame
         _session?.SetMyName(name);
     }
 
-    void SaveGame()
+    /// <summary>Saves the world to disk. Returns whether it is safely saved (false: not the host, a confirmation is needed, or the write failed).</summary>
+    bool SaveGame()
     {
         if (_session is not { IsHost: true } session || session.ToSave() is not { } save)
         {
             _menuNote = "Only the host can save the world.";
-            return;
+            return false;
         }
         // One save profile: saving a different world replaces the one on disk, so ask once.
         if (!_confirmOverwrite && GameData.LoadWorld() is { } onDisk && onDisk.Seed != save.Seed)
         {
             _confirmOverwrite = true;
-            _menuNote = "This replaces your other saved\nworld. Press Save Game again.";
-            return;
+            _menuNote = "This replaces your other saved\nworld. Press the button again.";
+            return false;
         }
         _confirmOverwrite = false;
-        _menuNote = GameData.SaveWorld(save) ?? "World saved.";
+        string? error = GameData.SaveWorld(save);
+        _menuNote = error ?? "World saved.";
         Console.WriteLine($"[drift] {_menuNote} ({save.Players.Count} players, {save.Edits.Count} edits)");
+        return error == null;
+    }
+
+    /// <summary>The host saves the world and leaves; if the save doesn't go through, they stay, with the reason shown. Anyone else just leaves.</summary>
+    void SaveAndExit()
+    {
+        if (_session is { IsHost: true } && !SaveGame()) return;
+        EndSession("");
     }
 
     void CloseMenus()
@@ -261,14 +271,13 @@ public sealed partial class DriftGame
         {
             int cx = WorldRenderer.ViewW / 2;
             bool host = _session?.IsHost == true;
-            var panel = new Rectangle(cx - 110, 70, 220, 206);
+            var panel = new Rectangle(cx - 110, 70, 220, 176);
             Panel(panel, _session?.IsOffline == true ? "PAUSED" : "MENU");
             Button(new Rectangle(cx - 90, 104, 180, 24), "Options", OpenOptions);
-            Button(new Rectangle(cx - 90, 134, 180, 24), host ? "Save Game" : "Save Game (host only)", SaveGame, host);
-            Button(new Rectangle(cx - 90, 164, 180, 24), "Exit to Title", () => EndSession(""));
-            Button(new Rectangle(cx - 90, 194, 180, 24), "Return to Game  (Esc)", CloseMenus);
-            string note = _menuNote.Length > 0 ? _menuNote : host ? "Exiting does not save." : "";
-            int y = 230;
+            Button(new Rectangle(cx - 90, 134, 180, 24), host ? "Save and Exit to Title" : "Exit to Title", SaveAndExit);
+            Button(new Rectangle(cx - 90, 164, 180, 24), "Return to Game  (Esc)", CloseMenus);
+            string note = _menuNote.Length > 0 ? _menuNote : host ? "" : "The host saves the world.";
+            int y = 200;
             foreach (var line in note.Split('\n'))
             {
                 _font.Draw(_sb, line, new Vector2(cx - _font.Measure(line) / 2, y), _menuNote == "World saved." ? new Color(170, 240, 160) : new Color(255, 225, 150));
