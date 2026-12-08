@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The game itself (MonoGame DesktopGL): it draws, reads input and moves bytes
+       over the network. The rules come from the engine-free Driftlanders.Core project. -->
+  <PropertyGroup>
+    <!-- The game's version. Bump it for each release: the updater and the co-op version check both read it. -->
+    <Version>0.1.1</Version>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>12</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>Driftlanders.Client</RootNamespace>
+    <!-- The exe stays DriftIso.exe: installed copies (0.1.x) update to a release by that name. -->
+    <AssemblyName>DriftIso</AssemblyName>
+    <RollForward>Major</RollForward>
+    <TieredPGO>true</TieredPGO>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Mono.Nat" Version="3.0.4" />
+    <PackageReference Include="MonoGame.Framework.DesktopGL" Version="3.8.6.1" />
+    <PackageReference Include="LiteNetLib" Version="1.3.1" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Replacement art (PixelLab or hand drawn). Anything here is copied next to the exe. -->
+    <None Include="art\**\*.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Driftlanders.Core\Driftlanders.Core.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,199 @@
+using System;
+using System.Collections.Generic;
+using Driftlanders.Core.Items;
+using Driftlanders.Core.Sim;
+using Driftlanders.Core.World;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+
+namespace Driftlanders.Client;
+/// <summary>Things that stand on the ground: players, trees, saplings, dropped items; and picking a tree with the mouse.</summary>
+public sealed partial class WorldRenderer
+{
+    static readonly Color[] Palette =
+    {
+        new(240, 240, 245), new(120, 180, 255), new(255, 140, 120), new(140, 230, 140),
+        new(250, 210, 100), new(210, 140, 250), new(110, 225, 220), new(255, 170, 210),
+    };
+    public static Color PlayerColor(int index) => Palette[((index % Palette.Length) + Palette.Length) % Palette.Length];
+
+    /// <summary>
+    /// The half row after which something standing at a world position is
+    /// drawn: its own hex's, so that hex's top is under it and the hexes in
+    /// front cover it. Feet that reach over the hex's south-west or south-east
+    /// edge would be clipped by the neighbour's top, so there it waits for that
+    /// neighbour too, unless the neighbour stands higher than <paramref name="z"/>
+    /// (then it really is in front).
+    /// </summary>
+    int SlotAt(float wx, float wy, float? z)
+    {
+        var (q, r) = Hex.FromPixel(wx, wy);
+        int h = Iso.HalfRowOf(q, r);
+        var d = Iso.ToScreen(wx, wy) - Iso.HexCenter(q, r);
+        if (d.Y <= 0 || MathF.Abs(d.X) + 5 <= Iso.HexW / 2 - d.Y) return h;
+        var (nq, nr) = d.X < 0 ? (q - 1, r + 1) : (q + 1, r);
+        if (z is { } feet)
+        {
+            int top = _tiles.ColumnTop(nq, nr);
+            if (top != IslandWorld.NoGround && top > feet + 0.01f) return h;
+        }
+        return h + 1;
+    }
+
+    void DrawActor(SpriteBatch sb, Actor a, float darkness)
+    {
+        if (a.Player is { } p) DrawPlayer(sb, p, darkness);
+        else if (a.Tree is { } t) DrawTree(sb, t, a.Depth);
+        else if (a.Drop is { } drop) DrawDrop(sb, drop);
+        else if (a.Wall is { } wall) DrawWallPiece(sb, wall);
+        else if (a.Sapling is { } sp)
+        {
+            var b = Iso.HexCenter(sp.Q, sp.R) - new Vector2(0, _tiles.NaturalHeight(sp.Q, sp.R) * Art.LevelPx);
+            sb.Draw(_art.Sapling, new Vector2(MathF.Round(b.X) - _art.Sapling.Width / 2, MathF.Round(b.Y) - _art.Sapling.Height + 1), Color.White);
+        }
+    }
+
+    /// <summary>An item lying in the world: its icon at half size, bobbing a little, over a small shadow.</summary>
+    void DrawDrop(SpriteBatch sb, Drop d)
+    {
+        if (!_art.Icons.TryGetValue(d.Item, out var icon)) return;
+        var ground = Iso.ToScreen(d.X, d.Y);
+        int floor = _world.FloorBelowAtPixel(d.X, d.Y, d.Z + 0.01f);
+        if (floor != IslandWorld.NoGround)
+        {
+            float shrink = Math.Clamp(0.6f - (d.Z - floor) * 0.15f, 0.3f, 0.6f);
+            sb.Draw(_art.Shadow, new Vector2(MathF.Round(ground.X), MathF.Round(ground.Y - floor * Art.LevelPx)), null,
+                Color.White * 0.8f, 0, new Vector2(7, 3), shrink, SpriteEffects.None, 0);
+        }
+        float bob = d.Resting ? MathF.Round(MathF.Sin((float)Now * 3f + d.Id * 1.7f)) : 0f;
+        var pos = new Vector2(MathF.Round(ground.X), MathF.Round(ground.Y - d.Z * Art.LevelPx) - 2 + bob);
+        // Just dropped: can't be picked up yet, so it blinks in.
+        float alpha = d.Age < Drops.PickupDelay ? 0.75f : 1f;
+        sb.Draw(icon, pos, null, Color.White * alpha, 0, new Vector2(icon.Width / 2f, icon.Height), 0.5f, SpriteEffects.None, 0);
+    }
+
+    static readonly Vector2[] OutlineSteps = { new(-1, 0), new(1, 0), new(0, -1), new(0, 1) };
+    /// <summary>
+    /// The tree whose picture is under a point on screen (view pixels), among the
+    /// hexes given; the one nearest the camera if several overlap.
+    /// </summary>
+    public (int Q, int R)? PickTree(Vector2 viewPoint, IEnumerable<(int Q, int R)> columns)
+    {
+        var p = Vector2.Transform(viewPoint, Matrix.Invert(CameraMatrix()));
+        (int, int)? best = null;
+        float bestDepth = float.MinValue;
+        foreach (var (q, r) in columns)
+        {
+            if (_tiles.TreeAt(q, r) is not { } t) continue;
+            var tex = _art.Oaks[(int)t.Size];
+            var b = Iso.ToScreen(t.X, t.Y) - new Vector2(0, _tiles.NaturalHeight(q, r) * Art.LevelPx);
+            int x = (int)MathF.Floor(p.X - (MathF.Round(b.X) - tex.Width / 2f)), y = (int)MathF.Floor(p.Y - (MathF.Round(b.Y) - (tex.Height - 2)));
+            if (x < 0 || y < 0 || x >= tex.Width || y >= tex.Height) continue;
+            if ((Hash.Mix(_world.Seed, q, r, 24) & 1) != 0) x = tex.Width - 1 - x;   // drawn mirrored
+            float depth = Iso.Depth(t.X, t.Y);
+            if (!_art.OakSolid[(int)t.Size][y * tex.Width + x] || depth <= bestDepth) continue;
+            best = (q, r); bestDepth = depth;
+        }
+        return best;
+    }
+
+    void DrawTree(SpriteBatch sb, Tree t, float depth)
+    {
+        var tex = _art.Oaks[(int)t.Size];
+        var b = Iso.ToScreen(t.X, t.Y) - new Vector2(0, _tiles.NaturalHeight(t.Q, t.R) * Art.LevelPx);
+        var pos = new Vector2(MathF.Round(b.X), MathF.Round(b.Y));
+        sb.Draw(_art.TreeShadow, pos - new Vector2(14, 5), Color.White);
+        if (ShakeUntil != null && ShakeUntil.TryGetValue((t.Q, t.R), out var until) && Now < until)
+            pos.X += MathF.Round(MathF.Sin((float)Now * 60f) * 1.5f);
+
+        // See-through when the canopy hides someone standing behind it.
+        var rect = new Rectangle((int)pos.X - tex.Width / 2, (int)pos.Y - tex.Height + 2, tex.Width, tex.Height - 4);
+        float alpha = 1f;
+        // Standing on ground that's been cut away to show what's under it: fade with it.
+        int under = _tiles.NaturalHeight(t.Q, t.R) - 1;
+        if (_under.Ghost.Contains((t.Q, t.R, under))) alpha = _under.IsUnderground ? 0f : _under.Shell.Contains((t.Q, t.R, under)) ? ShellAlpha : GhostAlpha;
+        else foreach (var (ps, pd, _, _) in _playerScreens)
+        {
+            if (pd >= depth) continue; // they're in front
+            if (rect.Contains((int)ps.X, (int)ps.Y - 10)) { alpha = 0.45f; break; }
+        }
+        // Mirror some trees so groves don't look stamped.
+        var fx = (Hash.Mix(_world.Seed, t.Q, t.R, 24) & 1) == 0 ? SpriteEffects.None : SpriteEffects.FlipHorizontally;
+        var origin = new Vector2(tex.Width / 2f, tex.Height - 2);
+        if (TreeTarget is { } tt && tt.Q == t.Q && tt.R == t.R)
+        {
+            // Selected: its shape in the selection colour, a pixel out each way, shows as an outline round it.
+            alpha = 1f;
+            var mask = _art.OakMasks[(int)t.Size];
+            foreach (var off in OutlineSteps) sb.Draw(mask, pos + off, null, tt.Color, 0, origin, 1f, fx, 0);
+        }
+        sb.Draw(tex, pos, null, Color.White * alpha, 0, origin, 1f, fx, 0);
+    }
+
+    static readonly RasterizerState ClipState = new() { ScissorTestEnable = true, CullMode = CullMode.None };
+
+    /// <param name="again">Drawn a second time over the selection outline: no shadow, no light.</param>
+    void DrawPlayer(SpriteBatch sb, PlayerVisual p, float darkness, bool again = false)
+    {
+        var ground = Iso.ToScreen(p.WorldPos.X, p.WorldPos.Y);
+        var feet = ground - new Vector2(0, p.State.Z * Art.LevelPx);
+        float alpha = 1f;
+        if (p.State.Mode == PlayerMode.Falling)
+        {
+            float t = p.State.FallTime;
+            feet.Y += 300f * t * t;   // drop away into the clouds
+            alpha = Math.Clamp(1f - t / SimConfig.FallDuration, 0f, 1f);
+        }
+        else
+        {
+            // Shadow on whatever is underneath, which shows how high a jump is.
+            int floor = _world.FloorBelowAtPixel(p.WorldPos.X, p.WorldPos.Y, p.State.Z, SimConfig.StepUp);
+            if (floor != IslandWorld.NoGround && !again)
+            {
+                float sy = ground.Y - floor * Art.LevelPx;
+                float shrink = Math.Clamp(1f - (p.State.Z - floor) * 0.25f, 0.5f, 1f);
+                sb.Draw(_art.Shadow, new Vector2(MathF.Round(ground.X), MathF.Round(sy)), null, Color.White * shrink, 0, new Vector2(7, 3), shrink, SpriteEffects.None, 0);
+            }
+        }
+
+        var faceScreen = Iso.ToScreen(p.State.FaceX, p.State.FaceY);
+        var fx = faceScreen.X < -0.001f ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
+        var pos = new Vector2(MathF.Round(feet.X), MathF.Round(feet.Y));
+        sb.Draw(_art.Player, pos, null, p.Tint * alpha, 0, new Vector2(8, 23), 1f, fx, 0);
+
+        if (p.State.Mode == PlayerMode.Walking)
+        {
+            float side = fx == SpriteEffects.FlipHorizontally ? -1 : 1;
+            var flip = side < 0 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
+            var hand = pos + new Vector2(side * 4, -10);
+            bool swinging = p.Swing >= 0f;
+            var item = swinging && p.SwingItem != ItemId.None ? p.SwingItem : p.Held;
+            if (swinging && item == ItemId.None) item = ItemId.SimpleAxe;
+            if (item != ItemId.None && _art.Icons.TryGetValue(item, out var icon))
+            {
+                if (ItemCatalog.ToolOf(item) != ToolKind.None)
+                {
+                    // A tool is held by its handle, resting on the shoulder; a swing arcs it down in front.
+                    float angle = side * (swinging ? MathHelper.Lerp(-1.4f, 1.1f, p.Swing) : -0.35f);
+                    sb.Draw(icon, hand, null, Color.White, angle, new Vector2(side < 0 ? 14 : 2, 13), 0.8f, flip, 0);
+                }
+                else
+                {
+                    // Anything else sits in the hand in miniature; using it pushes it forward a little.
+                    float reach = swinging ? MathF.Sin(p.Swing * MathF.PI) * 3f : 0f;
+                    var at = pos + new Vector2(side * (6 + reach), -7);
+                    sb.Draw(icon, at, null, Color.White, 0f, new Vector2(icon.Width / 2f, icon.Height), 0.4f, flip, 0);
+                }
+            }
+        }
+
+        if (darkness > 0.05f)
+        {
+            // Lantern held out to the side the player faces.
+            float side = fx == SpriteEffects.FlipHorizontally ? -1 : 1;
+            var lantern = pos + new Vector2(side * 6 - 2, -12);
+            sb.Draw(_art.Lantern, lantern, Color.White * alpha);
+            if (alpha > 0.05f && !again) _lights.Add(WorldToView(lantern + new Vector2(2, 2)));
+        }
+    }
+}

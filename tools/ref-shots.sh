@@ -5,9 +5,9 @@
 set -euo pipefail
 out="$(mkdir -p "$1" && cd "$1" && pwd)"
 root="$(cd "$(dirname "$0")/.." && pwd)"
-game="$root/monogame/DriftIso"
+game="$root/src/Driftlanders.Client"
 data="$(mktemp -d)"
-cp "$root/tests/Drift.Core.Tests/Fixtures/world-0.1.1.sav" "$data/world.sav"
+cp "$root/tests/Driftlanders.Core.Tests/Fixtures/world-0.1.1.sav" "$data/world.sav"
 
 shot() {
   local name="$1"; shift

@@ -1,0 +1,41 @@
+namespace Driftlanders.Core.Sim;
+
+public enum PlayerMode : byte
+{
+    Walking = 0,
+    Falling = 1,
+}
+
+/// <summary>
+/// Everything the simulation knows about one player. A plain struct so it can
+/// be copied for client-side prediction and replay.
+/// Position is the player's feet, in world pixels.
+/// </summary>
+public struct PlayerState
+{
+    public float X, Y;
+    public int Health;
+    public PlayerMode Mode;
+    public float FallTime;
+    /// <summary>Last position with solid ground all around; where a fall respawns you.</summary>
+    public float SafeX, SafeY;
+    /// <summary>Last facing direction, for sprites. Unit vector or zero.</summary>
+    public float FaceX, FaceY;
+    /// <summary>Height of the feet in levels (one level = one block), and vertical speed in levels per second.</summary>
+    public float Z, VZ;
+    /// <summary>Standing on something (can jump).</summary>
+    public bool OnGround;
+
+    public static PlayerState SpawnAt(float x, float y) => new()
+    {
+        X = x, Y = y,
+        SafeX = x, SafeY = y,
+        Health = SimConfig.MaxHealth,
+        Mode = PlayerMode.Walking,
+        FaceX = 0, FaceY = 1,
+        Z = 0, VZ = 0, OnGround = true,
+    };
+}
+
+/// <summary>One tick of player intent. Seq lets the host acknowledge inputs for prediction.</summary>
+public readonly record struct InputFrame(int Seq, float MoveX, float MoveY, bool Jump = false);

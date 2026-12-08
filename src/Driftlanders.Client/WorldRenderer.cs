@@ -1,0 +1,287 @@
+using System;
+using System.Collections.Generic;
+using Driftlanders.Core.Items;
+using Driftlanders.Core.Sim;
+using Driftlanders.Core.World;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+
+namespace Driftlanders.Client;
+
+/// <summary>One player as the renderer needs to see them this frame.</summary>
+public readonly record struct PlayerVisual(Vector2 WorldPos, PlayerState State, Color Tint, string Name, float Swing = -1f, ItemId SwingItem = ItemId.None, ItemId Held = ItemId.None);
+
+/// <summary>
+/// Draws the Drift in a 3/4 hex view: a sky gradient, a cloud sea far below,
+/// the islands as flat-top hex blocks showing their three front sides
+/// (south-west, south, south-east), and the players and trees, all in
+/// back-to-front order.
+///
+/// Ordering: hexes are drawn one half row at a time (Iso.HalfRowOf), back to front.
+/// Each player is slotted in just after the half row of the hex they stand in,
+/// so nearer cliff faces and tiles correctly hide players behind or below
+/// them, including someone falling off the far side of an island.
+/// </summary>
+public sealed partial class WorldRenderer
+{
+    public const int ViewW = 640, ViewH = 360;
+    const int FaceMargin = 8;      // extra half rows above the view, for cliff faces hanging into it
+    const int TallMargin = 12;     // extra half rows below the view, for trees reaching up into it
+
+    readonly IslandWorld _world;
+    readonly TerrainCache _tiles;
+    readonly UndergroundView _under;
+    readonly FacePicker _picker;
+    readonly Art _art;
+    readonly PixelFont _font;
+    // Things that stand up off the ground (players, trees), sorted into the tile order.
+    readonly List<Actor> _actors = new();
+    readonly List<(Vector2 Screen, float Depth, float Z, int Slot)> _playerScreens = new();
+
+    readonly record struct Actor(int Slot, float Depth, PlayerVisual? Player, Tree? Tree, (int Q, int R)? Sapling = null, Drop? Drop = null, WallPiece? Wall = null);
+
+    /// <summary>A quarter of a wall section (0 is nearest its home hex), cut up so players sort in front of or behind each part.</summary>
+    readonly record struct WallPiece(Vector2 Foot, int Dir, int Quarter, Color Color, float ClipTop = float.MinValue, bool Covered = false);
+
+    /// <summary>A wall that would be built: from a cell, toward a neighbour direction (0 to 5), so many steps. Drawn see-through.</summary>
+    public (int Q, int R, int Level, int Dir, int Length, Color Color)? GhostWall;
+    /// <summary>A cell to mark (where a wall starts, or would): outlined in this colour.</summary>
+    public (int Q, int R, int Level, Color Color)? Marker;
+    /// <summary>Should PickFace offer wall sections? Only while holding something that acts on them.</summary>
+    public bool PickWalls;
+
+    /// <summary>Trees that were just hit, and until when they shake (in <see cref="Now"/> seconds).</summary>
+    public IReadOnlyDictionary<(int, int), double>? ShakeUntil;
+    public double Now;
+    /// <summary>The tile the local player is aiming at, outlined in this colour.</summary>
+    /// <summary>The selected face, outlined; with Ghost, a see-through log shows where a block would go.</summary>
+    public (Pick Pick, Color Color, bool Ghost)? Target;
+    /// <summary>With Target: also outline the whole block it belongs to (in yellow), as for a face under the mouse.</summary>
+    public bool TargetBlock;
+    /// <summary>Is the local player underground this frame? (See UndergroundView.)</summary>
+    public bool Underground => _under.IsUnderground;
+    /// <summary>A tree to outline (the one an axe would chop), by its hex, and in what colour.</summary>
+    public (int Q, int R, Color Color)? TreeTarget;
+    static readonly Color BlockYellow = new(255, 226, 60);
+    /// <summary>How strongly the black rim around each level patch of ground is drawn.</summary>
+    const float RimAlpha = 0.8f;
+    /// <summary>How much shows of a see-through cell while it is the one selected.</summary>
+    const float HotAlpha = 0.5f;
+    /// <summary>Which block the ghost preview shows.</summary>
+    public BlockKind GhostKind = BlockKind.OakLog;
+    readonly List<Vector2> _lights = new();
+    readonly List<Vector2> _glows = new();
+    /// <summary>Cells of ground just hit with a tool, and until when they jolt (in <see cref="Now"/> seconds).</summary>
+    public IReadOnlyDictionary<(int, int, int), double>? GroundHitUntil;
+
+    /// <summary>
+    /// The local player (world position and height). Ground between them and
+    /// the camera is drawn see-through, so they can be seen underground and
+    /// behind cliffs.
+    /// </summary>
+    public (float X, float Y, float Z)? Viewer;
+    /// <summary>
+    /// How much shows of a see-through cell: the ones right against the space
+    /// you're in (its near wall and roof) enough to tell what they are, the
+    /// rest of what's in the way only faintly.
+    /// </summary>
+    const float ShellAlpha = 0.28f, GhostAlpha = 0.10f;
+    /// <summary>What shows where a ghosted cell is cut away from solid ground behind or under it.</summary>
+    static readonly Color CutColor = new(9, 9, 13);
+
+    /// <summary>
+    /// The level that is drawn at full brightness; each level below it is 10%
+    /// darker. It follows the local player down, so the ground around them
+    /// keeps the same clear steps of shade however deep they are.
+    /// </summary>
+    public float ShadeRef = 2f;
+
+    /// <summary>Is this cell of ground drawn see-through this frame?</summary>
+    public bool IsGhost(int q, int r, int level) => _under.Ghost.Contains((q, r, level));
+
+    public Vector2 Camera;   // iso screen position at the centre of the view
+    public float Zoom = 1f;
+    public int TilesDrawn { get; private set; }
+
+    public WorldRenderer(IslandWorld world, Art art, PixelFont font)
+    {
+        _world = world;
+        _tiles = new TerrainCache(world);
+        _under = new UndergroundView(world, _tiles);
+        _picker = new FacePicker(world, _tiles, _under, (c, level, kind) =>
+        {
+            var (sprite, _, at) = LoosePose(c, level, kind);
+            return new Rectangle((int)at.X, (int)at.Y, sprite.Width, sprite.Height);
+        });
+        _art = art;
+        _font = font;
+    }
+
+    public TerrainCache Tiles => _tiles;
+    /// <summary>Lantern positions from the last Draw, in view pixels.</summary>
+    public IReadOnlyList<Vector2> Lights => _lights;
+    /// <summary>Small glows from the last Draw (Incendium showing in the rock), in view pixels.</summary>
+    public IReadOnlyList<Vector2> Glows => _glows;
+
+    Matrix CameraMatrix(float parallax = 1f)
+    {
+        var cam = Camera * parallax;
+        if (Zoom >= 1f) cam = new Vector2(MathF.Round(cam.X * Zoom) / Zoom, MathF.Round(cam.Y * Zoom) / Zoom); // keep pixels crisp
+        return Matrix.CreateTranslation(-cam.X, -cam.Y, 0) * Matrix.CreateScale(Zoom, Zoom, 1) * Matrix.CreateTranslation(ViewW / 2f, ViewH / 2f, 0);
+    }
+
+    public Vector2 WorldToView(Vector2 screen) => Vector2.Transform(screen, CameraMatrix());
+    public (int Q, int R) CameraTile
+    {
+        get
+        {
+            var w = Iso.ToWorld(Camera.X, Camera.Y);
+            return Hex.FromPixel(w.X, w.Y);
+        }
+    }
+
+    /// <summary>
+    /// The face under a point on screen (view pixels), among the columns given:
+    /// the top or a front wall of any cell of ground or of a log, or, just
+    /// around a log's top, the side of it in that direction (so you can build
+    /// out to any side). Whatever is drawn last (nearest the viewer) wins.
+    /// Ground drawn faintly is skipped, so you point at what's behind it, unless
+    /// <paramref name="pickGhosts"/> asks for it; the translucent cells right
+    /// against the player's space can be pointed at like any other. Faces for which
+    /// <paramref name="accept"/> says no are skipped.
+    /// </summary>
+    public Pick? PickFace(Vector2 viewPoint, IEnumerable<(int Q, int R)> columns, Func<Pick, bool> accept, bool pickGhosts = false) =>
+        _picker.PickFace(Vector2.Transform(viewPoint, Matrix.Invert(CameraMatrix())), columns, accept, pickGhosts, PickWalls);
+
+    /// <summary>Draws islands and players. <paramref name="darkness"/> 0..1 decides whether lanterns show.</summary>
+    public void DrawWorld(SpriteBatch sb, IReadOnlyList<PlayerVisual> players, float darkness)
+    {
+        var m = CameraMatrix();
+        float halfW = ViewW / 2f / Zoom, halfH = ViewH / 2f / Zoom;
+        float left = Camera.X - halfW, right = Camera.X + halfW, top = Camera.Y - halfH, bottom = Camera.Y + halfH;
+
+        // Visible half rows, and the columns whose hexes can show in view.
+        int dMin = (int)MathF.Floor(top / Iso.HalfRow) - 2 - FaceMargin;
+        int dMax = (int)MathF.Ceiling(bottom / Iso.HalfRow) + 2 + TallMargin;
+        int qMin = (int)MathF.Floor((left - Iso.HexW) / Iso.ColW), qMax = (int)MathF.Ceiling((right + Iso.HexW) / Iso.ColW);
+
+        _under.Build(players, Viewer);
+        _actors.Clear();
+        _rearWalls.Clear();
+        _playerScreens.Clear();
+        foreach (var p in players)
+        {
+            float depth = Iso.Depth(p.WorldPos.X, p.WorldPos.Y);
+            int slot = Math.Clamp(SlotAt(p.WorldPos.X, p.WorldPos.Y, p.State.Mode == PlayerMode.Walking ? p.State.Z : null), dMin - 1, dMax + 1);
+            _actors.Add(new Actor(slot, depth, p, null));
+            if (p.State.Mode == PlayerMode.Walking)
+                _playerScreens.Add((Iso.ToScreen(p.WorldPos.X, p.WorldPos.Y) - new Vector2(0, p.State.Z * Art.LevelPx), depth, p.State.Z, slot));
+        }
+        foreach (var drop in _world.Drops.All)
+        {
+            float depth = Iso.Depth(drop.X, drop.Y);
+            if (depth < dMin - 1 || depth > dMax + 1) continue;
+            _actors.Add(new Actor(Math.Clamp(SlotAt(drop.X, drop.Y, drop.Z), dMin - 1, dMax + 1), depth, null, null, null, drop));
+        }
+        for (int d = dMin; d <= dMax; d++)
+        {
+            for (int tx = qMin; tx <= qMax; tx++)
+            {
+                if (((d - tx) & 1) != 0) continue;
+                int ty = (d - tx) >> 1;
+                if (_tiles.TreeAt(tx, ty) is { } tree)
+                    _actors.Add(new Actor(d, Iso.Depth(tree.X, tree.Y), null, tree));
+                else if (_world.Edits.HasSapling(tx, ty))
+                    _actors.Add(new Actor(d, d, null, null, (tx, ty)));
+                if (_world.Edits.WallCount > 0)
+                    foreach (var (dir, level) in _world.Edits.WallsFrom(tx, ty))
+                    {
+                        AddWall(tx, ty, dir, level, Tint(level + 1), 0f, dMin, dMax);
+                        if (Target is { Pick: { IsWall: true } wp, Color: var wc } && wp.Q == tx && wp.R == ty && wp.WallDir == dir && wp.Level == level)
+                            AddWall(tx, ty, dir, level, wc * 0.45f, 0.01f, dMin, dMax);
+                    }
+            }
+        }
+        if (GhostWall is { } gw)
+        {
+            var (gdq, gdr) = Hex.Neighbors[gw.Dir];
+            for (int i = 0; i < gw.Length; i++)
+            {
+                var (hx, hy, hd) = WorldEdits.WallHome(gw.Q + gdq * i, gw.R + gdr * i, gw.Dir);
+                AddWall(hx, hy, hd, gw.Level, gw.Color * 0.55f, 0.01f, dMin, dMax);
+            }
+        }
+        _actors.Sort((a, b) => a.Slot != b.Slot ? a.Slot.CompareTo(b.Slot) : a.Depth.CompareTo(b.Depth));
+        _lights.Clear();
+        _glows.Clear();
+
+        sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: m);
+        int next = 0;
+        while (next < _actors.Count && _actors[next].Slot < dMin) DrawActor(sb, _actors[next++], darkness);
+
+        int drawn = 0;
+        for (int d = dMin; d <= dMax; d++)
+        {
+            // One half row of hexes: every other column, none of which overlap.
+            for (int tx = qMin; tx <= qMax; tx++)
+            {
+                if (((d - tx) & 1) != 0) continue;
+                int ty = (d - tx) >> 1;
+                if (DrawTile(sb, tx, ty)) drawn++;
+                if (Marker is { } mk && mk.Q == tx && mk.R == ty)
+                {
+                    bool onBlock = _world.Edits.BlockAt(mk.Q, mk.R, mk.Level).IsSolid();
+                    var mc = Iso.HexCenter(tx, ty) - new Vector2(0, (mk.Level + (onBlock ? 1 : 0)) * Art.LevelPx);
+                    if (onBlock) sb.Draw(_art.LogOutline, new Vector2(mc.X - Art.LogW / 2, mc.Y - Art.LogH / 2), mk.Color * 0.9f);
+                    else sb.Draw(_art.TileOutline, new Vector2(mc.X - Iso.HexW / 2, mc.Y - Iso.HexH / 2), mk.Color * 0.8f);
+                }
+                if (Target is { Pick.IsWall: false } tg)
+                {
+                    var (gq, gr, gl) = tg.Pick.PlaceCell;
+                    if (tg.Ghost && gq == tx && gr == ty) DrawLog(sb, Iso.HexCenter(tx, ty), gl, tg.Color * 0.55f, GhostKind);
+                }
+            }
+            while (next < _actors.Count && _actors[next].Slot <= d) DrawActor(sb, _actors[next++], darkness);
+        }
+        while (next < _actors.Count) DrawActor(sb, _actors[next++], darkness);
+        // The selection goes over everything, so it's never lost behind what stands in front.
+        if (Target is { Pick.IsWall: false } sel) DrawOutline(sb, sel.Pick, sel.Color);
+        sb.End();
+        // ...except a player standing on or in front of the selected cell: they go back over its outline.
+        if (Target is { Pick: { IsWall: false } cut })
+        {
+            var cc = Iso.HexCenter(cut.Q, cut.R) - new Vector2(0, (cut.Level + 1) * Art.LevelPx);
+            Vector2 a = WorldToView(cc - new Vector2(Iso.HexW / 2 + 2, Iso.HexH / 2 + 18)), b = WorldToView(cc + new Vector2(Iso.HexW / 2 + 2, Iso.HexH / 2 + Art.LevelPx + 2));
+            var clip = Rectangle.Intersect(new Rectangle((int)a.X, (int)a.Y, (int)MathF.Ceiling(b.X - a.X), (int)MathF.Ceiling(b.Y - a.Y)), sb.GraphicsDevice.Viewport.Bounds);
+            int row = Iso.HalfRowOf(cut.Q, cut.R);
+            bool any = false;
+            foreach (var actor in _actors)
+            {
+                if (actor.Player is not { State.Mode: PlayerMode.Walking } pl || actor.Slot < row || clip.Width <= 0 || clip.Height <= 0) continue;
+                if (!any)
+                {
+                    any = true;
+                    sb.GraphicsDevice.ScissorRectangle = clip;
+                    sb.Begin(samplerState: SamplerState.PointClamp, rasterizerState: ClipState, transformMatrix: m);
+                }
+                DrawPlayer(sb, pl, darkness, again: true);
+            }
+            if (any) sb.End();
+        }
+
+        // Names on top of everything, so they're readable behind cliffs and trees.
+        sb.Begin(samplerState: SamplerState.PointClamp);
+        foreach (var a in _actors)
+        {
+            if (a.Player is not { } p || p.State.Mode == PlayerMode.Falling || p.Name.Length == 0) continue;
+            var v = WorldToView(Iso.ToScreen(p.WorldPos.X, p.WorldPos.Y) - new Vector2(0, p.State.Z * Art.LevelPx));
+            int w = _font.Measure(p.Name);
+            _font.Draw(sb, p.Name, new Vector2(MathF.Round(v.X - w / 2f), MathF.Round(v.Y - 34 * Zoom - 8)), Color.White * 0.9f);
+        }
+        sb.End();
+
+        TilesDrawn = drawn;
+        var (ctx, cty) = CameraTile;
+        _tiles.Trim(ctx, cty, Zoom < 1f ? 4 : 3);
+    }
+}

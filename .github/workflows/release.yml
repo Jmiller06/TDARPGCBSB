@@ -38,10 +38,10 @@ jobs:
           dotnet-version: 8.0.x
 
       - name: Run the tests
-        run: dotnet test monogame/DriftIso.sln -c Release
+        run: dotnet test Driftlanders.sln -c Release
 
       - name: Build the game
-        run: dotnet publish monogame/DriftIso/DriftIso.csproj -c Release -o publish -r win-x64 --self-contained true -p:Version=${{ env.VERSION }}
+        run: dotnet publish src/Driftlanders.Client/Driftlanders.Client.csproj -c Release -o publish -r win-x64 --self-contained true -p:Version=${{ env.VERSION }}
 
       - name: Install the Velopack packaging tool
         run: dotnet tool install -g vpk --version 1.2.161

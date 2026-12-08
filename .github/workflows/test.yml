@@ -21,4 +21,4 @@ jobs:
           dotnet-version: 8.0.x
 
       - name: Run the tests
-        run: dotnet test monogame/DriftIso.sln -c Release
+        run: dotnet test Driftlanders.sln -c Release

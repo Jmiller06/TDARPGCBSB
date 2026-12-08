@@ -1,0 +1,171 @@
+using System;
+using System.Globalization;
+
+namespace Driftlanders.Client;
+
+/// <summary>
+/// Command-line options, for example:
+///   dotnet run -- --host --seed=42
+///   --solo                 start a single player world right away (no network)
+///   --host                 start hosting right away
+///   --join=127.0.0.1       join a host right away
+///   --port=7777            port to host on or join
+///   --seed=1234            world seed when hosting (random if left out)
+///   --bot / --bot=edge     move automatically (circle, or walk off the edge)
+///   --bot=chop             chop the nearest trees and plant their acorns
+///   --bot=dig              dig the hexes around you with the shovel and pickaxe
+///   --drops=8              start with items lying around the spawn point (test aid)
+///   --select=OakBeam       with --logs: hold this item once you have it (test aid)
+///   --give=Torch:5,Fero:10 start with these items (test aid)
+///   --inspect=OakLog       open that item's description and crafting panel (test aid)
+///   --craft=3              craft the first recipe this many times (test aid)
+///   --load                 with --solo or --host: carry on from the saved world
+///   --name=Miller          display name for this run
+///   --data-dir=path        where the save and options live (default: app data folder)
+///   --menu / --options     start with the in-game menu or Options open (test aid)
+///   --screen=choose        show the New World / Saved World screen (test aid)
+///   --save-at=5            save the world after this many seconds (test aid)
+///   --inventory            start with the inventory open
+///   --time=0.5             starting time of day when hosting (0 midnight, 0.5 noon)
+///   --zoom=0.5             start zoomed out
+///   --still                clouds don't drift, so two runs draw the same picture (test aid)
+///   --log                  print player positions once a second
+///   --quit-after=10        quit after this many seconds
+///   --screenshot=path.png  save a screenshot just before quitting
+///   --windowed=1280x720    window size (default 1280x720)
+/// </summary>
+public sealed class LaunchOptions
+{
+    public const int DefaultPort = 7777;
+
+    public bool Solo;
+    public bool Host;
+    public string? JoinAddress;
+    public int Port = DefaultPort;
+    public int? Seed;
+    public string? Bot;
+    public float? StartTime;
+    public float Zoom = 1f;
+    public bool Log;
+    public bool OpenInventory;
+    public float QuitAfter;
+    public string? Screenshot;
+    public int WindowW = 1280, WindowH = 720;
+    /// <summary>Skip the update check (it's also skipped when a game is started from the command line).</summary>
+    public bool NoUpdate;
+    /// <summary>Test aid: clouds stand still, so screenshots of the same scene always match.</summary>
+    public bool Still;
+    /// <summary>Test aid: pretend the mouse is at these points of the 640x360 view (the next one after each fake click).</summary>
+    public System.Collections.Generic.List<(int X, int Y)>? FakeMouse;
+    /// <summary>Test aid: click at the (fake) mouse this often, in seconds.</summary>
+    public float ClickEvery;
+    /// <summary>Test aid: the host's own starting oak logs.</summary>
+    public int StartLogs;
+    /// <summary>Test aid: this many items lying in a ring around the spawn point.</summary>
+    public int StartDrops;
+    /// <summary>Test aid: start with a few beams, logs and walls standing by the spawn point.</summary>
+    public bool DemoWalls;
+    /// <summary>Test aid: start with torches standing and hung on every side of a log by the spawn point.</summary>
+    public bool DemoTorches;
+    /// <summary>When hosting, don't ask the router to open the port (UPnP).</summary>
+    public bool NoUpnp;
+    /// <summary>Test aid: start on the starting island's coast facing its Nth neighbour island (1 is the first).</summary>
+    public int DemoCoast;
+    /// <summary>Test aid: this many seconds in, right click at the (fake) mouse.</summary>
+    public float TakeAt;
+    /// <summary>Test aid: start at the bottom of a dug shaft, "tunnel" (with a tunnel leading east) or "shaft" (closed in).</summary>
+    public string? DemoCave;
+    /// <summary>Test aid, with DemoCave: this many cells of gravel are held over your head, and let go after 3 seconds.</summary>
+    public int DemoGravel;
+    /// <summary>Test aid: open this item's description panel (an ItemId name); craft the first recipe this many times.</summary>
+    /// <summary>With --solo or --host: carry on from the saved world instead of a new one.</summary>
+    public bool Load;
+    /// <summary>Display name for this run, instead of the one saved in Options.</summary>
+    public string? Name;
+    /// <summary>Test aids: start with the in-game menu or Options open, show a title sub-screen ("choose"), save after this many seconds.</summary>
+    public bool Menu, Options;
+    public string? Screen;
+    public float SaveAt;
+    /// <summary>Test aid: extra items every player starts with.</summary>
+    public readonly System.Collections.Generic.List<(Driftlanders.Core.Items.ItemId Item, int Count)> Give = new();
+    public string? Inspect;
+    /// <summary>Test aid, with --logs: hold this item (an ItemId name) instead of logs once you have it.</summary>
+    public string? Select;
+    public int CraftTimes;
+    /// <summary>Test aid: draw the CRAFT buttons as if Shift ("shift") or Ctrl+Shift ("all") were held.</summary>
+    public string? CraftMod;
+
+    public bool AutoStart => Solo || Host || JoinAddress != null;
+
+    public static LaunchOptions Parse(string[] args)
+    {
+        var o = new LaunchOptions();
+        var inv = CultureInfo.InvariantCulture;
+        foreach (var raw in args)
+        {
+            if (raw == "--") continue;
+            var parts = raw.TrimStart('-').Split('=', 2);
+            string key = parts[0].ToLowerInvariant();
+            string? val = parts.Length > 1 ? parts[1] : null;
+            switch (key)
+            {
+                case "solo": o.Solo = true; break;
+                case "host": o.Host = true; break;
+                case "join": o.JoinAddress = string.IsNullOrWhiteSpace(val) ? "127.0.0.1" : val; break;
+                case "port": if (int.TryParse(val, out var p)) o.Port = p; break;
+                case "seed": if (int.TryParse(val, out var s)) o.Seed = s; break;
+                case "bot": o.Bot = val ?? "circle"; break;
+                case "time": if (float.TryParse(val, NumberStyles.Float, inv, out var t)) o.StartTime = t; break;
+                case "zoom": if (float.TryParse(val, NumberStyles.Float, inv, out var z)) o.Zoom = z; break;
+                case "log": o.Log = true; break;
+                case "inventory": o.OpenInventory = true; break;
+                case "quit-after": if (float.TryParse(val, NumberStyles.Float, inv, out var q)) o.QuitAfter = q; break;
+                case "screenshot": o.Screenshot = val; break;
+                case "mouse":
+                    foreach (var pt in (val ?? "").Split(';'))
+                    {
+                        var xy = pt.Split(',');
+                        if (xy.Length == 2 && int.TryParse(xy[0], out var mx) && int.TryParse(xy[1], out var my)) (o.FakeMouse ??= new()).Add((mx, my));
+                    }
+                    break;
+                case "click-every": if (float.TryParse(val, NumberStyles.Float, inv, out var ce)) o.ClickEvery = ce; break;
+                case "logs": if (int.TryParse(val, out var nl)) o.StartLogs = nl; break;
+                case "select": o.Select = val; break;
+                case "load": o.Load = true; break;
+                case "name": o.Name = GameData.CleanName(val ?? ""); break;
+                case "data-dir": if (!string.IsNullOrEmpty(val)) GameData.Dir = val; break;
+                case "menu": o.Menu = true; break;
+                case "options": o.Options = true; break;
+                case "screen": o.Screen = val; break;
+                case "save-at": if (float.TryParse(val, NumberStyles.Float, inv, out var sa)) o.SaveAt = sa; break;
+                case "give":
+                    foreach (var part in (val ?? "").Split(','))
+                    {
+                        var kv = part.Split(':');
+                        if (Enum.TryParse<Driftlanders.Core.Items.ItemId>(kv[0], true, out var gid))
+                            o.Give.Add((gid, kv.Length > 1 && int.TryParse(kv[1], out var gn) ? gn : 1));
+                    }
+                    break;
+                case "inspect": o.Inspect = val; break;
+                case "craft": int.TryParse(val, out o.CraftTimes); break;
+                case "craft-mod": o.CraftMod = val; break;
+                case "drops": int.TryParse(val, out o.StartDrops); break;
+                case "demo-walls": o.DemoWalls = true; break;
+                case "demo-torches": o.DemoTorches = true; break;
+                case "no-upnp": o.NoUpnp = true; break;
+                case "demo-coast": if (!int.TryParse(val, out o.DemoCoast)) o.DemoCoast = 1; break;
+                case "take-at": float.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.TakeAt); break;
+                case "demo-cave": o.DemoCave = string.IsNullOrEmpty(val) ? "tunnel" : val; break;
+                case "demo-gravel": int.TryParse(val, out o.DemoGravel); break;
+                case "no-update": o.NoUpdate = true; break;
+                case "still": o.Still = true; break;
+                case "windowed":
+                    var wh = (val ?? "").Split('x');
+                    if (wh.Length == 2 && int.TryParse(wh[0], out var w) && int.TryParse(wh[1], out var h)) { o.WindowW = w; o.WindowH = h; }
+                    break;
+                default: Console.WriteLine($"[drift] unknown option: {raw}"); break;
+            }
+        }
+        return o;
+    }
+}
