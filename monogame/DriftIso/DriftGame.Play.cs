@@ -1,0 +1,221 @@
+using System;
+using System.IO;
+using System.Text;
+using Drift.Core.Items;
+using Drift.Core.Sim;
+using Drift.Core.World;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
+
+namespace Drift.Iso;
+/// <summary>
+/// While playing: reading the keyboard, mouse and gamepad each frame and
+/// turning them into what the player does (move, use an item, build a wall,
+/// take a torch back). Test aids that stand in for the mouse are folded in
+/// by ReadPlayInput, so the rules below don't know about them.
+/// </summary>
+public sealed partial class DriftGame
+{
+    /// <summary>This frame's buttons, as the play code sees them (real ones or a scripted run's).</summary>
+    readonly record struct PlayInput(bool UsePressed, bool UseHeld, bool ClickPressed, bool ClickHeld, bool RightPressed, bool RightHeld);
+
+    PlayInput ReadPlayInput(KeyboardState keys, MouseState mouse, bool overUi)
+    {
+        bool clickHeld = IsActive && mouse.LeftButton == ButtonState.Pressed && !overUi;
+        bool clickPressed = clickHeld && _prevMouse.LeftButton == ButtonState.Released;
+        // Test aid: click at the (fake) mouse every so often.
+        if (_options.ClickEvery > 0 && _elapsed - _lastFakeClick >= _options.ClickEvery && _elapsed > 1.5)
+        { _lastFakeClick = _elapsed; clickPressed = clickHeld = true; _fakeClicks++; }
+        bool rightHeld = IsActive && mouse.RightButton == ButtonState.Pressed;
+        bool rightPressed = rightHeld && !overUi && _prevMouse.RightButton == ButtonState.Released;
+        // Test aid: one right click at a set time.
+        if (_options.TakeAt > 0 && _elapsed >= _options.TakeAt) { _options.TakeAt = 0; rightPressed = true; }
+        return new PlayInput(Pressed(keys, Keys.E), keys.IsKeyDown(Keys.E), clickPressed, clickHeld, rightPressed, rightHeld);
+    }
+
+    /// <summary>Where the mouse is in the 640x360 view (or where a scripted run says it is).</summary>
+    Point MousePoint(MouseState mouse) => _options.FakeMouse is { } fm
+        ? new Point(fm[Math.Min(_fakeClicks, fm.Count - 1)].X, fm[Math.Min(_fakeClicks, fm.Count - 1)].Y)
+        : WindowToView(mouse.Position);
+
+    /// <summary>One frame of play, with no menu up.</summary>
+    void UpdatePlay(double dt, KeyboardState keys, MouseState mouse, GamePadState pad)
+    {
+        var session = _session!;
+        var ui = _ui!;
+        if (Pressed(keys, Keys.F3)) _debug = !_debug;
+        // Z steps through three zoom levels: normal, close (twice the size), far (half).
+        if (Pressed(keys, Keys.Z)) _zoom = _zoom < 1f ? 1f : _zoom < 2f ? 2f : 0.5f;
+        var m = MousePoint(mouse);
+        ui.Update(session.MyInventory, k => Pressed(keys, k), IsActive ? mouse : _prevMouse, _prevMouse, m);
+
+        _botJump = false;
+        var move = _options.Bot is "chop" or "build" ? ChopBotMove(ui)
+            : _options.Bot == "dig" ? DigBotMove(ui) : Iso.ScreenDirToWorld(ReadScreenMove(keys, pad));
+        bool jump = keys.IsKeyDown(Keys.Space) || pad.IsButtonDown(Buttons.A) || _botJump;
+        session.Update(dt, move, jump, fastTime: keys.IsKeyDown(Keys.T));
+
+        // Test aid: with --logs, hold the logs (or the --select item) once there are some.
+        var hold = Enum.TryParse<ItemId>(_options.Select, true, out var sel) ? sel : ItemId.OakLog;
+        if (_options.StartLogs > 0 && _options.Bot == null && session.MyInventory.Has(hold) && ui.Toolbar.SelectedItem != hold)
+        { ui.Toolbar.Assign(2, hold); ui.Toolbar.Selected = 2; }
+
+        // Selected face: the top or side of the ground or a block under the mouse, if it's in
+        // reach (3 hexes, 3 levels). Shown for every item; E or click acts on it (blocks go
+        // against it). Without one (mouse off the world, gamepad), tools act on what you face.
+        var item = ui.Toolbar.SelectedItem;
+        session.SetHeld(session.MyInventory.Has(item) ? item : ItemId.None);
+        bool placing = item != ItemId.None && (ItemCatalog.Get(item).Places != BlockKind.None || ItemCatalog.Get(item).Fills != TileKind.Sky);
+        bool overUi = ui.MouseOverUi(m);
+        if (_options.Bot is not ("build" or "dig"))
+            _placeTarget = (_options.Bot == null && IsActive || _options.FakeMouse != null) && !overUi ? HoveredFace(m) : null;
+
+        var input = ReadPlayInput(keys, mouse, overUi);
+        if (_renderer != null) _renderer.PickWalls = ItemCatalog.ToolOf(item) == ToolKind.Axe;
+        bool walling = item == ItemId.OakWall && session.MyInventory.Has(item);
+        UpdateWallPlacing(session, walling, input);
+
+        // Right click with torches in hand takes the torch under the mouse back.
+        // A rock comes up with a right click whatever you hold.
+        if (input.RightPressed && _placeTarget is { } torch && session.World is { } tw && session.MyState is { } ts
+            && (item == ItemId.Torch || tw.Edits.BlockAt(torch.Q, torch.R, torch.Level) == BlockKind.Rock)
+            && ItemUse.CanPickUpTorch(tw, ts, torch))
+            session.TakeAt(torch);
+
+        // Interact with the selected item: E, or left click on the world (not on the UI).
+        // Blocks: one per press, so a held button doesn't build a tower by accident. Tools: keep going while held.
+        bool act = walling ? false : placing ? input.UsePressed || input.ClickPressed || _botWantsUse
+                           : input.UseHeld || input.ClickHeld || _botWantsUse;
+        if (act && item != ItemId.None)
+        {
+            if (_placeTarget is { } pt)
+            {
+                if (WouldActHere(item, pt)) session.UseItemAt(item, pt);
+            }
+            else if (!placing) session.UseItem(item);
+        }
+
+        // Test aid: craft the first recipe in the book a few times.
+        if (_crafted < _options.CraftTimes && _elapsed > 1.0 + _crafted * 0.1)
+        {
+            _crafted++;
+            session.Craft(RecipeCatalog.All[0]);
+        }
+        ui.Sync(session.MyInventory, session.Now);
+        if (_options.SaveAt > 0 && _elapsed >= _options.SaveAt) { _options.SaveAt = 0; SaveGame(); }
+
+        if (session.EndReason is { } reason) EndSession(reason);
+    }
+
+    /// <summary>Walls take two picks: the tile one starts in, then a tile in line with it. Right click calls it off.</summary>
+    void UpdateWallPlacing(GameSession session, bool walling, PlayInput input)
+    {
+        _wallRun = null;
+        if (!walling || session.World == null || session.MyState is not { Mode: PlayerMode.Walking }) { _wallStart = null; return; }
+        bool press = input.UsePressed || input.ClickPressed;
+        if (input.RightHeld) _wallStart = null;
+        (int Q, int R, int Level)? hover = _placeTarget is { } hp ? ItemUse.WallCell(session.World, hp) : null;
+        if (_wallStart is not { } ws) { if (press && hover != null) _wallStart = hover; return; }
+        if (hover is not { } h) return;
+        _wallRun = SnapLine(ws.Q, ws.R, h.Q, h.R);
+        if (press && _wallRun is not { } run) _wallStart = null;   // the same tile again: never mind
+        else if (press && ItemUse.WallProblem(session.World, session.MyState.Value, session.MyInventory, ws.Q, ws.R, ws.Level, _wallRun!.Value.Dir, _wallRun.Value.Length) == null)
+        {
+            session.PlaceWall(ws.Q, ws.R, ws.Level, _wallRun.Value.Dir, _wallRun.Value.Length);
+            _wallStart = null;
+            _wallRun = null;
+        }
+    }
+
+    Pick? _placeTarget;
+    /// <summary>Building a wall: the cell picked first, and where the mouse would run it to.</summary>
+    (int Q, int R, int Level)? _wallStart;
+    (int Dir, int Length)? _wallRun;
+    string _wallNote = "";
+
+    /// <summary>
+    /// The straight run from hex a that best matches pointing at hex b: the
+    /// nearest of the six directions, and how many steps along it. Null for the same hex.
+    /// </summary>
+    static (int Dir, int Length)? SnapLine(int aq, int ar, int bq, int br)
+    {
+        if (aq == bq && ar == br) return null;
+        var (ax, ay) = Hex.Center(aq, ar);
+        var (bx, by) = Hex.Center(bq, br);
+        int best = 0;
+        float bestDot = float.MinValue;
+        for (int i = 0; i < 6; i++)
+        {
+            var (nx, ny) = Hex.Center(Hex.Neighbors[i].Dq, Hex.Neighbors[i].Dr);
+            float dot = ((bx - ax) * nx + (by - ay) * ny) / (nx * nx + ny * ny);
+            if (dot > bestDot) { bestDot = dot; best = i; }
+        }
+        return (best, Math.Clamp((int)MathF.Round(bestDot), 1, ItemUse.MaxWallLength));
+    }
+
+    /// <summary>The face under the mouse, among those within reach.</summary>
+    Pick? HoveredFace(Point mouseView)
+    {
+        if (_renderer == null || _session?.World is not { } world || _session.MyState is not { Mode: PlayerMode.Walking } s) return null;
+        // Ground between you and the camera is see-through and the mouse goes past it; Shift picks it instead.
+        var keys = Keyboard.GetState();
+        bool shift = keys.IsKeyDown(Keys.LeftShift) || keys.IsKeyDown(Keys.RightShift);
+        // Underground you can only pick what you could see from where you stand: nothing through solid rock.
+        bool sightOnly = _renderer.Underground;
+        const float Eye = 1.2f;
+        bool Ok(Pick p) => ItemUse.InReach(world, s, p) && (!sightOnly || p.IsWall || world.CanSeeCell(s.X, s.Y, s.Z + Eye, p.Q, p.R, p.Level));
+        var pick = _renderer.PickFace(mouseView.ToVector2(), Nearby(s), Ok, shift);
+        _ghostUnderMouse = !shift && _renderer.PickFace(mouseView.ToVector2(), Nearby(s), Ok, true) is { IsWall: false } g
+            && _renderer.IsGhost(g.Q, g.R, g.Level);
+        // With an axe out, a tree under the mouse is what's selected (unless a block or wall the axe takes is).
+        _treeTarget = null;
+        bool axe = _ui != null && ItemCatalog.ToolOf(_ui.Toolbar.SelectedItem) == ToolKind.Axe;
+        bool onBlock = pick is { } pk && (pk.IsWall || world.Edits.BlockAt(pk.Q, pk.R, pk.Level) != BlockKind.None);
+        if (axe && !onBlock && _renderer.PickTree(mouseView.ToVector2(), Nearby(s)) is { } tree)
+        {
+            var under = new Pick(tree.Q, tree.R, world.NaturalHeight(tree.Q, tree.R) - 1);
+            if (Ok(under)) { _treeTarget = tree; _ghostUnderMouse = false; return under; }
+        }
+        return pick;
+    }
+
+    /// <summary>The tree under the mouse while an axe is held; the selection is then the ground it stands on.</summary>
+    (int Q, int R)? _treeTarget;
+
+    /// <summary>The mouse is over a see-through block that Shift would pick.</summary>
+    bool _ghostUnderMouse;
+
+    /// <summary>Hexes within PlaceRange steps of the player (sky ones too: blocks can hang out there).</summary>
+    static System.Collections.Generic.IEnumerable<(int Q, int R)> Nearby(PlayerState s)
+    {
+        var (pq, pr) = Hex.FromPixel(s.X, s.Y);
+        int n = SimConfig.PlaceRange;
+        for (int r = pr - n; r <= pr + n; r++)
+            for (int q = pq - n; q <= pq + n; q++)
+                if (Hex.Distance(q, r, pq, pr) <= n) yield return (q, r);
+    }
+
+    bool WouldActHere(ItemId item, Pick p) =>
+        _session?.World is { } w && _session.MyState is { } s && _session.MyInventory.Has(item)
+        && ItemUse.WouldActAt(w, item, s, p, _session.AllPlayers());
+
+    /// <summary>Movement as the player sees it on screen: x right, y down.</summary>
+    Vector2 ReadScreenMove(KeyboardState k, GamePadState pad)
+    {
+        if (_options.Bot != null)
+        {
+            float t = (float)_elapsed;
+            if (_options.Bot == "edge" && t < 6f) return new Vector2(1, 0.5f);
+            return new Vector2(MathF.Cos(t * 1.5f), MathF.Sin(t * 1.5f));
+        }
+        var v = Vector2.Zero;
+        if (k.IsKeyDown(Keys.A) || k.IsKeyDown(Keys.Left)) v.X -= 1;
+        if (k.IsKeyDown(Keys.D) || k.IsKeyDown(Keys.Right)) v.X += 1;
+        if (k.IsKeyDown(Keys.W) || k.IsKeyDown(Keys.Up)) v.Y -= 1;
+        if (k.IsKeyDown(Keys.S) || k.IsKeyDown(Keys.Down)) v.Y += 1;
+        var stick = pad.ThumbSticks.Left;
+        if (stick.LengthSquared() > 0.04f) v += new Vector2(stick.X, -stick.Y);
+        return v.LengthSquared() > 1f ? Vector2.Normalize(v) : v;
+    }
+}
