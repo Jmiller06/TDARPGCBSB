@@ -297,6 +297,8 @@ public static class ItemUse
             var (q, r, level) = p.PlaceCell;
             return CanFillAt(world, s, q, r, level, players);
         }
+        // Any tool knocks a torch off.
+        if (ItemCatalog.ToolOf(item) != ToolKind.None && !p.IsWall && world.Edits.BlockAt(p.Q, p.R, p.Level).IsTorch()) return true;
         switch (ItemCatalog.ToolOf(item))
         {
             case ToolKind.Axe:
@@ -325,6 +327,8 @@ public static class ItemUse
             var (q, r, level) = p.PlaceCell;
             return Fill(world, item, s, inv, q, r, level, players, edits);
         }
+        if (ItemCatalog.ToolOf(item) != ToolKind.None && !diggingOut && !p.IsWall && world.Edits.BlockAt(p.Q, p.R, p.Level).IsTorch())
+            return TakeBlock(world, p.Q, p.R, p.Level, inv, edits);
         switch (ItemCatalog.ToolOf(item))
         {
             case ToolKind.Axe:

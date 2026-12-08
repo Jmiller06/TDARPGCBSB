@@ -183,8 +183,34 @@ public sealed class GameSession : IDisposable
     }
 
     /// <summary>Host: tell everyone who is who.</summary>
+    readonly Dictionary<int, ItemId> _held = new();   // what each player has selected on their toolbar, shown in their hand
+
+    /// <summary>Tell everyone which item is in your hand (the one selected on the toolbar, if you have any).</summary>
+    public void SetHeld(ItemId item)
+    {
+        if (_held.GetValueOrDefault(_myId) == item) return;
+        _held[_myId] = item;
+        if (IsHost) SendHeld();
+        else if (_net != null)
+        {
+            var w = _net.Begin(NetLink.Msg.Held);
+            w.Put((byte)item);
+            _net.SendAll(DeliveryMethod.ReliableOrdered);
+        }
+    }
+
+    void SendHeld()
+    {
+        if (_net == null || _net.PeerCount == 0) return;
+        var w = _net.Begin(NetLink.Msg.Held);
+        w.Put((byte)_held.Count);
+        foreach (var (id, item) in _held) { w.Put(id); w.Put((byte)item); }
+        _net.SendAll(DeliveryMethod.ReliableOrdered);
+    }
+
     void SendNames()
     {
+        SendHeld();
         if (_net == null || _net.PeerCount == 0) return;
         var w = _net.Begin(NetLink.Msg.Names);
         w.Put((byte)_names.Count);
@@ -459,6 +485,7 @@ public sealed class GameSession : IDisposable
         _inventories.Remove(id);
         _lastUse.Remove(id);
         _names.Remove(id);
+        _held.Remove(id);
         _greeted.Remove(id);
         SendNames();
     }
@@ -671,6 +698,26 @@ public sealed class GameSession : IDisposable
                     HostHello(from, r.GetString(64));
                     break;
 
+                case NetLink.Msg.Held when IsHost:
+                    {
+                    var held = (ItemId)r.GetByte();
+                    _held[from] = ItemCatalog.Exists(held) ? held : ItemId.None;
+                    SendHeld();
+                    }
+                    break;
+
+                case NetLink.Msg.Held when !IsHost:
+                    {
+                    int n = r.GetByte();
+                    for (int i = 0; i < n; i++)
+                    {
+                        int who = r.GetInt();
+                        var held = (ItemId)r.GetByte();
+                        if (who != _myId) _held[who] = ItemCatalog.Exists(held) ? held : ItemId.None;
+                    }
+                    }
+                    break;
+
                 case NetLink.Msg.Names when !IsHost:
                     {
                     _names.Clear();
@@ -869,7 +916,7 @@ public sealed class GameSession : IDisposable
             {
                 var pos = Smooth(_prevStates[id], s, frac);
                 var shown = s with { Z = MathHelper.Lerp(_prevStates[id].Z, s.Z, frac) };
-                _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id)));
+                _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id), _held.GetValueOrDefault(id)));
                 if (id == HostId && s.Mode == PlayerMode.Walking) { focus = pos; FocusZ = shown.Z; }
             }
         }
@@ -880,13 +927,13 @@ public sealed class GameSession : IDisposable
                 var s = _prediction.State;
                 var pos = Smooth(_localPrev, s, frac);
                 var shown = s with { Z = MathHelper.Lerp(_localPrev.Z, s.Z, frac) };
-                _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(_myId - 1), NameOf(_myId), Swing(_myId), SwingItem.GetValueOrDefault(_myId)));
+                _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(_myId - 1), NameOf(_myId), Swing(_myId), SwingItem.GetValueOrDefault(_myId), _held.GetValueOrDefault(_myId)));
                 if (s.Mode == PlayerMode.Walking) { focus = pos; FocusZ = shown.Z; }
             }
             foreach (var (id, history) in _remoteHistory)
             {
                 var s = Interpolate(history, _renderTick);
-                _visuals.Add(new PlayerVisual(new Vector2(s.X, s.Y), s, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id)));
+                _visuals.Add(new PlayerVisual(new Vector2(s.X, s.Y), s, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id), _held.GetValueOrDefault(id)));
             }
         }
         return _visuals;

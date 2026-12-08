@@ -230,6 +230,22 @@ public class TerrainTests
         Assert.Equal(UseOutcome.Nothing, ItemUse.PickUpTorch(world, s, inv, new Pick(q, r + 1, 0), edits).Outcome);
     }
 
+    [Theory]
+    [InlineData(ItemId.SimpleAxe)]
+    [InlineData(ItemId.SimpleShovel)]
+    [InlineData(ItemId.SimplePickaxe)]
+    public void AnyToolKnocksATorchOff(ItemId tool)
+    {
+        var (world, s, q, r) = OnDeepGrass();
+        var inv = Inventory.Starter();
+        var players = new[] { s };
+        world.Edits.Apply(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)BlockKind.Torch));
+        Assert.True(ItemUse.WouldActAt(world, tool, s, new Pick(q, r, 0), players));
+        Assert.Equal(UseOutcome.TookBlock, ItemUse.UseAt(world, tool, s, inv, new Pick(q, r, 0), 0, 1, players, new List<EditOp>()).Outcome);
+        Assert.Equal(BlockKind.None, world.Edits.BlockAt(q, r, 0));
+        Assert.Equal(ItemId.Torch, Assert.Single(world.Drops.All).Item);
+    }
+
     [Fact]
     public void TorchesComeLooseWhenWhatHoldsThemGoes()
     {

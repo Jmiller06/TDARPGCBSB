@@ -190,6 +190,7 @@ public sealed partial class DriftGame : Game
                 if (_options.StartLogs > 0 && _options.Bot == null && _session.MyInventory.Has(hold) && ui.Toolbar.SelectedItem != hold)
                 { ui.Toolbar.Assign(2, hold); ui.Toolbar.Selected = 2; }
                 var item = ui.Toolbar.SelectedItem;
+                _session.SetHeld(_session.MyInventory.Has(item) ? item : ItemId.None);
                 bool placing = item != ItemId.None && (ItemCatalog.Get(item).Places != BlockKind.None || ItemCatalog.Get(item).Fills != TileKind.Sky);
                 bool overUi = ui.MouseOverUi(m);
                 if (_options.Bot is not ("build" or "dig"))

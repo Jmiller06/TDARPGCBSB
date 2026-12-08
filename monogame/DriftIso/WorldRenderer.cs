@@ -9,7 +9,7 @@ using Microsoft.Xna.Framework.Graphics;
 namespace Drift.Iso;
 
 /// <summary>One player as the renderer needs to see them this frame.</summary>
-public readonly record struct PlayerVisual(Vector2 WorldPos, PlayerState State, Color Tint, string Name, float Swing = -1f, ItemId SwingItem = ItemId.None);
+public readonly record struct PlayerVisual(Vector2 WorldPos, PlayerState State, Color Tint, string Name, float Swing = -1f, ItemId SwingItem = ItemId.None, ItemId Held = ItemId.None);
 
 /// <summary>
 /// Draws the Drift in a 3/4 hex view: a sky gradient, a cloud sea far below,
@@ -479,6 +479,27 @@ public sealed class WorldRenderer
         // The selection goes over everything, so it's never lost behind what stands in front.
         if (Target is { Pick.IsWall: false } sel) DrawOutline(sb, sel.Pick, sel.Color);
         sb.End();
+        // ...except a player standing on or in front of the selected cell: they go back over its outline.
+        if (Target is { Pick: { IsWall: false } cut })
+        {
+            var cc = Iso.HexCenter(cut.Q, cut.R) - new Vector2(0, (cut.Level + 1) * Art.LevelPx);
+            Vector2 a = WorldToView(cc - new Vector2(Iso.HexW / 2 + 2, Iso.HexH / 2 + 18)), b = WorldToView(cc + new Vector2(Iso.HexW / 2 + 2, Iso.HexH / 2 + Art.LevelPx + 2));
+            var clip = Rectangle.Intersect(new Rectangle((int)a.X, (int)a.Y, (int)MathF.Ceiling(b.X - a.X), (int)MathF.Ceiling(b.Y - a.Y)), sb.GraphicsDevice.Viewport.Bounds);
+            int row = Iso.HalfRowOf(cut.Q, cut.R);
+            bool any = false;
+            foreach (var actor in _actors)
+            {
+                if (actor.Player is not { State.Mode: PlayerMode.Walking } pl || actor.Slot < row || clip.Width <= 0 || clip.Height <= 0) continue;
+                if (!any)
+                {
+                    any = true;
+                    sb.GraphicsDevice.ScissorRectangle = clip;
+                    sb.Begin(samplerState: SamplerState.PointClamp, rasterizerState: ClipState, transformMatrix: m);
+                }
+                DrawPlayer(sb, pl, darkness, again: true);
+            }
+            if (any) sb.End();
+        }
 
         // Names on top of everything, so they're readable behind cliffs and trees.
         sb.Begin(samplerState: SamplerState.PointClamp);
@@ -1077,7 +1098,10 @@ public sealed class WorldRenderer
         sb.Draw(tex, pos, null, Color.White * alpha, 0, origin, 1f, fx, 0);
     }
 
-    void DrawPlayer(SpriteBatch sb, PlayerVisual p, float darkness)
+    static readonly RasterizerState ClipState = new() { ScissorTestEnable = true, CullMode = CullMode.None };
+
+    /// <param name="again">Drawn a second time over the selection outline: no shadow, no light.</param>
+    void DrawPlayer(SpriteBatch sb, PlayerVisual p, float darkness, bool again = false)
     {
         var ground = Iso.ToScreen(p.WorldPos.X, p.WorldPos.Y);
         var feet = ground - new Vector2(0, p.State.Z * Art.LevelPx);
@@ -1092,7 +1116,7 @@ public sealed class WorldRenderer
         {
             // Shadow on whatever is underneath, which shows how high a jump is.
             int floor = _world.FloorBelowAtPixel(p.WorldPos.X, p.WorldPos.Y, p.State.Z, SimConfig.StepUp);
-            if (floor != IslandWorld.NoGround)
+            if (floor != IslandWorld.NoGround && !again)
             {
                 float sy = ground.Y - floor * Art.LevelPx;
                 float shrink = Math.Clamp(1f - (p.State.Z - floor) * 0.25f, 0.5f, 1f);
@@ -1105,15 +1129,30 @@ public sealed class WorldRenderer
         var pos = new Vector2(MathF.Round(feet.X), MathF.Round(feet.Y));
         sb.Draw(_art.Player, pos, null, p.Tint * alpha, 0, new Vector2(8, 23), 1f, fx, 0);
 
-        if (p.Swing >= 0f && p.State.Mode == PlayerMode.Walking)
+        if (p.State.Mode == PlayerMode.Walking)
         {
-            // Axe swing: the head arcs from over the shoulder down in front.
             float side = fx == SpriteEffects.FlipHorizontally ? -1 : 1;
-            float angle = side * MathHelper.Lerp(-1.4f, 1.1f, p.Swing);
+            var flip = side < 0 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
             var hand = pos + new Vector2(side * 4, -10);
-            var icon = _art.Icons[p.SwingItem == ItemId.None ? ItemId.SimpleAxe : p.SwingItem];
-            sb.Draw(icon, hand, null, Color.White, angle, new Vector2(side < 0 ? 14 : 2, 13), 0.8f,
-                side < 0 ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
+            bool swinging = p.Swing >= 0f;
+            var item = swinging && p.SwingItem != ItemId.None ? p.SwingItem : p.Held;
+            if (swinging && item == ItemId.None) item = ItemId.SimpleAxe;
+            if (item != ItemId.None && _art.Icons.TryGetValue(item, out var icon))
+            {
+                if (ItemCatalog.ToolOf(item) != ToolKind.None)
+                {
+                    // A tool is held by its handle, resting on the shoulder; a swing arcs it down in front.
+                    float angle = side * (swinging ? MathHelper.Lerp(-1.4f, 1.1f, p.Swing) : -0.35f);
+                    sb.Draw(icon, hand, null, Color.White, angle, new Vector2(side < 0 ? 14 : 2, 13), 0.8f, flip, 0);
+                }
+                else
+                {
+                    // Anything else sits in the hand in miniature; using it pushes it forward a little.
+                    float reach = swinging ? MathF.Sin(p.Swing * MathF.PI) * 3f : 0f;
+                    var at = pos + new Vector2(side * (6 + reach), -7);
+                    sb.Draw(icon, at, null, Color.White, 0f, new Vector2(icon.Width / 2f, icon.Height), 0.4f, flip, 0);
+                }
+            }
         }
 
         if (darkness > 0.05f)
@@ -1122,7 +1161,7 @@ public sealed class WorldRenderer
             float side = fx == SpriteEffects.FlipHorizontally ? -1 : 1;
             var lantern = pos + new Vector2(side * 6 - 2, -12);
             sb.Draw(_art.Lantern, lantern, Color.White * alpha);
-            if (alpha > 0.05f) _lights.Add(WorldToView(lantern + new Vector2(2, 2)));
+            if (alpha > 0.05f && !again) _lights.Add(WorldToView(lantern + new Vector2(2, 2)));
         }
     }
 }
