@@ -223,6 +223,12 @@ public sealed partial class DriftGame : Game
                         }
                     }
                 }
+                // Right click with torches in hand takes the torch under the mouse back.
+                bool rightPressed = IsActive && !overUi && mouse.RightButton == ButtonState.Pressed && _prevMouse.RightButton == ButtonState.Released;
+                if (_options.TakeAt > 0 && _elapsed >= _options.TakeAt) { _options.TakeAt = 0; rightPressed = true; }
+                if (rightPressed && item == ItemId.Torch && _placeTarget is { } torch && _session.World is { } tw && _session.MyState is { } ts
+                    && ItemUse.CanPickUpTorch(tw, ts, torch))
+                    _session.TakeAt(torch);
                 // Blocks: one per press, so a held button doesn't build a tower by accident. Tools: keep going while held.
                 bool act = walling ? false : placing ? Pressed(keys, Keys.E) || clickPressed || _botWantsUse
                                    : keys.IsKeyDown(Keys.E) || clickHeld || _botWantsUse;
@@ -543,7 +549,7 @@ public sealed partial class DriftGame : Game
         float shadeTarget = 2f + MathF.Min(0f, session.FocusZ);
         _renderer.ShadeRef += (shadeTarget - _renderer.ShadeRef) * (1f - MathF.Exp(-5f * (float)dt));
         if (_ui?.Toolbar.SelectedItem is { } held && held != ItemId.None && ItemCatalog.Get(held).Places is var gk && gk != BlockKind.None)
-            _renderer.GhostKind = gk;
+            _renderer.GhostKind = gk.IsTorch() && _placeTarget is { } onFace && ItemUse.TorchSpot(world, onFace) is { } spot ? spot.Kind : gk;
         _renderer.GhostWall = null;
         _renderer.Marker = null;
         _wallNote = "";

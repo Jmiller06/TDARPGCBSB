@@ -362,6 +362,28 @@ public sealed class GameSession : IDisposable
         if (inv.Version != before) SendInventory(id);
     }
 
+    /// <summary>Host: one player takes the torch they picked back into their inventory.</summary>
+    void HostTakeAt(int id, Pick pick)
+    {
+        if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
+        int before = inv.Version;
+        ItemUse.PickUpTorch(World!, s, inv, pick, _pendingEdits);
+        if (inv.Version != before) SendInventory(id);
+    }
+
+    /// <summary>Take the picked torch back into the inventory (right click with torches in hand).</summary>
+    public void TakeAt(Pick pick)
+    {
+        if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
+        if (IsHost) HostTakeAt(HostId, pick);
+        else
+        {
+            var w = _net!.Begin(NetLink.Msg.TakeAt);
+            w.Put(pick.Q); w.Put(pick.R); w.Put(pick.Level);
+            _net.SendAll(DeliveryMethod.ReliableOrdered);
+        }
+    }
+
     /// <summary>Use the selected item on the selected face: place a block against it, chop, or plant.</summary>
     public bool UseItemAt(ItemId item, Pick pick)
     {
@@ -483,6 +505,25 @@ public sealed class GameSession : IDisposable
             _states[id] = spawn;
             _prevStates[id] = spawn;
         }
+        if (id == _myId && IsHost && _options.DemoTorches)
+        {
+            int lv = World.NaturalHeight(sx, sy);
+            void Put(int q, int r, BlockKind kind, int up = 0)
+            {
+                var op = new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)kind, Level: lv + up);
+                World.Edits.Apply(op);
+                _pendingEdits.Add(op);
+            }
+            // A log with a sconce on each side, a two-log post with sconces up high and a torch on top, and one on the ground.
+            Put(sx + 3, sy - 1, BlockKind.OakLog);
+            for (int i = 0; i < 6; i++) Put(sx + 3 + Hex.Neighbors[i].Dq, sy - 1 + Hex.Neighbors[i].Dr, BlockKindExtensions.SideTorch((i + 3) % 6));
+            Put(sx - 3, sy + 1, BlockKind.OakBeam);
+            Put(sx - 3, sy + 1, BlockKind.OakBeam, 1);
+            Put(sx - 3, sy + 1, BlockKind.Torch, 2);
+            Put(sx - 4, sy + 2, BlockKindExtensions.SideTorch(1), 1);
+            Put(sx - 2, sy + 1, BlockKindExtensions.SideTorch(3), 1);
+            Put(sx, sy + 2, BlockKind.Torch);
+        }
         if (id == _myId && IsHost && _options.DemoWalls)
         {
             int lv = World.NaturalHeight(sx, sy);
@@ -566,6 +607,8 @@ public sealed class GameSession : IDisposable
                     var s = _states[id];
                     if (GravelFall.Hit(World, ref s, fall)) _states[id] = s;
                 }
+            // Torches that stood on, or hung from, what just went come loose.
+            ItemUse.BreakLooseTorches(World, op.X, op.Y, _pendingEdits);
         }
         // Anyone buried runs out of air.
         foreach (var id in _states.Keys.ToList())
@@ -644,6 +687,13 @@ public sealed class GameSession : IDisposable
                     {
                     int q = r.GetInt(), rr = r.GetInt(), level = r.GetInt();
                     HostPlaceWall(from, q, rr, level, r.GetByte(), r.GetByte());
+                    }
+                    break;
+
+                case NetLink.Msg.TakeAt when IsHost:
+                    {
+                    int q = r.GetInt(), rr = r.GetInt(), level = r.GetInt();
+                    HostTakeAt(from, new Pick(q, rr, level));
                     }
                     break;
 

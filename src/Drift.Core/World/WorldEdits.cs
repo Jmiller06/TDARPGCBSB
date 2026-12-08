@@ -31,12 +31,27 @@ public enum EditKind : byte
 }
 
 /// <summary>Kinds of placeable block. Values are sent over the network: only append.</summary>
-public enum BlockKind : byte { None = 0, OakLog = 1, OakBeam = 2, Torch = 3 }
+public enum BlockKind : byte
+{
+    None = 0, OakLog = 1, OakBeam = 2,
+    /// <summary>A torch standing on whatever is under its cell.</summary>
+    Torch = 3,
+    /// <summary>A torch hung like a sconce on the side of the solid cell next door, toward Hex.Neighbors[0] to [5].</summary>
+    TorchSide0 = 4, TorchSide1 = 5, TorchSide2 = 6, TorchSide3 = 7, TorchSide4 = 8, TorchSide5 = 9,
+}
 
 public static class BlockKindExtensions
 {
     /// <summary>Does this block stop you and hold you up? A torch doesn't.</summary>
-    public static bool IsSolid(this BlockKind kind) => kind is not (BlockKind.None or BlockKind.Torch);
+    public static bool IsSolid(this BlockKind kind) => kind is BlockKind.OakLog or BlockKind.OakBeam;
+
+    public static bool IsTorch(this BlockKind kind) => kind >= BlockKind.Torch && kind <= BlockKind.TorchSide5;
+
+    /// <summary>What a torch hangs on: -1 for the cell under it, else the neighbour (0 to 5) whose side it is fixed to.</summary>
+    public static int TorchMount(this BlockKind kind) => kind == BlockKind.Torch ? -1 : kind - BlockKind.TorchSide0;
+
+    /// <summary>The torch fixed to the side of the neighbour in direction <paramref name="dir"/> (0 to 5).</summary>
+    public static BlockKind SideTorch(int dir) => (BlockKind)((int)BlockKind.TorchSide0 + dir);
 }
 
 /// <summary>One change to the world, as the host sends it.</summary>

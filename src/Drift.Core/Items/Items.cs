@@ -96,7 +96,7 @@ public static class ItemCatalog
     /// <summary>The item you get back when a block is taken off.</summary>
     public static ItemId ItemFor(BlockKind block) => block switch
     {
-        BlockKind.OakLog => ItemId.OakLog, BlockKind.OakBeam => ItemId.OakBeam, BlockKind.Torch => ItemId.Torch, _ => ItemId.None,
+        BlockKind.OakLog => ItemId.OakLog, BlockKind.OakBeam => ItemId.OakBeam, _ => block.IsTorch() ? ItemId.Torch : ItemId.None,
     };
 
     /// <summary>The block you get when a cell of ground is dug out. Ore gives stone (the chunks come on top).</summary>

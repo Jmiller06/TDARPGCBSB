@@ -202,6 +202,63 @@ public class TerrainTests
     }
 
     [Fact]
+    public void ATorchHangsOnTheSideOfABlockAndComesBackWithARightClick()
+    {
+        var (world, s, q, r) = OnDeepGrass();
+        var inv = Inventory.Starter();
+        inv.Add(ItemId.Torch, 2);
+        var players = new[] { s };
+        var edits = new List<EditOp>();
+        world.Edits.Apply(new EditOp(EditKind.PlaceBlock, q, r + 1, Data: (byte)BlockKind.OakLog));
+        // Against the log's north side: the torch is in the cell north of it, fixed to its southern neighbour.
+        Assert.Equal(UseOutcome.Placed, ItemUse.UseAt(world, ItemId.Torch, s, inv, new Pick(q, r + 1, 0, 2), 0, 1, players, edits).Outcome);
+        Assert.Equal(BlockKindExtensions.SideTorch(Hex.South), world.Edits.BlockAt(q, r, 0));
+        Assert.Equal(1, inv.Count(ItemId.Torch));
+        // On top of it: an ordinary standing torch.
+        Assert.Equal(UseOutcome.Placed, ItemUse.UseAt(world, ItemId.Torch, s, inv, new Pick(q, r + 1, 0), 0, 1, players, edits).Outcome);
+        Assert.Equal(BlockKind.Torch, world.Edits.BlockAt(q, r + 1, 1));
+        Assert.Equal(0, inv.Count(ItemId.Torch));
+        // A torch gives nothing to hang another torch on.
+        inv.Add(ItemId.Torch, 1);
+        Assert.False(ItemUse.WouldActAt(world, ItemId.Torch, s, new Pick(q, r, 0, 2), players));
+
+        Assert.Equal(UseOutcome.TookBlock, ItemUse.PickUpTorch(world, s, inv, new Pick(q, r, 0), edits).Outcome);
+        Assert.Equal(BlockKind.None, world.Edits.BlockAt(q, r, 0));
+        Assert.Equal(2, inv.Count(ItemId.Torch));
+        Assert.Equal(0, world.Drops.All.Count);
+        // Only torches come up that way.
+        Assert.Equal(UseOutcome.Nothing, ItemUse.PickUpTorch(world, s, inv, new Pick(q, r + 1, 0), edits).Outcome);
+    }
+
+    [Fact]
+    public void TorchesComeLooseWhenWhatHoldsThemGoes()
+    {
+        var (world, s, q, r) = OnDeepGrass();
+        var edits = new List<EditOp>();
+        void Put(int bq, int br, BlockKind kind, int level = 0) => world.Edits.Apply(new EditOp(EditKind.PlaceBlock, bq, br, Data: (byte)kind, Level: level));
+        Put(q, r + 1, BlockKind.OakLog);
+        Put(q, r + 1, BlockKind.Torch, 1);                               // on top of the log
+        Put(q, r, BlockKindExtensions.SideTorch(Hex.South));             // on its north side
+        Put(q + 1, r, BlockKindExtensions.SideTorch(4));                 // on its north-east side
+        Put(q, r + 2, BlockKind.Torch);                                  // on the ground beside it: nothing to do with the log
+        Assert.Equal(0, ItemUse.BreakLooseTorches(world, q, r + 1, edits));
+
+        world.Edits.Apply(new EditOp(EditKind.RemoveBlock, q, r + 1, Level: 0));
+        Assert.Equal(3, ItemUse.BreakLooseTorches(world, q, r + 1, edits));
+        Assert.Equal(BlockKind.None, world.Edits.BlockAt(q, r + 1, 1));
+        Assert.Equal(BlockKind.None, world.Edits.BlockAt(q, r, 0));
+        Assert.Equal(BlockKind.None, world.Edits.BlockAt(q + 1, r, 0));
+        Assert.Equal(BlockKind.Torch, world.Edits.BlockAt(q, r + 2, 0));
+        Assert.Equal(3, world.Drops.All.Count);
+        Assert.All(world.Drops.All, d => Assert.Equal(ItemId.Torch, d.Item));
+
+        // Dig the ground out from under the last one.
+        world.Edits.Apply(new EditOp(EditKind.DigGround, q, r + 2, Level: -1));
+        Assert.Equal(1, ItemUse.BreakLooseTorches(world, q, r + 2, edits));
+        Assert.Equal(BlockKind.None, world.Edits.BlockAt(q, r + 2, 0));
+    }
+
+    [Fact]
     public void ATorchIsPlacedButDoesNotBlockYou()
     {
         var (world, s, q, r) = OnDeepGrass();

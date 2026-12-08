@@ -27,6 +27,8 @@ public sealed partial class Art
     public const int FringeVariants = 4;
     /// <summary>A placed torch, 7x15, base at bottom centre.</summary>
     public Texture2D TorchSprite = null!;
+    /// <summary>The torch's shape in white, for drawing its outline.</summary>
+    public Texture2D TorchMask = null!;
 
     static readonly Color IncendiumHot = new(255, 150, 40), IncendiumCore = new(255, 226, 120);
     static readonly Color FeroRust = new(170, 92, 54), FeroDark = new(112, 66, 48);
@@ -64,6 +66,9 @@ public sealed partial class Art
         var torch = new Dictionary<char, Color> { ['o'] = Ink, ['H'] = new Color(150, 104, 62), ['A'] = IncendiumHot, ['W'] = IncendiumCore, ['B'] = new Color(214, 84, 30) };
         Icons[ItemId.Torch] = TryLoad("icon_torch.png") ?? FromRows(gd, TorchIconRows, torch);
         TorchSprite = TryLoad("torch.png") ?? FromRows(gd, TorchRows, torch);
+        var torchPixels = new Color[TorchSprite.Width * TorchSprite.Height];
+        TorchSprite.GetData(torchPixels);
+        TorchMask = Make(gd, TorchSprite.Width, TorchSprite.Height, (x, y) => torchPixels[y * TorchSprite.Width + x].A > 0 ? Color.White : Color.Transparent);
     }
 
     void DisposeTerrainArt()
@@ -71,6 +76,7 @@ public sealed partial class Art
         foreach (var t in CellWalls) t?.Dispose();
         foreach (var t in Fringes) t.Dispose();
         TorchSprite.Dispose();
+        TorchMask.Dispose();
     }
 
     /// <summary>Colours of a kind of cell seen from the side.</summary>

@@ -546,15 +546,24 @@ public sealed class WorldRenderer
                     if (MathF.Abs(p.Y - topY) <= edge && !Has(col, q, r, level + 1))
                     {
                         // Ground showing around a log that stands on it means the side of that log.
-                        if (_world.Edits.BlockAt(q, r, level + 1) != BlockKind.None)
+                        if (_world.Edits.BlockAt(q, r, level + 1).IsSolid())
                             Consider(new Pick(q, r, level + 1, SideToward(dx, p.Y - topY)), (h, q, level + 1, 3));
                         else
                             Consider(new Pick(q, r, level), (h, q, level, 1));
                     }
                 }
             }
-            foreach (var (level, _) in _world.Edits.BlocksIn(q, r))
+            foreach (var (level, blockKind) in _world.Edits.BlocksIn(q, r))
             {
+                if (blockKind.IsTorch())
+                {
+                    // A torch is picked by its own small shape, foot to flame.
+                    var (foot, lean) = TorchPose(c, level, blockKind, (q, r));
+                    var tip = foot + TorchTip(lean);
+                    if (p.X >= MathF.Min(foot.X, tip.X) - 4 && p.X <= MathF.Max(foot.X, tip.X) + 4 && p.Y >= tip.Y - 2 && p.Y <= foot.Y + 1)
+                        Consider(new Pick(q, r, level), (h, q, level, 5));
+                    continue;
+                }
                 float cy = c.Y - (level + 1) * L;   // centre of the log's top
                 float dy = p.Y - cy;
                 float hw = Art.LogW / 2f;
@@ -718,7 +727,7 @@ public sealed class WorldRenderer
         {
             int level = blocks[i].Key;
             // A log hanging over the ground shades it, straight down.
-            if (i == 0 && col.Any && level > col.Hi) DrawDropShadow(sb, c, col.Hi, level);
+            if (i == 0 && col.Any && level > col.Hi && !blocks[i].Value.IsTorch()) DrawDropShadow(sb, c, col.Hi, level);
             var tint = Tint(level + 1);
             var area = new Rectangle((int)c.X - Art.LogW / 2, (int)(c.Y - (level + 1) * Art.LevelPx - Art.LogH / 2), Art.LogW, Art.LevelPx + Art.LogH);
             bool faded = Hides(area, level + 1, Iso.HalfRowOf(tx, ty));
@@ -846,14 +855,40 @@ public sealed class WorldRenderer
         return new Color(k, k, k);
     }
 
+    static readonly Vector2 TorchOrigin = new(3.5f, 15f);
+
+    /// <summary>From a torch's foot to its flame, for a torch leaning by <paramref name="lean"/> radians.</summary>
+    static Vector2 TorchTip(float lean) => new(MathF.Sin(lean) * 14f, -MathF.Cos(lean) * 14f);
+
+    /// <summary>
+    /// Where a torch in the cell at <paramref name="level"/> of the hex centred at c
+    /// is drawn: the screen point of its foot, and how far it leans. One standing
+    /// on the floor is upright in the middle; a sconce has its foot part way up
+    /// the face it hangs on and leans out from it.
+    /// </summary>
+    (Vector2 Foot, float Lean) TorchPose(Vector2 c, int level, BlockKind kind, (int Q, int R)? cell = null)
+    {
+        int mount = kind.TorchMount();
+        if (mount < 0) return (new Vector2(MathF.Round(c.X) + 0.5f, MathF.Round(c.Y - level * Art.LevelPx) + 1), 0f);
+        var (dq, dr) = Hex.Neighbors[mount];
+        var toward = Iso.HexCenter(dq, dr);
+        // A log or beam is half a hex wide, so its face is further off than a cell of ground's.
+        int cq = (int)MathF.Round(c.X / Iso.ColW);
+        var (q, r) = cell ?? (cq, (int)MathF.Round((c.Y - Iso.HalfRow * cq) / Iso.HexH));
+        float reach = !_world.GroundAt(q + dq, r + dr, level) && _world.Edits.BlockAt(q + dq, r + dr, level).IsSolid() ? 0.7f : 0.44f;
+        var foot = c + toward * reach - new Vector2(0, level * Art.LevelPx + 4);
+        float lean = toward.X > 0 ? -0.5f : toward.X < 0 ? 0.5f : 0f;
+        return (new Vector2(MathF.Round(foot.X) + 0.5f, MathF.Round(foot.Y)), lean);
+    }
+
     /// <summary>One log block filling <paramref name="level"/> to level + 1 in the hex centred at c.</summary>
     void DrawLog(SpriteBatch sb, Vector2 c, int level, Color color, BlockKind kind = BlockKind.OakLog)
     {
-        if (kind == BlockKind.Torch)
+        if (kind.IsTorch())
         {
-            var foot = new Vector2(MathF.Round(c.X), MathF.Round(c.Y - level * Art.LevelPx));
-            sb.Draw(_art.TorchSprite, foot - new Vector2(3, 14), color);
-            if (color.A > 200) _lights.Add(WorldToView(foot - new Vector2(0, 11)));
+            var (foot, lean) = TorchPose(c, level, kind);
+            sb.Draw(_art.TorchSprite, foot, null, color, lean, TorchOrigin, 1f, SpriteEffects.None, 0);
+            if (color.A > 200) _lights.Add(WorldToView(foot + TorchTip(lean) * 0.8f));
             return;
         }
         // Logs and beams are the same hex block: bark and end grain, or planed wood.
@@ -883,7 +918,17 @@ public sealed class WorldRenderer
     void DrawOutline(SpriteBatch sb, Pick p, Color color)
     {
         var c = Iso.HexCenter(p.Q, p.R) - new Vector2(0, (p.Level + 1) * Art.LevelPx);
-        bool block = _world.Edits.BlockAt(p.Q, p.R, p.Level) != BlockKind.None;
+        var kind = _world.Edits.BlockAt(p.Q, p.R, p.Level);
+        if (kind.IsTorch())
+        {
+            // A torch: its own shape, ringed.
+            var (foot, lean) = TorchPose(Iso.HexCenter(p.Q, p.R), p.Level, kind, (p.Q, p.R));
+            foreach (var step in OutlineSteps)
+                sb.Draw(_art.TorchMask, foot + step, null, color, lean, TorchOrigin, 1f, SpriteEffects.None, 0);
+            sb.Draw(_art.TorchSprite, foot, null, Color.White, lean, TorchOrigin, 1f, SpriteEffects.None, 0);
+            return;
+        }
+        bool block = kind != BlockKind.None;
         if (TargetBlock)
         {
             // The whole block in yellow, under the face's own border.

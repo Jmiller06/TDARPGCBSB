@@ -285,6 +285,8 @@ public static class ItemUse
     {
         bool diggingOut = ItemCatalog.ToolOf(item) is ToolKind.Shovel or ToolKind.Pickaxe && GravelFall.BuriedCell(world, s) != null;
         if (!diggingOut && !InReach(world, s, p)) return false;
+        if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsTorch())
+            return TorchSpot(world, p) is { } spot && CanPlaceTorch(world, s, spot.Q, spot.R, spot.Level);
         if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places != BlockKind.None)
         {
             var (q, r, level) = p.PlaceCell;
@@ -312,6 +314,7 @@ public static class ItemUse
         if (!ItemCatalog.Exists(item) || !inv.Has(item)) return default;
         bool diggingOut = ItemCatalog.ToolOf(item) is ToolKind.Shovel or ToolKind.Pickaxe && GravelFall.BuriedCell(world, s) != null;
         if (!diggingOut && !InReach(world, s, p)) return default;
+        if (ItemCatalog.Get(item).Places.IsTorch()) return PlaceTorch(world, item, s, inv, p, edits);
         if (ItemCatalog.Get(item).Places != BlockKind.None)
         {
             var (q, r, level) = p.PlaceCell;
@@ -463,6 +466,89 @@ public static class ItemUse
         world.Edits.Apply(op);
         edits.Add(op);
         return new UseResult(UseOutcome.Placed, q, r);
+    }
+
+    /// <summary>
+    /// Where a torch goes when you point at a face, and how it is fixed: standing
+    /// on the top of a solid cell, or hung on one of its sides like a sconce (in
+    /// the cell beside it). Null if the face isn't one a torch can hold on to.
+    /// </summary>
+    public static (int Q, int R, int Level, BlockKind Kind)? TorchSpot(IslandWorld world, Pick p)
+    {
+        if (p.IsWall || !world.IsSolid(p.Q, p.R, p.Level)) return null;
+        var (q, r, level) = p.PlaceCell;
+        return (q, r, level, p.IsTop ? BlockKind.Torch : BlockKindExtensions.SideTorch((p.Side + 3) % 6));
+    }
+
+    /// <summary>Whether a torch fits in cell (q, r, level): empty, in reach, and clear of trees. It may share a cell with a player.</summary>
+    public static bool CanPlaceTorch(IslandWorld world, in PlayerState s, int q, int r, int level)
+    {
+        if (s.Mode != PlayerMode.Walking) return false;
+        if (level < IslandWorld.MinLevel || level >= IslandWorld.MaxLevel || world.IsSolid(q, r, level)) return false;
+        if (world.Edits.BlockAt(q, r, level) != BlockKind.None) return false;
+        var (pq, pr) = Hex.FromPixel(s.X, s.Y);
+        if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange || MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return false;
+        int ground = world.NaturalHeight(q, r);
+        bool inTreeSpace = ground != IslandWorld.NoGround && level >= ground && level < ground + IslandWorld.TreeSpan;
+        return !(inTreeSpace && (world.TreeAt(q, r) != null || world.Edits.HasSapling(q, r)));
+    }
+
+    static UseResult PlaceTorch(IslandWorld world, ItemId item, in PlayerState s, Inventory inv, Pick p, List<EditOp> edits)
+    {
+        if (TorchSpot(world, p) is not { } spot || !CanPlaceTorch(world, s, spot.Q, spot.R, spot.Level) || !inv.Remove(item)) return default;
+        var op = new EditOp(EditKind.PlaceBlock, spot.Q, spot.R, Data: (byte)spot.Kind, Level: spot.Level);
+        world.Edits.Apply(op);
+        edits.Add(op);
+        return new UseResult(UseOutcome.Placed, spot.Q, spot.R);
+    }
+
+    /// <summary>Is the picked cell a torch the player can reach?</summary>
+    public static bool CanPickUpTorch(IslandWorld world, in PlayerState s, Pick p) =>
+        !p.IsWall && world.Edits.BlockAt(p.Q, p.R, p.Level).IsTorch() && InReach(world, s, p);
+
+    /// <summary>Host: takes the picked torch off its spot, straight into the player's inventory.</summary>
+    public static UseResult PickUpTorch(IslandWorld world, in PlayerState s, Inventory inv, Pick p, List<EditOp> edits)
+    {
+        if (!CanPickUpTorch(world, s, p)) return default;
+        var op = new EditOp(EditKind.RemoveBlock, p.Q, p.R, Level: p.Level);
+        world.Edits.Apply(op);
+        edits.Add(op);
+        inv.Add(ItemId.Torch, 1);
+        return new UseResult(UseOutcome.TookBlock, p.Q, p.R);
+    }
+
+    /// <summary>Does the torch in cell (q, r, level) still have what it was fixed to?</summary>
+    public static bool TorchHeld(IslandWorld world, int q, int r, int level, BlockKind kind)
+    {
+        int mount = kind.TorchMount();
+        return mount < 0 ? world.IsSolid(q, r, level - 1) : world.IsSolid(q + Hex.Neighbors[mount].Dq, r + Hex.Neighbors[mount].Dr, level);
+    }
+
+    /// <summary>
+    /// Host: after something in column (q, r) was dug or taken away, any torch
+    /// that stood on it or hung on its side comes loose and drops as an item.
+    /// </summary>
+    public static int BreakLooseTorches(IslandWorld world, int q, int r, List<EditOp> edits)
+    {
+        int broke = 0;
+        for (int i = -1; i < 6; i++)
+        {
+            int tq = q, tr = r;
+            if (i >= 0) { tq += Hex.Neighbors[i].Dq; tr += Hex.Neighbors[i].Dr; }
+            var blocks = world.Edits.BlocksIn(tq, tr);
+            for (int b = blocks.Count - 1; b >= 0; b--)
+            {
+                var (level, kind) = (blocks[b].Key, blocks[b].Value);
+                if (!kind.IsTorch() || TorchHeld(world, tq, tr, level, kind)) continue;
+                var op = new EditOp(EditKind.RemoveBlock, tq, tr, Level: level);
+                world.Edits.Apply(op);
+                edits.Add(op);
+                var (cx, cy) = Hex.Center(tq, tr);
+                world.Drops.Spawn(ItemId.Torch, 1, cx, cy, level + 0.2f, 3f);
+                broke++;
+            }
+        }
+        return broke;
     }
 
     static UseResult Plant(IslandWorld world, in PlayerState s, Inventory inv, double nowDays, List<EditOp> edits)
