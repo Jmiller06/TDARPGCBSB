@@ -334,21 +334,23 @@ public sealed class GameSession : IDisposable
     }
 
     /// <summary>Host: one player crafts a recipe. Checked against what they really hold.</summary>
-    void HostCraft(int id, byte recipeId)
+    void HostCraft(int id, byte recipeId, int times = 1)
     {
         if (RecipeCatalog.Get(recipeId) is not { } recipe || !_inventories.TryGetValue(id, out var inv)) return;
-        if (Crafting.Craft(inv, recipe)) SendInventory(id);
+        if (Crafting.Craft(inv, recipe, Math.Max(1, times)) > 0) SendInventory(id);
     }
 
-    /// <summary>Craft a recipe once. The result arrives in the inventory when the host has checked it.</summary>
-    public void Craft(Recipe recipe)
+    /// <summary>Craft a recipe, up to <paramref name="times"/> times over. The result arrives in the inventory when the host has checked it.</summary>
+    public void Craft(Recipe recipe, int times = 1)
     {
         if (World == null) return;
-        if (IsHost) HostCraft(HostId, recipe.Id);
+        times = Math.Clamp(times, 1, ushort.MaxValue);
+        if (IsHost) HostCraft(HostId, recipe.Id, times);
         else
         {
             var w = _net!.Begin(NetLink.Msg.Craft);
             w.Put(recipe.Id);
+            w.Put((ushort)times);
             _net.SendAll(DeliveryMethod.ReliableOrdered);
         }
     }
@@ -727,7 +729,10 @@ public sealed class GameSession : IDisposable
                     break;
 
                 case NetLink.Msg.Craft when IsHost:
-                    HostCraft(from, r.GetByte());
+                    {
+                    byte recipeId = r.GetByte();
+                    HostCraft(from, recipeId, r.AvailableBytes >= 2 ? r.GetUShort() : 1);
+                    }
                     break;
 
                 case NetLink.Msg.PlaceWall when IsHost:

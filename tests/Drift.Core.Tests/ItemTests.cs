@@ -246,6 +246,21 @@ public class ItemTests
     }
 
     [Fact]
+    public void CraftingSeveralAtOnceStopsAtWhatYouCanMake()
+    {
+        var recipe = RecipeCatalog.All[0];   // 1 Oak Log makes 1 Oak Beam
+        var inv = new Inventory();
+        inv.Add(ItemId.OakLog, 7);
+        Assert.Equal(7, Crafting.MaxCrafts(inv, recipe));
+        Assert.Equal(5, Crafting.Craft(inv, recipe, 5));
+        Assert.Equal(2, inv.Count(ItemId.OakLog));
+        Assert.Equal(5 * recipe.Output.Count, inv.Count(recipe.Output.Id));
+        Assert.Equal(2, Crafting.Craft(inv, recipe, 5));
+        Assert.Equal(0, Crafting.Craft(inv, recipe, int.MaxValue));
+        Assert.Equal(7 * recipe.Output.Count, inv.Count(recipe.Output.Id));
+    }
+
+    [Fact]
     public void OakLogsCraftIntoOakBeamsOneForOne()
     {
         var recipe = RecipeCatalog.UsedIn(ItemId.OakLog).Single(x => x.Output.Id == ItemId.OakBeam);

@@ -85,6 +85,8 @@ public sealed class LaunchOptions
     /// <summary>Test aid, with --logs: hold this item (an ItemId name) instead of logs once you have it.</summary>
     public string? Select;
     public int CraftTimes;
+    /// <summary>Test aid: draw the CRAFT buttons as if Shift ("shift") or Ctrl+Shift ("all") were held.</summary>
+    public string? CraftMod;
 
     public bool AutoStart => Solo || Host || JoinAddress != null;
 
@@ -139,6 +141,7 @@ public sealed class LaunchOptions
                     break;
                 case "inspect": o.Inspect = val; break;
                 case "craft": int.TryParse(val, out o.CraftTimes); break;
+                case "craft-mod": o.CraftMod = val; break;
                 case "drops": int.TryParse(val, out o.StartDrops); break;
                 case "demo-walls": o.DemoWalls = true; break;
                 case "demo-torches": o.DemoTorches = true; break;

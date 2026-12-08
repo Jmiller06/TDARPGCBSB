@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace Drift.Core.Items;
@@ -52,6 +53,24 @@ public static class Crafting
     {
         foreach (var i in recipe.Inputs) if (inv.Count(i.Id) < i.Count) return false;
         return true;
+    }
+
+    /// <summary>How many times over the inventory could make this recipe.</summary>
+    public static int MaxCrafts(Inventory inv, Recipe recipe)
+    {
+        int most = int.MaxValue;
+        foreach (var i in recipe.Inputs) if (i.Count > 0) most = Math.Min(most, inv.Count(i.Id) / i.Count);
+        return most == int.MaxValue ? 0 : most;
+    }
+
+    /// <summary>Makes the recipe up to <paramref name="times"/> times over, as far as the inputs go. Returns how many were made.</summary>
+    public static int Craft(Inventory inv, Recipe recipe, int times)
+    {
+        int n = Math.Min(times, MaxCrafts(inv, recipe));
+        if (n <= 0) return 0;
+        foreach (var i in recipe.Inputs) inv.Remove(i.Id, i.Count * n);
+        inv.Add(recipe.Output.Id, recipe.Output.Count * n);
+        return n;
     }
 
     /// <summary>Takes the inputs and adds the output. False (and no change) if something is missing.</summary>

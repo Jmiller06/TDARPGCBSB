@@ -92,7 +92,18 @@ public sealed class InventoryUi
     /// <summary>The item whose description and recipes are shown, or None.</summary>
     public ItemId Inspected { get; private set; }
     /// <summary>Called when the player presses CRAFT on a recipe.</summary>
-    public Action<Recipe>? CraftRequested;
+    public Action<Recipe, int>? CraftRequested;
+    /// <summary>Test aid: 1 acts as if Shift were held, 2 as if Ctrl+Shift were.</summary>
+    public int ForceCraftMode;
+    /// <summary>0: one at a time. 1 (Shift): up to five. 2 (Ctrl+Shift): as many as the materials make.</summary>
+    int _craftMode;
+
+    /// <summary>How many a press of CRAFT makes right now.</summary>
+    int CraftBatch(Inventory inv, Recipe recipe)
+    {
+        int most = Crafting.MaxCrafts(inv, recipe);
+        return _craftMode == 2 ? most : _craftMode == 1 ? Math.Min(5, most) : Math.Min(1, most);
+    }
     ItemId _detailShown;          // what the panel draws: stays set while it slides shut
     float _slide;                 // 0 tucked behind the inventory, 1 fully out
     double _lastDraw;
@@ -231,14 +242,20 @@ public sealed class InventoryUi
         bool down = mouse.LeftButton == ButtonState.Pressed, wasDown = prevMouse.LeftButton == ButtonState.Pressed;
         bool rightClick = mouse.RightButton == ButtonState.Pressed && prevMouse.RightButton == ButtonState.Released;
 
-        // CRAFT: once per click, then repeating while the button is held.
+        // Shift on CRAFT makes up to five at once, Ctrl+Shift as many as you have the materials for.
+        var keys = Keyboard.GetState();
+        bool shift = keys.IsKeyDown(Keys.LeftShift) || keys.IsKeyDown(Keys.RightShift);
+        bool ctrl = keys.IsKeyDown(Keys.LeftControl) || keys.IsKeyDown(Keys.RightControl);
+        _craftMode = ForceCraftMode != 0 ? ForceCraftMode : shift && ctrl ? 2 : shift ? 1 : 0;
+
+        // CRAFT: once per click, then (with no modifier) repeating while the button is held.
         if (Open && Inspected != ItemId.None && down && m.X < PanelX)
         {
             foreach (var (recipe, _, button) in RecipeRows())
             {
                 if (!button.Contains(m) || !Crafting.CanCraft(inv, recipe)) continue;
-                if (!wasDown) { CraftRequested?.Invoke(recipe); _nextCraftRepeat = _now + 0.4; }
-                else if (_now >= _nextCraftRepeat) { CraftRequested?.Invoke(recipe); _nextCraftRepeat = _now + 0.1; }
+                if (!wasDown) { CraftRequested?.Invoke(recipe, CraftBatch(inv, recipe)); _nextCraftRepeat = _now + 0.4; }
+                else if (_craftMode == 0 && _now >= _nextCraftRepeat) { CraftRequested?.Invoke(recipe, 1); _nextCraftRepeat = _now + 0.1; }
             }
         }
 
@@ -412,6 +429,16 @@ public sealed class InventoryUi
                 sb.Draw(_art.Pixel, button, hot ? new Color(96, 150, 90) : new Color(62, 110, 66));
                 Outline(sb, button, hot ? new Color(220, 255, 200) : new Color(140, 200, 130));
                 _font.Draw(sb, "CRAFT", new Vector2(button.X + 4, button.Y + 3), Color.White);
+                if (_craftMode != 0)
+                {
+                    // How many this press makes, on a small tag over the button's corner.
+                    string count = $"x{CraftBatch(inv, recipe)}";
+                    int cw = _font.Measure(count);
+                    var tag = new Rectangle(button.Right - cw - 3, button.Y - 7, cw + 4, 10);
+                    sb.Draw(_art.Pixel, tag, new Color(30, 36, 50));
+                    Outline(sb, tag, new Color(255, 225, 120));
+                    _font.Draw(sb, count, new Vector2(tag.X + 2, tag.Y + 2), new Color(255, 225, 120));
+                }
             }
         }
         if (!any)
