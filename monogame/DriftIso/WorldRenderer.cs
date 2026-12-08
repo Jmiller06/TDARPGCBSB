@@ -584,6 +584,7 @@ public sealed class WorldRenderer
         // Stacked walls: the higher one is drawn over the lower one, whose top edge it stands on.
         bool covered = _world.Edits.HasWall(q, r, dir, level + 1);
         bias += level * 0.0005f;
+        if (WallHides(foot, dir, level)) color *= SeeThrough;
         for (int i = 0; i < 4; i++)
         {
             if ((i == 0 && blockA) || (i == 3 && blockB)) continue;
@@ -597,6 +598,28 @@ public sealed class WorldRenderer
             float depth = h + dh * (i + 0.5f) / 4f + bias;
             _actors.Add(new Actor(Math.Clamp(i < 2 ? h : h + dh, dMin - 1, dMax + 1), depth, null, null, Wall: new WallPiece(foot, dir, i, color, clip, covered)));
         }
+    }
+
+    /// <summary>
+    /// Does this wall section stand between a walking player and the camera: are they
+    /// north of its line, not above it, with their body under its face on screen?
+    /// Sections seen end on hide next to nothing and never count.
+    /// </summary>
+    bool WallHides(Vector2 foot, int dir, int level)
+    {
+        if (dir == 2) return false;
+        float slope = (dir == 0 ? 1f : -1f) * Art.WallRise / Art.WallRun;
+        foreach (var (ps, _, pz, _) in _playerScreens)
+        {
+            if (pz >= level + 1 - 0.01f) continue;                        // on top of it or higher
+            if (ps.X + 5 < foot.X || ps.X - 5 > foot.X + Art.WallRun) continue;
+            // The wall's foot line under the player, and where their feet are on that same level.
+            float lineY = foot.Y + Math.Clamp(ps.X - foot.X, 0, Art.WallRun) * slope;
+            float feetY = ps.Y + (pz - level) * Art.LevelPx;
+            if (feetY >= lineY) continue;                                 // in front of it
+            if (ps.Y - 22 < lineY + 1 && ps.Y > lineY - Art.WallTexH - Art.WallRise) return true;
+        }
+        return false;
     }
 
     /// <summary>Wall quarters to draw just before the block at (q, r, level), which stands in front of them.</summary>
