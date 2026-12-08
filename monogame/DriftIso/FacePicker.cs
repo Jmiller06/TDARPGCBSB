@@ -85,7 +85,7 @@ public sealed class FacePicker
             }
             foreach (var (level, blockKind) in _world.Edits.BlocksIn(q, r))
             {
-                if (blockKind is BlockKind.Rock or BlockKind.IncendiumNode)
+                if (blockKind.LiesLoose())
                 {
                     // Picked by its own small shape, with a pixel or two of slack.
                     var box = _looseBox(c, level, blockKind);

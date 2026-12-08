@@ -185,25 +185,26 @@ public sealed partial class WorldRenderer
     /// <summary>One log block filling <paramref name="level"/> to level + 1 in the hex centred at c.</summary>
     void DrawLog(SpriteBatch sb, Vector2 c, int level, Color color, BlockKind kind = BlockKind.OakLog)
     {
-        if (kind is BlockKind.Rock or BlockKind.IncendiumNode)
+        var def = BlockCatalog.Find(kind);
+        if (kind.LiesLoose())
         {
             var (sprite, _, at) = LoosePose(c, level, kind);
             sb.Draw(sprite, at, color);
-            if (kind == BlockKind.IncendiumNode && color.A > 200) _glows.Add(WorldToView(at + new Vector2(sprite.Width / 2f, sprite.Height / 2f)));
+            if (def!.Light == BlockLight.Glow && color.A > 200) _glows.Add(WorldToView(at + new Vector2(sprite.Width / 2f, sprite.Height / 2f)));
             return;
         }
         if (kind.IsTorch())
         {
             var (foot, lean) = TorchPose(c, level, kind);
             sb.Draw(_art.TorchSprite, foot, null, color, lean, TorchOrigin, 1f, SpriteEffects.None, 0);
-            if (color.A > 200) _lights.Add(WorldToView(foot + TorchTip(lean) * 0.8f));
+            if (def!.Light == BlockLight.Lamp && color.A > 200) _lights.Add(WorldToView(foot + TorchTip(lean) * 0.8f));
             return;
         }
-        // Logs and beams are the same hex block: bark and end grain, or planed wood.
-        bool beam = kind == BlockKind.OakBeam;
+        // Solid blocks are all the same half-width hex block with their own sides and top.
+        var (walls, top) = _art.SolidBlockLook(kind);
         float topY = c.Y - (level + 1) * Art.LevelPx;
-        sb.Draw(beam ? _art.BeamWalls : _art.LogWalls, new Vector2(c.X - Art.LogW / 2, topY), color);
-        sb.Draw(beam ? _art.BeamTop : _art.LogTop, new Vector2(c.X - Art.LogW / 2, topY - Art.LogH / 2), color);
+        sb.Draw(walls, new Vector2(c.X - Art.LogW / 2, topY), color);
+        sb.Draw(top, new Vector2(c.X - Art.LogW / 2, topY - Art.LogH / 2), color);
     }
 
     /// <summary>
@@ -227,7 +228,7 @@ public sealed partial class WorldRenderer
     {
         var c = Iso.HexCenter(p.Q, p.R) - new Vector2(0, (p.Level + 1) * Art.LevelPx);
         var kind = _world.Edits.BlockAt(p.Q, p.R, p.Level);
-        if (kind is BlockKind.Rock or BlockKind.IncendiumNode)
+        if (kind.LiesLoose())
         {
             var (sprite, mask, at) = LoosePose(Iso.HexCenter(p.Q, p.R), p.Level, kind);
             foreach (var step in OutlineSteps) sb.Draw(mask, at + step, color);

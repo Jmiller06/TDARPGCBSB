@@ -30,37 +30,6 @@ public enum EditKind : byte
     RemoveWall = 11,
 }
 
-/// <summary>Kinds of placeable block. Values are sent over the network: only append.</summary>
-public enum BlockKind : byte
-{
-    None = 0, OakLog = 1, OakBeam = 2,
-    /// <summary>A torch standing on whatever is under its cell.</summary>
-    Torch = 3,
-    /// <summary>A torch hung like a sconce on the side of the solid cell next door, toward Hex.Neighbors[0] to [5].</summary>
-    TorchSide0 = 4, TorchSide1 = 5, TorchSide2 = 6, TorchSide3 = 7, TorchSide4 = 8, TorchSide5 = 9,
-    /// <summary>A loose rock lying on the ground: grown by the seed here and there, or put down by a player.</summary>
-    Rock = 10,
-    /// <summary>A lump of stone on the surface with Incendium in it. Only the seed grows these.</summary>
-    IncendiumNode = 11,
-}
-
-public static class BlockKindExtensions
-{
-    /// <summary>Does this block stop you and hold you up? A torch doesn't.</summary>
-    public static bool IsSolid(this BlockKind kind) => kind is BlockKind.OakLog or BlockKind.OakBeam;
-
-    /// <summary>Small things that lie or hang on something else and come away when it goes: torches, rocks, ore nodes.</summary>
-    public static bool IsLoose(this BlockKind kind) => kind.IsTorch() || kind is BlockKind.Rock or BlockKind.IncendiumNode;
-
-    public static bool IsTorch(this BlockKind kind) => kind >= BlockKind.Torch && kind <= BlockKind.TorchSide5;
-
-    /// <summary>What a torch hangs on: -1 for the cell under it, else the neighbour (0 to 5) whose side it is fixed to.</summary>
-    public static int TorchMount(this BlockKind kind) => kind is >= BlockKind.TorchSide0 and <= BlockKind.TorchSide5 ? kind - BlockKind.TorchSide0 : -1;
-
-    /// <summary>The torch fixed to the side of the neighbour in direction <paramref name="dir"/> (0 to 5).</summary>
-    public static BlockKind SideTorch(int dir) => (BlockKind)((int)BlockKind.TorchSide0 + dir);
-}
-
 /// <summary>One change to the world, as the host sends it.</summary>
 /// <remarks>Level is a block's height: it fills Level to Level + 1, so it stands on ground of height Level.</remarks>
 public readonly record struct EditOp(EditKind Kind, int Q, int R, double Day = 0, int Peer = 0, byte Data = 0, int Level = 0)

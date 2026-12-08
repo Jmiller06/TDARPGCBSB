@@ -44,6 +44,13 @@ public sealed partial class Art : IDisposable
     public readonly Texture2D LogWalls;
     /// <summary>A placed oak beam: the same hex block as a log, of planed wood.</summary>
     public readonly Texture2D BeamTop, BeamWalls;
+
+    /// <summary>The sides and the top of a solid block. A new solid block gets its line here.</summary>
+    public (Texture2D Walls, Texture2D Top) SolidBlockLook(Drift.Core.World.BlockKind kind) => kind switch
+    {
+        Drift.Core.World.BlockKind.OakBeam => (BeamWalls, BeamTop),
+        _ => (LogWalls, LogTop),
+    };
     /// <summary>
     /// Oak wall sections, one level tall, running from a hex's centre to a neighbour's: down
     /// to the south-east and up to the north-east (24 wide, 8 px of fall or rise), and north,

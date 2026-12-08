@@ -9,7 +9,7 @@ namespace Drift.Core.Sim;
 public static partial class ItemUse
 {
     /// <summary>Tool hits it takes to break a surface ore node open.</summary>
-    public const int NodeHits = 3;
+    public static int NodeHits => BlockCatalog.Get(BlockKind.IncendiumNode).Hits;
 
     /// <summary>
     /// A tool knocks a block loose: it drops where it stood, as an item to pick
@@ -19,11 +19,12 @@ public static partial class ItemUse
     {
         var kind = world.Edits.BlockAt(q, r, level);
         if (kind == BlockKind.None) return default;
-        if (kind == BlockKind.IncendiumNode)
+        var def = BlockCatalog.Find(kind);
+        if (def is { Hits: > 1 })
         {
             int hits = world.Edits.DigHits.GetValueOrDefault((q, r, level)) + 1;
             edits.Add(new EditOp(EditKind.DigHit, q, r, Peer: peer, Level: level));
-            if (hits < NodeHits)
+            if (hits < def.Hits)
             {
                 world.Edits.DigHits[(q, r, level)] = hits;
                 return new UseResult(UseOutcome.DugHit, q, r);
@@ -44,17 +45,17 @@ public static partial class ItemUse
         return (1 + (int)(roll % 3), 1 + (int)((roll >> 8) % 3));
     }
 
-    /// <summary>Drops what a block that just came away turns into: itself as an item, or for an ore node its ore and rocks.</summary>
+    /// <summary>Drops what a block that just came away turns into: itself as an item, or for one that breaks (an ore node) its ore and rocks.</summary>
     public static void SpillBlock(IslandWorld world, BlockKind kind, int q, int r, float level)
     {
         var (cx, cy) = Hex.Center(q, r);
-        if (kind == BlockKind.IncendiumNode)
+        if (BlockCatalog.Find(kind) is { BreaksInto: not ItemId.None } breaking)
         {
             var (ore, rocks) = NodeYield(world, q, r);
             for (int i = 0; i < ore + rocks; i++)
             {
                 float a = i * MathF.Tau / (ore + rocks) + 0.4f;
-                world.Drops.Spawn(i < ore ? ItemId.Incendium : ItemId.Rock, 1, cx + MathF.Cos(a) * 5f, cy + MathF.Sin(a) * 5f, level + 0.2f, 4f + i % 3);
+                world.Drops.Spawn(i < ore ? breaking.BreaksInto : ItemId.Rock, 1, cx + MathF.Cos(a) * 5f, cy + MathF.Sin(a) * 5f, level + 0.2f, 4f + i % 3);
             }
         }
         else if (ItemCatalog.ItemFor(kind) is var item && item != ItemId.None)

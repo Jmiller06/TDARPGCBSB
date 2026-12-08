@@ -96,10 +96,7 @@ public static class ItemCatalog
     public static ToolKind ToolOf(ItemId id) => Defs.TryGetValue(id, out var d) ? d.Tool : ToolKind.None;
 
     /// <summary>The item you get back when a block is taken off.</summary>
-    public static ItemId ItemFor(BlockKind block) => block switch
-    {
-        BlockKind.OakLog => ItemId.OakLog, BlockKind.OakBeam => ItemId.OakBeam, BlockKind.Rock => ItemId.Rock, _ => block.IsTorch() ? ItemId.Torch : ItemId.None,
-    };
+    public static ItemId ItemFor(BlockKind block) => BlockCatalog.Find(block)?.Item ?? ItemId.None;
 
     /// <summary>The block you get when a cell of ground is dug out. Ore gives stone (the chunks come on top).</summary>
     public static ItemId ItemFor(TileKind ground) => ground switch
