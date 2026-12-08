@@ -44,10 +44,32 @@ public static class PlayerSim
         // along it instead of stopping dead.
         // On your feet you step up onto anything up to a block higher; in the air only a small lip.
         float step = s.OnGround ? SimConfig.WalkStepUp : SimConfig.StepUp;
+        float fromX = s.X, fromY = s.Y;
+        bool wallStopped = false;
         float nx = s.X + mx * SimConfig.WalkSpeed * dt;
-        if (CanEnter(world, nx, s.Y, s.Z, step) && !world.WallBlocksMove(s.X, s.Y, nx, s.Y, s.Z, SimConfig.BodyRadius, SimConfig.BodyHeight)) s.X = nx;
+        if (CanEnter(world, nx, s.Y, s.Z, step))
+        {
+            if (!world.WallBlocksMove(s.X, s.Y, nx, s.Y, s.Z, SimConfig.BodyRadius, SimConfig.BodyHeight)) s.X = nx;
+            else wallStopped = true;
+        }
         float ny = s.Y + my * SimConfig.WalkSpeed * dt;
-        if (CanEnter(world, s.X, ny, s.Z, step) && !world.WallBlocksMove(s.X, s.Y, s.X, ny, s.Z, SimConfig.BodyRadius, SimConfig.BodyHeight)) s.Y = ny;
+        if (CanEnter(world, s.X, ny, s.Z, step))
+        {
+            if (!world.WallBlocksMove(s.X, s.Y, s.X, ny, s.Z, SimConfig.BodyRadius, SimConfig.BodyHeight)) s.Y = ny;
+            else wallStopped = true;
+        }
+        // Walls are a little slippery. They run at a slant, so one axis at a time doesn't slide
+        // along them: pushed into one at an angle, you move along it by the part of your push
+        // that points that way.
+        if (wallStopped)
+        {
+            world.WallDistance(fromX, fromY, s.Z, SimConfig.BodyHeight, out float ax, out float ay);
+            float along = (mx * ax + my * ay) * SimConfig.WalkSpeed * dt;
+            float tx = fromX + ax * along, ty = fromY + ay * along;
+            if (MathF.Abs(along) > 0.0001f && CanEnter(world, tx, ty, s.Z, step)
+                && !world.WallBlocksMove(fromX, fromY, tx, ty, s.Z, SimConfig.BodyRadius, SimConfig.BodyHeight))
+            { s.X = tx; s.Y = ty; }
+        }
 
         // Height: jump, fall, land, bump your head.
         int floor = world.FloorBelowAtPixel(s.X, s.Y, s.Z, step);

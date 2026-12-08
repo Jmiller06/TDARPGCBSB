@@ -155,4 +155,33 @@ public class WallTests
         Assert.True(ItemCatalog.Get(ItemId.OakWall).IsPlaceable);
         Assert.Equal(ItemCategory.Material, ItemCatalog.Get(ItemId.OakWall).Category);
     }
+
+    [Fact]
+    public void PushingIntoAWallAtAnAngleSlidesYouAlongIt()
+    {
+        var (world, s, q, r) = Flat();
+        // A long wall running down to the south-east, a little south of where we stand.
+        for (int i = -3; i < 8; i++) world.Edits.Apply(new EditOp(EditKind.PlaceWall, q + i, r + 1, Data: 0, Level: 0));
+        var (ax, ay) = Hex.Center(q, r + 1);
+        var (bx, by) = Hex.Center(q + 1, r + 1);
+        float len = System.MathF.Sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
+        float ux = (bx - ax) / len, uy = (by - ay) / len;
+        float Side(PlayerState p) => (p.X - ax) * -uy + (p.Y - ay) * ux;   // which side of the wall's line, and how far
+        float Along(PlayerState p) => (p.X - ax) * ux + (p.Y - ay) * uy;
+
+        // Walk straight south into it: we reach it, never cross it, and keep moving along it.
+        float side0 = Side(s);
+        for (int i = 0; i < 30; i++) PlayerSim.Step(ref s, new InputFrame(i + 1, 0, 1), world);
+        float touching = Along(s);
+        for (int i = 0; i < 20; i++) PlayerSim.Step(ref s, new InputFrame(100 + i, 0, 1), world);
+        Assert.True(Side(s) * side0 > 0, "crossed the wall");
+        Assert.True(System.MathF.Abs(Side(s)) < IslandWorld.WallHalfWidth + SimConfig.BodyRadius + 1f, "not against the wall");
+        Assert.True(Along(s) > touching + 8f, $"did not slide along it: {Along(s) - touching}");
+
+        // Square on, there is nothing to slide with: we stay where we are.
+        float before = Along(s);
+        for (int i = 0; i < 20; i++) PlayerSim.Step(ref s, new InputFrame(200 + i, -uy * System.MathF.Sign(-side0) , ux * System.MathF.Sign(-side0)), world);
+        Assert.InRange(Along(s) - before, -3f, 3f);   // at most the last little gap being closed
+        Assert.True(Side(s) * side0 > 0);
+    }
 }

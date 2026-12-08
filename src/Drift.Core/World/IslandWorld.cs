@@ -393,8 +393,12 @@ public sealed class IslandWorld
     /// How close a point is to the nearest wall section standing anywhere
     /// between height z and z + height (levels). float.MaxValue if none is near.
     /// </summary>
-    public float WallDistance(float px, float py, float z, float height)
+    public float WallDistance(float px, float py, float z, float height) => WallDistance(px, py, z, height, out _, out _);
+
+    /// <summary>The same, and which way the nearest section runs (a unit vector along it).</summary>
+    public float WallDistance(float px, float py, float z, float height, out float alongX, out float alongY)
     {
+        alongX = alongY = 0f;
         if (Edits.WallCount == 0) return float.MaxValue;
         var (q, r) = Hex.FromPixel(px, py);
         float best = float.MaxValue;
@@ -412,7 +416,11 @@ public sealed class IslandWorld
                 float dx = bx - ax, dy = by - ay;
                 float t = Math.Clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy), 0f, 1f);
                 float ex = px - (ax + dx * t), ey = py - (ay + dy * t);
-                best = MathF.Min(best, MathF.Sqrt(ex * ex + ey * ey));
+                float dist = MathF.Sqrt(ex * ex + ey * ey);
+                if (dist >= best) continue;
+                best = dist;
+                float len = MathF.Sqrt(dx * dx + dy * dy);
+                alongX = dx / len; alongY = dy / len;
             }
         }
         return best;
