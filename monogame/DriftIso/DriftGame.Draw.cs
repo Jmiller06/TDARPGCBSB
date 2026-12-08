@@ -185,7 +185,7 @@ public sealed partial class DriftGame
                 return ItemUse.FacingDigCell(world, item, s) is { } cell ? (new Pick(cell.Q, cell.R, cell.Level), new Color(255, 240, 200), false) : null;
             case ItemId.SimpleAxe or ItemId.FeroAxe:
                 if (ItemUse.ChopTarget(world, s) is { } t)
-                    return (new Pick(t.TileX, t.TileY, world.NaturalHeight(t.TileX, t.TileY) - 1), new Color(255, 240, 200), false);
+                    return (new Pick(t.Q, t.R, world.NaturalHeight(t.Q, t.R) - 1), new Color(255, 240, 200), false);
                 return null;
             case ItemId.OakAcorn when session.MyInventory.Has(ItemId.OakAcorn):
                 var (x, y) = ItemUse.PlantTile(s);

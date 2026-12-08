@@ -14,17 +14,17 @@ public enum EditKind : byte
     GrowTree = 3,
     /// <summary>Someone hit a tree (effect only, not stored). Peer is who.</summary>
     ChopHit = 4,
-    /// <summary>A block was placed in hex (X, Y) at Level. Data is the BlockKind.</summary>
+    /// <summary>A block was placed in hex (Q, R) at Level. Data is the BlockKind.</summary>
     PlaceBlock = 5,
-    /// <summary>The block in hex (X, Y) at Level was taken.</summary>
+    /// <summary>The block in hex (Q, R) at Level was taken.</summary>
     RemoveBlock = 6,
-    /// <summary>The cell of ground in hex (X, Y) at Level was dug out.</summary>
+    /// <summary>The cell of ground in hex (Q, R) at Level was dug out.</summary>
     DigGround = 7,
-    /// <summary>A cell of ground was put in hex (X, Y) at Level. Data is the TileKind.</summary>
+    /// <summary>A cell of ground was put in hex (Q, R) at Level. Data is the TileKind.</summary>
     FillGround = 8,
-    /// <summary>Someone hit the ground cell in hex (X, Y) at Level with a tool (effect only, not stored). Peer is who.</summary>
+    /// <summary>Someone hit the ground cell in hex (Q, R) at Level with a tool (effect only, not stored). Peer is who.</summary>
     DigHit = 9,
-    /// <summary>A wall section from hex (X, Y) to its neighbour in direction Data (0 east, 1 north-east, 2 north-west), at Level.</summary>
+    /// <summary>A wall section from hex (Q, R) to its neighbour in direction Data (0 east, 1 north-east, 2 north-west), at Level.</summary>
     PlaceWall = 10,
     /// <summary>That wall section was taken down.</summary>
     RemoveWall = 11,
@@ -63,14 +63,14 @@ public static class BlockKindExtensions
 
 /// <summary>One change to the world, as the host sends it.</summary>
 /// <remarks>Level is a block's height: it fills Level to Level + 1, so it stands on ground of height Level.</remarks>
-public readonly record struct EditOp(EditKind Kind, int X, int Y, double Day = 0, int Peer = 0, byte Data = 0, int Level = 0)
+public readonly record struct EditOp(EditKind Kind, int Q, int R, double Day = 0, int Peer = 0, byte Data = 0, int Level = 0)
 {
     public static byte[] EncodeList(IReadOnlyList<EditOp> ops)
     {
         using var ms = new MemoryStream();
         using var w = new BinaryWriter(ms);
         w.Write(ops.Count);
-        foreach (var op in ops) { w.Write((byte)op.Kind); w.Write(op.X); w.Write(op.Y); w.Write(op.Day); w.Write(op.Peer); w.Write(op.Data); w.Write(op.Level); }
+        foreach (var op in ops) { w.Write((byte)op.Kind); w.Write(op.Q); w.Write(op.R); w.Write(op.Day); w.Write(op.Peer); w.Write(op.Data); w.Write(op.Level); }
         w.Flush();
         return ms.ToArray();
     }
@@ -112,19 +112,19 @@ public sealed class WorldEdits
     readonly Dictionary<(int, int), List<(byte Dir, int Level)>> _walls = new();
 
     /// <summary>The same section named from its home end: directions 3 to 5 are 0 to 2 seen from the other hex.</summary>
-    public static (int X, int Y, int Dir) WallHome(int x, int y, int dir) =>
-        dir < 3 ? (x, y, dir) : (x + Hex.Neighbors[dir].Dq, y + Hex.Neighbors[dir].Dr, dir - 3);
+    public static (int X, int Y, int Dir) WallHome(int q, int r, int dir) =>
+        dir < 3 ? (q, r, dir) : (q + Hex.Neighbors[dir].Dq, r + Hex.Neighbors[dir].Dr, dir - 3);
 
-    /// <summary>Is there a wall section from (x, y) toward neighbour <paramref name="dir"/> (0 to 5) at this level?</summary>
-    public bool HasWall(int x, int y, int dir, int level)
+    /// <summary>Is there a wall section from (q, r) toward neighbour <paramref name="dir"/> (0 to 5) at this level?</summary>
+    public bool HasWall(int q, int r, int dir, int level)
     {
-        var (hx, hy, hd) = WallHome(x, y, dir);
+        var (hx, hy, hd) = WallHome(q, r, dir);
         return _walls.TryGetValue((hx, hy), out var l) && l.Contains(((byte)hd, level));
     }
 
     /// <summary>Wall sections whose home end is this hex: direction (0 to 2) and level.</summary>
-    public IReadOnlyList<(byte Dir, int Level)> WallsFrom(int x, int y) =>
-        _walls.TryGetValue((x, y), out var l) ? l : Array.Empty<(byte, int)>();
+    public IReadOnlyList<(byte Dir, int Level)> WallsFrom(int q, int r) =>
+        _walls.TryGetValue((q, r), out var l) ? l : Array.Empty<(byte, int)>();
 
     /// <summary>Every hex that is the home end of some wall section (for drawing ones out over the sky).</summary>
     public IEnumerable<(int X, int Y)> WallHexes => _walls.Keys;
@@ -138,7 +138,7 @@ public sealed class WorldEdits
     readonly Dictionary<(int, int), SortedList<int, TileKind>> _cells = new();
 
     /// <summary>The changed cells of a column of ground by level, or null if it's as the seed grew it.</summary>
-    public SortedList<int, TileKind>? Cells(int x, int y) => _cells.TryGetValue((x, y), out var c) ? c : null;
+    public SortedList<int, TileKind>? Cells(int q, int r) => _cells.TryGetValue((q, r), out var c) ? c : null;
 
     /// <summary>Goes up when the ground itself changes (dug or filled), so height caches know to refresh.</summary>
     public int TerrainVersion { get; private set; }
@@ -152,13 +152,13 @@ public sealed class WorldEdits
     /// <summary>Goes up on every change, so caches know to refresh.</summary>
     public int Version { get; private set; }
 
-    public bool IsRemoved(int x, int y) => _removed.Contains((x, y));
-    public bool IsGrown(int x, int y) => _grown.Contains((x, y));
-    public bool HasSapling(int x, int y) => _saplings.ContainsKey((x, y));
+    public bool IsRemoved(int q, int r) => _removed.Contains((q, r));
+    public bool IsGrown(int q, int r) => _grown.Contains((q, r));
+    public bool HasSapling(int q, int r) => _saplings.ContainsKey((q, r));
     public IReadOnlyDictionary<(int, int), double> Saplings => _saplings;
 
     /// <summary>How many blocks are in a hex column, at any height.</summary>
-    public int BlockCount(int x, int y) => BlocksIn(x, y).Count;
+    public int BlockCount(int q, int r) => BlocksIn(q, r).Count;
 
     /// <summary>
     /// What the seed left lying on a hex's surface (a rock, an ore node), and at
@@ -173,29 +173,29 @@ public sealed class WorldEdits
     readonly Dictionary<(int, int), List<KeyValuePair<int, BlockKind>>> _merged = new();
     readonly Dictionary<(int, int), KeyValuePair<int, BlockKind>[]> _alone = new();
 
-    (int Level, BlockKind Kind)? NaturalAt(int x, int y) =>
-        Natural == null || _taken.ContainsKey((x, y)) ? null : Natural(x, y);
+    (int Level, BlockKind Kind)? NaturalAt(int q, int r) =>
+        Natural == null || _taken.ContainsKey((q, r)) ? null : Natural(q, r);
 
-    /// <summary>The block at (x, y, level), or None.</summary>
-    public BlockKind BlockAt(int x, int y, int level)
+    /// <summary>The block at (q, r, level), or None.</summary>
+    public BlockKind BlockAt(int q, int r, int level)
     {
-        if (_blocks.TryGetValue((x, y), out var l))
+        if (_blocks.TryGetValue((q, r), out var l))
             foreach (var (lv, k) in l) if (lv == level) return k;
-        return NaturalAt(x, y) is { } n && n.Level == level ? n.Kind : BlockKind.None;
+        return NaturalAt(q, r) is { } n && n.Level == level ? n.Kind : BlockKind.None;
     }
 
     /// <summary>Blocks in a hex column by level, lowest first. Empty if none.</summary>
-    public IReadOnlyList<KeyValuePair<int, BlockKind>> BlocksIn(int x, int y)
+    public IReadOnlyList<KeyValuePair<int, BlockKind>> BlocksIn(int q, int r)
     {
-        _blocks.TryGetValue((x, y), out var placed);
-        if (NaturalAt(x, y) is not { } n) return placed ?? (IReadOnlyList<KeyValuePair<int, BlockKind>>)Array.Empty<KeyValuePair<int, BlockKind>>();
+        _blocks.TryGetValue((q, r), out var placed);
+        if (NaturalAt(q, r) is not { } n) return placed ?? (IReadOnlyList<KeyValuePair<int, BlockKind>>)Array.Empty<KeyValuePair<int, BlockKind>>();
         if (placed == null)
         {
             if (_alone.Count > 50_000) _alone.Clear();
-            if (!_alone.TryGetValue((x, y), out var one)) _alone[(x, y)] = one = new[] { new KeyValuePair<int, BlockKind>(n.Level, n.Kind) };
+            if (!_alone.TryGetValue((q, r), out var one)) _alone[(q, r)] = one = new[] { new KeyValuePair<int, BlockKind>(n.Level, n.Kind) };
             return one;
         }
-        if (_merged.TryGetValue((x, y), out var both)) return both;
+        if (_merged.TryGetValue((q, r), out var both)) return both;
         both = new List<KeyValuePair<int, BlockKind>>(placed);
         if (both.FindIndex(e => e.Key == n.Level) < 0)
         {
@@ -203,13 +203,13 @@ public sealed class WorldEdits
             while (at < both.Count && both[at].Key < n.Level) at++;
             both.Insert(at, new KeyValuePair<int, BlockKind>(n.Level, n.Kind));
         }
-        return _merged[(x, y)] = both;
+        return _merged[(q, r)] = both;
     }
 
     /// <summary>Whether any block sits in levels [from, to) of a column.</summary>
-    public bool AnyBlockIn(int x, int y, int from, int to)
+    public bool AnyBlockIn(int q, int r, int from, int to)
     {
-        if (!_blocks.TryGetValue((x, y), out var l)) return false;
+        if (!_blocks.TryGetValue((q, r), out var l)) return false;
         foreach (var (lv, _) in l) if (lv >= from && lv < to) return true;
         return false;
     }
@@ -219,7 +219,7 @@ public sealed class WorldEdits
 
     public void Apply(EditOp op)
     {
-        var key = (op.X, op.Y);
+        var key = (op.Q, op.R);
         if (op.Kind is EditKind.PlaceBlock or EditKind.RemoveBlock) _merged.Remove(key);
         switch (op.Kind)
         {
@@ -250,7 +250,7 @@ public sealed class WorldEdits
                 if (i < 0)
                 {
                     // Not a placed block: the rock or node the seed left here, then. It's gone for good.
-                    if (NaturalAt(op.X, op.Y) is not { } n || n.Level != op.Level) return;
+                    if (NaturalAt(op.Q, op.R) is not { } n || n.Level != op.Level) return;
                     _taken[key] = op.Level;
                     _alone.Remove(key);
                     break;
@@ -280,7 +280,7 @@ public sealed class WorldEdits
             {
                 if (!_cells.TryGetValue(key, out var col)) _cells[key] = col = new();
                 col[op.Level] = op.Kind == EditKind.DigGround ? TileKind.Sky : (TileKind)op.Data;
-                DigHits.Remove((op.X, op.Y, op.Level));
+                DigHits.Remove((op.Q, op.R, op.Level));
                 TerrainVersion++;
                 break;
             }

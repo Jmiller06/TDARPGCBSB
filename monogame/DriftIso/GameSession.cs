@@ -271,15 +271,15 @@ public sealed class GameSession : IDisposable
     {
         if (op.Kind == EditKind.ChopHit)
         {
-            TreeShakeUntil[(op.X, op.Y)] = _now + 0.3;
+            TreeShakeUntil[(op.Q, op.R)] = _now + 0.3;
             if (op.Peer != _myId) StartSwing(op.Peer, (ItemId)op.Data);
         }
         else if (op.Kind == EditKind.DigHit)
         {
-            GroundHitUntil[(op.X, op.Y, op.Level)] = _now + 0.1;
+            GroundHitUntil[(op.Q, op.R, op.Level)] = _now + 0.1;
             if (op.Peer != _myId) StartSwing(op.Peer, (ItemId)op.Data);
         }
-        else if (op.Kind == EditKind.RemoveTree) TreeShakeUntil.Remove((op.X, op.Y));
+        else if (op.Kind == EditKind.RemoveTree) TreeShakeUntil.Remove((op.Q, op.R));
     }
 
     // ---------------------------------------------------------------- host: sending

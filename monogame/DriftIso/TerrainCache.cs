@@ -42,10 +42,10 @@ public sealed class TerrainCache
         _spans.Clear();
     }
 
-    public TileKind Get(int x, int y)
+    public TileKind Get(int q, int r)
     {
         CheckTerrain();
-        int cx = IslandWorld.FloorDiv(x, N), cy = IslandWorld.FloorDiv(y, N);
+        int cx = IslandWorld.FloorDiv(q, N), cy = IslandWorld.FloorDiv(r, N);
         if (!_chunks.TryGetValue((cx, cy), out var chunk))
         {
             chunk = new TileKind[N * N];
@@ -54,15 +54,15 @@ public sealed class TerrainCache
                     chunk[ly * N + lx] = _world.GetTile(cx * N + lx, cy * N + ly);
             _chunks[(cx, cy)] = chunk;
         }
-        return chunk[(y - cy * N) * N + (x - cx * N)];
+        return chunk[(r - cy * N) * N + (q - cx * N)];
     }
 
-    public bool IsGround(int x, int y) => Get(x, y) != TileKind.Sky;
+    public bool IsGround(int q, int r) => Get(q, r) != TileKind.Sky;
 
-    public ColInfo Span(int x, int y)
+    public ColInfo Span(int q, int r)
     {
         CheckTerrain();
-        int cx = IslandWorld.FloorDiv(x, N), cy = IslandWorld.FloorDiv(y, N);
+        int cx = IslandWorld.FloorDiv(q, N), cy = IslandWorld.FloorDiv(r, N);
         if (!_spans.TryGetValue((cx, cy), out var chunk))
         {
             chunk = new ColInfo[N * N];
@@ -74,25 +74,25 @@ public sealed class TerrainCache
                 }
             _spans[(cx, cy)] = chunk;
         }
-        return chunk[(y - cy * N) * N + (x - cx * N)];
+        return chunk[(r - cy * N) * N + (q - cx * N)];
     }
 
     /// <summary>Is there ground in this cell? Quick for columns nobody has touched.</summary>
-    public bool GroundAt(ColInfo col, int x, int y, int level) =>
-        level >= col.Lo && level < col.Hi && (!col.Edited || _world.GroundAt(x, y, level));
+    public bool GroundAt(ColInfo col, int q, int r, int level) =>
+        level >= col.Lo && level < col.Hi && (!col.Edited || _world.GroundAt(q, r, level));
 
     /// <summary>The top of the ground as it is now (no blocks), or NoGround for sky.</summary>
-    public int NaturalHeight(int x, int y)
+    public int NaturalHeight(int q, int r)
     {
-        var col = Span(x, y);
+        var col = Span(q, r);
         return col.Any ? col.Hi : IslandWorld.NoGround;
     }
 
     /// <summary>Highest surface in the column, ground or block, or NoGround.</summary>
-    public int ColumnTop(int x, int y)
+    public int ColumnTop(int q, int r)
     {
-        int h = NaturalHeight(x, y);
-        var blocks = _world.Edits.BlocksIn(x, y);
+        int h = NaturalHeight(q, r);
+        var blocks = _world.Edits.BlocksIn(q, r);
         for (int i = blocks.Count - 1; i >= 0; i--)
             if (blocks[i].Value.IsSolid()) return Math.Max(h, blocks[i].Key + 1);
         return h;
@@ -100,11 +100,11 @@ public sealed class TerrainCache
 
     int _treesVersion = -1;
 
-    public Tree? TreeAt(int x, int y)
+    public Tree? TreeAt(int q, int r)
     {
         // Someone chopped or grew a tree: regenerate tree chunks as they're needed.
         if (_treesVersion != _world.Edits.Version) { _trees.Clear(); _treesVersion = _world.Edits.Version; }
-        int cx = IslandWorld.FloorDiv(x, N), cy = IslandWorld.FloorDiv(y, N);
+        int cx = IslandWorld.FloorDiv(q, N), cy = IslandWorld.FloorDiv(r, N);
         if (!_trees.TryGetValue((cx, cy), out var chunk))
         {
             chunk = new Tree?[N * N];
@@ -113,7 +113,7 @@ public sealed class TerrainCache
                     chunk[ly * N + lx] = _world.TreeAt(cx * N + lx, cy * N + ly);
             _trees[(cx, cy)] = chunk;
         }
-        return chunk[(y - cy * N) * N + (x - cx * N)];
+        return chunk[(r - cy * N) * N + (q - cx * N)];
     }
 
     /// <summary>Drops chunks more than <paramref name="keep"/> chunks from the given tile.</summary>

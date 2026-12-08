@@ -54,11 +54,11 @@ public class ItemTests
 
         for (int i = 1; i < hits; i++)
             Assert.Equal(UseOutcome.Hit, ItemUse.Use(world, ItemId.SimpleAxe, s, inv, 0, 1, edits).Outcome);
-        Assert.NotNull(world.TreeAt(tree.TileX, tree.TileY));
+        Assert.NotNull(world.TreeAt(tree.Q, tree.R));
 
         var felled = ItemUse.Use(world, ItemId.SimpleAxe, s, inv, 0, 1, edits);
         Assert.Equal(UseOutcome.Felled, felled.Outcome);
-        Assert.Null(world.TreeAt(tree.TileX, tree.TileY));
+        Assert.Null(world.TreeAt(tree.Q, tree.R));
         Assert.False(world.HitsTree(tree.X, tree.Y, SimConfig.BodyRadius));
         // Nothing goes straight into the inventory: it all lies around the stump.
         Assert.Equal(0, inv.Count(ItemId.OakLog));
@@ -76,7 +76,7 @@ public class ItemTests
         var (world, tree, s) = FacingATree();
         var inv = new Inventory();
         for (int i = 0; i < 10; i++) ItemUse.Use(world, ItemId.SimpleAxe, s, inv, 0, 1, new List<EditOp>());
-        Assert.NotNull(world.TreeAt(tree.TileX, tree.TileY));
+        Assert.NotNull(world.TreeAt(tree.Q, tree.R));
     }
 
     [Fact]
@@ -85,7 +85,7 @@ public class ItemTests
         var (world, tree, s) = FacingATree();
         var inv = TestKit.Starter();
         var edits = new List<EditOp>();
-        while (world.TreeAt(tree.TileX, tree.TileY) != null)
+        while (world.TreeAt(tree.Q, tree.R) != null)
             ItemUse.Use(world, ItemId.SimpleAxe, s, inv, 0, 1, edits);
         // Walk round and pick up what fell.
         Collect(world, s, inv);
@@ -98,16 +98,16 @@ public class ItemTests
         var planted = ItemUse.Use(world, ItemId.OakAcorn, s, inv, 2.0, 1, edits);
         Assert.Equal(UseOutcome.Planted, planted.Outcome);
         Assert.Equal(0, inv.Count(ItemId.OakAcorn));
-        Assert.True(world.Edits.HasSapling(planted.TileX, planted.TileY));
-        Assert.Null(world.TreeAt(planted.TileX, planted.TileY));
+        Assert.True(world.Edits.HasSapling(planted.Q, planted.R));
+        Assert.Null(world.TreeAt(planted.Q, planted.R));
 
         var nobody = new PlayerState[0];
         ItemUse.GrowSaplings(world, 2.5, nobody, edits);
-        Assert.Null(world.TreeAt(planted.TileX, planted.TileY));
+        Assert.Null(world.TreeAt(planted.Q, planted.R));
 
         ItemUse.GrowSaplings(world, 3.0, nobody, edits);
-        Assert.NotNull(world.TreeAt(planted.TileX, planted.TileY));
-        Assert.False(world.Edits.HasSapling(planted.TileX, planted.TileY));
+        Assert.NotNull(world.TreeAt(planted.Q, planted.R));
+        Assert.False(world.Edits.HasSapling(planted.Q, planted.R));
     }
 
     [Fact]
@@ -130,7 +130,7 @@ public class ItemTests
         var (host, tree, s) = FacingATree();
         var inv = TestKit.Starter();
         var edits = new List<EditOp>();
-        while (host.TreeAt(tree.TileX, tree.TileY) != null) ItemUse.Use(host, ItemId.SimpleAxe, s, inv, 0, 1, edits);
+        while (host.TreeAt(tree.Q, tree.R) != null) ItemUse.Use(host, ItemId.SimpleAxe, s, inv, 0, 1, edits);
         ItemUse.Use(host, ItemId.OakAcorn, s, inv, 0, 1, edits);
         var (sx, sy) = host.SpawnTile;
         host.Edits.Apply(new EditOp(EditKind.PlantSapling, sx + 2, sy, 0));
@@ -141,8 +141,8 @@ public class ItemTests
         var joiner = new IslandWorld(host.Seed);
         foreach (var op in EditOp.DecodeList(bytes)!) joiner.Edits.Apply(op);
 
-        for (int y = tree.TileY - 30; y < tree.TileY + 30; y++)
-            for (int x = tree.TileX - 30; x < tree.TileX + 30; x++)
+        for (int y = tree.R - 30; y < tree.R + 30; y++)
+            for (int x = tree.Q - 30; x < tree.Q + 30; x++)
             {
                 Assert.Equal(host.TreeAt(x, y), joiner.TreeAt(x, y));
                 Assert.Equal(host.Edits.HasSapling(x, y), joiner.Edits.HasSapling(x, y));

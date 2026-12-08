@@ -38,7 +38,7 @@ public sealed partial class WorldRenderer
     readonly List<Actor> _actors = new();
     readonly List<(Vector2 Screen, float Depth, float Z, int Slot)> _playerScreens = new();
 
-    readonly record struct Actor(int Slot, float Depth, PlayerVisual? Player, Tree? Tree, (int X, int Y)? Sapling = null, Drop? Drop = null, WallPiece? Wall = null);
+    readonly record struct Actor(int Slot, float Depth, PlayerVisual? Player, Tree? Tree, (int Q, int R)? Sapling = null, Drop? Drop = null, WallPiece? Wall = null);
 
     /// <summary>A quarter of a wall section (0 is nearest its home hex), cut up so players sort in front of or behind each part.</summary>
     readonly record struct WallPiece(Vector2 Foot, int Dir, int Quarter, Color Color, float ClipTop = float.MinValue, bool Covered = false);
@@ -131,7 +131,7 @@ public sealed partial class WorldRenderer
     }
 
     public Vector2 WorldToView(Vector2 screen) => Vector2.Transform(screen, CameraMatrix());
-    public (int X, int Y) CameraTile
+    public (int Q, int R) CameraTile
     {
         get
         {

@@ -303,15 +303,15 @@ public sealed class HostSim
         for (int i = 0; i < _pendingEdits.Count; i++)
         {
             var op = _pendingEdits[i];
-            if (op.Kind is not (EditKind.DigGround or EditKind.FillGround or EditKind.RemoveBlock) || !_settled.Add((op.X, op.Y))) continue;
-            foreach (var fall in GravelFall.Settle(World, op.X, op.Y, _pendingEdits))
+            if (op.Kind is not (EditKind.DigGround or EditKind.FillGround or EditKind.RemoveBlock) || !_settled.Add((op.Q, op.R))) continue;
+            foreach (var fall in GravelFall.Settle(World, op.Q, op.R, _pendingEdits))
                 foreach (var id in _states.Keys.ToList())
                 {
                     var s = _states[id];
                     if (GravelFall.Hit(World, ref s, fall)) _states[id] = s;
                 }
             // Torches that stood on, or hung from, what just went come loose.
-            ItemUse.BreakLooseTorches(World, op.X, op.Y, _pendingEdits);
+            ItemUse.BreakLooseTorches(World, op.Q, op.R, _pendingEdits);
         }
         // Anyone buried runs out of air.
         foreach (var id in _states.Keys.ToList())

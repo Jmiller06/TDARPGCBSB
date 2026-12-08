@@ -48,7 +48,7 @@ public sealed partial class WorldRenderer
         else if (a.Wall is { } wall) DrawWallPiece(sb, wall);
         else if (a.Sapling is { } sp)
         {
-            var b = Iso.HexCenter(sp.X, sp.Y) - new Vector2(0, _tiles.NaturalHeight(sp.X, sp.Y) * Art.LevelPx);
+            var b = Iso.HexCenter(sp.Q, sp.R) - new Vector2(0, _tiles.NaturalHeight(sp.Q, sp.R) * Art.LevelPx);
             sb.Draw(_art.Sapling, new Vector2(MathF.Round(b.X) - _art.Sapling.Width / 2, MathF.Round(b.Y) - _art.Sapling.Height + 1), Color.White);
         }
     }
@@ -100,27 +100,27 @@ public sealed partial class WorldRenderer
     void DrawTree(SpriteBatch sb, Tree t, float depth)
     {
         var tex = _art.Oaks[(int)t.Size];
-        var b = Iso.ToScreen(t.X, t.Y) - new Vector2(0, _tiles.NaturalHeight(t.TileX, t.TileY) * Art.LevelPx);
+        var b = Iso.ToScreen(t.X, t.Y) - new Vector2(0, _tiles.NaturalHeight(t.Q, t.R) * Art.LevelPx);
         var pos = new Vector2(MathF.Round(b.X), MathF.Round(b.Y));
         sb.Draw(_art.TreeShadow, pos - new Vector2(14, 5), Color.White);
-        if (ShakeUntil != null && ShakeUntil.TryGetValue((t.TileX, t.TileY), out var until) && Now < until)
+        if (ShakeUntil != null && ShakeUntil.TryGetValue((t.Q, t.R), out var until) && Now < until)
             pos.X += MathF.Round(MathF.Sin((float)Now * 60f) * 1.5f);
 
         // See-through when the canopy hides someone standing behind it.
         var rect = new Rectangle((int)pos.X - tex.Width / 2, (int)pos.Y - tex.Height + 2, tex.Width, tex.Height - 4);
         float alpha = 1f;
         // Standing on ground that's been cut away to show what's under it: fade with it.
-        int under = _tiles.NaturalHeight(t.TileX, t.TileY) - 1;
-        if (_under.Ghost.Contains((t.TileX, t.TileY, under))) alpha = _under.IsUnderground ? 0f : _under.Shell.Contains((t.TileX, t.TileY, under)) ? ShellAlpha : GhostAlpha;
+        int under = _tiles.NaturalHeight(t.Q, t.R) - 1;
+        if (_under.Ghost.Contains((t.Q, t.R, under))) alpha = _under.IsUnderground ? 0f : _under.Shell.Contains((t.Q, t.R, under)) ? ShellAlpha : GhostAlpha;
         else foreach (var (ps, pd, _, _) in _playerScreens)
         {
             if (pd >= depth) continue; // they're in front
             if (rect.Contains((int)ps.X, (int)ps.Y - 10)) { alpha = 0.45f; break; }
         }
         // Mirror some trees so groves don't look stamped.
-        var fx = (Hash.Mix(_world.Seed, t.TileX, t.TileY, 24) & 1) == 0 ? SpriteEffects.None : SpriteEffects.FlipHorizontally;
+        var fx = (Hash.Mix(_world.Seed, t.Q, t.R, 24) & 1) == 0 ? SpriteEffects.None : SpriteEffects.FlipHorizontally;
         var origin = new Vector2(tex.Width / 2f, tex.Height - 2);
-        if (TreeTarget is { } tt && tt.Q == t.TileX && tt.R == t.TileY)
+        if (TreeTarget is { } tt && tt.Q == t.Q && tt.R == t.R)
         {
             // Selected: its shape in the selection colour, a pixel out each way, shows as an outline round it.
             alpha = 1f;

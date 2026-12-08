@@ -19,12 +19,12 @@ public sealed partial class WorldRenderer
     /// are half-width hex blocks at their own levels; one that hides a player
     /// turns see-through too. Returns whether anything was there.
     /// </summary>
-    bool DrawTile(SpriteBatch sb, int tx, int ty)
+    bool DrawTile(SpriteBatch sb, int q, int r)
     {
-        var col = _tiles.Span(tx, ty);
-        var blocks = _world.Edits.BlocksIn(tx, ty);
+        var col = _tiles.Span(q, r);
+        var blocks = _world.Edits.BlocksIn(q, r);
         if (!col.Any && blocks.Count == 0) return false;
-        var c = Iso.HexCenter(tx, ty);
+        var c = Iso.HexCenter(q, r);
         int bi = 0;
 
         void Block(int i)
@@ -34,10 +34,10 @@ public sealed partial class WorldRenderer
             if (i == 0 && col.Any && level > col.Hi && blocks[i].Value.IsSolid()) DrawDropShadow(sb, c, col.Hi, level);
             var tint = Tint(level + 1);
             var area = new Rectangle((int)c.X - Art.LogW / 2, (int)(c.Y - (level + 1) * Art.LevelPx - Art.LogH / 2), Art.LogW, Art.LevelPx + Art.LogH);
-            bool faded = Hides(area, level + 1, Iso.HalfRowOf(tx, ty));
+            bool faded = Hides(area, level + 1, Iso.HalfRowOf(q, r));
             if (faded) tint *= SeeThrough;
             foreach (var rw in _rearWalls)
-                if (rw.Q == tx && rw.R == ty && rw.Level == level) DrawWallPiece(sb, rw.Piece);
+                if (rw.Q == q && rw.R == r && rw.Level == level) DrawWallPiece(sb, rw.Piece);
             DrawLog(sb, c, level, tint, blocks[i].Value);
             // ...and a log hanging over another log shades that one's top.
             if (i + 1 < blocks.Count && blocks[i + 1].Key > level + 1)
@@ -47,24 +47,24 @@ public sealed partial class WorldRenderer
         if (col.Any)
         {
             // The hexes in front: south-west, south and south-east.
-            int lq = tx - 1, lr = ty + 1, mq = tx, mr = ty + 1, rq = tx + 1, rr = ty;
+            int lq = q - 1, lr = r + 1, mq = q, mr = r + 1, rq = q + 1, rr = r;
             var left = _tiles.Span(lq, lr);
             var mid = _tiles.Span(mq, mr);
             var right = _tiles.Span(rq, rr);
-            bool ghosts = _under.GhostCols.Count > 0 && (_under.GhostCols.Contains((tx, ty)) || _under.GhostCols.Contains((lq, lr)) || _under.GhostCols.Contains((mq, mr)) || _under.GhostCols.Contains((rq, rr)));
-            int variant = (int)(Hash.Mix(_world.Seed, tx, ty, 5) % Art.TileVariants);
-            int genBottom = _world.Gen(tx, ty) is { Ground: true } g ? g.Bottom : int.MinValue;
+            bool ghosts = _under.GhostCols.Count > 0 && (_under.GhostCols.Contains((q, r)) || _under.GhostCols.Contains((lq, lr)) || _under.GhostCols.Contains((mq, mr)) || _under.GhostCols.Contains((rq, rr)));
+            int variant = (int)(Hash.Mix(_world.Seed, q, r, 5) % Art.TileVariants);
+            int genBottom = _world.Gen(q, r) is { Ground: true } g ? g.Bottom : int.MinValue;
             const int W = Iso.HexW, WallH = Iso.HexW / 4 + Art.LevelPx;
-            bool north = Iso.HalfRowOf(tx, ty) < _under.SolidBefore;
+            bool north = Iso.HalfRowOf(q, r) < _under.SolidBefore;
             // The cell the selection is on: if it's see-through, it shows more solidly while selected.
-            int hotLevel = Target is { Pick: { IsWall: false } hp } && hp.Q == tx && hp.R == ty ? hp.Level : int.MinValue;
+            int hotLevel = Target is { Pick: { IsWall: false } hp } && hp.Q == q && hp.R == r ? hp.Level : int.MinValue;
 
             for (int level = col.Lo; level < col.Hi; level++)
             {
                 while (bi < blocks.Count && blocks[bi].Key < level) Block(bi++);
-                if (!_tiles.GroundAt(col, tx, ty, level)) continue;
-                bool ghost = ghosts && _under.Ghost.Contains((tx, ty, level));
-                bool shell = ghost && _under.Shell.Contains((tx, ty, level));
+                if (!_tiles.GroundAt(col, q, r, level)) continue;
+                bool ghost = ghosts && _under.Ghost.Contains((q, r, level));
+                bool shell = ghost && _under.Shell.Contains((q, r, level));
                 bool hot = ghost && level == hotLevel;
                 // What shows of each face: 0 nothing, 1 the face itself, 2 a black cut where a see-through cell was against it.
                 // A cell against the player's space shows its faces even where fainter see-through cells are in front of it.
@@ -74,7 +74,7 @@ public sealed partial class WorldRenderer
                     if (!ghosts || !_under.Ghost.Contains((nq, nr, nl))) return 0;
                     return !ghost ? 2 : hot || shell && !_under.Shell.Contains((nq, nr, nl)) ? 1 : 0;
                 }
-                int fl = Face(left, lq, lr, level), fm = Face(mid, mq, mr, level), fr = Face(right, rq, rr, level), ft = Face(col, tx, ty, level + 1);
+                int fl = Face(left, lq, lr, level), fm = Face(mid, mq, mr, level), fr = Face(right, rq, rr, level), ft = Face(col, q, r, level + 1);
                 if (north)
                 {
                     // North of the player: the sides facing them show for what they are.
@@ -82,15 +82,15 @@ public sealed partial class WorldRenderer
                     if (fm == 2) fm = 1;
                     if (fr == 2) fr = 1;
                 }
-                if (shell && !hot && _under.RoofOnly.Contains((tx, ty, level))) fl = fm = fr = 0;
+                if (shell && !hot && _under.RoofOnly.Contains((q, r, level))) fl = fm = fr = 0;
                 if ((fl | fm | fr | ft) == 0) continue;
 
-                var kind = _world.CellKind(tx, ty, level);
+                var kind = _world.CellKind(q, r, level);
                 var tint = Tint(level + 1);
                 float fade = !ghost ? 1f : hot ? HotAlpha : _under.IsUnderground ? 0f : shell ? ShellAlpha : GhostAlpha;   // underground the cut is clean: nothing left of it
                 tint *= fade;
                 // A tool just hit it: it jolts down a pixel.
-                float jolt = GroundHitUntil != null && GroundHitUntil.TryGetValue((tx, ty, level), out var until) && Now < until ? 1f : 0f;
+                float jolt = GroundHitUntil != null && GroundHitUntil.TryGetValue((q, r, level), out var until) && Now < until ? 1f : 0f;
                 var wallAt = new Vector2(c.X - W / 2, c.Y - (level + 1) * Art.LevelPx + jolt);
                 var walls = _art.CellWalls[(int)kind];
                 for (int f = 0; f < 3; f++)
@@ -104,7 +104,7 @@ public sealed partial class WorldRenderer
                 if (level == genBottom)
                 {
                     var dim = new Color((byte)(tint.R * 0.7f), (byte)(tint.G * 0.7f), (byte)(tint.B * 0.7f), tint.A);
-                    var fringe = _art.Fringes[(int)(Hash.Mix(_world.Seed, tx, ty, 6) % Art.FringeVariants)];
+                    var fringe = _art.Fringes[(int)(Hash.Mix(_world.Seed, q, r, 6) % Art.FringeVariants)];
                     for (int f = 0; f < 3; f++)
                     {
                         if ((f == 0 ? fl : f == 1 ? fm : fr) != 1) continue;
@@ -121,7 +121,7 @@ public sealed partial class WorldRenderer
                     if (ft == 1 && !ghost)   // not on see-through blocks: their rims only add clutter
                         for (int side = 0; side < 6; side++)
                         {
-                            int nq = tx + Hex.Neighbors[side].Dq, nr = ty + Hex.Neighbors[side].Dr;
+                            int nq = q + Hex.Neighbors[side].Dq, nr = r + Hex.Neighbors[side].Dr;
                             var n = side == Hex.SouthWest ? left : side == Hex.South ? mid : side == Hex.SouthEast ? right : _tiles.Span(nq, nr);
                             if (_tiles.GroundAt(n, nq, nr, level) && !_tiles.GroundAt(n, nq, nr, level + 1)) continue;
                             sb.Draw(_art.TopEdges[side], topAt, Color.Black * (RimAlpha * fade));

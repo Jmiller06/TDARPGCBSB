@@ -1,0 +1,205 @@
+using System;
+
+namespace Drift.Core.World;
+
+/// <summary>What a body can stand on, bump into and see past: floors, blocks, walls and lines of sight.</summary>
+public sealed partial class IslandWorld
+{
+    /// <summary>World pixels that count as one level of height when measuring a line through the air.</summary>
+    const float LevelSpan = 15f;
+
+    /// <summary>
+    /// Is the straight line between two points (world pixels, heights in levels)
+    /// free of ground? Logs and beams are thin posts and don't count.
+    /// </summary>
+    public bool ClearLine(float x0, float y0, float z0, float x1, float y1, float z1)
+    {
+        float dx = x1 - x0, dy = y1 - y0, dz = (z1 - z0) * LevelSpan;
+        int steps = (int)MathF.Ceiling(MathF.Sqrt(dx * dx + dy * dy + dz * dz) / 2f);
+        for (int i = 1; i < steps; i++)
+        {
+            float t = i / (float)steps;
+            var (q, r) = Hex.FromPixel(x0 + dx * t, y0 + dy * t);
+            if (GroundAt(q, r, (int)MathF.Floor(z0 + (z1 - z0) * t))) return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Can an eye at this point see the cell: is there a clear line to just
+    /// outside any of its eight faces (six sides, top, bottom) that is open?
+    /// </summary>
+    public bool CanSeeCell(float ex, float ey, float ez, int q, int r, int level)
+    {
+        var (cx, cy) = Hex.Center(q, r);
+        if (!GroundAt(q, r, level + 1) && ClearLine(ex, ey, ez, cx, cy, level + 1.1f)) return true;
+        if (!GroundAt(q, r, level - 1) && ClearLine(ex, ey, ez, cx, cy, level - 0.1f)) return true;
+        foreach (var (dq, dr) in Hex.Neighbors)
+        {
+            if (GroundAt(q + dq, r + dr, level)) continue;
+            var (nx, ny) = Hex.Center(dq, dr);
+            const float Out = 0.5f + 1.5f / Hex.Width;   // just past the shared side
+            if (ClearLine(ex, ey, ez, cx + nx * Out, cy + ny * Out, level + 0.5f)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>The top of the highest cell of ground in a column that is no higher than <paramref name="limit"/>, or NoGround.</summary>
+    int GroundFloor(int q, int r, float limit)
+    {
+        var g = Gen(q, r);
+        if (Edits.Cells(q, r) == null)
+        {
+            if (!g.Ground) return NoGround;
+            if (g.Height <= limit) return g.Height;
+            int inside = (int)MathF.Floor(limit);
+            return inside > g.Bottom ? inside : NoGround;
+        }
+        var (lo, hi) = GroundSpan(q, r);
+        for (int h = Math.Min((int)MathF.Floor(limit), hi); h > lo; h--)
+            if (GroundAt(q, r, h - 1)) return h;
+        return NoGround;
+    }
+
+    /// <summary>Is there ground in a column anywhere between two heights?</summary>
+    bool GroundBetween(int q, int r, float from, float to)
+    {
+        var g = Gen(q, r);
+        if (Edits.Cells(q, r) == null) return g.Ground && g.Height > from && g.Bottom < to - 0.001f;
+        var (lo, hi) = GroundSpan(q, r);
+        for (int level = Math.Max(lo, (int)MathF.Floor(from)); level < hi && level < to - 0.001f; level++)
+            if (level + 1 > from && GroundAt(q, r, level)) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// A placed block's footprint: a post half a hex wide, about a tree
+    /// trunk's girth, at its hex's centre (world px). You can walk between two.
+    /// </summary>
+    public const float BlockRadius = 5f;
+
+    /// <summary>
+    /// How far from a block's centre you can stand on its top: half a hex, so
+    /// posts next to each other join up into something you can walk along.
+    /// </summary>
+    public const float BlockTopReach = Hex.Width / 2f;
+
+    /// <summary>
+    /// The surface someone at (px, py) and height z would stand on: the
+    /// ground of that hex, or the top of a block whose post they're over,
+    /// whichever is highest but no more than <paramref name="stepUp"/> above z.
+    /// NoGround if there's only sky below.
+    /// </summary>
+    public int FloorBelowAtPixel(float px, float py, float z, float stepUp = 0f)
+    {
+        var (q, r) = Hex.FromPixel(px, py);
+        int best = GroundFloor(q, r, z + stepUp + 0.001f);
+        for (int i = -1; i < 6; i++)
+        {
+            int bq = q, br = r;
+            if (i >= 0) { bq += Hex.Neighbors[i].Dq; br += Hex.Neighbors[i].Dr; }
+            var blocks = Edits.BlocksIn(bq, br);
+            if (blocks.Count == 0 || DistToCenter(px, py, bq, br) > BlockTopReach) continue;
+            // Only a top with nothing standing on it is a floor: the middle of a stack isn't a step.
+            foreach (var (level, kind) in blocks)
+                if (kind.IsSolid() && level + 1 <= z + stepUp + 0.001f && level + 1 > best && !IsSolid(bq, br, level + 1)) best = level + 1;
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// Would a round body at (px, py), standing at height z and
+    /// <paramref name="height"/> levels tall, overlap anything solid? Ground
+    /// counts by hex; blocks by their post. Anything lower than z + stepUp is
+    /// something to step onto, not a wall.
+    /// </summary>
+    public bool BodyBlockedAtPixel(float px, float py, float z, float radius, float height, float stepUp)
+    {
+        var (q, r) = Hex.FromPixel(px, py);
+        if (GroundBetween(q, r, z + stepUp, z + height)) return true;
+        for (int i = -1; i < 6; i++)
+        {
+            int bq = q, br = r;
+            if (i >= 0) { bq += Hex.Neighbors[i].Dq; br += Hex.Neighbors[i].Dr; }
+            var blocks = Edits.BlocksIn(bq, br);
+            if (blocks.Count == 0 || DistToCenter(px, py, bq, br) >= BlockRadius + radius) continue;
+            foreach (var (level, kind) in blocks)
+                if (kind.IsSolid() && level + 1 > z + stepUp && level < z + height - 0.001f) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Is there something solid at this level right over a round body at (px, py)? For head bumps.</summary>
+    public bool SolidOverAtPixel(float px, float py, int level, float radius)
+    {
+        var (q, r) = Hex.FromPixel(px, py);
+        if (GroundAt(q, r, level)) return true;
+        for (int i = -1; i < 6; i++)
+        {
+            int bq = q, br = r;
+            if (i >= 0) { bq += Hex.Neighbors[i].Dq; br += Hex.Neighbors[i].Dr; }
+            if (Edits.BlockAt(bq, br, level).IsSolid() && DistToCenter(px, py, bq, br) < BlockRadius + radius) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Half a wall's thickness, in world pixels.</summary>
+    public const float WallHalfWidth = 1.5f;
+
+    /// <summary>
+    /// How close a point is to the nearest wall section standing anywhere
+    /// between height z and z + height (levels). float.MaxValue if none is near.
+    /// </summary>
+    public float WallDistance(float px, float py, float z, float height) => WallDistance(px, py, z, height, out _, out _);
+
+    /// <summary>The same, and which way the nearest section runs (a unit vector along it).</summary>
+    public float WallDistance(float px, float py, float z, float height, out float alongX, out float alongY)
+    {
+        alongX = alongY = 0f;
+        if (Edits.WallCount == 0) return float.MaxValue;
+        var (q, r) = Hex.FromPixel(px, py);
+        float best = float.MaxValue;
+        for (int i = -1; i < 6; i++)
+        {
+            int hq = q, hr = r;
+            if (i >= 0) { hq += Hex.Neighbors[i].Dq; hr += Hex.Neighbors[i].Dr; }
+            var walls = Edits.WallsFrom(hq, hr);
+            if (walls.Count == 0) continue;
+            var (ax, ay) = Hex.Center(hq, hr);
+            foreach (var (dir, level) in walls)
+            {
+                if (level + 1 <= z + 0.01f || level >= z + height - 0.001f) continue;
+                var (bx, by) = Hex.Center(hq + Hex.Neighbors[dir].Dq, hr + Hex.Neighbors[dir].Dr);
+                float dx = bx - ax, dy = by - ay;
+                float t = Math.Clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy), 0f, 1f);
+                float ex = px - (ax + dx * t), ey = py - (ay + dy * t);
+                float dist = MathF.Sqrt(ex * ex + ey * ey);
+                if (dist >= best) continue;
+                best = dist;
+                float len = MathF.Sqrt(dx * dx + dy * dy);
+                alongX = dx / len; alongY = dy / len;
+            }
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// Does a wall stop a body moving from one point to another at height z? It
+    /// does if the move ends touching a wall and closer to it than it began, so
+    /// you can always back away from one (or out of one built through you).
+    /// Walls are too thin to step up onto: go round, or jump over.
+    /// </summary>
+    public bool WallBlocksMove(float fromX, float fromY, float toX, float toY, float z, float radius, float height)
+    {
+        float to = WallDistance(toX, toY, z, height);
+        if (to >= WallHalfWidth + radius) return false;
+        return to < WallDistance(fromX, fromY, z, height) - 0.001f;
+    }
+
+    public static float DistToCenter(float px, float py, int q, int r)
+    {
+        var (cx, cy) = Hex.Center(q, r);
+        float dx = px - cx, dy = py - cy;
+        return MathF.Sqrt(dx * dx + dy * dy);
+    }
+}

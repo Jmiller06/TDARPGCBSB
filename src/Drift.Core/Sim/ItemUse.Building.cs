@@ -1,0 +1,193 @@
+using System;
+using System.Collections.Generic;
+using Drift.Core.Items;
+using Drift.Core.World;
+
+namespace Drift.Core.Sim;
+
+/// <summary>Placing and taking blocks, loose rocks and ore nodes, and running walls.</summary>
+public static partial class ItemUse
+{
+    /// <summary>Tool hits it takes to break a surface ore node open.</summary>
+    public const int NodeHits = 3;
+
+    /// <summary>
+    /// A tool knocks a block loose: it drops where it stood, as an item to pick
+    /// up. An ore node takes a few hits, then breaks into ore and rocks.
+    /// </summary>
+    static UseResult TakeBlock(IslandWorld world, int q, int r, int level, Inventory inv, List<EditOp> edits, int peer = 0)
+    {
+        var kind = world.Edits.BlockAt(q, r, level);
+        if (kind == BlockKind.None) return default;
+        if (kind == BlockKind.IncendiumNode)
+        {
+            int hits = world.Edits.DigHits.GetValueOrDefault((q, r, level)) + 1;
+            edits.Add(new EditOp(EditKind.DigHit, q, r, Peer: peer, Level: level));
+            if (hits < NodeHits)
+            {
+                world.Edits.DigHits[(q, r, level)] = hits;
+                return new UseResult(UseOutcome.DugHit, q, r);
+            }
+            world.Edits.DigHits.Remove((q, r, level));
+        }
+        var op = new EditOp(EditKind.RemoveBlock, q, r, Level: level);
+        world.Edits.Apply(op);
+        edits.Add(op);
+        SpillBlock(world, kind, q, r, level);
+        return new UseResult(UseOutcome.TookBlock, q, r);
+    }
+
+    /// <summary>How many chunks of ore, and how many rocks, the node on a hex holds: 1 to 3 of each, fixed by the spot.</summary>
+    public static (int Ore, int Rocks) NodeYield(IslandWorld world, int q, int r)
+    {
+        uint roll = Hash.Mix(world.Seed, q, r, 61);
+        return (1 + (int)(roll % 3), 1 + (int)((roll >> 8) % 3));
+    }
+
+    /// <summary>Drops what a block that just came away turns into: itself as an item, or for an ore node its ore and rocks.</summary>
+    public static void SpillBlock(IslandWorld world, BlockKind kind, int q, int r, float level)
+    {
+        var (cx, cy) = Hex.Center(q, r);
+        if (kind == BlockKind.IncendiumNode)
+        {
+            var (ore, rocks) = NodeYield(world, q, r);
+            for (int i = 0; i < ore + rocks; i++)
+            {
+                float a = i * MathF.Tau / (ore + rocks) + 0.4f;
+                world.Drops.Spawn(i < ore ? ItemId.Incendium : ItemId.Rock, 1, cx + MathF.Cos(a) * 5f, cy + MathF.Sin(a) * 5f, level + 0.2f, 4f + i % 3);
+            }
+        }
+        else if (ItemCatalog.ItemFor(kind) is var item && item != ItemId.None)
+            world.Drops.Spawn(item, 1, cx, cy, level + 0.2f, 3f);
+    }
+
+    /// <summary>The axe takes one section of wall down; it drops as an Oak Wall.</summary>
+    static UseResult TakeWall(IslandWorld world, Pick p, List<EditOp> edits)
+    {
+        var op = new EditOp(EditKind.RemoveWall, p.Q, p.R, Data: (byte)p.WallDir, Level: p.Level);
+        world.Edits.Apply(op);
+        edits.Add(op);
+        var (ax, ay) = Hex.Center(p.Q, p.R);
+        var (bx, by) = Hex.Center(p.Q + Hex.Neighbors[p.WallDir].Dq, p.R + Hex.Neighbors[p.WallDir].Dr);
+        world.Drops.Spawn(ItemId.OakWall, 1, (ax + bx) / 2, (ay + by) / 2, p.Level + 0.3f, 3f);
+        return new UseResult(UseOutcome.TookBlock, p.Q, p.R);
+    }
+
+    /// <summary>
+    /// The cell a wall starts or ends in when you pick a face: the block's own
+    /// cell if you pick a log or beam (the wall joins it), else the cell a block
+    /// would go in (on top of the ground, or beside the face).
+    /// </summary>
+    public static (int Q, int R, int Level) WallCell(IslandWorld world, Pick p) =>
+        !p.IsWall && world.Edits.BlockAt(p.Q, p.R, p.Level).IsSolid() ? (p.Q, p.R, p.Level) : p.PlaceCell;
+
+    /// <summary>Longest wall one placement can make: both ends have to be within reach.</summary>
+    public const int MaxWallLength = SimConfig.PlaceRange * 2;
+
+    /// <summary>
+    /// Why a wall can't run from cell (q, r, level) for <paramref name="length"/>
+    /// steps toward neighbour <paramref name="dir"/> (0 to 5), or null if it can.
+    /// It must be a straight run with both ends in reach, through tiles whose
+    /// ground is no higher than the wall's foot and clear of trees; each end
+    /// stands on something, or joins a block; and you need a Wall per new section.
+    /// </summary>
+    public static string? WallProblem(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int dir, int length)
+    {
+        if (s.Mode != PlayerMode.Walking) return "You can't build right now.";
+        if (dir < 0 || dir > 5 || length < 1 || length > MaxWallLength) return "Pick a second tile in a straight line.";
+        if (level < IslandWorld.MinLevel || level >= IslandWorld.MaxLevel) return "Too high or too low.";
+        var (dq, dr) = Hex.Neighbors[dir];
+        int eq = q + dq * length, er = r + dr * length;
+        var (pq, pr) = Hex.FromPixel(s.X, s.Y);
+        if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange || Hex.Distance(pq, pr, eq, er) > SimConfig.PlaceRange
+            || MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return "Out of reach.";
+
+        for (int i = 0; i <= length; i++)
+        {
+            int hq = q + dq * i, hr = r + dr * i;
+            int ground = world.NaturalHeight(hq, hr);
+            if (ground != IslandWorld.NoGround && ground > level) return "The ground is in the way.";
+            if (ground != IslandWorld.NoGround && world.TreeAt(hq, hr) != null && level < ground + IslandWorld.TreeSpan) return "A tree is in the way.";
+        }
+        bool Held(int hq, int hr) => world.IsSolid(hq, hr, level - 1) || world.Edits.BlockAt(hq, hr, level).IsSolid();
+        if (!Held(q, r) || !Held(eq, er)) return "Each end needs something to stand on.";
+
+        int cost = WallCost(world, q, r, level, dir, length);
+        if (cost == 0) return "There's already a wall there.";
+        if (inv.Count(ItemId.OakWall) < cost) return $"Needs {cost} Oak Walls.";
+        return null;
+    }
+
+    /// <summary>Walls this run uses up: one per step, less any sections already standing.</summary>
+    public static int WallCost(IslandWorld world, int q, int r, int level, int dir, int length)
+    {
+        if (dir < 0 || dir > 5) return 0;
+        var (dq, dr) = Hex.Neighbors[dir];
+        int cost = 0;
+        for (int i = 0; i < length; i++)
+            if (!world.Edits.HasWall(q + dq * i, r + dr * i, dir, level)) cost++;
+        return cost;
+    }
+
+    /// <summary>Host: runs a wall from cell (q, r, level) for length steps toward dir, if allowed.</summary>
+    public static UseResult PlaceWall(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int dir, int length, List<EditOp> edits)
+    {
+        if (WallProblem(world, s, inv, q, r, level, dir, length) != null) return default;
+        var (dq, dr) = Hex.Neighbors[dir];
+        for (int i = 0; i < length; i++)
+        {
+            int hq = q + dq * i, hr = r + dr * i;
+            if (world.Edits.HasWall(hq, hr, dir, level)) continue;
+            var (wx, wy, wd) = WorldEdits.WallHome(hq, hr, dir);
+            var op = new EditOp(EditKind.PlaceWall, wx, wy, Data: (byte)wd, Level: level);
+            world.Edits.Apply(op);
+            edits.Add(op);
+            inv.Remove(ItemId.OakWall);
+        }
+        return new UseResult(UseOutcome.Placed, q, r);
+    }
+
+    /// <summary>
+    /// Whether a block can go in cell (q, r, level): empty, within PlaceRange
+    /// hexes and levels of the player, inside the build limits, against
+    /// something solid (on top of, under, or beside it), clear of trees and
+    /// saplings, and not inside anyone.
+    /// </summary>
+    public static bool CanPlaceAt(IslandWorld world, in PlayerState s, int q, int r, int level, IEnumerable<PlayerState> players)
+    {
+        if (s.Mode != PlayerMode.Walking) return false;
+        if (level < IslandWorld.MinLevel || level >= IslandWorld.MaxLevel || world.IsSolid(q, r, level)) return false;
+        if (world.Edits.BlockAt(q, r, level) != BlockKind.None) return false;   // a torch is there
+        var (pq, pr) = Hex.FromPixel(s.X, s.Y);
+        if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange) return false;
+        if (MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return false;
+
+        bool against = world.IsSolid(q, r, level - 1) || world.IsSolid(q, r, level + 1);
+        foreach (var (dq, dr) in Hex.Neighbors)
+            if (!against && world.IsSolid(q + dq, r + dr, level)) against = true;
+        if (!against) return false;
+
+        int ground = world.NaturalHeight(q, r);
+        bool inTreeSpace = ground != IslandWorld.NoGround && level >= ground && level < ground + IslandWorld.TreeSpan;
+        if (inTreeSpace && (world.TreeAt(q, r) != null || world.Edits.HasSapling(q, r))) return false;
+
+        foreach (var p in players)
+            if (p.Mode == PlayerMode.Walking && IslandWorld.DistToCenter(p.X, p.Y, q, r) < IslandWorld.BlockRadius + SimConfig.BodyRadius + 0.5f
+                && level + 1 > p.Z + 0.01f && level < p.Z + SimConfig.BodyHeight) return false;
+        return true;
+    }
+
+    /// <summary>Host: puts the item's block in cell (q, r, level), if allowed.</summary>
+    public static UseResult Place(IslandWorld world, ItemId item, in PlayerState s, Inventory inv, int q, int r, int level,
+        IEnumerable<PlayerState> players, List<EditOp> edits)
+    {
+        if (!ItemCatalog.Exists(item)) return default;
+        var block = ItemCatalog.Get(item).Places;
+        if (block == BlockKind.None || !inv.Has(item) || !CanPlaceAt(world, s, q, r, level, players)) return default;
+        inv.Remove(item);
+        var op = new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)block, Level: level);
+        world.Edits.Apply(op);
+        edits.Add(op);
+        return new UseResult(UseOutcome.Placed, q, r);
+    }
+}
