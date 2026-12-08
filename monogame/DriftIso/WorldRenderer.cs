@@ -114,6 +114,7 @@ public sealed class WorldRenderer
         _ghostCols.Clear();
         _shell.Clear();
         Underground = false;
+        _solidBefore = int.MinValue;
         // Everyone else: just enough to see them where they stand.
         foreach (var other in players)
             if (other.State.Mode == PlayerMode.Walking) Uncover(other.WorldPos.X, other.WorldPos.Y, other.State.Z);
@@ -122,18 +123,32 @@ public sealed class WorldRenderer
         int floor = _world.FloorBelowAtPixel(v.X, v.Y, v.Z + 0.01f);
         int zi = floor == IslandWorld.NoGround ? (int)MathF.Floor(v.Z) : floor;
 
-        // Underground: the space they're in, worked out again only when they change cell or the world changes.
-        var key = (pq, pr, zi, _world.Edits.Version);
-        if (key != _caveKey)
+        // On the surface nothing more is cut than what covers a body, however close a hill in front is.
+        // Underground means under a roof, or down a pit: walled in two levels high on at least five sides.
+        int walls = 0;
+        foreach (var (dq, dr) in Hex.Neighbors)
+            if (_world.GroundAt(pq + dq, pr + dr, zi) && _world.GroundAt(pq + dq, pr + dr, zi + 1)) walls++;
+        Underground = Roofed(pq, pr, zi) || walls >= 5;
+        Uncover(v.X, v.Y, v.Z);
+        if (Underground)
         {
-            _caveKey = key;
-            FindCave(pq, pr, zi);
+
+            // The space they're in, worked out again only when they change cell or the world changes.
+            var key = (pq, pr, zi, _world.Edits.Version);
+            if (key != _caveKey)
+            {
+                _caveKey = key;
+                FindCave(pq, pr, zi);
+            }
+            // Nothing to the north of them (further from the camera) is ever cut: what's in the way of
+            // digging on that way has to be plain to see. Only what's level with them or nearer goes.
+            _keepBefore = _solidBefore = Iso.HalfRowOf(pq, pr);
+            foreach (var (q, r, level) in _cave) Add(q, r, level);
+            foreach (var cell in _caveShell) _shell.Add(cell);
+            // And a lens around them as well.
+            Lens(v.X, v.Y, _keepBefore, zi);
+            _keepBefore = int.MinValue;
         }
-        foreach (var (q, r, level) in _cave) Add(q, r, level);
-        foreach (var cell in _caveShell) _shell.Add(cell);
-        // Underground (under a roof, or with ground between them and the camera): a lens around them as well.
-        Underground = Uncover(v.X, v.Y, v.Z) || Roofed(pq, pr, zi);
-        if (Underground) Lens(v.X, v.Y, Iso.HalfRowOf(pq, pr), zi);
         // Out of any cave (a pit, behind a cliff): what's see-through right beside or over them counts too.
         for (int i = -1; i < 6; i++)
             for (int level = zi; level <= zi + 2; level++)
@@ -262,8 +277,18 @@ public sealed class WorldRenderer
         }
     }
 
+    /// <summary>
+    /// Underground: the local player's half row. Ground north of it is drawn whole, its sides
+    /// shown as they are even where a see-through cell stands against them (no black cut).
+    /// </summary>
+    int _solidBefore = int.MinValue;
+
+    /// <summary>While set, cells in half rows before this one (north of the local player) are not made see-through.</summary>
+    int _keepBefore = int.MinValue;
+
     void Add(int q, int r, int level)
     {
+        if (Iso.HalfRowOf(q, r) < _keepBefore) return;
         if (_ghost.Add((q, r, level))) _ghostCols.Add((q, r));
     }
 
@@ -717,6 +742,7 @@ public sealed class WorldRenderer
             int variant = (int)(Hash.Mix(_world.Seed, tx, ty, 5) % Art.TileVariants);
             int genBottom = _world.Gen(tx, ty) is { Ground: true } g ? g.Bottom : int.MinValue;
             const int W = Iso.HexW, WallH = Iso.HexW / 4 + Art.LevelPx;
+            bool north = Iso.HalfRowOf(tx, ty) < _solidBefore;
             // The cell the selection is on: if it's see-through, it shows more solidly while selected.
             int hotLevel = Target is { Pick: { IsWall: false } hp } && hp.Q == tx && hp.R == ty ? hp.Level : int.MinValue;
 
@@ -736,6 +762,13 @@ public sealed class WorldRenderer
                     return !ghost ? 2 : hot || shell && !_shell.Contains((nq, nr, nl)) ? 1 : 0;
                 }
                 int fl = Face(left, lq, lr, level), fm = Face(mid, mq, mr, level), fr = Face(right, rq, rr, level), ft = Face(col, tx, ty, level + 1);
+                if (north)
+                {
+                    // North of the player: the sides facing them show for what they are.
+                    if (fl == 2) fl = 1;
+                    if (fm == 2) fm = 1;
+                    if (fr == 2) fr = 1;
+                }
                 if (shell && !hot && _roofOnly.Contains((tx, ty, level))) fl = fm = fr = 0;
                 if ((fl | fm | fr | ft) == 0) continue;
 
