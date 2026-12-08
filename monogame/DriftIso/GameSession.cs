@@ -632,7 +632,7 @@ public sealed class GameSession : IDisposable
             _states[id] = s;
         }
 
-        Clock.Advance(SimConfig.TickSeconds * (fastTime ? FastTimeScale : 1f));
+        if (!_options.Still) Clock.Advance(SimConfig.TickSeconds * (fastTime ? FastTimeScale : 1f));
         _tick++;
 
         // Dropped items fall, slide to players near them, and get picked up.

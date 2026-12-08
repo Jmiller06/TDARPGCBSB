@@ -514,6 +514,7 @@ public sealed partial class DriftGame : Game
 
     void DrawWorld(IslandWorld world, double time, double dt)
     {
+        if (_options.Still) time = 0;   // test aid: nothing drifts or flickers
         var session = _session!;
         if (_renderer == null)
         {

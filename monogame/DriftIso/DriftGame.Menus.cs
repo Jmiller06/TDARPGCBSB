@@ -218,7 +218,7 @@ public sealed partial class DriftGame
         // A few clouds so the menu isn't a flat panel.
         for (int i = 0; i < 7; i++)
         {
-            float x = (float)((_elapsed * (6 + i) + i * 137) % 760) - 60;
+            float x = (float)(((_options.Still ? 0 : _elapsed) * (6 + i) + i * 137) % 760) - 60;
             _sb.Draw(_art.Cloud, new Vector2(x, 40 + i * 44), null, Color.White * 0.7f, 0, new Vector2(48, 22), 1.5f + (i % 3) * 0.4f, SpriteEffects.None, 0);
         }
         _font.Draw(_sb, $"v{GameVersion.Current}", new Vector2(4, WorldRenderer.ViewH - 11), new Color(40, 60, 90));
