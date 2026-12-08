@@ -14,15 +14,37 @@ public sealed class TerrainCache
     readonly IslandWorld _world;
     readonly Dictionary<(int, int), TileKind[]> _chunks = new();
     readonly Dictionary<(int, int), Tree?[]> _trees = new();
-    readonly Dictionary<(int, int), sbyte[]> _heights = new();
+    readonly Dictionary<(int, int), ColInfo[]> _spans = new();
+
+    /// <summary>
+    /// A column of ground as it is now: its lowest level and one past its
+    /// highest (equal if there's none), and whether anyone has dug or filled it,
+    /// in which case there may be holes in between and each cell has to be asked for.
+    /// </summary>
+    public readonly record struct ColInfo(sbyte Lo, sbyte Hi, bool Edited)
+    {
+        public bool Any => Lo < Hi;
+    }
     readonly List<(int, int)> _evict = new();
 
     public TerrainCache(IslandWorld world) => _world = world;
 
     public int ChunkCount => _chunks.Count;
 
+    int _terrainVersion;
+
+    /// <summary>Someone dug or filled the ground: forget surfaces and heights, they're cheap to ask for again.</summary>
+    void CheckTerrain()
+    {
+        if (_terrainVersion == _world.Edits.TerrainVersion) return;
+        _terrainVersion = _world.Edits.TerrainVersion;
+        _chunks.Clear();
+        _spans.Clear();
+    }
+
     public TileKind Get(int x, int y)
     {
+        CheckTerrain();
         int cx = IslandWorld.FloorDiv(x, N), cy = IslandWorld.FloorDiv(y, N);
         if (!_chunks.TryGetValue((cx, cy), out var chunk))
         {
@@ -37,23 +59,33 @@ public sealed class TerrainCache
 
     public bool IsGround(int x, int y) => Get(x, y) != TileKind.Sky;
 
-    /// <summary>The ground's own height (no blocks), or NoGround for sky.</summary>
-    public int NaturalHeight(int x, int y)
+    public ColInfo Span(int x, int y)
     {
-        if (!IsGround(x, y)) return IslandWorld.NoGround;
+        CheckTerrain();
         int cx = IslandWorld.FloorDiv(x, N), cy = IslandWorld.FloorDiv(y, N);
-        if (!_heights.TryGetValue((cx, cy), out var chunk))
+        if (!_spans.TryGetValue((cx, cy), out var chunk))
         {
-            chunk = new sbyte[N * N];
+            chunk = new ColInfo[N * N];
             for (int ly = 0; ly < N; ly++)
                 for (int lx = 0; lx < N; lx++)
                 {
-                    int h = _world.NaturalHeight(cx * N + lx, cy * N + ly);
-                    chunk[ly * N + lx] = (sbyte)(h == IslandWorld.NoGround ? -1 : h);
+                    var (lo, hi) = _world.GroundSpan(cx * N + lx, cy * N + ly);
+                    chunk[ly * N + lx] = new ColInfo((sbyte)lo, (sbyte)hi, _world.Edits.Cells(cx * N + lx, cy * N + ly) != null);
                 }
-            _heights[(cx, cy)] = chunk;
+            _spans[(cx, cy)] = chunk;
         }
         return chunk[(y - cy * N) * N + (x - cx * N)];
+    }
+
+    /// <summary>Is there ground in this cell? Quick for columns nobody has touched.</summary>
+    public bool GroundAt(ColInfo col, int x, int y, int level) =>
+        level >= col.Lo && level < col.Hi && (!col.Edited || _world.GroundAt(x, y, level));
+
+    /// <summary>The top of the ground as it is now (no blocks), or NoGround for sky.</summary>
+    public int NaturalHeight(int x, int y)
+    {
+        var col = Span(x, y);
+        return col.Any ? col.Hi : IslandWorld.NoGround;
     }
 
     /// <summary>Highest surface in the column, ground or block, or NoGround.</summary>
@@ -61,7 +93,9 @@ public sealed class TerrainCache
     {
         int h = NaturalHeight(x, y);
         var blocks = _world.Edits.BlocksIn(x, y);
-        return blocks.Count > 0 ? Math.Max(h, blocks[blocks.Count - 1].Key + 1) : h;
+        for (int i = blocks.Count - 1; i >= 0; i--)
+            if (blocks[i].Value.IsSolid()) return Math.Max(h, blocks[i].Key + 1);
+        return h;
     }
 
     int _treesVersion = -1;
@@ -93,6 +127,6 @@ public sealed class TerrainCache
         foreach (var key in _trees.Keys)
             if (System.Math.Abs(key.Item1 - ccx) > keep || System.Math.Abs(key.Item2 - ccy) > keep)
                 _evict.Add(key);
-        foreach (var key in _evict) { _chunks.Remove(key); _trees.Remove(key); _heights.Remove(key); }
+        foreach (var key in _evict) { _chunks.Remove(key); _trees.Remove(key); _spans.Remove(key); }
     }
 }

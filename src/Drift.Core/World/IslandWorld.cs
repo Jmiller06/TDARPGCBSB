@@ -30,10 +30,131 @@ public sealed class IslandWorld
     /// <summary>What players have changed (chopped and planted trees), on top of the seed.</summary>
     public WorldEdits Edits { get; } = new();
 
-    public IslandWorld(int seed) => Seed = seed;
+    /// <summary>Items lying in the world. The host owns them; clients hold its latest copy.</summary>
+    public Sim.Drops Drops { get; } = new();
+
+    public IslandWorld(int seed)
+    {
+        Seed = seed;
+        Edits.Natural = NaturalFeature;
+    }
+
+    readonly System.Collections.Generic.Dictionary<(int, int), (int Level, BlockKind Kind)?> _features = new();
+
+    /// <summary>
+    /// What the seed left lying on a hex: loose rocks (a few on grass and dirt,
+    /// a lot on gravel and bare stone) and, far fewer, lumps of stone with
+    /// Incendium in them. Never where a tree grows or on the spawn hex.
+    /// </summary>
+    public (int Level, BlockKind Kind)? NaturalFeature(int x, int y)
+    {
+        if (_features.TryGetValue((x, y), out var known)) return known;
+        if (_features.Count > 400_000) _features.Clear();
+        return _features[(x, y)] = GrowFeature(x, y);
+    }
+
+    /// <summary>Chance of a rock, and of an ore node, on each kind of surface.</summary>
+    public const float RockOnGrass = 0.02f, RockOnStone = 0.30f, NodeOnGrass = 0.004f, NodeOnStone = 0.03f;
+
+    (int Level, BlockKind Kind)? GrowFeature(int x, int y)
+    {
+        var gen = Gen(x, y);
+        if (!gen.Ground || (x, y) == SpawnTile) return null;
+        bool stony = gen.Surface is TileKind.Stone or TileKind.Gravel;
+        float roll = Hash.Unit(Seed, x, y, salt: 60);
+        float node = stony ? NodeOnStone : NodeOnGrass, rock = stony ? RockOnStone : RockOnGrass;
+        if (roll >= node + rock || NaturalTreeAt(x, y) != null) return null;
+        return (gen.Height, roll < node ? BlockKind.IncendiumNode : BlockKind.Rock);
+    }
+
+    /// <summary>Radius of the starting island, in units: several times any other island.</summary>
+    public const float StartRadius = 48f;
+
+    /// <summary>
+    /// The starting island has a block of cells to itself and its neighbours:
+    /// cells -StartBlock to +StartBlock each way. The ordinary scatter of
+    /// islands begins outside it.
+    /// </summary>
+    public const int StartBlock = 2;
+
+    /// <summary>Open sky between the starting island's coast and each neighbour's, in units: near enough to see across.</summary>
+    public const float NeighbourGap = 6f;
 
     /// <summary>The island every new world starts on, centred in cell (0, 0). In units.</summary>
-    public Island StartIsland => new(0, 0, CellSize / 2f, CellSize / 2f, 14f);
+    public Island StartIsland => new(0, 0, CellSize / 2f, CellSize / 2f, StartRadius);
+
+    static bool InStartBlock(int cellX, int cellY) => Math.Abs(cellX) <= StartBlock && Math.Abs(cellY) <= StartBlock;
+
+    Island[]? _neighbours;
+
+    /// <summary>
+    /// One to five islands (the seed says how many) standing just off the
+    /// starting island's coast, each in its own direction, so that there is
+    /// always somewhere to see and to build toward from its edges.
+    /// </summary>
+    public System.Collections.Generic.IReadOnlyList<Island> StartNeighbours => _neighbours ??= PlaceNeighbours();
+
+    Island[] PlaceNeighbours()
+    {
+        var start = StartIsland;
+        int count = 1 + (int)(Hash.Mix(Seed, 0, 0, 90) % 5);
+        // Six directions to choose from, in an order the seed shuffles.
+        var sectors = new int[] { 0, 1, 2, 3, 4, 5 };
+        for (int i = 5; i > 0; i--)
+        {
+            int j = (int)(Hash.Mix(Seed, i, 0, 91) % (uint)(i + 1));
+            (sectors[i], sectors[j]) = (sectors[j], sectors[i]);
+        }
+        var placed = new System.Collections.Generic.List<Island>();
+        for (int i = 0; i < count; i++)
+        {
+            float angle = (sectors[i] + 0.5f + (Hash.Unit(Seed, i, 1, salt: 92) - 0.5f) * 0.6f) * MathF.PI / 3f;
+            float dx = MathF.Cos(angle), dy = MathF.Sin(angle);
+            float radius = Lerp(5f, 11f, Hash.Unit(Seed, i, 2, salt: 93));
+            // Where the starting island's land ends this way.
+            float coast = 0f;
+            for (float t = 0f; t <= start.Radius * MaxReach + 1f; t += 0.25f)
+                if (CoastMargin(start, start.CenterX + dx * t, start.CenterY + dy * t) > 0f) coast = t;
+            // Push the neighbour out until the sky between the two coasts is wide enough, along the line and all round it.
+            for (float d = coast + NeighbourGap; d < coast + NeighbourGap + radius * 3f; d += 0.5f)
+            {
+                var island = new Island(100 + i, 100, start.CenterX + dx * d, start.CenterY + dy * d, radius);
+                float near = float.MaxValue;   // its first land along the line from the starting island
+                for (float t = coast; t <= d; t += 0.25f)
+                    if (CoastMargin(island, start.CenterX + dx * t, start.CenterY + dy * t) > 0f) { near = t; break; }
+                if (near == float.MaxValue || near - coast < NeighbourGap || TooClose(island, start, NeighbourGap * 0.6f)) continue;
+                placed.Add(island);
+                break;
+            }
+        }
+        return placed.ToArray();
+    }
+
+    /// <summary>Does any of this island's land come within <paramref name="gap"/> units of the other's?</summary>
+    bool TooClose(Island island, Island other, float gap)
+    {
+        float reach = island.Radius * MaxReach;
+        for (float y = -reach; y <= reach; y += 1f)
+            for (float x = -reach; x <= reach; x += 1f)
+            {
+                float px = island.CenterX + x, py = island.CenterY + y;
+                if (CoastMargin(island, px, py) <= 0f) continue;
+                for (int a = 0; a < 8; a++)
+                    if (CoastMargin(other, px + MathF.Cos(a * MathF.PI / 4f) * gap, py + MathF.Sin(a * MathF.PI / 4f) * gap) > 0f) return true;
+            }
+        return false;
+    }
+
+    /// <summary>The island whose land covers a point (in units), if any.</summary>
+    Island? IslandAtUnits(float u, float v)
+    {
+        int cx = CellOf(u), cy = CellOf(v);
+        if (!InStartBlock(cx, cy)) return IslandInCell(cx, cy) is { } one && CoastMargin(one, u, v) > 0f ? one : null;
+        if (CoastMargin(StartIsland, u, v) > 0f) return StartIsland;
+        foreach (var n in StartNeighbours)
+            if (CoastMargin(n, u, v) > 0f) return n;
+        return null;
+    }
 
     /// <summary>Hex where players first appear.</summary>
     public (int X, int Y) SpawnTile => Hex.FromPixel(StartIsland.CenterX * UnitSize, StartIsland.CenterY * UnitSize);
@@ -53,6 +174,8 @@ public sealed class IslandWorld
     {
         if (cellX == 0 && cellY == 0)
             return StartIsland;
+        // The rest of the starting island's block holds only it and its neighbours (see StartNeighbours).
+        if (InStartBlock(cellX, cellY)) return null;
 
         if (Hash.Unit(Seed, cellX, cellY, salt: 1) > 0.6f)
             return null;
@@ -82,63 +205,216 @@ public sealed class IslandWorld
     public Island? IslandAtTile(int x, int y)
     {
         var (u, v) = Units(x, y);
-        var island = IslandInCell(CellOf(u), CellOf(v));
-        if (island is null) return null;
-        return IsInside(island.Value, u, v) ? island : null;
+        return IslandAtUnits(u, v);
     }
 
-    public TileKind GetTile(int x, int y)
+    /// <summary>
+    /// What the seed grows in one hex column, before anyone digs: a stack of
+    /// cells from Bottom up to Height - 1. The top cell is the Surface kind,
+    /// then Soil cells of dirt, then stone (with ore here and there), and the
+    /// lowest cell is always Aetherroot.
+    /// </summary>
+    public readonly record struct ColumnGen(bool Ground, sbyte Height, sbyte Bottom, TileKind Surface, byte Soil);
+
+    readonly System.Collections.Generic.Dictionary<(int, int), ColumnGen> _gen = new();
+
+    /// <summary>The generated column at a hex. Remembered, since everything asks for it constantly.</summary>
+    public ColumnGen Gen(int x, int y)
+    {
+        if (_gen.TryGetValue((x, y), out var g)) return g;
+        if (_gen.Count > 400_000) _gen.Clear();
+        return _gen[(x, y)] = Generate(x, y);
+    }
+
+    /// <summary>Thinnest and thickest an island gets, in cells below level 0.</summary>
+    public const int MinDepth = 3, MaxDepth = 12;
+
+    ColumnGen Generate(int x, int y)
     {
         var (u, v) = Units(x, y);
-        var island = IslandInCell(CellOf(u), CellOf(v));
-        if (island is null || !IsInside(island.Value, u, v))
-            return TileKind.Sky;
+        if (IslandAtUnits(u, v) is not { } island) return default;
+        float margin = CoastMargin(island, u, v);
 
+        // What lies on top.
         float n = ValueNoise.Fbm(Seed + 7, u / 6f, v / 6f);
-        if (n > 0.74f) return TileKind.Stone;
-        if (n > 0.67f) return TileKind.Dirt;
-        if (n < 0.33f) return TileKind.GrassDark;
-        if (Hash.Unit(Seed, x, y, salt: 9) < 0.05f) return TileKind.Flowers;
-        return TileKind.Grass;
+        TileKind surface;
+        if (n > 0.74f) surface = TileKind.Stone;
+        else if (n > 0.67f) surface = TileKind.Dirt;
+        else if (ValueNoise.Fbm(Seed + 13, u / 3f, v / 3f, 2) > 0.76f) surface = TileKind.Gravel;
+        else if (n < 0.33f) surface = TileKind.GrassDark;
+        else if (Hash.Unit(Seed, x, y, salt: 9) < 0.05f) surface = TileKind.Flowers;
+        else surface = TileKind.Grass;
+
+        // Gentle plateaus of 0, 1 or 2, flat around the spawn point.
+        int height = 0;
+        var (sx, sy) = SpawnTile;
+        int fromSpawn = Hex.Distance(x, y, sx, sy);
+        if (fromSpawn > SpawnClearing + 1)
+        {
+            float hn = ValueNoise.Fbm(Seed + 55, u / 7f, v / 7f, 2);
+            int h = hn > 0.66f ? 2 : hn > 0.55f ? 1 : 0;
+            // Ease up out of the flat spawn area rather than jumping straight to 2.
+            height = Math.Min(h, fromSpawn - SpawnClearing - 1);
+        }
+
+        // Islands are thin at the coast and deep in the middle, deeper the bigger they are, and never even.
+        float rough = ValueNoise.Fbm(Seed + 77, u / 3f, v / 3f, 2) * 2.5f;
+        int depth = Math.Clamp(MinDepth + (int)(margin * island.Radius * 0.6f + rough), MinDepth, MaxDepth);
+
+        int soil = surface == TileKind.Stone ? 0 : 2 + (int)(Hash.Mix(Seed, x, y, 40) & 1);
+        return new ColumnGen(true, (sbyte)height, (sbyte)-depth, surface, (byte)soil);
     }
 
-    public bool IsGround(int x, int y) => GetTile(x, y).IsGround();
+    /// <summary>The kind of cell the seed grows at a level of a column (Sky outside it).</summary>
+    public TileKind GeneratedCell(int x, int y, int level)
+    {
+        var g = Gen(x, y);
+        if (!g.Ground || level < g.Bottom || level >= g.Height) return TileKind.Sky;
+        if (level == g.Bottom) return TileKind.Aetherroot;
+        if (level == g.Height - 1) return g.Surface;
+        if (level >= g.Height - 1 - g.Soil) return TileKind.Dirt;
+        float ore = Hash.Unit(Seed, x, y, salt: 300 + level);
+        if (ore < 0.035f) return TileKind.IncendiumOre;
+        if (ore < 0.10f) return TileKind.FeroOre;
+        return TileKind.Stone;
+    }
+
+    /// <summary>The kind of ground in a cell as it is now, after digging and filling. Sky if there's none.</summary>
+    public TileKind CellKind(int x, int y, int level)
+    {
+        var c = Edits.Cells(x, y);
+        if (c != null && c.TryGetValue(level, out var kind)) return kind;
+        return GeneratedCell(x, y, level);
+    }
+
+    /// <summary>
+    /// The levels a column's ground lies between as it is now: its lowest
+    /// cell, and one past its highest. There can be holes in between. Lo equals
+    /// Hi where there is no ground at all.
+    /// </summary>
+    public (int Lo, int Hi) GroundSpan(int x, int y)
+    {
+        var g = Gen(x, y);
+        var c = Edits.Cells(x, y);
+        if (c == null) return g.Ground ? (g.Bottom, g.Height) : (0, 0);
+        int lo = g.Ground ? g.Bottom : int.MaxValue, hi = g.Ground ? g.Height : int.MinValue;
+        if (c.Count > 0) { lo = Math.Min(lo, c.Keys[0]); hi = Math.Max(hi, c.Keys[c.Count - 1] + 1); }
+        while (hi > lo && CellKind(x, y, hi - 1) == TileKind.Sky) hi--;
+        while (lo < hi && CellKind(x, y, lo) == TileKind.Sky) lo++;
+        return lo < hi ? (lo, hi) : (0, 0);
+    }
+
+    /// <summary>The surface of a hex as it is now: the kind of its top cell of ground, or Sky.</summary>
+    public TileKind GetTile(int x, int y)
+    {
+        int top = NaturalHeight(x, y);
+        return top == NoGround ? TileKind.Sky : CellKind(x, y, top - 1);
+    }
+
+    /// <summary>Whether a hex is part of an island (it always keeps at least its Aetherroot).</summary>
+    public bool IsGround(int x, int y) => Gen(x, y).Ground;
 
     /// <summary>Marks a column with no ground at all (open sky).</summary>
     public const int NoGround = -1000;
 
-    /// <summary>Blocks can go from MinLevel (a little below the islands' surface, for bridges) up to MaxLevel - 1.</summary>
-    public const int MinLevel = -3, MaxLevel = 16;
+    /// <summary>Blocks can go from MinLevel (below the deepest island, so you can build in tunnels and under overhangs) up to MaxLevel - 1.</summary>
+    public const int MinLevel = -(MaxDepth + 4), MaxLevel = 16;
 
     /// <summary>Levels above its ground that a tree takes up: no blocks go there.</summary>
     public const int TreeSpan = 6;
 
     /// <summary>
-    /// The ground's own height on a hex, in levels (blocks): gentle plateaus of
-    /// 0, 1 or 2. The area around the spawn point is kept flat at 0.
+    /// The height of the ground on a hex as it is now, in levels (blocks): what
+    /// the seed grew (plateaus of 0, 1 or 2), less what was dug off, plus what
+    /// was put back on. Placed blocks such as logs don't count.
     /// </summary>
     public int NaturalHeight(int x, int y)
     {
-        if (!IsGround(x, y)) return NoGround;
-        var (sx, sy) = SpawnTile;
-        int fromSpawn = Hex.Distance(x, y, sx, sy);
-        if (fromSpawn <= SpawnClearing + 1) return 0;
-        var (u, v) = Units(x, y);
-        float n = ValueNoise.Fbm(Seed + 55, u / 7f, v / 7f, 2);
-        int h = n > 0.66f ? 2 : n > 0.55f ? 1 : 0;
-        // Ease up out of the flat spawn area rather than jumping straight to 2.
-        return Math.Min(h, fromSpawn - SpawnClearing - 1);
+        var (lo, hi) = GroundSpan(x, y);
+        return lo == hi ? NoGround : hi;
+    }
+
+    /// <summary>The level of a column's lowest cell of ground (its Aetherroot, on an island), or NoGround.</summary>
+    public int GroundBottom(int x, int y)
+    {
+        var (lo, hi) = GroundSpan(x, y);
+        return lo == hi ? NoGround : lo;
+    }
+
+    /// <summary>Is there ground in the cell (x, y, level)?</summary>
+    public bool GroundAt(int x, int y, int level) => CellKind(x, y, level) != TileKind.Sky;
+
+    /// <summary>
+    /// Is the cell (x, y, level) solid? Ground fills its own cells (there can be
+    /// hollows dug under it); placed blocks fill their own level.
+    /// </summary>
+    public bool IsSolid(int x, int y, int level) => GroundAt(x, y, level) || Edits.BlockAt(x, y, level).IsSolid();
+
+    /// <summary>World pixels that count as one level of height when measuring a line through the air.</summary>
+    const float LevelSpan = 15f;
+
+    /// <summary>
+    /// Is the straight line between two points (world pixels, heights in levels)
+    /// free of ground? Logs and beams are thin posts and don't count.
+    /// </summary>
+    public bool ClearLine(float x0, float y0, float z0, float x1, float y1, float z1)
+    {
+        float dx = x1 - x0, dy = y1 - y0, dz = (z1 - z0) * LevelSpan;
+        int steps = (int)MathF.Ceiling(MathF.Sqrt(dx * dx + dy * dy + dz * dz) / 2f);
+        for (int i = 1; i < steps; i++)
+        {
+            float t = i / (float)steps;
+            var (q, r) = Hex.FromPixel(x0 + dx * t, y0 + dy * t);
+            if (GroundAt(q, r, (int)MathF.Floor(z0 + (z1 - z0) * t))) return false;
+        }
+        return true;
     }
 
     /// <summary>
-    /// Is the cell (x, y, level) solid? Natural ground fills every level below
-    /// its height; placed blocks fill their own level.
+    /// Can an eye at this point see the cell: is there a clear line to just
+    /// outside any of its eight faces (six sides, top, bottom) that is open?
     /// </summary>
-    public bool IsSolid(int x, int y, int level)
+    public bool CanSeeCell(float ex, float ey, float ez, int q, int r, int level)
     {
-        int h = NaturalHeight(x, y);
-        if (h != NoGround && level < h) return true;
-        return Edits.BlockAt(x, y, level) != BlockKind.None;
+        var (cx, cy) = Hex.Center(q, r);
+        if (!GroundAt(q, r, level + 1) && ClearLine(ex, ey, ez, cx, cy, level + 1.1f)) return true;
+        if (!GroundAt(q, r, level - 1) && ClearLine(ex, ey, ez, cx, cy, level - 0.1f)) return true;
+        foreach (var (dq, dr) in Hex.Neighbors)
+        {
+            if (GroundAt(q + dq, r + dr, level)) continue;
+            var (nx, ny) = Hex.Center(dq, dr);
+            const float Out = 0.5f + 1.5f / Hex.Width;   // just past the shared side
+            if (ClearLine(ex, ey, ez, cx + nx * Out, cy + ny * Out, level + 0.5f)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>The top of the highest cell of ground in a column that is no higher than <paramref name="limit"/>, or NoGround.</summary>
+    int GroundFloor(int q, int r, float limit)
+    {
+        var g = Gen(q, r);
+        if (Edits.Cells(q, r) == null)
+        {
+            if (!g.Ground) return NoGround;
+            if (g.Height <= limit) return g.Height;
+            int inside = (int)MathF.Floor(limit);
+            return inside > g.Bottom ? inside : NoGround;
+        }
+        var (lo, hi) = GroundSpan(q, r);
+        for (int h = Math.Min((int)MathF.Floor(limit), hi); h > lo; h--)
+            if (GroundAt(q, r, h - 1)) return h;
+        return NoGround;
+    }
+
+    /// <summary>Is there ground in a column anywhere between two heights?</summary>
+    bool GroundBetween(int q, int r, float from, float to)
+    {
+        var g = Gen(q, r);
+        if (Edits.Cells(q, r) == null) return g.Ground && g.Height > from && g.Bottom < to - 0.001f;
+        var (lo, hi) = GroundSpan(q, r);
+        for (int level = Math.Max(lo, (int)MathF.Floor(from)); level < hi && level < to - 0.001f; level++)
+            if (level + 1 > from && GroundAt(q, r, level)) return true;
+        return false;
     }
 
     /// <summary>Highest standing surface in a hex column (ground or the top of its highest block). NoGround if none.</summary>
@@ -146,7 +422,8 @@ public sealed class IslandWorld
     {
         int h = NaturalHeight(x, y);
         var blocks = Edits.BlocksIn(x, y);
-        if (blocks.Count > 0) h = Math.Max(h, blocks[blocks.Count - 1].Key + 1);
+        for (int i = blocks.Count - 1; i >= 0; i--)
+            if (blocks[i].Value.IsSolid()) { h = Math.Max(h, blocks[i].Key + 1); break; }
         return h;
     }
 
@@ -177,17 +454,16 @@ public sealed class IslandWorld
     public int FloorBelowAtPixel(float px, float py, float z, float stepUp = 0f)
     {
         var (q, r) = Hex.FromPixel(px, py);
-        int best = NoGround;
-        int h = NaturalHeight(q, r);
-        if (h != NoGround && h <= z + stepUp + 0.001f) best = h;
+        int best = GroundFloor(q, r, z + stepUp + 0.001f);
         for (int i = -1; i < 6; i++)
         {
             int bq = q, br = r;
             if (i >= 0) { bq += Hex.Neighbors[i].Dq; br += Hex.Neighbors[i].Dr; }
             var blocks = Edits.BlocksIn(bq, br);
             if (blocks.Count == 0 || DistToCenter(px, py, bq, br) > BlockTopReach) continue;
-            foreach (var (level, _) in blocks)
-                if (level + 1 <= z + stepUp + 0.001f && level + 1 > best) best = level + 1;
+            // Only a top with nothing standing on it is a floor: the middle of a stack isn't a step.
+            foreach (var (level, kind) in blocks)
+                if (kind.IsSolid() && level + 1 <= z + stepUp + 0.001f && level + 1 > best && !IsSolid(bq, br, level + 1)) best = level + 1;
         }
         return best;
     }
@@ -201,16 +477,15 @@ public sealed class IslandWorld
     public bool BodyBlockedAtPixel(float px, float py, float z, float radius, float height, float stepUp)
     {
         var (q, r) = Hex.FromPixel(px, py);
-        int h = NaturalHeight(q, r);
-        if (h != NoGround && h > z + stepUp) return true;
+        if (GroundBetween(q, r, z + stepUp, z + height)) return true;
         for (int i = -1; i < 6; i++)
         {
             int bq = q, br = r;
             if (i >= 0) { bq += Hex.Neighbors[i].Dq; br += Hex.Neighbors[i].Dr; }
             var blocks = Edits.BlocksIn(bq, br);
             if (blocks.Count == 0 || DistToCenter(px, py, bq, br) >= BlockRadius + radius) continue;
-            foreach (var (level, _) in blocks)
-                if (level + 1 > z + stepUp && level < z + height - 0.001f) return true;
+            foreach (var (level, kind) in blocks)
+                if (kind.IsSolid() && level + 1 > z + stepUp && level < z + height - 0.001f) return true;
         }
         return false;
     }
@@ -219,15 +494,67 @@ public sealed class IslandWorld
     public bool SolidOverAtPixel(float px, float py, int level, float radius)
     {
         var (q, r) = Hex.FromPixel(px, py);
-        int h = NaturalHeight(q, r);
-        if (h != NoGround && level < h) return true;
+        if (GroundAt(q, r, level)) return true;
         for (int i = -1; i < 6; i++)
         {
             int bq = q, br = r;
             if (i >= 0) { bq += Hex.Neighbors[i].Dq; br += Hex.Neighbors[i].Dr; }
-            if (Edits.BlockAt(bq, br, level) != BlockKind.None && DistToCenter(px, py, bq, br) < BlockRadius + radius) return true;
+            if (Edits.BlockAt(bq, br, level).IsSolid() && DistToCenter(px, py, bq, br) < BlockRadius + radius) return true;
         }
         return false;
+    }
+
+    /// <summary>Half a wall's thickness, in world pixels.</summary>
+    public const float WallHalfWidth = 1.5f;
+
+    /// <summary>
+    /// How close a point is to the nearest wall section standing anywhere
+    /// between height z and z + height (levels). float.MaxValue if none is near.
+    /// </summary>
+    public float WallDistance(float px, float py, float z, float height) => WallDistance(px, py, z, height, out _, out _);
+
+    /// <summary>The same, and which way the nearest section runs (a unit vector along it).</summary>
+    public float WallDistance(float px, float py, float z, float height, out float alongX, out float alongY)
+    {
+        alongX = alongY = 0f;
+        if (Edits.WallCount == 0) return float.MaxValue;
+        var (q, r) = Hex.FromPixel(px, py);
+        float best = float.MaxValue;
+        for (int i = -1; i < 6; i++)
+        {
+            int hq = q, hr = r;
+            if (i >= 0) { hq += Hex.Neighbors[i].Dq; hr += Hex.Neighbors[i].Dr; }
+            var walls = Edits.WallsFrom(hq, hr);
+            if (walls.Count == 0) continue;
+            var (ax, ay) = Hex.Center(hq, hr);
+            foreach (var (dir, level) in walls)
+            {
+                if (level + 1 <= z + 0.01f || level >= z + height - 0.001f) continue;
+                var (bx, by) = Hex.Center(hq + Hex.Neighbors[dir].Dq, hr + Hex.Neighbors[dir].Dr);
+                float dx = bx - ax, dy = by - ay;
+                float t = Math.Clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy), 0f, 1f);
+                float ex = px - (ax + dx * t), ey = py - (ay + dy * t);
+                float dist = MathF.Sqrt(ex * ex + ey * ey);
+                if (dist >= best) continue;
+                best = dist;
+                float len = MathF.Sqrt(dx * dx + dy * dy);
+                alongX = dx / len; alongY = dy / len;
+            }
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// Does a wall stop a body moving from one point to another at height z? It
+    /// does if the move ends touching a wall and closer to it than it began, so
+    /// you can always back away from one (or out of one built through you).
+    /// Walls are too thin to step up onto: go round, or jump over.
+    /// </summary>
+    public bool WallBlocksMove(float fromX, float fromY, float toX, float toY, float z, float radius, float height)
+    {
+        float to = WallDistance(toX, toY, z, height);
+        if (to >= WallHalfWidth + radius) return false;
+        return to < WallDistance(fromX, fromY, z, height) - 0.001f;
     }
 
     public static float DistToCenter(float px, float py, int q, int r)
@@ -273,20 +600,20 @@ public sealed class IslandWorld
     /// <summary>True for grass tiles away from the island's edge: where oaks can grow.</summary>
     public bool IsFertile(int x, int y)
     {
-        var kind = GetTile(x, y);
-        if (kind is not (TileKind.Grass or TileKind.GrassDark or TileKind.Flowers)) return false;
+        if (!GetTile(x, y).IsGrass()) return false;
         foreach (var (dq, dr) in Hex.Neighbors)
             if (!IsGround(x + dq, y + dr)) return false;
         return true;
     }
 
     /// <summary>An acorn can go here: fertile, no blocks where the tree would grow, and no tree or sapling already.</summary>
-    public bool CanPlantAt(int x, int y) => IsFertile(x, y) && !BlocksInTreeSpace(x, y) && TreeAt(x, y) == null && !Edits.HasSapling(x, y);
+    public bool CanPlantAt(int x, int y) => IsFertile(x, y) && !BlocksInTreeSpace(x, y) && TreeAt(x, y) == null && !Edits.HasSapling(x, y)
+        && Edits.BlockAt(x, y, NaturalHeight(x, y)) == BlockKind.None;
 
     Tree? NaturalTreeAt(int x, int y)
     {
-        var kind = GetTile(x, y);
-        if (kind is not (TileKind.Grass or TileKind.GrassDark or TileKind.Flowers)) return null;
+        // Decided by what the seed grew, not by what's there now, so digging nearby never conjures a tree.
+        if (!Gen(x, y).Surface.IsGrass()) return null;
 
         var (sx, sy) = SpawnTile;
         if (Hex.Distance(x, y, sx, sy) <= SpawnClearing) return null;
@@ -348,22 +675,24 @@ public sealed class IslandWorld
         return MathF.Sqrt(dx * dx + dy * dy) / CellSize;
     }
 
-    /// <summary>Whether a point (in units) is on the island.</summary>
-    bool IsInside(Island island, float x, float y)
+    /// <summary>
+    /// How far inside the island's coast a point (in units) is, in radii:
+    /// above 0 on land, growing toward the middle; 0 or less over open sky.
+    /// </summary>
+    float CoastMargin(Island island, float x, float y)
     {
         float dx = MathF.Abs(x - island.CenterX);
         float dy = MathF.Abs(y - island.CenterY);
-        // Hexagonal distance (pointy-top, corners at one radius) so islands are
-        // hex-shaped, like everything else the world grows.
-        float d = MathF.Max(dx, 0.5f * dx + 0.8660254f * dy) / (0.8660254f * island.Radius);
-        if (d < 0.5f) return true;      // solid core, never holes in the middle
-        if (d > MaxReach) return false;
+        // Hexagonal distance (flat-top like the grid, corners at one radius) so
+        // islands are hex-shaped, like everything else the world grows.
+        float d = MathF.Max(dy, 0.5f * dy + 0.8660254f * dx) / (0.8660254f * island.Radius);
+        if (d > MaxReach) return 0f;
         // Ragged coastline: noise at a scale tied to the island, so small
         // islands get chunky outlines and big ones get bays and headlands.
+        // The coast sits between 0.55 and MaxReach (1.15) radii, so the core is always solid.
         float scale = MathF.Max(3f, island.Radius * 0.45f);
         float wobble = ValueNoise.Fbm(Seed + 31 + island.CellX * 7 + island.CellY * 13, x / scale, y / scale, 2);
-        // Threshold ranges from 0.55 to MaxReach (1.15) radii.
-        return d < 0.85f + EdgeWobble * (wobble - 0.5f) * 2f;
+        return 0.85f + EdgeWobble * (wobble - 0.5f) * 2f - d;
     }
 
     public static int FloorDiv(int a, int b) => a >= 0 ? a / b : -((-a + b - 1) / b);

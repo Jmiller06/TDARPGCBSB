@@ -34,11 +34,13 @@ public class IsoTests
     }
 
     [Fact]
-    public void NeighbourRowsAreHalfAHexAcrossAndOneRowDown()
+    public void NeighbourColumnsAreThreeQuartersOfAHexAcrossAndHalfAHexDown()
     {
-        Assert.Equal(new Vector2(Iso.HexW / 2, Iso.RowH), Iso.HexCenter(0, 1));
-        Assert.Equal(new Vector2(-Iso.HexW / 2, Iso.RowH), Iso.HexCenter(-1, 1));
-        Assert.Equal(new Vector2(Iso.HexW, 0), Iso.HexCenter(1, 0));
+        Assert.Equal(new Vector2(0, Iso.HexH), Iso.HexCenter(0, 1));
+        Assert.Equal(new Vector2(Iso.ColW, Iso.HexH / 2), Iso.HexCenter(1, 0));
+        Assert.Equal(new Vector2(-Iso.ColW, Iso.HexH / 2), Iso.HexCenter(-1, 1));
+        Assert.Equal(1, Iso.HalfRowOf(1, 0));
+        Assert.Equal(2, Iso.HalfRowOf(0, 1));
     }
 
     [Fact]

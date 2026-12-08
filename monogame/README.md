@@ -1,7 +1,7 @@
 # Driftlanders, hex prototype (MonoGame)
 
 The Milestone 0 prototype: MonoGame 3.8 (DesktopGL), a 3/4 view of a hex
-grid (pointy-top hexes, 32x20 on screen), plain C# and plain `dotnet run`. Game rules (world generation,
+grid (flat-top hexes, 32x16 on screen), plain C# and plain `dotnet run`. Game rules (world generation,
 movement, falling, day/night, snapshots, client prediction) live in the
 engine-free `src/Drift.Core` project; this folder only draws, reads input and
 does networking.
@@ -55,7 +55,7 @@ What's in it:
   down (light is overhead), fainter the bigger the drop.
 - **Height shading.** Each level down is drawn 10% darker (full brightness
   from 2 levels up), so plateaus and stacks read apart.
-- **Simple Axe.** Everyone starts with one. Use it facing a tree (E or
+- **Worn Hatchet.** Everyone starts with one (shovels and pickaxes are crafted from a stick and 5 rocks). Use it facing a tree (E or
   left click) to chop: small oaks take 3 hits, medium 4, tall 5. A felled oak
   gives 2, 3 or 5 Oak Logs by height, plus one Oak Acorn.
 - **Oak Acorn.** Use it on open inland grass to plant a sapling; one in-game
@@ -108,10 +108,14 @@ dotnet run --no-build -- --join=127.0.0.1
 
 ### Play with friends
 
-- Same house or LAN: you host; they type your PC's local IP into the menu's
-  address line (run `ipconfig` and look for *IPv4 Address*) and click **Join**.
-- Over the internet: forward **UDP port 7777** on your router to your PC, and
-  friends join with your public IP.
+- Same house or LAN: you host; they click **Join by IP** (F3) and type or
+  paste (Ctrl+V) your PC's local IP into the box (run `ipconfig` and look for
+  *IPv4 Address*), then click **Join**.
+- Over the internet: when you host, the game asks your router to open
+  **UDP port 7777** by itself (UPnP). The Esc menu says whether that worked and
+  shows the address to give your friends, with a **Copy my IP** button. If it
+  says the port could not be opened, forward UDP 7777 to your PC on the router
+  by hand. `--no-upnp` turns the automatic try off.
 - The first time you host, Windows Firewall asks whether `DriftIso` may use the
   network: allow it on private networks.
 - To hand friends a build: `dotnet publish -c Release -r win-x64 --self-contained`
@@ -207,7 +211,7 @@ Things worth knowing:
 - **Placeholder art** is generated in `Art.cs`. Trees can already be replaced
   without code: drop `oak_small.png`, `oak_medium.png`, `oak_tall.png` into
   `DriftIso/art/` (see the README there). For other art, load PNGs the same
-  way in `Art.cs` and keep the sizes: tile tops are 32x20 pointy-top hexes,
-  cliff faces 16 px wide, the player 16x24 with feet at the bottom centre.
+  way in `Art.cs` and keep the sizes: tile tops are 32x16 flat-top hexes,
+  a level of side faces 32x20 (south-west 8 px, south 16, south-east 8), the player 16x24 with feet at the bottom centre.
 
 Run all tests from the `monogame` folder with `dotnet test`.

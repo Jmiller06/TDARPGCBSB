@@ -3,35 +3,120 @@ using Drift.Core.World;
 
 namespace Drift.Core.Items;
 
-/// <summary>Every kind of item. Values are sent over the network: only append.</summary>
+/// <summary>Every kind of item. Values are saved and sent over the network: only append.</summary>
 public enum ItemId : byte
 {
     None = 0,
     SimpleAxe = 1,
     OakLog = 2,
     OakAcorn = 3,
+    OakBeam = 4,
+    SimpleShovel = 5,
+    SimplePickaxe = 6,
+    DirtBlock = 7,
+    GrassBlock = 8,
+    Gravel = 9,
+    StoneBlock = 10,
+    Incendium = 11,
+    Fero = 12,
+    OakPlanks = 13,
+    Stick = 14,
+    Torch = 15,
+    FeroAxe = 16,
+    FeroShovel = 17,
+    FeroPickaxe = 18,
+    OakWall = 19,
+    Rock = 20,
 }
 
 /// <summary>Inventory filter groups.</summary>
 public enum ItemCategory : byte { Tool, Material, Seed }
 
+/// <summary>
+/// Broad kinds an item belongs to, on top of its category. An item can have
+/// several. Placeable: it can be put down in the world (a block, or a seed in the ground).
+/// </summary>
+[System.Flags]
+public enum ItemSupertype : byte { None = 0, Placeable = 1 }
+
+/// <summary>What a tool works on: an axe on trees and wooden blocks, a shovel on soil, a pickaxe on rock.</summary>
+public enum ToolKind : byte { None = 0, Axe, Shovel, Pickaxe }
+
 /// <param name="Places">The block this item puts down when used on a hex, or None.</param>
-public sealed record ItemDef(ItemId Id, string Name, ItemCategory Category, string Description, BlockKind Places = BlockKind.None);
+/// <param name="Fills">The kind of ground this item puts back on top of the ground, or Sky for none.</param>
+/// <param name="Tool">What kind of tool it is, if any.</param>
+/// <param name="Speed">How fast a tool works: 1.2 swings 20% more often than 1.</param>
+public sealed record ItemDef(ItemId Id, string Name, ItemCategory Category, string Description, BlockKind Places = BlockKind.None,
+    ItemSupertype Supertypes = ItemSupertype.None, TileKind Fills = TileKind.Sky, ToolKind Tool = ToolKind.None, float Speed = 1f)
+{
+    public bool IsPlaceable => (Supertypes & ItemSupertype.Placeable) != 0;
+}
 
 /// <summary>The item catalogue. Add new items here.</summary>
 public static class ItemCatalog
 {
-    static readonly Dictionary<ItemId, ItemDef> Defs = new()
+    /// <summary>How much faster Fero tools work than simple ones.</summary>
+    public const float FeroSpeed = 1.2f;
+
+    const ItemSupertype P = ItemSupertype.Placeable;
+    const ItemCategory Tool = ItemCategory.Tool, Material = ItemCategory.Material;
+
+    static readonly Dictionary<ItemId, ItemDef> Defs = Build(
+        new(ItemId.SimpleAxe, "Worn Hatchet", Tool, "Chops down trees, and takes placed wood back.", Tool: ToolKind.Axe),
+        new(ItemId.SimpleShovel, "Simple Shovel", Tool, "Digs up grass, dirt and gravel.", Tool: ToolKind.Shovel),
+        new(ItemId.SimplePickaxe, "Simple Pickaxe", Tool, "Breaks stone, and the ore in it.", Tool: ToolKind.Pickaxe),
+        new(ItemId.FeroAxe, "Fero Hatchet", Tool, "A hatchet with a Fero head. Chops 20% faster.", Tool: ToolKind.Axe, Speed: FeroSpeed),
+        new(ItemId.FeroShovel, "Fero Shovel", Tool, "A shovel with a Fero blade. Digs 20% faster.", Tool: ToolKind.Shovel, Speed: FeroSpeed),
+        new(ItemId.FeroPickaxe, "Fero Pickaxe", Tool, "A pickaxe with a Fero head. Breaks stone 20% faster.", Tool: ToolKind.Pickaxe, Speed: FeroSpeed),
+        new(ItemId.OakLog, "Oak Log", Material, "Sturdy wood from an oak. Place it as a block to build up.", BlockKind.OakLog, P),
+        new(ItemId.OakBeam, "Oak Beam", Material, "A log cut square, with smooth planed faces. Place it as a block to build with.", BlockKind.OakBeam, P),
+        new(ItemId.OakPlanks, "Oak Planks", Material, "Boards sawn from an oak beam."),
+        new(ItemId.OakWall, "Oak Wall", Material, "A plank wall. Pick a tile, then a second one in line with it, to run a wall between them.", Supertypes: P),
+        new(ItemId.Stick, "Stick", Material, "A straight bit of branch. Handy for handles and torches."),
+        new(ItemId.Torch, "Torch", Material, "Burns with Incendium. Place it to light the dark.", BlockKind.Torch, P),
+        new(ItemId.GrassBlock, "Grass Block", Material, "A sod of earth with grass on top. Put it back on the ground.", Supertypes: P, Fills: TileKind.Grass),
+        new(ItemId.DirtBlock, "Dirt Block", Material, "A block of earth. Put it back on the ground.", Supertypes: P, Fills: TileKind.Dirt),
+        new(ItemId.Gravel, "Gravel", Material, "Loose stones. Put it back on the ground.", Supertypes: P, Fills: TileKind.Gravel),
+        new(ItemId.StoneBlock, "Stone Block", Material, "A block of solid stone. Put it back on the ground.", Supertypes: P, Fills: TileKind.Stone),
+        new(ItemId.Rock, "Rock", Material, "A loose stone. Good for simple tools; set it down anywhere flat.", BlockKind.Rock, P),
+        new(ItemId.Incendium, "Incendium", Material, "A chunk of fiery orange ore. It glows in the dark."),
+        new(ItemId.Fero, "Fero", Material, "A chunk of rusty iron ore. Makes tools work faster."),
+        new(ItemId.OakAcorn, "Oak Acorn", ItemCategory.Seed, "Plant on grass. Grows into an oak in a day.", Supertypes: P));
+
+    static Dictionary<ItemId, ItemDef> Build(params ItemDef[] defs)
     {
-        [ItemId.SimpleAxe] = new(ItemId.SimpleAxe, "Simple Axe", ItemCategory.Tool, "Chops down trees, and takes placed logs back."),
-        [ItemId.OakLog] = new(ItemId.OakLog, "Oak Log", ItemCategory.Material, "Sturdy wood from an oak. Place it as a block to build up.", BlockKind.OakLog),
-        [ItemId.OakAcorn] = new(ItemId.OakAcorn, "Oak Acorn", ItemCategory.Seed, "Plant on grass. Grows into an oak in a day."),
-    };
+        var d = new Dictionary<ItemId, ItemDef>();
+        foreach (var def in defs) d[def.Id] = def;
+        return d;
+    }
 
     public static ItemDef Get(ItemId id) => Defs[id];
 
+    /// <summary>The tool kind of an item (None for anything that isn't a tool, or isn't an item).</summary>
+    public static ToolKind ToolOf(ItemId id) => Defs.TryGetValue(id, out var d) ? d.Tool : ToolKind.None;
+
     /// <summary>The item you get back when a block is taken off.</summary>
-    public static ItemId ItemFor(BlockKind block) => block switch { BlockKind.OakLog => ItemId.OakLog, _ => ItemId.None };
+    public static ItemId ItemFor(BlockKind block) => block switch
+    {
+        BlockKind.OakLog => ItemId.OakLog, BlockKind.OakBeam => ItemId.OakBeam, BlockKind.Rock => ItemId.Rock, _ => block.IsTorch() ? ItemId.Torch : ItemId.None,
+    };
+
+    /// <summary>The block you get when a cell of ground is dug out. Ore gives stone (the chunks come on top).</summary>
+    public static ItemId ItemFor(TileKind ground) => ground switch
+    {
+        TileKind.Grass or TileKind.GrassDark or TileKind.Flowers => ItemId.GrassBlock,
+        TileKind.Dirt => ItemId.DirtBlock,
+        TileKind.Gravel => ItemId.Gravel,
+        TileKind.Stone or TileKind.IncendiumOre or TileKind.FeroOre => ItemId.StoneBlock,
+        _ => ItemId.None,
+    };
+
+    /// <summary>The ore chunks a cell of ground gives on top of its block, or None.</summary>
+    public static ItemId OreIn(TileKind ground) => ground switch
+    {
+        TileKind.IncendiumOre => ItemId.Incendium, TileKind.FeroOre => ItemId.Fero, _ => ItemId.None,
+    };
+
     public static bool Exists(ItemId id) => Defs.ContainsKey(id);
     public static IEnumerable<ItemDef> All => Defs.Values;
 }

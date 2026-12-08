@@ -15,7 +15,7 @@ namespace Drift.Iso;
 /// Everything is drawn into a 640x360 render target and scaled up to the
 /// window, so pixels stay crisp at any window size.
 /// </summary>
-public sealed class DriftGame : Game
+public sealed partial class DriftGame : Game
 {
     readonly GraphicsDeviceManager _graphics;
     readonly LaunchOptions _options;
@@ -36,7 +36,6 @@ public sealed class DriftGame : Game
     double _elapsed, _logTimer;
     KeyboardState _prevKeys;
     MouseState _prevMouse;
-    Rectangle _soloButton, _hostButton, _joinButton;
 
     static readonly BlendState Multiply = new()
     {
@@ -77,32 +76,21 @@ public sealed class DriftGame : Game
 
         if (_options.AutoStart)
         {
-            if (_options.Solo) StartSolo();
-            else if (_options.Host) StartHost();
+            if (_options.Solo || _options.Host) StartWorld(_options.Host, _options.Load);
             else { _address = _options.JoinAddress!; StartJoin(); }
+            if (_session != null) { _menuOpen = _options.Menu; if (_options.Options) OpenOptions(); }
+        }
+        else
+        {
+            if (_options.Screen == "choose") ChooseWorld(false);
+            if (_options.Screen == "join") OpenJoin();
+            if (_options.Options) OpenOptions();
         }
     }
 
     // ---------------------------------------------------------------- menu
 
-    void OnTextInput(object? sender, TextInputEventArgs e)
-    {
-        if (_session != null) return;
-        if (e.Key == Keys.Back) { if (_address.Length > 0) _address = _address[..^1]; return; }
-        char c = e.Character;
-        if (_address.Length < 40 && (char.IsLetterOrDigit(c) || c is '.' or '-' or ':'))
-            _address += c;
-    }
-
     int NewSeed() => _options.Seed ?? Random.Shared.Next(1, int.MaxValue);
-
-    void StartSolo() => Begin(GameSession.Solo(_options, NewSeed()), null);
-
-    void StartHost()
-    {
-        var (session, error) = GameSession.Host(_options, _options.Port, NewSeed());
-        Begin(session, error);
-    }
 
     void StartJoin()
     {
@@ -110,7 +98,7 @@ public sealed class DriftGame : Game
         int port = _options.Port;
         int colon = addr.LastIndexOf(':');
         if (colon > 0 && int.TryParse(addr[(colon + 1)..], out var p)) { port = p; addr = addr[..colon]; }
-        var (session, error) = GameSession.Join(_options, addr.Length == 0 ? "127.0.0.1" : addr, port);
+        var (session, error) = GameSession.Join(_options, addr.Length == 0 ? "127.0.0.1" : addr, port, PlayerName);
         Begin(session, error);
     }
 
@@ -119,6 +107,9 @@ public sealed class DriftGame : Game
         if (session == null) { _menuStatus = error ?? "Something went wrong."; Console.WriteLine($"[drift] {_menuStatus}"); return; }
         _session = session;
         _ui = new InventoryUi(_art, _font) { Open = _options.OpenInventory };
+        _ui.CraftRequested = (recipe, times) => _session?.Craft(recipe, times);
+        _ui.ForceCraftMode = _options.CraftMod == "shift" ? 1 : _options.CraftMod == "all" ? 2 : 0;
+        if (_options.Inspect is { } inspect && Enum.TryParse<ItemId>(inspect, true, out var inspected)) _ui.Inspect(inspected);
         _renderer = null;
         _cameraPlaced = false;
         Window.Title = session.IsOffline ? "Driftlanders - single player"
@@ -132,6 +123,8 @@ public sealed class DriftGame : Game
         _session = null;
         _renderer = null;
         _menuStatus = reason;
+        CloseMenus();
+        _title = TitleScreen.Main;
         Window.Title = "Driftlanders";
     }
 
@@ -149,43 +142,60 @@ public sealed class DriftGame : Game
 
         if (Pressed(keys, Keys.F11)) _graphics.ToggleFullScreen();
 
-        if (_session == null)
+        // A button clicked last frame acts now, then this frame's click is noted for the buttons drawn next.
+        if (_pending is { } action) { _pending = null; action(); }
+        _mouseView = WindowToView(mouse.Position);
+        _clicked = IsActive && mouse.LeftButton == ButtonState.Pressed && _prevMouse.LeftButton == ButtonState.Released;
+
+        if (UpdateMenus(keys))
+        {
+            // A menu is up. Single player waits; a shared world carries on with us standing still.
+            if (_session is { IsOffline: false } live)
+            {
+                live.Update(dt, Vector2.Zero, false, false);
+                if (live.EndReason is { } why) EndSession(why);
+            }
+            if (_session != null && _options.SaveAt > 0 && _elapsed >= _options.SaveAt) { _options.SaveAt = 0; SaveGame(); }
+        }
+        else if (_session == null)
         {
             // Only restart into an update from the menu, never out from under a game.
             if (_updater.ReadyToRestart) _updater.ApplyAndRestart();
-            bool click = mouse.LeftButton == ButtonState.Pressed && _prevMouse.LeftButton == ButtonState.Released;
-            var m = WindowToView(mouse.Position);
             if (Pressed(keys, Keys.Escape)) Exit();
-            else if (Pressed(keys, Keys.F1) || (click && _soloButton.Contains(m))) StartSolo();
-            else if (Pressed(keys, Keys.F2) || (click && _hostButton.Contains(m))) StartHost();
-            else if (Pressed(keys, Keys.Enter) || (click && _joinButton.Contains(m))) StartJoin();
+            else if (Pressed(keys, Keys.F1)) ChooseWorld(false);
+            else if (Pressed(keys, Keys.F2)) ChooseWorld(true);
+            else if (Pressed(keys, Keys.F3)) OpenJoin();
         }
         else
         {
             var ui = _ui!;
             if (Pressed(keys, Keys.Escape) && ui.Open) ui.Open = false;
-            else if (Pressed(keys, Keys.Escape)) EndSession("You left the world.");
+            else if (Pressed(keys, Keys.Escape)) { _menuOpen = true; _menuNote = ""; }
             else
             {
                 if (Pressed(keys, Keys.F3)) _debug = !_debug;
-                if (Pressed(keys, Keys.Z)) _zoom = _zoom < 1f ? 1f : 0.5f;
+                // Z steps through three zoom levels: normal, close (twice the size), far (half).
+                if (Pressed(keys, Keys.Z)) _zoom = _zoom < 1f ? 1f : _zoom < 2f ? 2f : 0.5f;
                 var m = _options.FakeMouse is { } fm ? new Point(fm[Math.Min(_fakeClicks, fm.Count - 1)].X, fm[Math.Min(_fakeClicks, fm.Count - 1)].Y) : WindowToView(mouse.Position);
                 ui.Update(_session.MyInventory, k => Pressed(keys, k), IsActive ? mouse : _prevMouse, _prevMouse, m);
 
                 _botJump = false;
-                var move = _options.Bot is "chop" or "build" ? ChopBotMove(ui) : Iso.ScreenDirToWorld(ReadScreenMove(keys, pad));
+                var move = _options.Bot is "chop" or "build" ? ChopBotMove(ui)
+                    : _options.Bot == "dig" ? DigBotMove(ui) : Iso.ScreenDirToWorld(ReadScreenMove(keys, pad));
                 bool jump = keys.IsKeyDown(Keys.Space) || pad.IsButtonDown(Buttons.A) || _botJump;
                 _session.Update(dt, move, jump, fastTime: keys.IsKeyDown(Keys.T));
 
                 // Selected face: the top or side of the ground or a block under the mouse, if it's in
                 // reach (3 hexes, 3 levels). Shown for every item; E or click acts on it (blocks go
                 // against it). Without one (mouse off the world, gamepad), tools act on what you face.
-                if (_options.StartLogs > 0 && _options.Bot == null && _session.MyInventory.Has(ItemId.OakLog) && ui.Toolbar.SelectedItem != ItemId.OakLog)
-                { ui.Toolbar.Assign(2, ItemId.OakLog); ui.Toolbar.Selected = 2; }
+                var hold = Enum.TryParse<ItemId>(_options.Select, true, out var sel) ? sel : ItemId.OakLog;
+                if (_options.StartLogs > 0 && _options.Bot == null && _session.MyInventory.Has(hold) && ui.Toolbar.SelectedItem != hold)
+                { ui.Toolbar.Assign(2, hold); ui.Toolbar.Selected = 2; }
                 var item = ui.Toolbar.SelectedItem;
-                bool placing = item != ItemId.None && ItemCatalog.Get(item).Places != BlockKind.None;
+                _session.SetHeld(_session.MyInventory.Has(item) ? item : ItemId.None);
+                bool placing = item != ItemId.None && (ItemCatalog.Get(item).Places != BlockKind.None || ItemCatalog.Get(item).Fills != TileKind.Sky);
                 bool overUi = ui.MouseOverUi(m);
-                if (_options.Bot != "build")
+                if (_options.Bot is not ("build" or "dig"))
                     _placeTarget = (_options.Bot == null && IsActive || _options.FakeMouse != null) && !overUi ? HoveredFace(m) : null;
 
                 // Interact with the selected item: E, or left click on the world (not on the UI).
@@ -193,8 +203,39 @@ public sealed class DriftGame : Game
                 bool clickPressed = clickHeld && _prevMouse.LeftButton == ButtonState.Released;
                 if (_options.ClickEvery > 0 && _elapsed - _lastFakeClick >= _options.ClickEvery && _elapsed > 1.5)
                 { _lastFakeClick = _elapsed; clickPressed = clickHeld = true; _fakeClicks++; }
+                if (_renderer != null) _renderer.PickWalls = ItemCatalog.ToolOf(item) == ToolKind.Axe;
+                // Walls take two picks: the tile one starts in, then a tile in line with it.
+                bool walling = item == ItemId.OakWall && _session.MyInventory.Has(item);
+                _wallRun = null;
+                if (!walling || _session.World == null || _session.MyState is not { Mode: PlayerMode.Walking }) _wallStart = null;
+                else
+                {
+                    bool press = Pressed(keys, Keys.E) || clickPressed;
+                    if (IsActive && mouse.RightButton == ButtonState.Pressed) _wallStart = null;
+                    (int Q, int R, int Level)? hover = _placeTarget is { } hp ? ItemUse.WallCell(_session.World, hp) : null;
+                    if (_wallStart is not { } ws) { if (press && hover != null) _wallStart = hover; }
+                    else if (hover is { } h)
+                    {
+                        _wallRun = SnapLine(ws.Q, ws.R, h.Q, h.R);
+                        if (press && _wallRun is not { } run) _wallStart = null;   // the same tile again: never mind
+                        else if (press && ItemUse.WallProblem(_session.World, _session.MyState.Value, _session.MyInventory, ws.Q, ws.R, ws.Level, _wallRun!.Value.Dir, _wallRun.Value.Length) == null)
+                        {
+                            _session.PlaceWall(ws.Q, ws.R, ws.Level, _wallRun.Value.Dir, _wallRun.Value.Length);
+                            _wallStart = null;
+                            _wallRun = null;
+                        }
+                    }
+                }
+                // Right click with torches in hand takes the torch under the mouse back.
+                bool rightPressed = IsActive && !overUi && mouse.RightButton == ButtonState.Pressed && _prevMouse.RightButton == ButtonState.Released;
+                if (_options.TakeAt > 0 && _elapsed >= _options.TakeAt) { _options.TakeAt = 0; rightPressed = true; }
+                // A rock comes up with a right click whatever you hold.
+                if (rightPressed && _placeTarget is { } torch && _session.World is { } tw && _session.MyState is { } ts
+                    && (item == ItemId.Torch || tw.Edits.BlockAt(torch.Q, torch.R, torch.Level) == BlockKind.Rock)
+                    && ItemUse.CanPickUpTorch(tw, ts, torch))
+                    _session.TakeAt(torch);
                 // Blocks: one per press, so a held button doesn't build a tower by accident. Tools: keep going while held.
-                bool act = placing ? Pressed(keys, Keys.E) || clickPressed || _botWantsUse
+                bool act = walling ? false : placing ? Pressed(keys, Keys.E) || clickPressed || _botWantsUse
                                    : keys.IsKeyDown(Keys.E) || clickHeld || _botWantsUse;
                 if (act && item != ItemId.None)
                 {
@@ -204,7 +245,14 @@ public sealed class DriftGame : Game
                     }
                     else if (!placing) _session.UseItem(item);
                 }
+                // Test aid: craft the first recipe in the book a few times.
+                if (_crafted < _options.CraftTimes && _elapsed > 1.0 + _crafted * 0.1)
+                {
+                    _crafted++;
+                    _session.Craft(RecipeCatalog.All[0]);
+                }
                 ui.Sync(_session.MyInventory, _session.Now);
+                if (_options.SaveAt > 0 && _elapsed >= _options.SaveAt) { _options.SaveAt = 0; SaveGame(); }
 
                 if (_session.EndReason is { } reason) EndSession(reason);
             }
@@ -238,13 +286,62 @@ public sealed class DriftGame : Game
     double _lastFakeClick;
     int _fakeClicks;
     Pick? _placeTarget;
+    /// <summary>Building a wall: the cell picked first, and where the mouse would run it to.</summary>
+    (int Q, int R, int Level)? _wallStart;
+    (int Dir, int Length)? _wallRun;
+    string _wallNote = "";
+
+    /// <summary>
+    /// The straight run from hex a that best matches pointing at hex b: the
+    /// nearest of the six directions, and how many steps along it. Null for the same hex.
+    /// </summary>
+    static (int Dir, int Length)? SnapLine(int aq, int ar, int bq, int br)
+    {
+        if (aq == bq && ar == br) return null;
+        var (ax, ay) = Hex.Center(aq, ar);
+        var (bx, by) = Hex.Center(bq, br);
+        int best = 0;
+        float bestDot = float.MinValue;
+        for (int i = 0; i < 6; i++)
+        {
+            var (nx, ny) = Hex.Center(Hex.Neighbors[i].Dq, Hex.Neighbors[i].Dr);
+            float dot = ((bx - ax) * nx + (by - ay) * ny) / (nx * nx + ny * ny);
+            if (dot > bestDot) { bestDot = dot; best = i; }
+        }
+        return (best, Math.Clamp((int)MathF.Round(bestDot), 1, ItemUse.MaxWallLength));
+    }
 
     /// <summary>The face under the mouse, among those within reach.</summary>
     Pick? HoveredFace(Point mouseView)
     {
         if (_renderer == null || _session?.World is not { } world || _session.MyState is not { Mode: PlayerMode.Walking } s) return null;
-        return _renderer.PickFace(mouseView.ToVector2(), Nearby(s), p => ItemUse.InReach(world, s, p));
+        // Ground between you and the camera is see-through and the mouse goes past it; Shift picks it instead.
+        var keys = Keyboard.GetState();
+        bool shift = keys.IsKeyDown(Keys.LeftShift) || keys.IsKeyDown(Keys.RightShift);
+        // Underground you can only pick what you could see from where you stand: nothing through solid rock.
+        bool sightOnly = _renderer.Underground;
+        const float Eye = 1.2f;
+        bool Ok(Pick p) => ItemUse.InReach(world, s, p) && (!sightOnly || p.IsWall || world.CanSeeCell(s.X, s.Y, s.Z + Eye, p.Q, p.R, p.Level));
+        var pick = _renderer.PickFace(mouseView.ToVector2(), Nearby(s), Ok, shift);
+        _ghostUnderMouse = !shift && _renderer.PickFace(mouseView.ToVector2(), Nearby(s), Ok, true) is { IsWall: false } g
+            && _renderer.IsGhost(g.Q, g.R, g.Level);
+        // With an axe out, a tree under the mouse is what's selected (unless a block or wall the axe takes is).
+        _treeTarget = null;
+        bool axe = _ui != null && ItemCatalog.ToolOf(_ui.Toolbar.SelectedItem) == ToolKind.Axe;
+        bool onBlock = pick is { } pk && (pk.IsWall || world.Edits.BlockAt(pk.Q, pk.R, pk.Level) != BlockKind.None);
+        if (axe && !onBlock && _renderer.PickTree(mouseView.ToVector2(), Nearby(s)) is { } tree)
+        {
+            var under = new Pick(tree.Q, tree.R, world.NaturalHeight(tree.Q, tree.R) - 1);
+            if (Ok(under)) { _treeTarget = tree; _ghostUnderMouse = false; return under; }
+        }
+        return pick;
     }
+
+    /// <summary>The tree under the mouse while an axe is held; the selection is then the ground it stands on.</summary>
+    (int Q, int R)? _treeTarget;
+
+    /// <summary>The mouse is over a see-through block that Shift would pick.</summary>
+    bool _ghostUnderMouse;
 
     /// <summary>Hexes within PlaceRange steps of the player (sky ones too: blocks can hang out there).</summary>
     static System.Collections.Generic.IEnumerable<(int Q, int R)> Nearby(PlayerState s)
@@ -259,6 +356,34 @@ public sealed class DriftGame : Game
     bool WouldActHere(ItemId item, Pick p) =>
         _session?.World is { } w && _session.MyState is { } s && _session.MyInventory.Has(item)
         && ItemUse.WouldActAt(w, item, s, p, _session.AllPlayers());
+
+    /// <summary>
+    /// Test bot (--bot=dig): stands still and digs the hexes around it, one
+    /// column at a time as deep as it can reach, with whichever tool fits.
+    /// </summary>
+    Vector2 DigBotMove(InventoryUi ui)
+    {
+        _botWantsUse = false;
+        _placeTarget = null;
+        if (_session?.World is not { } world || _session.MyState is not { Mode: PlayerMode.Walking } s) return Vector2.Zero;
+        var (sq, sr) = Hex.FromPixel(s.X, s.Y);
+        foreach (var c in Nearby(s))
+        {
+            if (Hex.Distance(c.Q, c.R, sq, sr) != 1) continue;
+            int top = world.NaturalHeight(c.Q, c.R);
+            if (top == IslandWorld.NoGround) continue;
+            var pick = new Pick(c.Q, c.R, top - 1);
+            foreach (var row in _session.MyInventory.Rows)
+            {
+                if (ItemCatalog.ToolOf(row.Id) is not (ToolKind.Shovel or ToolKind.Pickaxe) || !WouldActHere(row.Id, pick)) continue;
+                ui.Toolbar.Selected = Math.Max(0, ui.Toolbar.SlotOf(row.Id));
+                _placeTarget = pick;
+                _botWantsUse = true;
+                return Vector2.Zero;
+            }
+        }
+        return Vector2.Zero;
+    }
 
     /// <summary>
     /// Test bot (--bot=chop): walks to the nearest tree, chops it down, plants
@@ -294,6 +419,19 @@ public sealed class DriftGame : Game
             return Vector2.Zero;
         }
 
+        // Felled trees leave their logs and acorn on the ground: walk over them.
+        Drop? nearest = null; float nearestD = 80f;
+        foreach (var d in world.Drops.All)
+        {
+            float dist = Vector2.Distance(new Vector2(d.X, d.Y), new Vector2(s.X, s.Y));
+            if (dist < nearestD && MathF.Abs(d.Z - s.Z) < 1f) { nearestD = dist; nearest = d; }
+        }
+        if (nearest is { } drop)
+        {
+            var to = new Vector2(drop.X - s.X, drop.Y - s.Y);
+            return to.Length() < 0.5f ? Vector2.Zero : Vector2.Normalize(to);
+        }
+
         if (inv.Has(ItemId.OakAcorn))
         {
             ui.Toolbar.Selected = Math.Max(0, ui.Toolbar.SlotOf(ItemId.OakAcorn));
@@ -323,6 +461,7 @@ public sealed class DriftGame : Game
         return dir;
     }
     double _fps = 60;
+    int _crafted;
 
     /// <summary>Movement as the player sees it on screen: x right, y down.</summary>
     Vector2 ReadScreenMove(KeyboardState k, GamePadState pad)
@@ -350,8 +489,13 @@ public sealed class DriftGame : Game
         double fdt = gameTime.ElapsedGameTime.TotalSeconds;
         if (fdt > 0) _fps += (1.0 / fdt - _fps) * 0.05;
         GraphicsDevice.SetRenderTarget(_scene);
-        if (_session?.World is { } world) DrawWorld(world, gameTime.TotalGameTime.TotalSeconds, gameTime.ElapsedGameTime.TotalSeconds);
+        if (_session?.World is { } world)
+        {
+            DrawWorld(world, gameTime.TotalGameTime.TotalSeconds, gameTime.ElapsedGameTime.TotalSeconds);
+            DrawGameMenus();
+        }
         else DrawMenu();
+        _clicked = false;
 
         GraphicsDevice.SetRenderTarget(null);
         GraphicsDevice.Clear(Color.Black);
@@ -386,8 +530,59 @@ public sealed class DriftGame : Game
         }
         _renderer.Zoom = _zoom;
         _renderer.ShakeUntil = session.TreeShakeUntil;
+        _renderer.GroundHitUntil = session.GroundHitUntil;
         _renderer.Now = session.Now;
         _renderer.Target = AimTarget(session, world);
+        // A face under the mouse: its border in green, the block it belongs to in yellow.
+        _renderer.TargetBlock = _placeTarget != null && _renderer.Target is { } shown && shown.Pick == _placeTarget;
+        // A tree picked with the axe: the tree itself is outlined, not the ground under it.
+        _renderer.TreeTarget = null;
+        if (_treeTarget is { } tr && _placeTarget is { } onTree && onTree.Q == tr.Q && onTree.R == tr.R)
+        {
+            _renderer.TreeTarget = (tr.Q, tr.R, new Color(70, 255, 70));
+            _renderer.Target = null;
+        }
+        else if (_placeTarget == null && _ui != null && ItemCatalog.ToolOf(_ui.Toolbar.SelectedItem) == ToolKind.Axe
+            && _renderer.Target is { Pick: { IsWall: false, Side: < 0 } fp } && world.TreeAt(fp.Q, fp.R) != null)
+        {
+            // No mouse pick: the tree the axe would hit in front of you, marked the same way.
+            _renderer.TreeTarget = (fp.Q, fp.R, new Color(70, 255, 70));
+            _renderer.Target = null;
+        }
+        _renderer.Viewer = session.MyState is { Mode: PlayerMode.Walking } me ? (me.X, me.Y, me.Z) : null;
+        // Full brightness follows you down, so the ground around you keeps its steps of shade underground.
+        float shadeTarget = 2f + MathF.Min(0f, session.FocusZ);
+        _renderer.ShadeRef += (shadeTarget - _renderer.ShadeRef) * (1f - MathF.Exp(-5f * (float)dt));
+        if (_ui?.Toolbar.SelectedItem is { } held && held != ItemId.None && ItemCatalog.Get(held).Places is var gk && gk != BlockKind.None)
+            _renderer.GhostKind = gk.IsTorch() && _placeTarget is { } onFace && ItemUse.TorchSpot(world, onFace) is { } spot ? spot.Kind : gk;
+        _renderer.GhostWall = null;
+        _renderer.Marker = null;
+        _wallNote = "";
+        if (_ui?.Toolbar.SelectedItem == ItemId.OakWall && session.MyInventory.Has(ItemId.OakWall) && session.MyState is { Mode: PlayerMode.Walking } ws)
+        {
+            Color good = new(140, 255, 140), bad = new(255, 110, 110);
+            if (_wallStart is { } from)
+            {
+                _renderer.Marker = (from.Q, from.R, from.Level, Color.White);
+                _wallNote = "Pick a second tile in line with the first. Right click cancels.";
+                if (_wallRun is { } run)
+                {
+                    string? problem = ItemUse.WallProblem(world, ws, session.MyInventory, from.Q, from.R, from.Level, run.Dir, run.Length);
+                    int cost = ItemUse.WallCost(world, from.Q, from.R, from.Level, run.Dir, run.Length);
+                    _renderer.GhostWall = (from.Q, from.R, from.Level, run.Dir, run.Length, problem == null ? good : bad);
+                    _wallNote = problem ?? $"Click to build: uses {cost} Oak Wall{(cost == 1 ? "" : "s")}. Right click cancels.";
+                }
+            }
+            else
+            {
+                _wallNote = "Oak Wall: pick the tile it starts in.";
+                if (_placeTarget is { } hp)
+                {
+                    var cell = ItemUse.WallCell(world, hp);
+                    _renderer.Marker = (cell.Q, cell.R, cell.Level, good);
+                }
+            }
+        }
 
         float brightness = session.Clock.SkyBrightness;
         float darkness = 1f - brightness;
@@ -409,6 +604,13 @@ public sealed class DriftGame : Game
             _sb.Draw(_art.Light, new Rectangle((int)(l.X - r * 1.2f), (int)(l.Y - r * 0.5f), (int)(r * 2.4f), (int)(r * 1.2f)), warm);
             float c = r * 0.4f;
             _sb.Draw(_art.Light, new Rectangle((int)(l.X - c), (int)(l.Y - c), (int)(c * 2), (int)(c * 2)), core);
+        }
+        // Incendium showing in the rock glows on its own: a small orange pool, no flicker.
+        var ember = new Color(255, 150, 60) * (darkness * 0.8f);
+        foreach (var g in _renderer.Glows)
+        {
+            float r = 20f * _zoom;
+            _sb.Draw(_art.Light, new Rectangle((int)(g.X - r), (int)(g.Y - r), (int)(r * 2), (int)(r * 2)), ember);
         }
         _sb.End();
 
@@ -432,16 +634,24 @@ public sealed class DriftGame : Game
         if (_ui == null || session.MyState is not { Mode: PlayerMode.Walking } s) return null;
         var item = _ui.Toolbar.SelectedItem;
         bool placing = item != ItemId.None && ItemCatalog.Get(item).Places != BlockKind.None;
+        if (item == ItemId.OakWall && session.MyInventory.Has(item)) return null;   // walls show their own marker and ghost
+        // Buried: a digging tool goes for the ground around your feet, wherever you point.
+        if (ItemCatalog.ToolOf(item) is ToolKind.Shovel or ToolKind.Pickaxe && GravelFall.BuriedCell(world, s) is { } feet)
+            return (new Pick(feet.Q, feet.R, feet.Level), ItemUse.CanDig(world, item, feet.Q, feet.R, feet.Level) ? new Color(140, 255, 140) : new Color(255, 110, 110), false);
         if (_placeTarget is { } pt)
         {
             bool has = session.MyInventory.Has(item);
-            if (WouldActHere(item, pt)) return (pt, new Color(140, 255, 140), placing);
-            bool puts = item == ItemId.OakAcorn || placing;
-            return (pt, puts && has ? new Color(255, 110, 110) : new Color(255, 255, 255, 160), false);
+            var brightGreen = new Color(70, 255, 70);
+            if (WouldActHere(item, pt)) return (pt, brightGreen, placing);
+            // Something to place that can't go here shows red; otherwise the face is simply marked.
+            bool puts = item != ItemId.None && ItemCatalog.Get(item).IsPlaceable;
+            return (pt, puts && has ? new Color(255, 110, 110) : brightGreen, false);
         }
         switch (item)
         {
-            case ItemId.SimpleAxe:
+            case ItemId.SimpleShovel or ItemId.FeroShovel or ItemId.SimplePickaxe or ItemId.FeroPickaxe:
+                return ItemUse.FacingDigCell(world, item, s) is { } cell ? (new Pick(cell.Q, cell.R, cell.Level), new Color(255, 240, 200), false) : null;
+            case ItemId.SimpleAxe or ItemId.FeroAxe:
                 if (ItemUse.ChopTarget(world, s) is { } t)
                     return (new Pick(t.TileX, t.TileY, world.NaturalHeight(t.TileX, t.TileY) - 1), new Color(255, 240, 200), false);
                 return null;
@@ -488,47 +698,21 @@ public sealed class DriftGame : Game
             int w = _font.Measure(session.Status);
             _font.Draw(_sb, session.Status, new Vector2((WorldRenderer.ViewW - w) / 2, 170), Color.White);
         }
-        string help = session.IsHost ? "E/click use  Space jump  I items  T time  Z zoom" : "E/click use  Space jump  I items  Z zoom";
+        string help = session.IsHost ? "E/click use  Space jump  I items  T time  Z zoom  Esc menu" : "E/click use  Space jump  I items  Z zoom  Esc menu";
         _font.Draw(_sb, help, new Vector2(WorldRenderer.ViewW - _font.Measure(help) - 4, 3), Color.White * 0.6f);
+        if (_wallNote.Length == 0 && session.World is { } hw && session.MyState is { } hs)
+        {
+            if (GravelFall.BuriedCell(hw, hs) != null) _wallNote = "Buried! Dig yourself out with a shovel.";
+            else if (_ghostUnderMouse && _placeTarget != null) _wallNote = _renderer?.Underground == true ? "Hold Shift to pick the hidden block in front." : "Hold Shift to pick the see-through block in front.";
+        }
+        if (_wallNote.Length > 0 && _ui is not { Open: true })
+        {
+            int nw = _font.Measure(_wallNote);
+            _sb.Draw(_art.Pixel, new Rectangle((WorldRenderer.ViewW - nw) / 2 - 4, 294, nw + 8, 11), new Color(0, 0, 0, 120));
+            _font.Draw(_sb, _wallNote, new Vector2((WorldRenderer.ViewW - nw) / 2, 296), Color.White);
+        }
         _ui?.Draw(_sb, session.MyInventory);
         _sb.End();
-    }
-
-    void DrawMenu()
-    {
-        GraphicsDevice.Clear(new Color(150, 186, 222));
-        _sb.Begin(samplerState: SamplerState.PointClamp);
-        // A few clouds so the menu isn't a flat panel.
-        for (int i = 0; i < 7; i++)
-        {
-            float x = (float)((_elapsed * (6 + i) + i * 137) % 760) - 60;
-            _sb.Draw(_art.Cloud, new Vector2(x, 40 + i * 44), null, Color.White * 0.7f, 0, new Vector2(48, 22), 1.5f + (i % 3) * 0.4f, SpriteEffects.None, 0);
-        }
-        int cx = WorldRenderer.ViewW / 2;
-        DrawCentered("DRIFTLANDERS", 70, Color.White, 3);
-        DrawCentered("hex prototype (MonoGame)", 100, new Color(40, 60, 90), 1);
-        _font.Draw(_sb, $"v{GameVersion.Current}", new Vector2(4, WorldRenderer.ViewH - 11), new Color(40, 60, 90));
-        if (_updater.Status.Length > 0) DrawCentered(_updater.Status, 300, new Color(30, 70, 40), 1);
-
-        _soloButton = new Rectangle(cx - 90, 126, 180, 24);
-        _hostButton = new Rectangle(cx - 90, 160, 180, 24);
-        _joinButton = new Rectangle(cx - 90, 214, 180, 24);
-        DrawButton(_soloButton, "Single player  (F1)");
-        DrawButton(_hostButton, "Host a world  (F2)");
-        DrawCentered($"Address: {_address}{((int)(_elapsed * 2) % 2 == 0 ? "_" : " ")}", 200, new Color(30, 40, 60), 1);
-        DrawButton(_joinButton, "Join  (Enter)");
-        DrawCentered("Type the host's IP above.  Esc quits.", 250, new Color(40, 60, 90), 1);
-        if (_menuStatus.Length > 0) DrawCentered(_menuStatus, 280, new Color(150, 30, 30), 1);
-        _sb.End();
-    }
-
-    void DrawButton(Rectangle r, string text)
-    {
-        bool hover = r.Contains(WindowToView(Mouse.GetState().Position));
-        _sb.Draw(_art.Pixel, r, hover ? new Color(60, 90, 140) : new Color(40, 64, 104));
-        _sb.Draw(_art.Pixel, new Rectangle(r.X, r.Bottom - 2, r.Width, 2), new Color(20, 32, 56));
-        int w = _font.Measure(text);
-        _font.Draw(_sb, text, new Vector2(r.X + (r.Width - w) / 2, r.Y + 8), Color.White);
     }
 
     void DrawCentered(string text, int y, Color color, int scale)

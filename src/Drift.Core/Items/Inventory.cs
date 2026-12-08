@@ -92,7 +92,18 @@ public sealed class Inventory
     public static Inventory Starter()
     {
         var inv = new Inventory();
-        inv.Add(ItemId.SimpleAxe);
+        inv.EnsureStarterTools();
         return inv;
+    }
+
+    /// <summary>
+    /// Makes sure there's a hatchet (worn or Fero): the one tool everyone starts
+    /// with. Shovels and pickaxes are made from sticks and rocks.
+    /// Also run on players from older saves.
+    /// </summary>
+    public void EnsureStarterTools()
+    {
+        foreach (var r in _rows) if (ItemCatalog.ToolOf(r.Id) == ToolKind.Axe) return;
+        Add(ItemId.SimpleAxe);
     }
 }

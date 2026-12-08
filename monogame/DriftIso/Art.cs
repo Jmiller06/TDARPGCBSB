@@ -10,22 +10,15 @@ namespace Drift.Iso;
 /// Placeholder art, drawn in code at startup so the project needs no content
 /// pipeline. To use real art later (PixelLab or an asset pack), load PNGs
 /// with Texture2D.FromFile in the constructor instead and keep the sizes:
-/// tile tops are 32x20 hexes, cliff faces 16 wide, the player 16x24.
+/// tile tops are 32x16 flat-top hexes, a level of side faces 32 x 20, the player 16x24.
 /// </summary>
-/// <summary>What a level of wall is made of.</summary>
-public enum WallKind { GrassTop = 0, Dirt = 1, LogBark = 2 }
-
-public sealed class Art : IDisposable
+public sealed partial class Art : IDisposable
 {
-    public const int FaceVariants = 4;
-    public static readonly int[] FaceDepths = { 12, 20, 30, 42 };
     public const int TileVariants = 3;
 
     public readonly Texture2D Pixel;
-    /// <summary>[kind, variant] hex tops, 32x20 (pointy top and bottom).</summary>
+    /// <summary>[kind, variant] hex tops, 32x16 (flat top and bottom, corners left and right).</summary>
     public readonly Texture2D[,] Tops;
-    /// <summary>Left (south-west) and right (south-east) cliff faces, by depth variant.</summary>
-    public readonly Texture2D[] LeftFaces, RightFaces;
     public readonly Texture2D Player;
     public readonly Texture2D Shadow;
     public readonly Texture2D Light;
@@ -38,23 +31,51 @@ public sealed class Art : IDisposable
     public readonly System.Collections.Generic.Dictionary<ItemId, Texture2D> Icons = new();
     /// <summary>Screen pixels per level (one block of height).</summary>
     public const int LevelPx = 12;
-    /// <summary>One level of wall under a hex's lower-left / lower-right edge, by WallKind. 16 x (5 + LevelPx).</summary>
-    public readonly Texture2D[] WallLeft, WallRight;
     /// <summary>
     /// Placed oak log blocks are half a tile wide (about a trunk's girth) and one level tall:
-    /// a 16x10 hex of end grain on top, 8 px bark walls under its lower edges.
+    /// a 16x8 hex of end grain on top, and bark on the three sides that face the camera.
     /// </summary>
-    public const int LogW = 16, LogH = 10;
+    public const int LogW = 16, LogH = 8;
     public readonly Texture2D LogTop;
-    /// <summary>One level of log bark under the log top's lower-left / lower-right edge. 8 x (3 + LevelPx).</summary>
-    public readonly Texture2D LogWallLeft, LogWallRight;
+    /// <summary>
+    /// One level of a log's three front sides (south-west, south, south-east) in one texture,
+    /// LogW x (LogW / 4 + LevelPx). Its top-left goes at the left end of the top's centre line.
+    /// </summary>
+    public readonly Texture2D LogWalls;
+    /// <summary>A placed oak beam: the same hex block as a log, of planed wood.</summary>
+    public readonly Texture2D BeamTop, BeamWalls;
+    /// <summary>
+    /// Oak wall sections, one level tall, running from a hex's centre to a neighbour's: down
+    /// to the south-east and up to the north-east (24 wide, 8 px of fall or rise), and north,
+    /// which is seen end on (5 wide: a strip of its top over its end).
+    /// Each has a 2 px lit top edge over a plank face.
+    /// </summary>
+    public const int WallCap = 2, WallTexH = WallCap + LevelPx, WallRise = 8, WallRun = 24, WallNorthStep = 4, WallNorthW = 5;
+    public readonly Texture2D WallSouthEast, WallNorthEast, WallNorth;
     /// <summary>A planted acorn, 12x14, base at bottom centre.</summary>
     public readonly Texture2D Sapling;
-    /// <summary>32x20 hex outline for the tile you're aiming at.</summary>
+    /// <summary>32x16 hex outline for the tile you're aiming at.</summary>
     public readonly Texture2D TileOutline;
-    /// <summary>16x10 outline for the top of a log block you're aiming at.</summary>
+    /// <summary>16x8 outline for the top of a log block you're aiming at.</summary>
     public readonly Texture2D LogOutline;
-    /// <summary>16x10 shadow a floating log casts straight down (black; tint for strength).</summary>
+    /// <summary>Outlines for one front side (0 south-west, 1 south, 2 south-east) of a cell of ground and of a log; placed like the wall textures.</summary>
+    public readonly Texture2D[] FaceOutlines, LogFaceOutlines;
+    /// <summary>
+    /// The rim of a 32x16 hex top, one texture per side (indexed like Hex.Neighbors): drawn
+    /// in black where the surface stops, so each level patch of ground gets one outline.
+    /// </summary>
+    public readonly Texture2D[] TopEdges;
+    /// <summary>
+    /// Outline of a block's silhouette for a cell of ground, by which of its faces show: bit 0 the
+    /// top, bits 1 to 3 the south-west, south and south-east sides. Index 15 is the whole block.
+    /// </summary>
+    public readonly Texture2D[] BlockOutlines;
+    /// <summary>Outline of a whole log or beam block.</summary>
+    public readonly Texture2D LogBlockOutline;
+    /// <summary>The oaks as plain white shapes, for drawing an outline round a selected tree, and which of their pixels are solid.</summary>
+    public readonly Texture2D[] OakMasks;
+    public readonly bool[][] OakSolid;
+    /// <summary>16x8 shadow a floating log casts straight down (black; tint for strength).</summary>
     public readonly Texture2D LogShadow;
 
     /// <summary>Sizes of the built-in oaks. Replacement PNGs can be any size; the base is assumed bottom centre.</summary>
@@ -70,14 +91,6 @@ public sealed class Art : IDisposable
         for (int k = 1; k < kinds; k++)
             for (int v = 0; v < TileVariants; v++)
                 Tops[k, v] = MakeTop(gd, (TileKind)k, v);
-
-        LeftFaces = new Texture2D[FaceVariants];
-        RightFaces = new Texture2D[FaceVariants];
-        for (int v = 0; v < FaceVariants; v++)
-        {
-            LeftFaces[v] = MakeFace(gd, FaceDepths[v], left: true, v);
-            RightFaces[v] = MakeFace(gd, FaceDepths[v], left: false, v);
-        }
 
         Player = MakePlayer(gd);
         Shadow = Make(gd, 14, 6, (x, y) =>
@@ -115,19 +128,23 @@ public sealed class Art : IDisposable
             float dx = (x + 0.5f - 14f) / 14f, dy = (y + 0.5f - 6f) / 6f;
             return dx * dx + dy * dy <= 1f ? new Color(0, 0, 0, 70) : Color.Transparent;
         });
-        int wallKinds = Enum.GetValues<WallKind>().Length;
-        WallLeft = new Texture2D[wallKinds];
-        WallRight = new Texture2D[wallKinds];
-        for (int k = 0; k < wallKinds; k++)
-        {
-            WallLeft[k] = MakeWall(gd, true, (WallKind)k);
-            WallRight[k] = MakeWall(gd, false, (WallKind)k);
-        }
         LogTop = TryLoad("block_oak_log_top.png") ?? MakeLogTop(gd);
-        LogWallLeft = MakeLogWall(gd, true);
-        LogWallRight = MakeLogWall(gd, false);
+        LogWalls = MakeLogWall(gd);
         Icons[ItemId.SimpleAxe] = TryLoad("icon_simple_axe.png") ?? MakeAxeIcon(gd);
+        BuildTerrainArt(gd);
         Icons[ItemId.OakLog] = TryLoad("icon_oak_log.png") ?? MakeLogIcon(gd);
+        BeamTop = TryLoad("block_oak_beam_top.png") ?? MakeBeamTop(gd);
+        BeamWalls = MakeLogWall(gd, planed: true);
+        Icons[ItemId.OakBeam] = TryLoad("icon_oak_beam.png") ?? MakeLogIcon(gd, planed: true);
+        WallSouthEast = MakeSlopedWall(gd, rising: false);
+        WallNorthEast = MakeSlopedWall(gd, rising: true);
+        WallNorth = Make(gd, WallNorthW, WallNorthStep + WallTexH, (x, y) =>
+        {
+            bool side = x == 0 || x == WallNorthW - 1;
+            if (y < WallNorthStep) return side ? new Color(196, 158, 104) : y == WallNorthStep - 1 ? new Color(226, 190, 132) : new Color(244, 214, 160);   // its top, running away
+            return Shade(WallPixel(12 + x, y - WallNorthStep, 0.74f), side ? 0.8f : 1f);                  // its end
+        });
+        Icons[ItemId.OakWall] = TryLoad("icon_oak_wall.png") ?? MakeWallIcon(gd);
         Icons[ItemId.OakAcorn] = TryLoad("icon_oak_acorn.png") ?? MakeAcornIcon(gd);
         Sapling = TryLoad("oak_sapling.png") ?? MakeSapling(gd);
         TileOutline = Make(gd, Iso.HexW, Iso.HexH, (x, y) =>
@@ -142,6 +159,34 @@ public sealed class Art : IDisposable
             bool edge = !InLogHex(x - 1, y) || !InLogHex(x + 1, y) || !InLogHex(x, y - 1) || !InLogHex(x, y + 1);
             return edge ? Color.White : new Color(255, 255, 255) * 0.18f;
         });
+        FaceOutlines = new[] { MakeFaceOutline(gd, Iso.HexW, 0), MakeFaceOutline(gd, Iso.HexW, 1), MakeFaceOutline(gd, Iso.HexW, 2) };
+        LogFaceOutlines = new[] { MakeFaceOutline(gd, LogW, 0), MakeFaceOutline(gd, LogW, 1), MakeFaceOutline(gd, LogW, 2) };
+        TopEdges = new Texture2D[6];
+        for (int side = 0; side < 6; side++)
+        {
+            int want = side;
+            TopEdges[side] = Make(gd, Iso.HexW, Iso.HexH, (x, y) =>
+            {
+                if (!InHex(x, y) || (InHex(x - 1, y) && InHex(x + 1, y) && InHex(x, y - 1) && InHex(x, y + 1))) return Color.Transparent;
+                // Which side this rim pixel belongs to: the flat top and bottom rows, else one of the four slants.
+                int its = y == 0 ? 2 : y == Iso.HexH - 1 ? 5 : y < Iso.HexH / 2 ? (x < Iso.HexW / 2 ? 3 : 1) : (x < Iso.HexW / 2 ? 4 : 0);
+                return its == want ? Color.White : Color.Transparent;
+            });
+        }
+        BlockOutlines = new Texture2D[16];
+        for (int mask = 1; mask < 16; mask++) BlockOutlines[mask] = MakeBlockOutline(gd, Iso.HexW, mask);
+        LogBlockOutline = MakeBlockOutline(gd, LogW, 15);
+        OakMasks = new Texture2D[Oaks.Length];
+        OakSolid = new bool[Oaks.Length][];
+        for (int i = 0; i < Oaks.Length; i++)
+        {
+            var px = new Color[Oaks[i].Width * Oaks[i].Height];
+            Oaks[i].GetData(px);
+            OakSolid[i] = Array.ConvertAll(px, c => c.A > 40);
+            var solid = OakSolid[i];
+            int w = Oaks[i].Width;
+            OakMasks[i] = Make(gd, w, Oaks[i].Height, (x, y) => solid[y * w + x] ? Color.White : Color.Transparent);
+        }
         LogShadow = Make(gd, LogW, LogH, (x, y) => InLogHex(x, y) ? Color.Black : Color.Transparent);
         Lantern = Make(gd, 4, 5, (x, y) =>
         {
@@ -181,31 +226,44 @@ public sealed class Art : IDisposable
         TileKind.GrassDark => new Color(70, 138, 66),
         TileKind.Flowers => new Color(98, 168, 80),
         TileKind.Dirt => new Color(150, 116, 78),
-        TileKind.Stone => new Color(132, 136, 140),
+        TileKind.Stone or TileKind.IncendiumOre or TileKind.FeroOre => new Color(132, 136, 140),
+        TileKind.Gravel => new Color(150, 144, 134),
+        TileKind.Aetherroot => new Color(66, 60, 96),
         _ => Color.Magenta,
     };
 
-    /// <summary>Pixel test for the 32x20 pointy-top hex: centre (16, 10), side corners at y 5 and 15.</summary>
-    /// <remarks>Grown by a hair (<paramref name="grow"/>) for tile tops so neighbours overlap and no sky shows through the seams.</remarks>
-    static bool InHex(int x, int y, float grow = 0f)
+    /// <summary>
+    /// Pixel test for a flat-top hex w wide and w / 2 tall: the top and bottom
+    /// rows are about half the width, the middle rows full width.
+    /// </summary>
+    static bool InFlatHex(int x, int y, int w)
     {
-        float dx = MathF.Abs(x + 0.5f - 16f), dy = MathF.Abs(y + 0.5f - 10f);
-        return dx <= 16f && dy <= 10f + grow - dx * 5f / 16f;
+        int h = w / 2, k = w / 4;
+        if (x < 0 || x >= w || y < 0 || y >= h) return false;
+        int inset = y < k ? k - y : y - k;   // upper rows a pixel narrower, so neighbours meet without overlapping
+        return x >= inset && x < w - inset;
     }
 
-    /// <summary>Pixel test for the 16x10 hex on top of a log block.</summary>
-    static bool InLogHex(int x, int y)
-    {
-        float dx = MathF.Abs(x + 0.5f - LogW / 2f), dy = MathF.Abs(y + 0.5f - LogH / 2f);
-        return dx <= LogW / 2f && dy <= LogH / 2f + 0.4f - dx * 5f / 16f;
-    }
+    static bool InHex(int x, int y) => InFlatHex(x, y, Iso.HexW);
+    static bool InLogHex(int x, int y) => InFlatHex(x, y, LogW);
+
+    /// <summary>
+    /// The three sides of a hex block that face the camera, drawn in one texture w wide
+    /// and w / 4 + LevelPx tall whose top-left sits at the left corner of the block's top:
+    /// the row where the side under column x starts, and which side that is
+    /// (0 south-west, 1 south, 2 south-east).
+    /// </summary>
+    static int WallTop(int x, int w) => 1 + Math.Min(Math.Min(x, w - 1 - x), w / 4 - 1);
+    static int WallFace(int x, int w) => x < w / 4 ? 0 : x >= w - w / 4 ? 2 : 1;
+    /// <summary>Light comes from the upper left: the south-west side is brightest, the south-east darkest.</summary>
+    static readonly float[] FaceLight = { 0.86f, 0.72f, 0.56f };
 
     Texture2D MakeTop(GraphicsDevice gd, TileKind kind, int variant)
     {
         var baseC = TileColor(kind);
         return Make(gd, Iso.HexW, Iso.HexH, (x, y) =>
         {
-            if (!InHex(x, y, 0.75f)) return Color.Transparent;
+            if (!InHex(x, y)) return Color.Transparent;
             // A faint darker rim on the lower edges, so the hex grid reads on plain grass.
             bool rim = !InHex(x, y + 1) || !InHex(x + 1, y);
             float r = Hash.Unit(variant * 31 + (int)kind, x, y, 77);
@@ -215,39 +273,14 @@ public sealed class Art : IDisposable
             if (kind == TileKind.Flowers && r > 0.965f)
                 c = (x + y) % 2 == 0 ? new Color(240, 220, 90) : new Color(235, 120, 150);
             if (kind == TileKind.Stone && (x + y * 3 + variant) % 11 == 0) c = Shade(baseC, 0.8f);
+            // Lumps two pixels across: pebbles, ore showing in the rock, veins in the Aetherroot.
+            float blob = Hash.Unit(variant * 31 + (int)kind, x / 2, y / 2, 78);
+            if (kind == TileKind.Gravel) c = blob < 0.3f ? new Color(166, 160, 150) : blob > 0.82f ? new Color(128, 122, 114) : c;
+            if (kind == TileKind.IncendiumOre && blob < 0.2f) c = r < 0.5f ? IncendiumCore : IncendiumHot;
+            if (kind == TileKind.FeroOre && blob < 0.22f) c = r < 0.5f ? FeroRust : FeroDark;
+            if (kind == TileKind.Aetherroot && (x + y / 2 + variant * 3) % 7 == 3 && y % 4 != 0) c = AetherVein;
             if (rim) c = Shade(c, 0.93f);
             return c;
-        });
-    }
-
-    /// <summary>
-    /// A cliff face hanging under one of a hex's two lower edges. The
-    /// texture's top-left is placed at the hex's lower-left corner (left face)
-    /// or bottom point (right face). Grass lip, then earth, then rock, with a
-    /// ragged bottom.
-    /// </summary>
-    Texture2D MakeFace(GraphicsDevice gd, int depth, bool left, int variant)
-    {
-        int h = 5 + depth;
-        float light = left ? 0.78f : 0.60f; // light comes from the upper left
-        return Make(gd, 16, h, (x, y) =>
-        {
-            float top = left ? x * 5f / 16f : 5f - (x + 1) * 5f / 16f;
-            float ry = y - top;
-            if (ry < 0) return Color.Transparent;
-            // Ragged bottom: each pair of columns ends at its own depth.
-            float ragged = depth - 2 - Hash.Unit(variant + (left ? 0 : 50), x / 2, 0, 13) * MathF.Min(10f, depth * 0.4f);
-            if (ry >= ragged) return Color.Transparent;
-            Color c;
-            if (ry < 2) c = new Color(70, 130, 60);
-            else if (ry < 2 + depth * 0.35f) c = new Color(120, 88, 60);
-            else c = new Color(104, 100, 108);
-            float n = Hash.Unit(variant, x, y, left ? 21 : 22);
-            if (n < 0.15f) c = Shade(c, 0.85f);
-            else if (n > 0.9f) c = Shade(c, 1.1f);
-            // Darker towards the bottom, as if fading into the clouds' shadow.
-            float fade = 1f - 0.35f * (ry / depth);
-            return Shade(c, light * fade);
         });
     }
 
@@ -310,7 +343,7 @@ public sealed class Art : IDisposable
     }
 
     /// <summary>
-    /// A pixel-art oak with a hexagonal crown: a pointy-top hexagon with
+    /// A pixel-art oak with a hexagonal crown: a flat-top hexagon with
     /// rounded corners and a rough, leafy edge, lit from the upper left, on a
     /// short trunk.
     /// </summary>
@@ -318,9 +351,9 @@ public sealed class Art : IDisposable
     {
         float cx = w / 2f;
         float baseY = h - 2;                        // trunk base
-        float inR = w * 0.44f;                      // crown's half width (hex inradius)
-        float halfH = inR * 1.1547f;                // crown's half height (point to centre)
-        float canopyCY = halfH + 1;                 // crown centre
+        float inR = w * 0.41f;                      // crown's half height (hex inradius); its corners reach the sprite's sides
+        float halfH = inR;
+        float canopyCY = MathF.Max(inR + 1, baseY - 6 - inR);   // crown centre: a short trunk shows under it
         float trunkTop = canopyCY + halfH * 0.6f;
         float trunkHalf = 1.5f + variant * 0.5f;
         float round = 2.5f + variant * 0.5f;
@@ -345,9 +378,9 @@ public sealed class Art : IDisposable
         bool InCanopy(int x, int y, out float light)
         {
             float dx = x + 0.5f - cx, dy = y + 0.5f - canopyCY;
-            float d = SdHexPointy(dx, dy, inR - round) - round + Rough(MathF.Atan2(dy, dx));
+            float d = SdHexPointy(dy, dx, inR - round) - round + Rough(MathF.Atan2(dy, dx));   // swapped: flat top and bottom
             // Lighter to the upper left, darker to the lower right, like a hex prism catching light.
-            light = (-dx / inR) * 0.5f + (-dy / halfH) * 0.45f;
+            light = (-dx / (inR * 1.1547f)) * 0.5f + (-dy / halfH) * 0.45f;
             return d <= 0f;
         }
 
@@ -378,70 +411,154 @@ public sealed class Art : IDisposable
         });
     }
 
-    /// <summary>
-    /// One level of wall under a hex's lower edge. Same placement as a cliff
-    /// face: top-left at the lower-left corner (left) or bottom point (right).
-    /// </summary>
-    static Texture2D MakeWall(GraphicsDevice gd, bool left, WallKind kind)
-    {
-        float light = left ? 0.80f : 0.62f;
-        return Make(gd, 16, 5 + LevelPx, (x, y) =>
-        {
-            float top = left ? x * 5f / 16f : 5f - (x + 1) * 5f / 16f;
-            float ry = y - top;
-            if (ry < 0 || ry >= LevelPx) return Color.Transparent;
-            Color c;
-            float n = Hash.Unit((int)kind, x, y, left ? 31 : 32);
-            switch (kind)
-            {
-                case WallKind.GrassTop:
-                    c = ry < 2 ? new Color(70, 130, 60) : new Color(126, 92, 62);
-                    break;
-                case WallKind.Dirt:
-                    c = new Color(118, 86, 58);
-                    break;
-                default: // log bark: vertical grain, darker seam at the bottom of each block
-                    c = (x % 4 == 1) ? new Color(84, 58, 38) : new Color(110, 78, 50);
-                    if (ry >= LevelPx - 1) c = new Color(56, 38, 26);
-                    if (ry < 1) c = new Color(150, 112, 70);
-                    break;
-            }
-            if (n < 0.15f) c = Shade(c, 0.88f);
-            else if (n > 0.9f) c = Shade(c, 1.08f);
-            return Shade(c, light);
-        });
-    }
-
     /// <summary>End grain: light wood with hexagonal growth rings and a bark rim. 16x10.</summary>
     static Texture2D MakeLogTop(GraphicsDevice gd) => Make(gd, LogW, LogH, (x, y) =>
     {
         float dx = MathF.Abs(x + 0.5f - LogW / 2f) / (LogW / 2f), dy = MathF.Abs(y + 0.5f - LogH / 2f) / (LogH / 2f);
-        float n = MathF.Max(dx, dy + dx * 0.5f);   // 0 at the centre, 1 on the hex's edge: rings are hexes
-        if (n > 1.04f) return Color.Transparent;
-        if (n > 0.78f) return new Color(96, 66, 42);                    // bark rim
+        float n = MathF.Max(dy, dx + dy * 0.5f);   // 0 at the centre, 1 on the hex's edge: rings are hexes
+        if (!InLogHex(x, y)) return Color.Transparent;
+        if (n > 0.76f) return new Color(96, 66, 42);                    // bark rim
         var wood = new Color(206, 164, 104);
         if (n > 0.38f && n < 0.56f) wood = new Color(176, 132, 80);     // one growth ring
         if (n < 0.16f) wood = new Color(160, 116, 68);                  // pith
         return Shade(wood, 1f - 0.08f * (y / (float)LogH));
     });
 
-    /// <summary>Bark for one level of a half-width log, under the top's lower-left or lower-right edge.</summary>
-    static Texture2D MakeLogWall(GraphicsDevice gd, bool left)
+    /// <summary>Bark (or planed wood) for one level of a half-width log: its three front sides.</summary>
+    static Texture2D MakeLogWall(GraphicsDevice gd, bool planed = false)
     {
-        float light = left ? 0.80f : 0.62f;
-        const int w = LogW / 2;
-        float slope = (LogH / 4f) / w;   // same edge slope as a full hex
-        return Make(gd, w, 3 + LevelPx, (x, y) =>
+        const int w = LogW;
+        return Make(gd, w, w / 4 + LevelPx, (x, y) =>
         {
-            float top = left ? x * slope : LogH / 4f - (x + 1) * slope;
-            float ry = y - top;
+            int ry = y - WallTop(x, w), face = WallFace(x, w);
             if (ry < 0 || ry >= LevelPx) return Color.Transparent;
+            float light = FaceLight[face];
+            if (planed)
+            {
+                // Smooth cut wood: long grain running up the beam, a seam where blocks stack.
+                var b = (x % 4 == 2) ? new Color(196, 154, 98) : new Color(226, 188, 128);
+                if (ry >= LevelPx - 1) b = new Color(150, 112, 70);
+                if (ry < 1) b = new Color(244, 214, 160);
+                return Shade(b, light + 0.06f);
+            }
             var c = (x % 3 == 1) ? new Color(84, 58, 38) : new Color(110, 78, 50);
             if (ry >= LevelPx - 1) c = new Color(56, 38, 26);   // seam between stacked logs
             if (ry < 1) c = new Color(150, 112, 70);
-            if (Hash.Unit(7, x, y, left ? 33 : 34) < 0.15f) c = Shade(c, 0.88f);
+            if (Hash.Unit(7, x, y, 33) < 0.15f) c = Shade(c, 0.88f);
             return Shade(c, light);
         });
+    }
+
+    /// <summary>Planed oak seen from above: pale wood, straight grain, a slightly darker cut edge. 16x10.</summary>
+    static Texture2D MakeBeamTop(GraphicsDevice gd) => Make(gd, LogW, LogH, (x, y) =>
+    {
+        float dx = MathF.Abs(x + 0.5f - LogW / 2f) / (LogW / 2f), dy = MathF.Abs(y + 0.5f - LogH / 2f) / (LogH / 2f);
+        float n = MathF.Max(dy, dx + dy * 0.5f);
+        if (!InLogHex(x, y)) return Color.Transparent;
+        if (n > 0.84f) return new Color(190, 148, 94);                  // the cut edge
+        var wood = y % 3 == 1 ? new Color(214, 174, 114) : new Color(236, 200, 142);   // grain runs across
+        if (Hash.Unit(9, x, y, 35) < 0.12f) wood = Shade(wood, 0.94f);
+        return wood;
+    });
+
+    /// <summary>
+    /// One pixel of an oak wall's face: a lit top edge, then three planks running
+    /// along the wall with a butt joint here and there. u is along the wall (0 to 31).
+    /// </summary>
+    static Color WallPixel(int u, int v, float light)
+    {
+        if (v < 0 || v >= WallTexH) return Color.Transparent;
+        if (v < WallCap) return v == 0 ? new Color(244, 214, 160) : new Color(226, 190, 132);
+        int f = v - WallCap, plank = f / 4;
+        var c = new Color(214, 174, 114);
+        if (f % 4 == 3) c = new Color(140, 102, 62);                         // gap between planks
+        else if ((u + plank * 11) % 16 == 5) c = new Color(160, 120, 76);    // butt joint
+        else if (Hash.Unit(11, u, f, 36) < 0.14f) c = new Color(198, 158, 100);
+        if (f >= LevelPx - 1) c = new Color(112, 80, 50);                    // foot
+        return Shade(c, light);
+    }
+
+    /// <summary>
+    /// A wall section seen at a slant: 24 px across, climbing 8 (toward the north-east) or
+    /// falling 8 (toward the south-east) from its left end to its right.
+    /// </summary>
+    static Texture2D MakeSlopedWall(GraphicsDevice gd, bool rising) => Make(gd, WallRun, WallRise + WallTexH, (x, y) =>
+    {
+        float t = (x + 0.5f) / WallRun;
+        int top = (int)MathF.Round(rising ? WallRise * (1f - t) - 0.5f : WallRise * t - 0.5f);
+        // The south-east run shows its south-west side, which catches more light.
+        return WallPixel(x * 32 / WallRun, y - top, rising ? 0.64f : 0.90f);
+    });
+
+    static Texture2D MakeWallIcon(GraphicsDevice gd) => Make(gd, 16, 16, (x, y) =>
+    {
+        if (x < 1 || x > 14 || y < 2 || y > 13) return Color.Transparent;
+        if (x == 1 || x == 14 || y == 2 || y == 13) return Ink;
+        if (y == 3) return new Color(244, 214, 160);
+        int f = y - 4, plank = f / 3;
+        if (f % 3 == 2) return new Color(140, 102, 62);
+        if ((x + plank * 5) % 8 == 3) return new Color(160, 120, 76);
+        return new Color(214, 174, 114);
+    });
+
+    /// <summary>
+    /// The outline of one front side (0 south-west, 1 south, 2 south-east) of one level of a
+    /// hex block w wide, with a faint fill. Same size and placement as the wall textures.
+    /// </summary>
+    static Texture2D MakeFaceOutline(GraphicsDevice gd, int w, int face)
+    {
+        bool In(int x, int y)
+        {
+            if (x < 0 || x >= w || WallFace(x, w) != face) return false;
+            int ry = y - WallTop(x, w);
+            return ry >= 0 && ry < LevelPx;
+        }
+        return Make(gd, w, w / 4 + LevelPx, (x, y) =>
+        {
+            if (!In(x, y)) return Color.Transparent;
+            bool edge = !In(x - 1, y) || !In(x + 1, y) || !In(x, y - 1) || !In(x, y + 1);
+            return edge ? Color.White : new Color(255, 255, 255) * 0.22f;
+        });
+    }
+
+    /// <summary>
+    /// The outline of a hex block w wide and one level tall: those of its top (bit 0) and three
+    /// front sides (bits 1 to 3) that are asked for, as one shape. Its top-left goes at the
+    /// top-left of the block's top.
+    /// </summary>
+    static Texture2D MakeBlockOutline(GraphicsDevice gd, int w, int faces)
+    {
+        int k = w / 4;
+        bool In(int x, int y)
+        {
+            if (x < 0 || x >= w) return false;
+            if (InFlatHex(x, y, w)) return (faces & 1) != 0;
+            int ry = y - k - WallTop(x, w);
+            return ry >= 0 && ry < LevelPx && (faces & (2 << WallFace(x, w))) != 0;
+        }
+        return Make(gd, w, w / 2 + LevelPx, (x, y) =>
+            In(x, y) && !(In(x - 1, y) && In(x + 1, y) && In(x, y - 1) && In(x, y + 1)) ? Color.White : Color.Transparent);
+    }
+
+    /// <summary>
+    /// The little hex block used for inventory icons (16x16): which part a pixel is.
+    /// 0 nothing, 1 top, 2 to 4 the south-west, south and south-east sides, 5 outline.
+    /// <paramref name="edge"/> is set on the top's rim.
+    /// </summary>
+    static int IconBlockPart(int x, int y, out bool edge)
+    {
+        float adx = MathF.Abs(x + 0.5f - 8f), py = y + 0.5f, tdy = MathF.Abs(py - 5.5f);
+        edge = false;
+        if (adx > 7f) return 0;
+        if (tdy <= 3.5f && adx <= 7f - tdy * 0.999f)
+        {
+            edge = tdy > 2.6f || adx > 6f - tdy;
+            return 1;
+        }
+        float lower = 5.5f + MathF.Min(3.5f, 7f - adx);
+        if (py <= lower || py > lower + 6f) return 0;
+        if (adx > 6f || py > lower + 5f) return 5;
+        return x + 0.5f < 4.5f ? 2 : x + 0.5f > 11.5f ? 4 : 3;
     }
 
     static readonly Color Ink = new(28, 24, 30);
@@ -475,30 +592,21 @@ public sealed class Art : IDisposable
     }, new() { ['o'] = Ink, ['S'] = new Color(170, 176, 186), ['W'] = new Color(230, 236, 240), ['H'] = new Color(150, 104, 62) });
 
     /// <summary>A little hex block of oak: end-grain top over bark sides.</summary>
-    static Texture2D MakeLogIcon(GraphicsDevice gd) => Make(gd, 16, 16, (x, y) =>
+    static Texture2D MakeLogIcon(GraphicsDevice gd, bool planed = false) => Make(gd, 16, 16, (x, y) =>
     {
-        float px = x + 0.5f - 8f, py = y + 0.5f;
-        // Top hex: centre (8, 5), 14 wide, 8 tall (pointy top and bottom).
-        float tdy = MathF.Abs(py - 5f), adx = MathF.Abs(px);
-        bool inTop = adx <= 7f && tdy <= 4f - adx * 2f / 7f;
-        // Sides: from the top hex's lower edges down 6 px.
-        float lower = 5f + 4f - adx * 2f / 7f;           // y of the lower edge at this x
-        bool inSide = adx <= 7f && py > lower - 0.5f && py <= lower + 6f;
-        if (inTop)
+        int part = IconBlockPart(x, y, out bool edge);
+        if (part == 0) return Color.Transparent;
+        if (part == 5) return Ink;
+        if (part == 1)
         {
-            bool edge = adx > 6f || tdy > 3.2f - adx * 2f / 7f;
+            if (planed) return edge ? new Color(190, 148, 94) : y % 2 == 0 ? new Color(236, 200, 142) : new Color(214, 174, 114);
             if (edge) return new Color(96, 66, 42);
-            float n = MathF.Max(adx / 7f, adx / 14f + tdy / 4f * 0.5f + tdy / 8f);
-            return (int)(n * 5f) % 2 == 0 ? new Color(206, 164, 104) : new Color(176, 132, 80);
+            float n = MathF.Max(MathF.Abs(y + 0.5f - 5.5f) / 3.5f, MathF.Abs(x + 0.5f - 8f) / 7f + MathF.Abs(y + 0.5f - 5.5f) / 7f);
+            return (int)(n * 4f) % 2 == 0 ? new Color(206, 164, 104) : new Color(176, 132, 80);
         }
-        if (inSide)
-        {
-            bool outline = adx > 6.4f || py > lower + 5.2f;
-            if (outline) return Ink;
-            var c = (x % 3 == 0) ? new Color(84, 58, 38) : new Color(112, 80, 52);
-            return px < 0 ? c : Shade(c, 0.8f);
-        }
-        return Color.Transparent;
+        float light = FaceLight[part - 2] + 0.1f;
+        if (planed) return Shade((x % 4 == 1) ? new Color(196, 154, 98) : new Color(226, 188, 128), light);
+        return Shade((x % 3 == 0) ? new Color(84, 58, 38) : new Color(112, 80, 52), light + 0.08f);
     });
 
     static Texture2D MakeAcornIcon(GraphicsDevice gd) => FromRows(gd, new[]
@@ -557,13 +665,10 @@ public sealed class Art : IDisposable
     {
         foreach (var t in Oaks) t.Dispose();
         foreach (var t in Icons.Values) t.Dispose();
-        Sapling.Dispose(); TileOutline.Dispose(); LogOutline.Dispose(); LogShadow.Dispose(); LogTop.Dispose(); LogWallLeft.Dispose(); LogWallRight.Dispose();
-        foreach (var t in WallLeft) t.Dispose();
-        foreach (var t in WallRight) t.Dispose();
+        DisposeTerrainArt();
+        Sapling.Dispose(); TileOutline.Dispose(); LogOutline.Dispose(); foreach (var t in FaceOutlines) t.Dispose(); foreach (var t in LogFaceOutlines) t.Dispose(); LogShadow.Dispose(); foreach (var t in BlockOutlines) t?.Dispose(); foreach (var t in OakMasks) t.Dispose(); LogBlockOutline.Dispose(); foreach (var t in TopEdges) t.Dispose(); LogTop.Dispose(); BeamTop.Dispose(); BeamWalls.Dispose(); WallSouthEast.Dispose(); WallNorthEast.Dispose(); WallNorth.Dispose(); LogWalls.Dispose();
         TreeShadow.Dispose();
         Pixel.Dispose(); Player.Dispose(); Shadow.Dispose(); Light.Dispose(); Cloud.Dispose(); Lantern.Dispose();
         foreach (var t in Tops) t?.Dispose();
-        foreach (var t in LeftFaces) t.Dispose();
-        foreach (var t in RightFaces) t.Dispose();
     }
 }

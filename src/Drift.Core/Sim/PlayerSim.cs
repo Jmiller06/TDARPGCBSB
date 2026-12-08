@@ -20,6 +20,14 @@ public static class PlayerSim
             return;
         }
 
+        // Buried in fallen gravel: you can't move until you dig your feet out.
+        if (GravelFall.BuriedCell(world, s) != null)
+        {
+            s.VZ = 0;
+            s.OnGround = true;
+            return;
+        }
+
         float mx = input.MoveX, my = input.MoveY;
         if (float.IsNaN(mx) || float.IsNaN(my)) { mx = 0; my = 0; }  // never trust the wire
         float len = MathF.Sqrt(mx * mx + my * my);
@@ -34,13 +42,39 @@ public static class PlayerSim
 
         // Move one axis at a time so walking into a trunk or a wall slides
         // along it instead of stopping dead.
+        // On your feet you step up onto anything up to a block higher; in the air only a small lip.
+        float step = s.OnGround ? SimConfig.WalkStepUp : SimConfig.StepUp;
+        float fromX = s.X, fromY = s.Y;
+        bool wallStopped = false;
         float nx = s.X + mx * SimConfig.WalkSpeed * dt;
-        if (CanEnter(world, nx, s.Y, s.Z)) s.X = nx;
+        if (CanEnter(world, nx, s.Y, s.Z, step))
+        {
+            if (!world.WallBlocksMove(s.X, s.Y, nx, s.Y, s.Z, SimConfig.BodyRadius, SimConfig.BodyHeight)) s.X = nx;
+            else wallStopped = true;
+        }
         float ny = s.Y + my * SimConfig.WalkSpeed * dt;
-        if (CanEnter(world, s.X, ny, s.Z)) s.Y = ny;
+        if (CanEnter(world, s.X, ny, s.Z, step))
+        {
+            if (!world.WallBlocksMove(s.X, s.Y, s.X, ny, s.Z, SimConfig.BodyRadius, SimConfig.BodyHeight)) s.Y = ny;
+            else wallStopped = true;
+        }
+        // Walls are a little slippery. They run at a slant, so one axis at a time doesn't slide
+        // along them: pushed into one at an angle, you move along it by the part of your push
+        // that points that way.
+        if (wallStopped)
+        {
+            world.WallDistance(fromX, fromY, s.Z, SimConfig.BodyHeight, out float ax, out float ay);
+            float along = (mx * ax + my * ay) * SimConfig.WalkSpeed * dt;
+            float tx = fromX + ax * along, ty = fromY + ay * along;
+            if (MathF.Abs(along) > 0.0001f && CanEnter(world, tx, ty, s.Z, step)
+                && !world.WallBlocksMove(fromX, fromY, tx, ty, s.Z, SimConfig.BodyRadius, SimConfig.BodyHeight))
+            { s.X = tx; s.Y = ty; }
+        }
 
         // Height: jump, fall, land, bump your head.
-        int floor = world.FloorBelowAtPixel(s.X, s.Y, s.Z, SimConfig.StepUp);
+        int floor = world.FloorBelowAtPixel(s.X, s.Y, s.Z, step);
+        // Walked onto something higher (at most a block): you're standing on it.
+        if (s.OnGround && floor != IslandWorld.NoGround && floor > s.Z) s.Z = floor;
         if (s.OnGround && input.Jump)
         {
             s.VZ = SimConfig.JumpVelocity;
@@ -88,9 +122,16 @@ public static class PlayerSim
     /// step above your feet and below the top of your head (a wall: jump onto
     /// it, or a ceiling), or a tree trunk is in the way.
     /// </summary>
-    public static bool CanEnter(IslandWorld world, float x, float y, float z)
+    public static bool CanEnter(IslandWorld world, float x, float y, float z, float stepUp = SimConfig.StepUp)
     {
-        if (world.BodyBlockedAtPixel(x, y, z, SimConfig.BodyRadius, SimConfig.BodyHeight, SimConfig.StepUp)) return false;
+        if (world.BodyBlockedAtPixel(x, y, z, SimConfig.BodyRadius, SimConfig.BodyHeight, stepUp)) return false;
+        // Stepping up needs headroom above the new footing.
+        if (stepUp > SimConfig.StepUp)
+        {
+            int floor = world.FloorBelowAtPixel(x, y, z, stepUp);
+            if (floor != IslandWorld.NoGround && floor > z + SimConfig.StepUp
+                && world.BodyBlockedAtPixel(x, y, floor, SimConfig.BodyRadius, SimConfig.BodyHeight, 0f)) return false;
+        }
         return !world.HitsTree(x, y, SimConfig.BodyRadius, z);
     }
 
@@ -100,14 +141,7 @@ public static class PlayerSim
         s.FallTime = 0f;
         s.Health -= SimConfig.FallDamage;
 
-        if (s.Health <= 0)
-        {
-            // Out of health: back to the start island, fully healed.
-            var (tx, ty) = world.SpawnTile;
-            var (cx, cy) = Hex.Center(tx, ty);
-            s = PlayerState.SpawnAt(cx, cy);
-            return;
-        }
+        if (s.Health <= 0) { Respawn(ref s, world); return; }
 
         s.X = s.SafeX;
         s.Y = s.SafeY;
@@ -115,6 +149,16 @@ public static class PlayerSim
         s.Z = top == IslandWorld.NoGround ? 0 : top;
         s.VZ = 0;
         s.OnGround = true;
+    }
+
+    /// <summary>Out of health: back to the start island, fully healed, on top of whatever is there now.</summary>
+    public static void Respawn(ref PlayerState s, IslandWorld world)
+    {
+        var (tx, ty) = world.SpawnTile;
+        var (cx, cy) = Hex.Center(tx, ty);
+        s = PlayerState.SpawnAt(cx, cy);
+        int top = world.ColumnTop(tx, ty);
+        if (top != IslandWorld.NoGround) s.Z = top;
     }
 
     public static bool IsSafeSpot(IslandWorld world, float x, float y)

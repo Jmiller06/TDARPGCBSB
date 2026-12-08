@@ -8,10 +8,27 @@ public enum TileKind : byte
     Flowers,
     Dirt,
     Stone,
+    // Values are saved and sent over the network: only append.
+    Gravel,
+    /// <summary>Stone with fiery orange ore in it. Glows in the dark.</summary>
+    IncendiumOre,
+    /// <summary>Stone with rusty iron ore in it.</summary>
+    FeroOre,
+    /// <summary>The bottom layer of every island. Nothing breaks it yet.</summary>
+    Aetherroot,
 }
 
 public static class TileKindExtensions
 {
     /// <summary>True for any tile a player can stand on.</summary>
     public static bool IsGround(this TileKind kind) => kind != TileKind.Sky;
+
+    /// <summary>Grass of any look: where trees grow.</summary>
+    public static bool IsGrass(this TileKind kind) => kind is TileKind.Grass or TileKind.GrassDark or TileKind.Flowers;
+
+    /// <summary>Soft ground a shovel digs.</summary>
+    public static bool IsSoil(this TileKind kind) => kind.IsGrass() || kind is TileKind.Dirt or TileKind.Gravel;
+
+    /// <summary>Rock a pickaxe digs.</summary>
+    public static bool IsRock(this TileKind kind) => kind is TileKind.Stone or TileKind.IncendiumOre or TileKind.FeroOre;
 }

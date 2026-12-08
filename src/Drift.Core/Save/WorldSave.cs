@@ -1,0 +1,136 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Drift.Core.Items;
+using Drift.Core.Sim;
+using Drift.Core.World;
+
+namespace Drift.Core.Save;
+
+/// <summary>One player as saved: who they are (by display name), where they stood and what they held.</summary>
+public sealed record PlayerSave(string Name, bool IsHost, PlayerState State, Inventory Inventory);
+
+/// <summary>
+/// A whole world as written to disk: the seed it grows from, everything
+/// players changed, the items lying about, the clock, and each player.
+/// Engine-free, so it can be tested and reused by any front end.
+/// </summary>
+public sealed class WorldSave
+{
+    const uint Magic = 0x54465244;   // "DRFT"
+    public const int FormatVersion = 3;
+
+    public int Seed { get; init; }
+    public float TimeOfDay { get; init; }
+    public double TotalDays { get; init; }
+    public List<EditOp> Edits { get; init; } = new();
+    public byte[] Drops { get; init; } = Array.Empty<byte>();
+    public List<PlayerSave> Players { get; init; } = new();
+
+    /// <summary>Captures a running world. Players are added by the caller, who knows their names.</summary>
+    public static WorldSave Capture(IslandWorld world, DayNightClock clock) => new()
+    {
+        Seed = world.Seed,
+        TimeOfDay = clock.TimeOfDay,
+        TotalDays = clock.TotalDays,
+        Edits = world.Edits.ToOps(),
+        Drops = world.Drops.Encode(),
+    };
+
+    /// <summary>Builds the world this save describes and sets the clock to match.</summary>
+    public IslandWorld Restore(DayNightClock clock)
+    {
+        var world = new IslandWorld(Seed);
+        foreach (var op in Edits) world.Edits.Apply(op);
+        world.Drops.Decode(Drops);
+        clock.TimeOfDay = TimeOfDay;
+        clock.TotalDays = TotalDays;
+        return world;
+    }
+
+    public byte[] Encode()
+    {
+        using var ms = new MemoryStream();
+        using var w = new BinaryWriter(ms);
+        w.Write(Magic);
+        w.Write(FormatVersion);
+        w.Write(Seed);
+        w.Write(TimeOfDay);
+        w.Write(TotalDays);
+        Blob(w, EditOp.EncodeList(Edits));
+        Blob(w, Drops);
+        w.Write(Players.Count);
+        foreach (var p in Players)
+        {
+            w.Write(p.Name);
+            w.Write(p.IsHost);
+            var s = p.State;
+            w.Write(s.X); w.Write(s.Y); w.Write(s.Z);
+            w.Write(s.Health);
+            w.Write(s.SafeX); w.Write(s.SafeY);
+            w.Write(s.FaceX); w.Write(s.FaceY);
+            Blob(w, p.Inventory.Encode());
+        }
+        w.Flush();
+        return ms.ToArray();
+    }
+
+    /// <summary>Null for anything that isn't a save this version can read.</summary>
+    public static WorldSave? Decode(byte[] data)
+    {
+        try
+        {
+            using var r = new BinaryReader(new MemoryStream(data));
+            if (r.ReadUInt32() != Magic || r.ReadInt32() != FormatVersion) return null;
+            int seed = r.ReadInt32();
+            float tod = r.ReadSingle();
+            double days = r.ReadDouble();
+            var edits = EditOp.DecodeList(Blob(r));
+            var drops = Blob(r);
+            if (edits == null) return null;
+            int n = r.ReadInt32();
+            if (n < 0 || n > 10_000) return null;
+            var players = new List<PlayerSave>(n);
+            for (int i = 0; i < n; i++)
+            {
+                string name = r.ReadString();
+                bool host = r.ReadBoolean();
+                float x = r.ReadSingle(), y = r.ReadSingle(), z = r.ReadSingle();
+                int health = r.ReadInt32();
+                float safeX = r.ReadSingle(), safeY = r.ReadSingle(), faceX = r.ReadSingle(), faceY = r.ReadSingle();
+                // Everyone comes back standing: a save made mid-fall puts you at your last safe spot.
+                var s = PlayerState.SpawnAt(x, y);
+                s.Z = z; s.Health = health; s.SafeX = safeX; s.SafeY = safeY; s.FaceX = faceX; s.FaceY = faceY;
+                s.OnGround = false;   // let the first tick settle them onto whatever is there now
+                var inv = Inventory.Decode(Blob(r));
+                if (inv == null) return null;
+                players.Add(new PlayerSave(name, host, s, inv));
+            }
+            return new WorldSave { Seed = seed, TimeOfDay = tod, TotalDays = days, Edits = edits, Drops = drops, Players = players };
+        }
+        catch (Exception e) when (e is EndOfStreamException or IOException or ArgumentException or FormatException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>How a player is written: someone caught mid-fall is saved at their last safe spot.</summary>
+    public static PlayerSave PlayerOf(string name, bool isHost, PlayerState s, Inventory inv)
+    {
+        if (s.Mode == PlayerMode.Falling) { s.X = s.SafeX; s.Y = s.SafeY; s.Z = 0; }
+        var copy = new Inventory();
+        copy.CopyFrom(inv);
+        return new PlayerSave(name, isHost, s, copy);
+    }
+
+    static void Blob(BinaryWriter w, byte[] data) { w.Write(data.Length); w.Write(data); }
+
+    static byte[] Blob(BinaryReader r)
+    {
+        int n = r.ReadInt32();
+        if (n < 0 || n > 64_000_000) throw new FormatException();
+        var b = r.ReadBytes(n);
+        if (b.Length != n) throw new EndOfStreamException();
+        return b;
+    }
+}
