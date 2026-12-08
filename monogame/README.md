@@ -108,8 +108,9 @@ dotnet run --no-build -- --join=127.0.0.1
 
 ### Play with friends
 
-- Same house or LAN: you host; they type your PC's local IP into the menu's
-  address line (run `ipconfig` and look for *IPv4 Address*) and click **Join**.
+- Same house or LAN: you host; they click **Join by IP** (F3) and type or
+  paste (Ctrl+V) your PC's local IP into the box (run `ipconfig` and look for
+  *IPv4 Address*), then click **Join**.
 - Over the internet: forward **UDP port 7777** on your router to your PC, and
   friends join with your public IP.
 - The first time you host, Windows Firewall asks whether `DriftIso` may use the
