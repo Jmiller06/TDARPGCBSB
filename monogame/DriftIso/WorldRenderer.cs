@@ -541,7 +541,7 @@ public sealed class WorldRenderer
         }
         // Ground as the mouse sees it: see-through cells aren't there.
         bool Has(TerrainCache.ColInfo col, int q, int r, int level) =>
-            _tiles.GroundAt(col, q, r, level) && (pickGhosts || !_ghost.Contains((q, r, level)) || _shell.Contains((q, r, level)));
+            _tiles.GroundAt(col, q, r, level) && (pickGhosts || !_ghost.Contains((q, r, level)) || !Underground && _shell.Contains((q, r, level)));
 
         foreach (var (q, r) in columns)
         {
@@ -804,7 +804,7 @@ public sealed class WorldRenderer
 
                 var kind = _world.CellKind(tx, ty, level);
                 var tint = Tint(level + 1);
-                float fade = !ghost ? 1f : hot ? HotAlpha : shell ? ShellAlpha : GhostAlpha;
+                float fade = !ghost ? 1f : hot ? HotAlpha : Underground ? 0f : shell ? ShellAlpha : GhostAlpha;   // underground the cut is clean: nothing left of it
                 tint *= fade;
                 // A tool just hit it: it jolts down a pixel.
                 float jolt = GroundHitUntil != null && GroundHitUntil.TryGetValue((tx, ty, level), out var until) && Now < until ? 1f : 0f;
@@ -1079,7 +1079,7 @@ public sealed class WorldRenderer
         float alpha = 1f;
         // Standing on ground that's been cut away to show what's under it: fade with it.
         int under = _tiles.NaturalHeight(t.TileX, t.TileY) - 1;
-        if (_ghost.Contains((t.TileX, t.TileY, under))) alpha = _shell.Contains((t.TileX, t.TileY, under)) ? ShellAlpha : GhostAlpha;
+        if (_ghost.Contains((t.TileX, t.TileY, under))) alpha = Underground ? 0f : _shell.Contains((t.TileX, t.TileY, under)) ? ShellAlpha : GhostAlpha;
         else foreach (var (ps, pd, _, _) in _playerScreens)
         {
             if (pd >= depth) continue; // they're in front
