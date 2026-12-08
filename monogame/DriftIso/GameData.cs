@@ -11,7 +11,7 @@ namespace Drift.Iso;
 /// </summary>
 public static class GameData
 {
-    public const int MaxNameLength = 16;
+    public const int MaxNameLength = Drift.Core.Sim.PlayerNames.MaxLength;
 
     /// <summary>Folder for saves and options. Set DRIFT_DATA_DIR (or --data-dir) to move it, e.g. for tests.</summary>
     public static string Dir { get; set; } =
@@ -42,15 +42,9 @@ public static class GameData
     }
 
     /// <summary>Letters, digits, spaces and a few marks, at most MaxNameLength long.</summary>
-    public static string CleanName(string raw)
-    {
-        var sb = new System.Text.StringBuilder();
-        foreach (char c in raw)
-            if (IsNameChar(c) && sb.Length < MaxNameLength) sb.Append(c);
-        return sb.ToString().Trim();
-    }
+    public static string CleanName(string raw) => Drift.Core.Sim.PlayerNames.Clean(raw);
 
-    public static bool IsNameChar(char c) => c < 128 && (char.IsLetterOrDigit(c) || c is ' ' or '-' or '_' or '.' or '\'' or '!');
+    public static bool IsNameChar(char c) => Drift.Core.Sim.PlayerNames.IsNameChar(c);
 
     /// <returns>Null when saved, or what went wrong.</returns>
     public static string? SaveDisplayName(string name)

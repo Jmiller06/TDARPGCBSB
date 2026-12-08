@@ -1,0 +1,354 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Drift.Core.Items;
+using Drift.Core.Net;
+using Drift.Core.Save;
+using Drift.Core.World;
+
+namespace Drift.Core.Sim;
+
+/// <summary>
+/// The host's side of a world: every player's state and items, and the rules
+/// for what they may do. It knows nothing about sockets or drawing. Whoever
+/// runs it (the game, a test) feeds it players, inputs and requests, calls
+/// <see cref="Step"/> thirty times a second, and listens to the events to
+/// know what to send to whom.
+///
+/// Single player is the same thing with nobody else in it.
+/// </summary>
+public sealed class HostSim
+{
+    /// <summary>The host's own player id. Joining players get 2 and up.</summary>
+    public const int HostId = 1;
+
+    public IslandWorld World { get; }
+    public DayNightClock Clock { get; }
+    public int Tick { get; private set; }
+
+    /// <summary>
+    /// Seconds since the session started, set by whoever runs the host before
+    /// each batch of requests and ticks. Use cooldowns are measured on it.
+    /// </summary>
+    public double Now { get; set; }
+
+    /// <summary>Test aid: extra items every arriving player starts with.</summary>
+    public List<(ItemId Item, int Count)> ExtraStartItems { get; } = new();
+
+    readonly SortedDictionary<int, PlayerState> _states = new();
+    readonly Dictionary<int, PlayerState> _prevStates = new();
+    readonly Dictionary<int, HostInputQueue> _queues = new();
+    readonly Dictionary<int, Inventory> _inventories = new();
+    readonly Dictionary<int, double> _lastUse = new();
+    readonly Dictionary<int, string> _names = new();
+    readonly Dictionary<int, ItemId> _held = new();
+    readonly Dictionary<string, PlayerSave> _away = new(StringComparer.OrdinalIgnoreCase);
+    readonly HashSet<int> _greeted = new();
+    readonly List<EditOp> _pendingEdits = new();
+    readonly HashSet<(int, int)> _settled = new();
+    readonly Dictionary<int, float> _buriedFor = new();
+    int _joinCount;
+    int _hostInputSeq;
+    int _dropsSeen;
+
+    /// <summary>Everyone in the world now, by player id, as of the latest tick.</summary>
+    public IReadOnlyDictionary<int, PlayerState> States => _states;
+    /// <summary>Where everyone was one tick ago, for smooth drawing between ticks.</summary>
+    public IReadOnlyDictionary<int, PlayerState> PrevStates => _prevStates;
+    /// <summary>Display names by player id ("" if they set none).</summary>
+    public IReadOnlyDictionary<int, string> Names => _names;
+    /// <summary>The item in each player's hand.</summary>
+    public IReadOnlyDictionary<int, ItemId> Held => _held;
+    /// <summary>Players who aren't here now, by name: their spot and items wait for them.</summary>
+    public IReadOnlyDictionary<string, PlayerSave> Away => _away;
+
+    /// <summary>A player's items changed (their id): send them their inventory.</summary>
+    public event Action<int>? InventoryChanged;
+    /// <summary>Someone's name changed, or someone left: tell everyone who is who.</summary>
+    public event Action? NamesChanged;
+    /// <summary>Someone holds a different item.</summary>
+    public event Action? HeldChanged;
+    /// <summary>The list of dropped items changed.</summary>
+    public event Action? DropsChanged;
+    /// <summary>This tick's changes to the world (already applied here), to show and to send on.</summary>
+    public event Action<IReadOnlyList<EditOp>>? EditsApplied;
+
+    public HostSim(IslandWorld world, DayNightClock clock)
+    {
+        World = world;
+        Clock = clock;
+        _dropsSeen = world.Drops.Version;
+    }
+
+    public Inventory? InventoryOf(int id) => _inventories.GetValueOrDefault(id);
+
+    /// <summary>The last input of this player the host has simulated, for their prediction to line up with.</summary>
+    public int LastInputSeq(int id) => id == HostId ? _hostInputSeq : _queues.TryGetValue(id, out var q) ? q.LastProcessedSeq : 0;
+
+    // ---------------------------------------------------------------- players
+
+    /// <summary>Puts a new player by the spawn point with the starting items.</summary>
+    public void AddPlayer(int id)
+    {
+        var (sq, sr) = World.SpawnTile;
+        // Spread arrivals in a small ring around the spawn point.
+        float angle = _joinCount++ * 2.4f;
+        float ring = _joinCount == 1 ? 0 : 20f;
+        var (cx, cy) = Hex.Center(sq, sr);
+        var spawn = PlayerState.SpawnAt(cx + MathF.Cos(angle) * ring, cy + MathF.Sin(angle) * ring);
+        _states[id] = spawn;
+        _prevStates[id] = spawn;
+        if (id != HostId) _queues[id] = new HostInputQueue();
+        var inv = Inventory.Starter();
+        foreach (var (give, n) in ExtraStartItems) inv.Add(give, n);
+        _inventories[id] = inv;
+    }
+
+    /// <summary>A player left. If they had a name, their place and items wait for them and go into the save.</summary>
+    public void RemovePlayer(int id)
+    {
+        if (_names.GetValueOrDefault(id, "") is { Length: > 0 } name && _states.TryGetValue(id, out var left) && _inventories.TryGetValue(id, out var items))
+            _away[name] = WorldSave.PlayerOf(name, false, left, items);
+        _states.Remove(id);
+        _prevStates.Remove(id);
+        _queues.Remove(id);
+        _inventories.Remove(id);
+        _lastUse.Remove(id);
+        _names.Remove(id);
+        _held.Remove(id);
+        _greeted.Remove(id);
+        _buriedFor.Remove(id);
+        NamesChanged?.Invoke();
+    }
+
+    /// <summary>Moves a player somewhere outright (respawn-style, no smoothing).</summary>
+    public void SetState(int id, PlayerState state)
+    {
+        _states[id] = state;
+        _prevStates[id] = state;
+    }
+
+    /// <summary>
+    /// After loading a save: the host gets their place and items back, and
+    /// everyone else in the save waits to be matched by name when they join.
+    /// </summary>
+    public void RestorePlayers(WorldSave save)
+    {
+        foreach (var p in save.Players)
+        {
+            if (p.IsHost) PutBack(HostId, p);
+            else if (p.Name.Length > 0) _away[p.Name] = p;
+        }
+    }
+
+    void PutBack(int id, PlayerSave p)
+    {
+        SetState(id, p.State);
+        _inventories[id].CopyFrom(p.Inventory);
+        _inventories[id].EnsureStarterTools();   // saves from before a tool existed
+    }
+
+    /// <summary>The host's own display name.</summary>
+    public void SetHostName(string name)
+    {
+        _names[HostId] = name;
+        NamesChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// A player says who they are. The first time, they get back what a player
+    /// of that name left behind. Returns true when that happened.
+    /// </summary>
+    public bool Hello(int id, string rawName)
+    {
+        if (!_states.ContainsKey(id)) return false;
+        string name = PlayerNames.Clean(rawName);
+        _names[id] = name;
+        bool back = false;
+        if (_greeted.Add(id) && name.Length > 0 && _away.Remove(name, out var saved))
+        {
+            PutBack(id, saved);
+            InventoryChanged?.Invoke(id);
+            back = true;
+        }
+        NamesChanged?.Invoke();
+        return back;
+    }
+
+    /// <summary>A player holds a different item. Unknown items count as an empty hand.</summary>
+    public void SetHeld(int id, ItemId item)
+    {
+        item = ItemCatalog.Exists(item) ? item : ItemId.None;
+        if (id == HostId && _held.GetValueOrDefault(id) == item) return;
+        _held[id] = item;
+        HeldChanged?.Invoke();
+    }
+
+    /// <summary>An input from a joined player, to be simulated on a coming tick.</summary>
+    public void EnqueueInput(int id, InputFrame input)
+    {
+        if (_queues.TryGetValue(id, out var queue)) queue.Enqueue(input);
+    }
+
+    // ---------------------------------------------------------------- requests
+
+    /// <summary>Time between uses: quicker for putting blocks down, and for faster tools (Fero: 20% faster).</summary>
+    public static double CooldownFor(ItemId item)
+    {
+        if (!ItemCatalog.Exists(item)) return SimConfig.UseCooldown;
+        var def = ItemCatalog.Get(item);
+        if (def.Places != BlockKind.None || def.Fills != TileKind.Sky) return SimConfig.UseCooldown * 0.6;
+        return SimConfig.UseCooldown / def.Speed;
+    }
+
+    /// <summary>One player uses an item where they face. Validated here, whatever the client claims.</summary>
+    public void Use(int id, ItemId item)
+    {
+        if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
+        if (Now - _lastUse.GetValueOrDefault(id, -10) < SimConfig.UseCooldown * 0.8) return; // a little slack for jitter
+        _lastUse[id] = Now;
+        int before = inv.Version, firstEdit = _pendingEdits.Count;
+        ItemUse.Use(World, item, s, inv, Clock.TotalDays, id, _pendingEdits);
+        StampHits(firstEdit, item);
+        if (inv.Version != before) InventoryChanged?.Invoke(id);
+    }
+
+    /// <summary>One player uses an item on the face they picked with the mouse.</summary>
+    public void UseAt(int id, ItemId item, Pick pick)
+    {
+        if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
+        if (Now - _lastUse.GetValueOrDefault(id, -10) < CooldownFor(item) * 0.8) return;
+        _lastUse[id] = Now;
+        int before = inv.Version, firstEdit = _pendingEdits.Count;
+        ItemUse.UseAt(World, item, s, inv, pick, Clock.TotalDays, id, _states.Values, _pendingEdits);
+        StampHits(firstEdit, item);
+        if (inv.Version != before) InventoryChanged?.Invoke(id);
+    }
+
+    /// <summary>One player takes the torch they picked back into their inventory.</summary>
+    public void TakeAt(int id, Pick pick)
+    {
+        if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
+        int before = inv.Version;
+        ItemUse.PickUpTorch(World, s, inv, pick, _pendingEdits);
+        if (inv.Version != before) InventoryChanged?.Invoke(id);
+    }
+
+    /// <summary>One player runs a wall from a cell along a hex axis.</summary>
+    public void PlaceWall(int id, int q, int r, int level, int dir, int length)
+    {
+        if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
+        int before = inv.Version;
+        ItemUse.PlaceWall(World, s, inv, q, r, level, dir, length, _pendingEdits);
+        if (inv.Version != before) InventoryChanged?.Invoke(id);
+    }
+
+    /// <summary>One player crafts a recipe. Checked against what they really hold.</summary>
+    public void Craft(int id, byte recipeId, int times = 1)
+    {
+        if (RecipeCatalog.Get(recipeId) is not { } recipe || !_inventories.TryGetValue(id, out var inv)) return;
+        if (Crafting.Craft(inv, recipe, Math.Max(1, times)) > 0) InventoryChanged?.Invoke(id);
+    }
+
+    /// <summary>Changes the world outright and tells everyone on the next tick (set-up and test scenes).</summary>
+    public void ApplyEdit(EditOp op)
+    {
+        World.Edits.Apply(op);
+        _pendingEdits.Add(op);
+    }
+
+    /// <summary>Note on this use's hit effects which tool made them, so everyone draws the right swing.</summary>
+    void StampHits(int firstEdit, ItemId item)
+    {
+        for (int i = firstEdit; i < _pendingEdits.Count; i++)
+            if (_pendingEdits[i].Kind is EditKind.ChopHit or EditKind.DigHit) _pendingEdits[i] = _pendingEdits[i] with { Data = (byte)item };
+    }
+
+    // ---------------------------------------------------------------- tick
+
+    /// <summary>
+    /// One tick: everyone moves (the host by the input given here, the others
+    /// by what they sent), the clock runs on by <paramref name="clockScale"/>
+    /// ticks' worth of time, and the world settles.
+    /// </summary>
+    public void Step(float moveX, float moveY, bool jump, float clockScale = 1f)
+    {
+        foreach (var id in _states.Keys.ToList())
+        {
+            var s = _states[id];
+            _prevStates[id] = s;
+            var input = id == HostId
+                ? new InputFrame(++_hostInputSeq, moveX, moveY, jump)
+                : _queues[id].Next();
+            PlayerSim.Step(ref s, input, World);
+            _states[id] = s;
+        }
+
+        if (clockScale > 0f) Clock.Advance(SimConfig.TickSeconds * clockScale);
+        Tick++;
+
+        // Dropped items fall, slide to players near them, and get picked up.
+        World.Drops.Step(World, SimConfig.TickSeconds, _states, (peer, item, count) =>
+        {
+            if (!_inventories.TryGetValue(peer, out var inv)) return;
+            inv.Add(item, count);
+            InventoryChanged?.Invoke(peer);
+        });
+        if (World.Drops.Version != _dropsSeen) { _dropsSeen = World.Drops.Version; DropsChanged?.Invoke(); }
+
+        ItemUse.GrowSaplings(World, Clock.TotalDays, _states.Values, _pendingEdits);
+
+        // Gravel left hanging by this tick's digging comes down, on whoever is under it.
+        _settled.Clear();
+        for (int i = 0; i < _pendingEdits.Count; i++)
+        {
+            var op = _pendingEdits[i];
+            if (op.Kind is not (EditKind.DigGround or EditKind.FillGround or EditKind.RemoveBlock) || !_settled.Add((op.X, op.Y))) continue;
+            foreach (var fall in GravelFall.Settle(World, op.X, op.Y, _pendingEdits))
+                foreach (var id in _states.Keys.ToList())
+                {
+                    var s = _states[id];
+                    if (GravelFall.Hit(World, ref s, fall)) _states[id] = s;
+                }
+            // Torches that stood on, or hung from, what just went come loose.
+            ItemUse.BreakLooseTorches(World, op.X, op.Y, _pendingEdits);
+        }
+        // Anyone buried runs out of air.
+        foreach (var id in _states.Keys.ToList())
+        {
+            var s = _states[id];
+            float air = _buriedFor.GetValueOrDefault(id);
+            if (GravelFall.Suffocate(World, ref s, ref air, SimConfig.TickSeconds)) _states[id] = s;
+            _buriedFor[id] = air;
+        }
+
+        if (_pendingEdits.Count > 0)
+        {
+            EditsApplied?.Invoke(_pendingEdits);
+            _pendingEdits.Clear();
+        }
+    }
+
+    /// <summary>The world as of this tick, to send to every joined player.</summary>
+    public Snapshot Snapshot() => new()
+    {
+        Tick = Tick,
+        TimeOfDay = Clock.TimeOfDay,
+        Players = _states.Select(kv => new PlayerSnapshot(kv.Key, LastInputSeq(kv.Key), kv.Value)).ToList(),
+    };
+
+    /// <summary>The world as it stands, to write to disk. Players who left are kept in it.</summary>
+    public WorldSave ToSave()
+    {
+        var save = WorldSave.Capture(World, Clock);
+        foreach (var (id, s) in _states)
+        {
+            string name = _names.GetValueOrDefault(id, "");
+            if (id != HostId && name.Length == 0) continue;   // nameless guests can't be matched up later
+            save.Players.Add(WorldSave.PlayerOf(name, id == HostId, s, _inventories[id]));
+        }
+        foreach (var p in _away.Values)
+            if (!save.Players.Exists(q => !q.IsHost && string.Equals(q.Name, p.Name, StringComparison.OrdinalIgnoreCase))) save.Players.Add(p);
+        return save;
+    }
+}

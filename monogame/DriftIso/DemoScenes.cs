@@ -1,0 +1,146 @@
+using System;
+using Drift.Core.Items;
+using Drift.Core.Sim;
+using Drift.Core.World;
+
+namespace Drift.Iso;
+
+/// <summary>
+/// Test aids: ready-made scenes set up around the spawn point when the game
+/// is started with --demo-walls, --demo-torches, --demo-cave, --demo-coast
+/// or --drops. They exist so a screenshot or a scripted run can show one
+/// feature without playing up to it. None of this runs in a normal game.
+/// </summary>
+public sealed class DemoScenes
+{
+    readonly HostSim _host;
+    (int Q, int R, int Level)? _plug;
+
+    DemoScenes(HostSim host) => _host = host;
+
+    /// <summary>Sets up whatever scenes the options ask for. Call once, right after the host's own player is added.</summary>
+    public static DemoScenes Start(HostSim host, LaunchOptions options)
+    {
+        var demo = new DemoScenes(host);
+        if (options.DemoCoast > 0) demo.Coast(options.DemoCoast);
+        if (options.DemoCave != null) demo.Cave(options.DemoCave, options.DemoGravel);
+        if (options.DemoTorches) demo.Torches();
+        if (options.DemoWalls) demo.Walls();
+        if (options.StartDrops > 0) demo.Drops(options.StartDrops);
+        return demo;
+    }
+
+    /// <summary>Call before each host tick: three seconds in, the stone holding the demo gravel up is taken away.</summary>
+    public void Tick(double now)
+    {
+        if (_plug is not { } plug || now <= 3) return;
+        _plug = null;
+        _host.ApplyEdit(new EditOp(EditKind.DigGround, plug.Q, plug.R, Level: plug.Level));
+    }
+
+    IslandWorld World => _host.World;
+
+    /// <summary>Stand on the starting island's coast facing its Nth neighbour island.</summary>
+    void Coast(int neighbour)
+    {
+        if (World.StartNeighbours.Count == 0) return;
+        var spawn = _host.States[HostSim.HostId];
+        // Walk from the middle toward that neighbour and stop two hexes short of the sky.
+        var to = World.StartNeighbours[Math.Min(neighbour, World.StartNeighbours.Count) - 1];
+        var from = World.StartIsland;
+        float dx = to.CenterX - from.CenterX, dy = to.CenterY - from.CenterY, len = MathF.Sqrt(dx * dx + dy * dy);
+        float last = 0;
+        for (float t = 0; t < len; t += 0.25f)
+        {
+            var (hq, hr) = Hex.FromPixel((from.CenterX + dx / len * t) * IslandWorld.UnitSize, (from.CenterY + dy / len * t) * IslandWorld.UnitSize);
+            if (World.IslandAtTile(hq, hr) == from) last = t;
+        }
+        last -= 2.5f;
+        spawn.X = (from.CenterX + dx / len * last) * IslandWorld.UnitSize;
+        spawn.Y = (from.CenterY + dy / len * last) * IslandWorld.UnitSize;
+        int ground = World.FloorBelowAtPixel(spawn.X, spawn.Y, 10f);
+        if (ground != IslandWorld.NoGround) spawn.Z = ground;
+        _host.SetState(HostSim.HostId, spawn);
+    }
+
+    /// <summary>Start at the bottom of a dug shaft: "tunnel" has one leading east, "shaft" is closed in. Gravel can hang overhead.</summary>
+    void Cave(string kind, int gravel)
+    {
+        var (sq, sr) = World.SpawnTile;
+        var spawn = _host.States[HostSim.HostId];
+        void Cell(int q, int r, int level, TileKind fill = TileKind.Sky) => _host.ApplyEdit(fill == TileKind.Sky
+            ? new EditOp(EditKind.DigGround, q, r, Level: level)
+            : new EditOp(EditKind.FillGround, q, r, Data: (byte)fill, Level: level));
+        const int floor = -5;
+        for (int level = -1; level >= floor; level--) Cell(sq, sr, level);
+        if (kind == "tunnel")
+        {
+            for (int i = 1; i <= 3; i++) { Cell(sq + i, sr, floor); Cell(sq + i, sr, floor + 1); }
+            Cell(sq + 2, sr - 1, floor); Cell(sq + 2, sr - 1, floor + 1);
+        }
+        if (gravel > 0)
+        {
+            Cell(sq, sr, floor + 2, TileKind.Stone);
+            for (int i = 0; i < gravel; i++) Cell(sq, sr, floor + 3 + i, TileKind.Gravel);
+            _plug = (sq, sr, floor + 2);
+        }
+        spawn.Z = floor;
+        if (kind == "tunnel" && gravel == 0) (spawn.X, spawn.Y) = Hex.Center(sq + 2, sr);
+        _host.SetState(HostSim.HostId, spawn);
+    }
+
+    /// <summary>A log with a sconce on each side, a two-beam post with sconces up high and a torch on top, and one on the ground.</summary>
+    void Torches()
+    {
+        var (sq, sr) = World.SpawnTile;
+        int lv = World.NaturalHeight(sq, sr);
+        void Put(int q, int r, BlockKind kind, int up = 0) => _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)kind, Level: lv + up));
+        Put(sq + 3, sr - 1, BlockKind.OakLog);
+        for (int i = 0; i < 6; i++) Put(sq + 3 + Hex.Neighbors[i].Dq, sr - 1 + Hex.Neighbors[i].Dr, BlockKindExtensions.SideTorch((i + 3) % 6));
+        Put(sq - 3, sr + 1, BlockKind.OakBeam);
+        Put(sq - 3, sr + 1, BlockKind.OakBeam, 1);
+        Put(sq - 3, sr + 1, BlockKind.Torch, 2);
+        Put(sq - 4, sr + 2, BlockKindExtensions.SideTorch(1), 1);
+        Put(sq - 2, sr + 1, BlockKindExtensions.SideTorch(3), 1);
+        Put(sq, sr + 2, BlockKind.Torch);
+    }
+
+    /// <summary>A few beams, logs and walls in every direction, some two storeys high.</summary>
+    void Walls()
+    {
+        var (sq, sr) = World.SpawnTile;
+        int lv = World.NaturalHeight(sq, sr);
+        void Do(EditKind kind, int q, int r, int data, int up = 0)
+        {
+            var (hq, hr, hd) = kind == EditKind.PlaceWall ? WorldEdits.WallHome(q, r, data) : (q, r, data);
+            _host.ApplyEdit(new EditOp(kind, hq, hr, Data: (byte)hd, Level: lv + up));
+        }
+        Do(EditKind.PlaceBlock, sq + 2, sr - 1, (int)BlockKind.OakBeam);
+        Do(EditKind.PlaceBlock, sq + 5, sr - 1, (int)BlockKind.OakBeam);
+        Do(EditKind.PlaceBlock, sq, sr + 1, (int)BlockKind.OakLog);
+        for (int i = 0; i < 3; i++) Do(EditKind.PlaceWall, sq + 2 + i, sr - 1, 0);          // beam to beam, south-east
+        for (int i = 0; i < 2; i++) Do(EditKind.PlaceWall, sq + 2 - i, sr - 1 + i, 4);      // beam to log, south-west
+        for (int i = 0; i < 2; i++) Do(EditKind.PlaceWall, sq + 5, sr - 1 + i, 5);          // beam to an empty tile, south
+        for (int i = 0; i < 2; i++) Do(EditKind.PlaceWall, sq - 4 + i, sr - 1, 0);          // empty tile to empty tile
+        Do(EditKind.PlaceBlock, sq - 2, sr + 2, (int)BlockKind.OakBeam);
+        for (int i = 0; i < 2; i++) Do(EditKind.PlaceWall, sq - 2, sr + 2 - i, 2);          // beam, north to an empty tile (seen end on)
+        // A second storey on some of them, to check that the higher wall draws over the lower one.
+        Do(EditKind.PlaceBlock, sq + 2, sr - 1, (int)BlockKind.OakBeam, 1);
+        Do(EditKind.PlaceBlock, sq, sr + 1, (int)BlockKind.OakLog, 1);
+        for (int i = 0; i < 2; i++) Do(EditKind.PlaceWall, sq + 2 - i, sr - 1 + i, 4, 1);
+        for (int i = 0; i < 2; i++) Do(EditKind.PlaceWall, sq - 4 + i, sr - 1, 0, 1);
+        for (int i = 0; i < 2; i++) Do(EditKind.PlaceWall, sq + 5, sr - 1 + i, 5, 1);
+    }
+
+    /// <summary>Items lying in a ring around the spawn point.</summary>
+    void Drops(int count)
+    {
+        var (sq, sr) = World.SpawnTile;
+        var (cx, cy) = Hex.Center(sq, sr);
+        for (int i = 0; i < count; i++)
+        {
+            float a = i * MathF.Tau / count;
+            World.Drops.Spawn(i % 3 == 2 ? ItemId.OakAcorn : ItemId.OakLog, 1, cx + MathF.Cos(a) * 34f, cy + MathF.Sin(a) * 34f, 2f);
+        }
+    }
+}

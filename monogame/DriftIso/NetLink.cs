@@ -2,13 +2,14 @@ using System;
 using System.Net;
 using System.Net.Sockets;
 using LiteNetLib;
+using Drift.Core.Net;
 using LiteNetLib.Utils;
 
 namespace Drift.Iso;
 
 /// <summary>
-/// Thin wrapper over LiteNetLib (reliable UDP). It only moves byte messages; what they mean lives in
-/// GameSession and in Drift.Core's Snapshot format.
+/// Thin wrapper over LiteNetLib (reliable UDP). It only moves byte messages; what they mean and
+/// how they are laid out lives in Drift.Core.Net (Messages.cs, Snapshot.cs).
 ///
 /// Peer ids: the host is 1, and each
 /// joining player gets a number from 2 upward.
@@ -18,11 +19,8 @@ public sealed class NetLink : IDisposable
     public const string ConnectKey = "driftlanders";
     public const int MaxClients = 7; // 8 players including the host
 
-    public enum Msg : byte { Welcome = 1, Inputs = 2, Snapshot = 3, UseItem = 4, Inventory = 5, Edits = 6, UseAt = 7, Drops = 8, Craft = 9, Hello = 10, Names = 11, PlaceWall = 12, TakeAt = 13, Held = 14 }
-
     readonly EventBasedNetListener _listener = new();
     readonly NetManager _net;
-    readonly NetDataWriter _writer = new();
     NetPeer? _server;
 
     public bool IsHost { get; }
@@ -31,8 +29,8 @@ public sealed class NetLink : IDisposable
     public event Action<int>? PeerJoined;
     /// <summary>Host: a player left.</summary>
     public event Action<int>? PeerLeft;
-    /// <summary>A message arrived: (from peer id, type, payload).</summary>
-    public event Action<int, Msg, NetDataReader>? Received;
+    /// <summary>A message arrived: (from peer id, type, the bytes after the type).</summary>
+    public event Action<int, Msg, byte[]>? Received;
     /// <summary>Client: connection to the host was lost or refused (reason).</summary>
     public event Action<string>? Disconnected;
     public event Action? Connected;
@@ -84,7 +82,7 @@ public sealed class NetLink : IDisposable
         {
             if (reader.AvailableBytes < 1) return;
             var type = (Msg)reader.GetByte();
-            Received?.Invoke(IsHost ? IdOf(peer) : 1, type, reader);
+            Received?.Invoke(IsHost ? IdOf(peer) : 1, type, reader.GetRemainingBytes());
         };
     }
 
@@ -137,22 +135,12 @@ public sealed class NetLink : IDisposable
     /// <summary>Round trip time to the host in ms, for the debug overlay.</summary>
     public int Ping => _server?.Ping * 2 ?? 0;
 
-    public NetDataWriter Begin(Msg type)
-    {
-        _writer.Reset();
-        _writer.Put((byte)type);
-        return _writer;
-    }
-
-    /// <summary>Host: send the message in Begin()'s writer to one player.</summary>
-    public void SendTo(int peerId, DeliveryMethod method, byte channel = 0)
-    {
-        var peer = _net.GetPeerById(peerId - 2);
-        peer?.Send(_writer, channel, method);
-    }
+    /// <summary>Host: send a packet (from one of the Drift.Core.Net messages' Encode) to one player.</summary>
+    public void SendTo(int peerId, byte[] packet, DeliveryMethod method, byte channel = 0) =>
+        _net.GetPeerById(peerId - 2)?.Send(packet, channel, method);
 
     /// <summary>Host: send to every player. Client: send to the host.</summary>
-    public void SendAll(DeliveryMethod method, byte channel = 0) => _net.SendToAll(_writer, channel, method);
+    public void Send(byte[] packet, DeliveryMethod method, byte channel = 0) => _net.SendToAll(packet, channel, method);
 
     public void Dispose() => _net.Stop();
 }
