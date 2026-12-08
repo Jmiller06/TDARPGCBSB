@@ -37,7 +37,7 @@ public class WallTests
     public void AWallCostsOnePerStepAndTheHostChecksIt()
     {
         var (world, s, q, r) = Flat();
-        var inv = Inventory.Starter();
+        var inv = TestKit.Starter();
         inv.Add(ItemId.OakWall, 4);
         var edits = new List<EditOp>();
 
@@ -72,7 +72,7 @@ public class WallTests
     public void AWallJoinsABlockAtItsOwnLevelAndBlocksGoInWallTiles()
     {
         var (world, s, q, r) = Flat();
-        var inv = Inventory.Starter();
+        var inv = TestKit.Starter();
         inv.Add(ItemId.OakWall, 5);
         inv.Add(ItemId.OakBeam, 2);
         var players = new[] { s };
@@ -122,7 +122,7 @@ public class WallTests
     public void TheAxeTakesASectionAndWallsSurviveASave()
     {
         var (world, s, q, r) = Flat();
-        var inv = Inventory.Starter();
+        var inv = TestKit.Starter();
         inv.Add(ItemId.OakWall, 3);
         var players = new[] { s };
         var edits = new List<EditOp>();

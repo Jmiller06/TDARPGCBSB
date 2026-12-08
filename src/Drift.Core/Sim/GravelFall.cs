@@ -54,8 +54,7 @@ public static class GravelFall
                 if (world.Edits.BlockAt(q, r, t + i) is var b && b != BlockKind.None)
                 {
                     Do(world, edits, new EditOp(EditKind.RemoveBlock, q, r, Level: t + i));
-                    var (cx, cy) = Hex.Center(q, r);
-                    world.Drops.Spawn(ItemCatalog.ItemFor(b), 1, cx, cy, t + count + 0.2f, 3f);
+                    ItemUse.SpillBlock(world, b, q, r, t + count);
                 }
                 Do(world, edits, new EditOp(EditKind.FillGround, q, r, Data: (byte)TileKind.Gravel, Level: t + i));
             }

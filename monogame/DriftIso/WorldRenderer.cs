@@ -576,6 +576,14 @@ public sealed class WorldRenderer
             }
             foreach (var (level, blockKind) in _world.Edits.BlocksIn(q, r))
             {
+                if (blockKind is BlockKind.Rock or BlockKind.IncendiumNode)
+                {
+                    // Picked by its own small shape, with a pixel or two of slack.
+                    var (sprite, _, at) = LoosePose(c, level, blockKind);
+                    if (p.X >= at.X - 2 && p.X <= at.X + sprite.Width + 2 && p.Y >= at.Y - 2 && p.Y <= at.Y + sprite.Height + 1)
+                        Consider(new Pick(q, r, level), (h, q, level, 5));
+                    continue;
+                }
                 if (blockKind.IsTorch())
                 {
                     // A torch is picked by its own small shape, foot to flame.
@@ -748,7 +756,7 @@ public sealed class WorldRenderer
         {
             int level = blocks[i].Key;
             // A log hanging over the ground shades it, straight down.
-            if (i == 0 && col.Any && level > col.Hi && !blocks[i].Value.IsTorch()) DrawDropShadow(sb, c, col.Hi, level);
+            if (i == 0 && col.Any && level > col.Hi && blocks[i].Value.IsSolid()) DrawDropShadow(sb, c, col.Hi, level);
             var tint = Tint(level + 1);
             var area = new Rectangle((int)c.X - Art.LogW / 2, (int)(c.Y - (level + 1) * Art.LevelPx - Art.LogH / 2), Art.LogW, Art.LevelPx + Art.LogH);
             bool faded = Hides(area, level + 1, Iso.HalfRowOf(tx, ty));
@@ -878,6 +886,23 @@ public sealed class WorldRenderer
 
     static readonly Vector2 TorchOrigin = new(3.5f, 15f);
 
+    /// <summary>
+    /// A rock or ore node lying in the cell at <paramref name="level"/> of the hex
+    /// centred at c: its picture, that picture's shape, and where its top left
+    /// goes. Rocks lie a little off centre, each hex its own way.
+    /// </summary>
+    (Texture2D Sprite, Texture2D Mask, Vector2 At) LoosePose(Vector2 c, int level, BlockKind kind)
+    {
+        int q = (int)MathF.Round(c.X / Iso.ColW), r = (int)MathF.Round((c.Y - Iso.HalfRow * q) / Iso.HexH);
+        uint roll = Hash.Mix(_world.Seed, q, r, 62);
+        var foot = new Vector2(MathF.Round(c.X), MathF.Round(c.Y - level * Art.LevelPx));
+        if (kind == BlockKind.IncendiumNode)
+            return (_art.NodeSprite, _art.NodeMask, foot - new Vector2(_art.NodeSprite.Width / 2, _art.NodeSprite.Height - 3));
+        int v = (int)(roll & 1);
+        foot += new Vector2((int)((roll >> 4) % 9) - 4, (int)((roll >> 8) % 5) - 2);
+        return (_art.RockSprites[v], _art.RockMasks[v], foot - new Vector2(_art.RockSprites[v].Width / 2, _art.RockSprites[v].Height - 2));
+    }
+
     /// <summary>From a torch's foot to its flame, for a torch leaning by <paramref name="lean"/> radians.</summary>
     static Vector2 TorchTip(float lean) => new(MathF.Sin(lean) * 14f, -MathF.Cos(lean) * 14f);
 
@@ -905,6 +930,13 @@ public sealed class WorldRenderer
     /// <summary>One log block filling <paramref name="level"/> to level + 1 in the hex centred at c.</summary>
     void DrawLog(SpriteBatch sb, Vector2 c, int level, Color color, BlockKind kind = BlockKind.OakLog)
     {
+        if (kind is BlockKind.Rock or BlockKind.IncendiumNode)
+        {
+            var (sprite, _, at) = LoosePose(c, level, kind);
+            sb.Draw(sprite, at, color);
+            if (kind == BlockKind.IncendiumNode && color.A > 200) _glows.Add(WorldToView(at + new Vector2(sprite.Width / 2f, sprite.Height / 2f)));
+            return;
+        }
         if (kind.IsTorch())
         {
             var (foot, lean) = TorchPose(c, level, kind);
@@ -940,6 +972,13 @@ public sealed class WorldRenderer
     {
         var c = Iso.HexCenter(p.Q, p.R) - new Vector2(0, (p.Level + 1) * Art.LevelPx);
         var kind = _world.Edits.BlockAt(p.Q, p.R, p.Level);
+        if (kind is BlockKind.Rock or BlockKind.IncendiumNode)
+        {
+            var (sprite, mask, at) = LoosePose(Iso.HexCenter(p.Q, p.R), p.Level, kind);
+            foreach (var step in OutlineSteps) sb.Draw(mask, at + step, color);
+            sb.Draw(sprite, at, Color.White);
+            return;
+        }
         if (kind.IsTorch())
         {
             // A torch: its own shape, ringed.

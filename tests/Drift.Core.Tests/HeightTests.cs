@@ -207,10 +207,10 @@ public class HeightTests
         world.Edits.Apply(new EditOp(EditKind.PlaceBlock, q + 1, r, Data: (byte)BlockKind.OakLog));
         s.FaceX = 1; s.FaceY = 0;
         s.X += 6; // reach lands in the next hex
-        var inv = Inventory.Starter();
+        var inv = TestKit.Starter();
         var result = ItemUse.Use(world, ItemId.SimpleAxe, s, inv, 0, 1, new List<EditOp>());
         Assert.Equal(UseOutcome.TookBlock, result.Outcome);
-        Assert.Equal(0, world.Edits.BlockCount(q + 1, r));
+        Assert.False(world.Edits.BlockAt(q + 1, r, 0).IsSolid());
         // The log drops where the block stood, to be picked up.
         Assert.Equal(0, inv.Count(ItemId.OakLog));
         Assert.Equal(ItemId.OakLog, Assert.Single(world.Drops.All).Item);
@@ -223,7 +223,7 @@ public class HeightTests
         var (q, r) = world.SpawnTile;
         var players = new[] { s };
         var edits = new List<EditOp>();
-        var inv = Inventory.Starter();
+        var inv = TestKit.Starter();
         inv.Add(ItemId.OakAcorn, 1);
         world.Edits.Apply(new EditOp(EditKind.PlaceBlock, q - 2, r + 1, Data: (byte)BlockKind.OakLog));
 

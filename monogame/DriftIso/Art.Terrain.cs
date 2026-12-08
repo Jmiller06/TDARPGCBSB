@@ -29,6 +29,9 @@ public sealed partial class Art
     public Texture2D TorchSprite = null!;
     /// <summary>The torch's shape in white, for drawing its outline.</summary>
     public Texture2D TorchMask = null!;
+    /// <summary>A loose rock (two shapes) and a surface lump of stone with Incendium in it, each with its shape in white for outlines.</summary>
+    public Texture2D[] RockSprites = null!, RockMasks = null!;
+    public Texture2D NodeSprite = null!, NodeMask = null!;
 
     static readonly Color IncendiumHot = new(255, 150, 40), IncendiumCore = new(255, 226, 120);
     static readonly Color FeroRust = new(170, 92, 54), FeroDark = new(112, 66, 48);
@@ -69,6 +72,20 @@ public sealed partial class Art
         var torchPixels = new Color[TorchSprite.Width * TorchSprite.Height];
         TorchSprite.GetData(torchPixels);
         TorchMask = Make(gd, TorchSprite.Width, TorchSprite.Height, (x, y) => torchPixels[y * TorchSprite.Width + x].A > 0 ? Color.White : Color.Transparent);
+        var stone = new Dictionary<char, Color> { ['o'] = Ink, ['S'] = new Color(138, 140, 150), ['W'] = new Color(182, 186, 196), ['D'] = new Color(98, 100, 112),
+            ['A'] = IncendiumHot, ['C'] = IncendiumCore, ['B'] = new Color(214, 84, 30) };
+        Icons[ItemId.Rock] = TryLoad("icon_rock.png") ?? FromRows(gd, RockIconRows, stone);
+        RockSprites = new[] { TryLoad("rock.png") ?? FromRows(gd, RockRowsA, stone), TryLoad("rock_2.png") ?? FromRows(gd, RockRowsB, stone) };
+        NodeSprite = TryLoad("incendium_node.png") ?? FromRows(gd, NodeRows, stone);
+        RockMasks = new[] { MaskOf(gd, RockSprites[0]), MaskOf(gd, RockSprites[1]) };
+        NodeMask = MaskOf(gd, NodeSprite);
+    }
+
+    static Texture2D MaskOf(GraphicsDevice gd, Texture2D sprite)
+    {
+        var pixels = new Color[sprite.Width * sprite.Height];
+        sprite.GetData(pixels);
+        return Make(gd, sprite.Width, sprite.Height, (x, y) => pixels[y * sprite.Width + x].A > 0 ? Color.White : Color.Transparent);
     }
 
     void DisposeTerrainArt()
@@ -77,6 +94,7 @@ public sealed partial class Art
         foreach (var t in Fringes) t.Dispose();
         TorchSprite.Dispose();
         TorchMask.Dispose();
+        foreach (var t in RockSprites) t.Dispose(); foreach (var t in RockMasks) t.Dispose(); NodeSprite.Dispose(); NodeMask.Dispose();
     }
 
     /// <summary>Colours of a kind of cell seen from the side.</summary>
@@ -296,6 +314,59 @@ public sealed partial class Art
         ".oHHo...........",
         ".oHo............",
         "..o.............",
+    };
+
+    static readonly string[] RockRowsA =
+    {
+        "..ooo...",
+        ".oWWSo..",
+        "oWSSSSo.",
+        "oSSSDDo.",
+        ".oDDDo..",
+        "..ooo...",
+    };
+
+    static readonly string[] RockRowsB =
+    {
+        "...oo....",
+        "..oWSoo..",
+        ".oWSSSDo.",
+        ".oSSDDDo.",
+        "..ooooo..",
+    };
+
+    static readonly string[] NodeRows =
+    {
+        ".....oooo......",
+        "...ooWWSSoo....",
+        "..oWWSSACSSo...",
+        ".oWSSSSBASSSoo.",
+        ".oSSACSSSSDDDSo",
+        "oWSSBASSSACDDDo",
+        "oSSSSSSDSBADDDo",
+        "oSSDDSSDDDDDDDo",
+        ".oDDDDDDDDDDDo.",
+        "..ooooooooooo..",
+    };
+
+    static readonly string[] RockIconRows =
+    {
+        "................",
+        "................",
+        "................",
+        "......oooo......",
+        "....ooWWWSoo....",
+        "...oWWWSSSSSo...",
+        "..oWWSSSSSSSDo..",
+        "..oWSSSSSSSDDo..",
+        ".oWSSSSSSSDDDDo.",
+        ".oSSSSSSDDDDDDo.",
+        ".oSSSDDDDDDDDDo.",
+        "..oDDDDDDDDDDo..",
+        "...oooooooooo...",
+        "................",
+        "................",
+        "................",
     };
 
     static readonly string[] TorchRows =

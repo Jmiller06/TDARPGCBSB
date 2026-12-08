@@ -32,7 +32,7 @@ public class CaveTests
         var (world, s, q, r) = Setup();
         var kind = world.CellKind(q, r, -2);
         var above = world.CellKind(q, r, -1);
-        var inv = Inventory.Starter();
+        var inv = TestKit.Starter();
         var players = new[] { s };
         // Its south-west face, two cells down the side of the column.
         var pick = new Pick(q, r, -2, 4);
@@ -62,7 +62,7 @@ public class CaveTests
     public void GroundBlocksGoAgainstAnyFace()
     {
         var (world, s, q, r) = Setup();
-        var inv = Inventory.Starter();
+        var inv = TestKit.Starter();
         inv.Add(ItemId.DirtBlock, 2);
         var players = new[] { s };
         var edits = new List<EditOp>();
@@ -164,7 +164,7 @@ public class CaveTests
         Assert.Equal(60, s.Health);
 
         // The shovel goes for the gravel round your feet, whatever you point at. The pickaxe can't.
-        var inv = Inventory.Starter();
+        var inv = TestKit.Starter();
         var edits = new List<EditOp>();
         Assert.Null(ItemUse.FacingDigCell(world, ItemId.SimplePickaxe, s));
         Assert.Equal((q, r, -3), ItemUse.FacingDigCell(world, ItemId.SimpleShovel, s));

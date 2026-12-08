@@ -192,7 +192,7 @@ public static class ItemUse
             var blocks = world.Edits.BlocksIn(q, r);
             for (int i = blocks.Count - 1; i >= 0; i--)
                 if (blocks[i].Key < s.Z + SimConfig.BodyHeight && blocks[i].Key >= s.Z - 1)
-                    return TakeBlock(world, q, r, blocks[i].Key, inv, edits);
+                    return TakeBlock(world, q, r, blocks[i].Key, inv, edits, peer);
             return default;
         }
         return Fell(world, tree, inv, peer, edits);
@@ -231,17 +231,57 @@ public static class ItemUse
         return new UseResult(UseOutcome.Felled, tree.TileX, tree.TileY, logs, acorns);
     }
 
-    /// <summary>The axe knocks a placed block loose: it drops where it stood, as an item to pick up.</summary>
-    static UseResult TakeBlock(IslandWorld world, int q, int r, int level, Inventory inv, List<EditOp> edits)
+    /// <summary>Tool hits it takes to break a surface ore node open.</summary>
+    public const int NodeHits = 3;
+
+    /// <summary>
+    /// A tool knocks a block loose: it drops where it stood, as an item to pick
+    /// up. An ore node takes a few hits, then breaks into ore and rocks.
+    /// </summary>
+    static UseResult TakeBlock(IslandWorld world, int q, int r, int level, Inventory inv, List<EditOp> edits, int peer = 0)
     {
         var kind = world.Edits.BlockAt(q, r, level);
         if (kind == BlockKind.None) return default;
+        if (kind == BlockKind.IncendiumNode)
+        {
+            int hits = world.Edits.DigHits.GetValueOrDefault((q, r, level)) + 1;
+            edits.Add(new EditOp(EditKind.DigHit, q, r, Peer: peer, Level: level));
+            if (hits < NodeHits)
+            {
+                world.Edits.DigHits[(q, r, level)] = hits;
+                return new UseResult(UseOutcome.DugHit, q, r);
+            }
+            world.Edits.DigHits.Remove((q, r, level));
+        }
         var op = new EditOp(EditKind.RemoveBlock, q, r, Level: level);
         world.Edits.Apply(op);
         edits.Add(op);
-        var (cx, cy) = Hex.Center(q, r);
-        world.Drops.Spawn(ItemCatalog.ItemFor(kind), 1, cx, cy, level + 0.2f, 3f);
+        SpillBlock(world, kind, q, r, level);
         return new UseResult(UseOutcome.TookBlock, q, r);
+    }
+
+    /// <summary>How many chunks of ore, and how many rocks, the node on a hex holds: 1 to 3 of each, fixed by the spot.</summary>
+    public static (int Ore, int Rocks) NodeYield(IslandWorld world, int q, int r)
+    {
+        uint roll = Hash.Mix(world.Seed, q, r, 61);
+        return (1 + (int)(roll % 3), 1 + (int)((roll >> 8) % 3));
+    }
+
+    /// <summary>Drops what a block that just came away turns into: itself as an item, or for an ore node its ore and rocks.</summary>
+    public static void SpillBlock(IslandWorld world, BlockKind kind, int q, int r, float level)
+    {
+        var (cx, cy) = Hex.Center(q, r);
+        if (kind == BlockKind.IncendiumNode)
+        {
+            var (ore, rocks) = NodeYield(world, q, r);
+            for (int i = 0; i < ore + rocks; i++)
+            {
+                float a = i * MathF.Tau / (ore + rocks) + 0.4f;
+                world.Drops.Spawn(i < ore ? ItemId.Incendium : ItemId.Rock, 1, cx + MathF.Cos(a) * 5f, cy + MathF.Sin(a) * 5f, level + 0.2f, 4f + i % 3);
+            }
+        }
+        else if (ItemCatalog.ItemFor(kind) is var item && item != ItemId.None)
+            world.Drops.Spawn(item, 1, cx, cy, level + 0.2f, 3f);
     }
 
     /// <summary>
@@ -285,8 +325,8 @@ public static class ItemUse
     {
         bool diggingOut = ItemCatalog.ToolOf(item) is ToolKind.Shovel or ToolKind.Pickaxe && GravelFall.BuriedCell(world, s) != null;
         if (!diggingOut && !InReach(world, s, p)) return false;
-        if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsTorch())
-            return TorchSpot(world, p) is { } spot && CanPlaceTorch(world, s, spot.Q, spot.R, spot.Level);
+        if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsLoose())
+            return TorchSpot(world, p, ItemCatalog.Get(item).Places) is { } spot && CanPlaceTorch(world, s, spot.Q, spot.R, spot.Level);
         if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places != BlockKind.None)
         {
             var (q, r, level) = p.PlaceCell;
@@ -297,8 +337,8 @@ public static class ItemUse
             var (q, r, level) = p.PlaceCell;
             return CanFillAt(world, s, q, r, level, players);
         }
-        // Any tool knocks a torch off.
-        if (ItemCatalog.ToolOf(item) != ToolKind.None && !p.IsWall && world.Edits.BlockAt(p.Q, p.R, p.Level).IsTorch()) return true;
+        // Any tool knocks a torch or a rock off, and breaks an ore node.
+        if (ItemCatalog.ToolOf(item) != ToolKind.None && !p.IsWall && world.Edits.BlockAt(p.Q, p.R, p.Level).IsLoose()) return true;
         switch (ItemCatalog.ToolOf(item))
         {
             case ToolKind.Axe:
@@ -316,7 +356,7 @@ public static class ItemUse
         if (!ItemCatalog.Exists(item) || !inv.Has(item)) return default;
         bool diggingOut = ItemCatalog.ToolOf(item) is ToolKind.Shovel or ToolKind.Pickaxe && GravelFall.BuriedCell(world, s) != null;
         if (!diggingOut && !InReach(world, s, p)) return default;
-        if (ItemCatalog.Get(item).Places.IsTorch()) return PlaceTorch(world, item, s, inv, p, edits);
+        if (ItemCatalog.Get(item).Places.IsLoose()) return PlaceTorch(world, item, s, inv, p, edits);
         if (ItemCatalog.Get(item).Places != BlockKind.None)
         {
             var (q, r, level) = p.PlaceCell;
@@ -327,13 +367,13 @@ public static class ItemUse
             var (q, r, level) = p.PlaceCell;
             return Fill(world, item, s, inv, q, r, level, players, edits);
         }
-        if (ItemCatalog.ToolOf(item) != ToolKind.None && !diggingOut && !p.IsWall && world.Edits.BlockAt(p.Q, p.R, p.Level).IsTorch())
-            return TakeBlock(world, p.Q, p.R, p.Level, inv, edits);
+        if (ItemCatalog.ToolOf(item) != ToolKind.None && !diggingOut && !p.IsWall && world.Edits.BlockAt(p.Q, p.R, p.Level).IsLoose())
+            return TakeBlock(world, p.Q, p.R, p.Level, inv, edits, peer);
         switch (ItemCatalog.ToolOf(item))
         {
             case ToolKind.Axe:
                 if (p.IsWall) return TakeWall(world, p, edits);
-                if (world.Edits.BlockAt(p.Q, p.R, p.Level) != BlockKind.None) return TakeBlock(world, p.Q, p.R, p.Level, inv, edits);
+                if (world.Edits.BlockAt(p.Q, p.R, p.Level) != BlockKind.None) return TakeBlock(world, p.Q, p.R, p.Level, inv, edits, peer);
                 if (IsGroundTop(world, p) && world.TreeAt(p.Q, p.R) is { } tree) return Fell(world, tree, inv, peer, edits);
                 return default;
             case ToolKind.Shovel or ToolKind.Pickaxe:
@@ -477,10 +517,12 @@ public static class ItemUse
     /// on the top of a solid cell, or hung on one of its sides like a sconce (in
     /// the cell beside it). Null if the face isn't one a torch can hold on to.
     /// </summary>
-    public static (int Q, int R, int Level, BlockKind Kind)? TorchSpot(IslandWorld world, Pick p)
+    /// <remarks>A rock (<paramref name="placing"/>) only lies on a top.</remarks>
+    public static (int Q, int R, int Level, BlockKind Kind)? TorchSpot(IslandWorld world, Pick p, BlockKind placing = BlockKind.Torch)
     {
         if (p.IsWall || !world.IsSolid(p.Q, p.R, p.Level)) return null;
         var (q, r, level) = p.PlaceCell;
+        if (!placing.IsTorch()) return p.IsTop ? (q, r, level, placing) : null;
         return (q, r, level, p.IsTop ? BlockKind.Torch : BlockKindExtensions.SideTorch((p.Side + 3) % 6));
     }
 
@@ -499,25 +541,26 @@ public static class ItemUse
 
     static UseResult PlaceTorch(IslandWorld world, ItemId item, in PlayerState s, Inventory inv, Pick p, List<EditOp> edits)
     {
-        if (TorchSpot(world, p) is not { } spot || !CanPlaceTorch(world, s, spot.Q, spot.R, spot.Level) || !inv.Remove(item)) return default;
+        if (TorchSpot(world, p, ItemCatalog.Get(item).Places) is not { } spot || !CanPlaceTorch(world, s, spot.Q, spot.R, spot.Level) || !inv.Remove(item)) return default;
         var op = new EditOp(EditKind.PlaceBlock, spot.Q, spot.R, Data: (byte)spot.Kind, Level: spot.Level);
         world.Edits.Apply(op);
         edits.Add(op);
         return new UseResult(UseOutcome.Placed, spot.Q, spot.R);
     }
 
-    /// <summary>Is the picked cell a torch the player can reach?</summary>
+    /// <summary>Is the picked cell a torch or a rock the player can reach? Those lift straight off into the inventory.</summary>
     public static bool CanPickUpTorch(IslandWorld world, in PlayerState s, Pick p) =>
-        !p.IsWall && world.Edits.BlockAt(p.Q, p.R, p.Level).IsTorch() && InReach(world, s, p);
+        !p.IsWall && world.Edits.BlockAt(p.Q, p.R, p.Level) is var k && (k.IsTorch() || k == BlockKind.Rock) && InReach(world, s, p);
 
     /// <summary>Host: takes the picked torch off its spot, straight into the player's inventory.</summary>
     public static UseResult PickUpTorch(IslandWorld world, in PlayerState s, Inventory inv, Pick p, List<EditOp> edits)
     {
         if (!CanPickUpTorch(world, s, p)) return default;
+        var item = ItemCatalog.ItemFor(world.Edits.BlockAt(p.Q, p.R, p.Level));
         var op = new EditOp(EditKind.RemoveBlock, p.Q, p.R, Level: p.Level);
         world.Edits.Apply(op);
         edits.Add(op);
-        inv.Add(ItemId.Torch, 1);
+        inv.Add(item, 1);
         return new UseResult(UseOutcome.TookBlock, p.Q, p.R);
     }
 
@@ -543,12 +586,11 @@ public static class ItemUse
             for (int b = blocks.Count - 1; b >= 0; b--)
             {
                 var (level, kind) = (blocks[b].Key, blocks[b].Value);
-                if (!kind.IsTorch() || TorchHeld(world, tq, tr, level, kind)) continue;
+                if (!kind.IsLoose() || TorchHeld(world, tq, tr, level, kind)) continue;
                 var op = new EditOp(EditKind.RemoveBlock, tq, tr, Level: level);
                 world.Edits.Apply(op);
                 edits.Add(op);
-                var (cx, cy) = Hex.Center(tq, tr);
-                world.Drops.Spawn(ItemId.Torch, 1, cx, cy, level + 0.2f, 3f);
+                SpillBlock(world, kind, tq, tr, level);
                 broke++;
             }
         }

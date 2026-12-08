@@ -26,6 +26,7 @@ public enum ItemId : byte
     FeroShovel = 17,
     FeroPickaxe = 18,
     OakWall = 19,
+    Rock = 20,
 }
 
 /// <summary>Inventory filter groups.</summary>
@@ -61,10 +62,10 @@ public static class ItemCatalog
     const ItemCategory Tool = ItemCategory.Tool, Material = ItemCategory.Material;
 
     static readonly Dictionary<ItemId, ItemDef> Defs = Build(
-        new(ItemId.SimpleAxe, "Simple Axe", Tool, "Chops down trees, and takes placed wood back.", Tool: ToolKind.Axe),
+        new(ItemId.SimpleAxe, "Worn Hatchet", Tool, "Chops down trees, and takes placed wood back.", Tool: ToolKind.Axe),
         new(ItemId.SimpleShovel, "Simple Shovel", Tool, "Digs up grass, dirt and gravel.", Tool: ToolKind.Shovel),
         new(ItemId.SimplePickaxe, "Simple Pickaxe", Tool, "Breaks stone, and the ore in it.", Tool: ToolKind.Pickaxe),
-        new(ItemId.FeroAxe, "Fero Axe", Tool, "An axe with a Fero head. Chops 20% faster.", Tool: ToolKind.Axe, Speed: FeroSpeed),
+        new(ItemId.FeroAxe, "Fero Hatchet", Tool, "A hatchet with a Fero head. Chops 20% faster.", Tool: ToolKind.Axe, Speed: FeroSpeed),
         new(ItemId.FeroShovel, "Fero Shovel", Tool, "A shovel with a Fero blade. Digs 20% faster.", Tool: ToolKind.Shovel, Speed: FeroSpeed),
         new(ItemId.FeroPickaxe, "Fero Pickaxe", Tool, "A pickaxe with a Fero head. Breaks stone 20% faster.", Tool: ToolKind.Pickaxe, Speed: FeroSpeed),
         new(ItemId.OakLog, "Oak Log", Material, "Sturdy wood from an oak. Place it as a block to build up.", BlockKind.OakLog, P),
@@ -77,6 +78,7 @@ public static class ItemCatalog
         new(ItemId.DirtBlock, "Dirt Block", Material, "A block of earth. Put it back on the ground.", Supertypes: P, Fills: TileKind.Dirt),
         new(ItemId.Gravel, "Gravel", Material, "Loose stones. Put it back on the ground.", Supertypes: P, Fills: TileKind.Gravel),
         new(ItemId.StoneBlock, "Stone Block", Material, "A block of solid stone. Put it back on the ground.", Supertypes: P, Fills: TileKind.Stone),
+        new(ItemId.Rock, "Rock", Material, "A loose stone. Good for simple tools; set it down anywhere flat.", BlockKind.Rock, P),
         new(ItemId.Incendium, "Incendium", Material, "A chunk of fiery orange ore. It glows in the dark."),
         new(ItemId.Fero, "Fero", Material, "A chunk of rusty iron ore. Makes tools work faster."),
         new(ItemId.OakAcorn, "Oak Acorn", ItemCategory.Seed, "Plant on grass. Grows into an oak in a day.", Supertypes: P));
@@ -96,7 +98,7 @@ public static class ItemCatalog
     /// <summary>The item you get back when a block is taken off.</summary>
     public static ItemId ItemFor(BlockKind block) => block switch
     {
-        BlockKind.OakLog => ItemId.OakLog, BlockKind.OakBeam => ItemId.OakBeam, _ => block.IsTorch() ? ItemId.Torch : ItemId.None,
+        BlockKind.OakLog => ItemId.OakLog, BlockKind.OakBeam => ItemId.OakBeam, BlockKind.Rock => ItemId.Rock, _ => block.IsTorch() ? ItemId.Torch : ItemId.None,
     };
 
     /// <summary>The block you get when a cell of ground is dug out. Ore gives stone (the chunks come on top).</summary>

@@ -23,11 +23,11 @@ public class SaveTests
 
         var me = PlayerState.SpawnAt(123f, 45f);
         me.Z = 2f; me.Health = 60;
-        var inv = Inventory.Starter();
+        var inv = TestKit.Starter();
         inv.Add(ItemId.OakBeam, 9);
         var save = WorldSave.Capture(world, clock);
         save.Players.Add(WorldSave.PlayerOf("Miller", true, me, inv));
-        save.Players.Add(WorldSave.PlayerOf("Friend", false, PlayerState.SpawnAt(1, 2), Inventory.Starter()));
+        save.Players.Add(WorldSave.PlayerOf("Friend", false, PlayerState.SpawnAt(1, 2), TestKit.Starter()));
 
         var loaded = WorldSave.Decode(save.Encode());
         Assert.NotNull(loaded);

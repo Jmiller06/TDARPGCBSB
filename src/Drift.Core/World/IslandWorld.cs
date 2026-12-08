@@ -33,7 +33,39 @@ public sealed class IslandWorld
     /// <summary>Items lying in the world. The host owns them; clients hold its latest copy.</summary>
     public Sim.Drops Drops { get; } = new();
 
-    public IslandWorld(int seed) => Seed = seed;
+    public IslandWorld(int seed)
+    {
+        Seed = seed;
+        Edits.Natural = NaturalFeature;
+    }
+
+    readonly System.Collections.Generic.Dictionary<(int, int), (int Level, BlockKind Kind)?> _features = new();
+
+    /// <summary>
+    /// What the seed left lying on a hex: loose rocks (a few on grass and dirt,
+    /// a lot on gravel and bare stone) and, far fewer, lumps of stone with
+    /// Incendium in them. Never where a tree grows or on the spawn hex.
+    /// </summary>
+    public (int Level, BlockKind Kind)? NaturalFeature(int x, int y)
+    {
+        if (_features.TryGetValue((x, y), out var known)) return known;
+        if (_features.Count > 400_000) _features.Clear();
+        return _features[(x, y)] = GrowFeature(x, y);
+    }
+
+    /// <summary>Chance of a rock, and of an ore node, on each kind of surface.</summary>
+    public const float RockOnGrass = 0.02f, RockOnStone = 0.30f, NodeOnGrass = 0.004f, NodeOnStone = 0.03f;
+
+    (int Level, BlockKind Kind)? GrowFeature(int x, int y)
+    {
+        var gen = Gen(x, y);
+        if (!gen.Ground || (x, y) == SpawnTile) return null;
+        bool stony = gen.Surface is TileKind.Stone or TileKind.Gravel;
+        float roll = Hash.Unit(Seed, x, y, salt: 60);
+        float node = stony ? NodeOnStone : NodeOnGrass, rock = stony ? RockOnStone : RockOnGrass;
+        if (roll >= node + rock || NaturalTreeAt(x, y) != null) return null;
+        return (gen.Height, roll < node ? BlockKind.IncendiumNode : BlockKind.Rock);
+    }
 
     /// <summary>Radius of the starting island, in units: several times any other island.</summary>
     public const float StartRadius = 48f;
@@ -390,7 +422,8 @@ public sealed class IslandWorld
     {
         int h = NaturalHeight(x, y);
         var blocks = Edits.BlocksIn(x, y);
-        if (blocks.Count > 0) h = Math.Max(h, blocks[blocks.Count - 1].Key + 1);
+        for (int i = blocks.Count - 1; i >= 0; i--)
+            if (blocks[i].Value.IsSolid()) { h = Math.Max(h, blocks[i].Key + 1); break; }
         return h;
     }
 
@@ -574,7 +607,8 @@ public sealed class IslandWorld
     }
 
     /// <summary>An acorn can go here: fertile, no blocks where the tree would grow, and no tree or sapling already.</summary>
-    public bool CanPlantAt(int x, int y) => IsFertile(x, y) && !BlocksInTreeSpace(x, y) && TreeAt(x, y) == null && !Edits.HasSapling(x, y);
+    public bool CanPlantAt(int x, int y) => IsFertile(x, y) && !BlocksInTreeSpace(x, y) && TreeAt(x, y) == null && !Edits.HasSapling(x, y)
+        && Edits.BlockAt(x, y, NaturalHeight(x, y)) == BlockKind.None;
 
     Tree? NaturalTreeAt(int x, int y)
     {

@@ -12,7 +12,7 @@ public class ItemTests
     [Fact]
     public void InventoryStacksRemovesAndRoundTrips()
     {
-        var inv = Inventory.Starter();
+        var inv = TestKit.Starter();
         inv.Add(ItemId.OakLog, 3);
         inv.Add(ItemId.OakLog, 2);
         inv.Add(ItemId.OakAcorn);
@@ -48,7 +48,7 @@ public class ItemTests
     public void ChoppingTakesSeveralHitsThenDropsLogsByHeightAndOneAcorn()
     {
         var (world, tree, s) = FacingATree();
-        var inv = Inventory.Starter();
+        var inv = TestKit.Starter();
         var edits = new List<EditOp>();
         int hits = ItemUse.HitsToFell(tree.Size);
 
@@ -83,7 +83,7 @@ public class ItemTests
     public void AcornGrowsIntoATreeAfterADay()
     {
         var (world, tree, s) = FacingATree();
-        var inv = Inventory.Starter();
+        var inv = TestKit.Starter();
         var edits = new List<EditOp>();
         while (world.TreeAt(tree.TileX, tree.TileY) != null)
             ItemUse.Use(world, ItemId.SimpleAxe, s, inv, 0, 1, edits);
@@ -128,7 +128,7 @@ public class ItemTests
     public void ALateJoinerRebuildsTheSameWorldFromTheEditList()
     {
         var (host, tree, s) = FacingATree();
-        var inv = Inventory.Starter();
+        var inv = TestKit.Starter();
         var edits = new List<EditOp>();
         while (host.TreeAt(tree.TileX, tree.TileY) != null) ItemUse.Use(host, ItemId.SimpleAxe, s, inv, 0, 1, edits);
         ItemUse.Use(host, ItemId.OakAcorn, s, inv, 0, 1, edits);
@@ -173,7 +173,7 @@ public class ItemTests
     public void DropsLandThenGoToAPlayerWhoWalksUp()
     {
         var (world, tree, s) = FacingATree();
-        var inv = Inventory.Starter();
+        var inv = TestKit.Starter();
         // On the spawn hex, which is always land and well away from the tree.
         var (sq, sr) = world.SpawnTile;
         var (dropX, dropY) = Hex.Center(sq, sr);
@@ -198,7 +198,7 @@ public class ItemTests
     public void AFreshDropCannotBePickedUpStraightAway()
     {
         var (world, _, s) = FacingATree();
-        var inv = Inventory.Starter();
+        var inv = TestKit.Starter();
         world.Drops.Spawn(ItemId.OakAcorn, 1, s.X, s.Y, s.Z);
         Run(world, s, inv, Drops.PickupDelay * 0.5f);
         Assert.Single(world.Drops.All);
@@ -271,7 +271,7 @@ public class ItemTests
         Assert.Same(recipe, RecipeCatalog.Get(recipe.Id));
         Assert.Null(RecipeCatalog.Get(200));
 
-        var inv = Inventory.Starter();
+        var inv = TestKit.Starter();
         Assert.False(Crafting.CanCraft(inv, recipe));
         Assert.False(Crafting.Craft(inv, recipe));
         inv.Add(ItemId.OakLog, 2);
@@ -288,7 +288,7 @@ public class ItemTests
         var (world, _, s) = FacingATree();
         var (q, r) = Hex.FromPixel(s.X, s.Y);
         int h = world.NaturalHeight(q + 1, r);
-        var inv = Inventory.Starter();
+        var inv = TestKit.Starter();
         inv.Add(ItemId.OakBeam, 1);
         var players = new[] { s };
         var edits = new List<EditOp>();

@@ -97,16 +97,13 @@ public sealed class Inventory
     }
 
     /// <summary>
-    /// Makes sure there's an axe, a shovel and a pickaxe (simple or Fero).
-    /// Also run on players from older saves, made before a tool existed.
+    /// Makes sure there's a hatchet (worn or Fero): the one tool everyone starts
+    /// with. Shovels and pickaxes are made from sticks and rocks.
+    /// Also run on players from older saves.
     /// </summary>
     public void EnsureStarterTools()
     {
-        foreach (var (simple, kind) in new[] { (ItemId.SimpleAxe, ToolKind.Axe), (ItemId.SimpleShovel, ToolKind.Shovel), (ItemId.SimplePickaxe, ToolKind.Pickaxe) })
-        {
-            bool has = false;
-            foreach (var r in _rows) if (ItemCatalog.ToolOf(r.Id) == kind) has = true;
-            if (!has) Add(simple);
-        }
+        foreach (var r in _rows) if (ItemCatalog.ToolOf(r.Id) == ToolKind.Axe) return;
+        Add(ItemId.SimpleAxe);
     }
 }

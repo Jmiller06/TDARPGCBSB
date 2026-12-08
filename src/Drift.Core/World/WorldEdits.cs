@@ -38,6 +38,10 @@ public enum BlockKind : byte
     Torch = 3,
     /// <summary>A torch hung like a sconce on the side of the solid cell next door, toward Hex.Neighbors[0] to [5].</summary>
     TorchSide0 = 4, TorchSide1 = 5, TorchSide2 = 6, TorchSide3 = 7, TorchSide4 = 8, TorchSide5 = 9,
+    /// <summary>A loose rock lying on the ground: grown by the seed here and there, or put down by a player.</summary>
+    Rock = 10,
+    /// <summary>A lump of stone on the surface with Incendium in it. Only the seed grows these.</summary>
+    IncendiumNode = 11,
 }
 
 public static class BlockKindExtensions
@@ -45,10 +49,13 @@ public static class BlockKindExtensions
     /// <summary>Does this block stop you and hold you up? A torch doesn't.</summary>
     public static bool IsSolid(this BlockKind kind) => kind is BlockKind.OakLog or BlockKind.OakBeam;
 
+    /// <summary>Small things that lie or hang on something else and come away when it goes: torches, rocks, ore nodes.</summary>
+    public static bool IsLoose(this BlockKind kind) => kind.IsTorch() || kind is BlockKind.Rock or BlockKind.IncendiumNode;
+
     public static bool IsTorch(this BlockKind kind) => kind >= BlockKind.Torch && kind <= BlockKind.TorchSide5;
 
     /// <summary>What a torch hangs on: -1 for the cell under it, else the neighbour (0 to 5) whose side it is fixed to.</summary>
-    public static int TorchMount(this BlockKind kind) => kind == BlockKind.Torch ? -1 : kind - BlockKind.TorchSide0;
+    public static int TorchMount(this BlockKind kind) => kind is >= BlockKind.TorchSide0 and <= BlockKind.TorchSide5 ? kind - BlockKind.TorchSide0 : -1;
 
     /// <summary>The torch fixed to the side of the neighbour in direction <paramref name="dir"/> (0 to 5).</summary>
     public static BlockKind SideTorch(int dir) => (BlockKind)((int)BlockKind.TorchSide0 + dir);
@@ -151,19 +158,53 @@ public sealed class WorldEdits
     public IReadOnlyDictionary<(int, int), double> Saplings => _saplings;
 
     /// <summary>How many blocks are in a hex column, at any height.</summary>
-    public int BlockCount(int x, int y) => _blocks.TryGetValue((x, y), out var l) ? l.Count : 0;
+    public int BlockCount(int x, int y) => BlocksIn(x, y).Count;
+
+    /// <summary>
+    /// What the seed left lying on a hex's surface (a rock, an ore node), and at
+    /// which level, if anything. The world sets this; such a thing counts as a
+    /// block in that cell until it's taken (a RemoveBlock there), and never comes back.
+    /// </summary>
+    public Func<int, int, (int Level, BlockKind Kind)?>? Natural;
+
+    /// <summary>Hexes whose natural rock or node has been taken, with the level it lay at.</summary>
+    readonly Dictionary<(int, int), int> _taken = new();
+    /// <summary>Columns holding both a natural thing and placed blocks: the two together, by level.</summary>
+    readonly Dictionary<(int, int), List<KeyValuePair<int, BlockKind>>> _merged = new();
+    readonly Dictionary<(int, int), KeyValuePair<int, BlockKind>[]> _alone = new();
+
+    (int Level, BlockKind Kind)? NaturalAt(int x, int y) =>
+        Natural == null || _taken.ContainsKey((x, y)) ? null : Natural(x, y);
 
     /// <summary>The block at (x, y, level), or None.</summary>
     public BlockKind BlockAt(int x, int y, int level)
     {
-        if (!_blocks.TryGetValue((x, y), out var l)) return BlockKind.None;
-        foreach (var (lv, k) in l) if (lv == level) return k;
-        return BlockKind.None;
+        if (_blocks.TryGetValue((x, y), out var l))
+            foreach (var (lv, k) in l) if (lv == level) return k;
+        return NaturalAt(x, y) is { } n && n.Level == level ? n.Kind : BlockKind.None;
     }
 
     /// <summary>Blocks in a hex column by level, lowest first. Empty if none.</summary>
-    public IReadOnlyList<KeyValuePair<int, BlockKind>> BlocksIn(int x, int y) =>
-        _blocks.TryGetValue((x, y), out var l) ? l : Array.Empty<KeyValuePair<int, BlockKind>>();
+    public IReadOnlyList<KeyValuePair<int, BlockKind>> BlocksIn(int x, int y)
+    {
+        _blocks.TryGetValue((x, y), out var placed);
+        if (NaturalAt(x, y) is not { } n) return placed ?? (IReadOnlyList<KeyValuePair<int, BlockKind>>)Array.Empty<KeyValuePair<int, BlockKind>>();
+        if (placed == null)
+        {
+            if (_alone.Count > 50_000) _alone.Clear();
+            if (!_alone.TryGetValue((x, y), out var one)) _alone[(x, y)] = one = new[] { new KeyValuePair<int, BlockKind>(n.Level, n.Kind) };
+            return one;
+        }
+        if (_merged.TryGetValue((x, y), out var both)) return both;
+        both = new List<KeyValuePair<int, BlockKind>>(placed);
+        if (both.FindIndex(e => e.Key == n.Level) < 0)
+        {
+            int at = 0;
+            while (at < both.Count && both[at].Key < n.Level) at++;
+            both.Insert(at, new KeyValuePair<int, BlockKind>(n.Level, n.Kind));
+        }
+        return _merged[(x, y)] = both;
+    }
 
     /// <summary>Whether any block sits in levels [from, to) of a column.</summary>
     public bool AnyBlockIn(int x, int y, int from, int to)
@@ -179,6 +220,7 @@ public sealed class WorldEdits
     public void Apply(EditOp op)
     {
         var key = (op.X, op.Y);
+        if (op.Kind is EditKind.PlaceBlock or EditKind.RemoveBlock) _merged.Remove(key);
         switch (op.Kind)
         {
             case EditKind.RemoveTree:
@@ -204,10 +246,16 @@ public sealed class WorldEdits
             }
             case EditKind.RemoveBlock:
             {
-                if (!_blocks.TryGetValue(key, out var col)) return;
-                int i = col.FindIndex(e => e.Key == op.Level);
-                if (i < 0) return;
-                col.RemoveAt(i);
+                int i = _blocks.TryGetValue(key, out var col) ? col.FindIndex(e => e.Key == op.Level) : -1;
+                if (i < 0)
+                {
+                    // Not a placed block: the rock or node the seed left here, then. It's gone for good.
+                    if (NaturalAt(op.X, op.Y) is not { } n || n.Level != op.Level) return;
+                    _taken[key] = op.Level;
+                    _alone.Remove(key);
+                    break;
+                }
+                col!.RemoveAt(i);
                 if (col.Count == 0) _blocks.Remove(key);
                 break;
             }
@@ -256,6 +304,8 @@ public sealed class WorldEdits
         foreach (var ((x, y), c) in _cells)
             foreach (var (level, kind) in c)
                 ops.Add(kind == TileKind.Sky ? new EditOp(EditKind.DigGround, x, y, Level: level) : new EditOp(EditKind.FillGround, x, y, Data: (byte)kind, Level: level));
+        // Before the placed blocks, so a rock put back where a natural one was taken stays.
+        foreach (var ((x, y), level) in _taken) ops.Add(new EditOp(EditKind.RemoveBlock, x, y, Level: level));
         foreach (var ((x, y), l) in _walls)
             foreach (var (dir, level) in l) ops.Add(new EditOp(EditKind.PlaceWall, x, y, Data: dir, Level: level));
         foreach (var ((x, y), col) in _blocks)

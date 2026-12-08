@@ -229,7 +229,9 @@ public sealed partial class DriftGame : Game
                 // Right click with torches in hand takes the torch under the mouse back.
                 bool rightPressed = IsActive && !overUi && mouse.RightButton == ButtonState.Pressed && _prevMouse.RightButton == ButtonState.Released;
                 if (_options.TakeAt > 0 && _elapsed >= _options.TakeAt) { _options.TakeAt = 0; rightPressed = true; }
-                if (rightPressed && item == ItemId.Torch && _placeTarget is { } torch && _session.World is { } tw && _session.MyState is { } ts
+                // A rock comes up with a right click whatever you hold.
+                if (rightPressed && _placeTarget is { } torch && _session.World is { } tw && _session.MyState is { } ts
+                    && (item == ItemId.Torch || tw.Edits.BlockAt(torch.Q, torch.R, torch.Level) == BlockKind.Rock)
                     && ItemUse.CanPickUpTorch(tw, ts, torch))
                     _session.TakeAt(torch);
                 // Blocks: one per press, so a held button doesn't build a tower by accident. Tools: keep going while held.

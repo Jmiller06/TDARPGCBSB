@@ -93,7 +93,9 @@ public sealed class TerrainCache
     {
         int h = NaturalHeight(x, y);
         var blocks = _world.Edits.BlocksIn(x, y);
-        return blocks.Count > 0 ? Math.Max(h, blocks[blocks.Count - 1].Key + 1) : h;
+        for (int i = blocks.Count - 1; i >= 0; i--)
+            if (blocks[i].Value.IsSolid()) return Math.Max(h, blocks[i].Key + 1);
+        return h;
     }
 
     int _treesVersion = -1;

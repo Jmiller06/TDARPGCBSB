@@ -68,7 +68,7 @@ public class TerrainTests
     }
 
     static UseOutcome Hit(IslandWorld world, ItemId tool, PlayerState s, int q, int r) =>
-        ItemUse.UseAt(world, tool, s, Inventory.Starter(), new Pick(q, r, world.NaturalHeight(q, r) - 1), 0, 1, new[] { s }, new List<EditOp>()).Outcome;
+        ItemUse.UseAt(world, tool, s, TestKit.Starter(), new Pick(q, r, world.NaturalHeight(q, r) - 1), 0, 1, new[] { s }, new List<EditOp>()).Outcome;
 
     [Fact]
     public void ShovelDigsSoilPickaxeDigsStoneNothingDigsAetherroot()
@@ -125,7 +125,7 @@ public class TerrainTests
         Assert.Equal(-1, world.NaturalHeight(q, r));
         Assert.Equal(TileKind.Dirt, world.GetTile(q, r));
 
-        var inv = Inventory.Starter();
+        var inv = TestKit.Starter();
         inv.Add(ItemId.StoneBlock, 2);
         var edits = new List<EditOp>();
         var players = new[] { s };
@@ -188,7 +188,7 @@ public class TerrainTests
             Assert.Equal(ItemCatalog.ToolOf(simple), ItemCatalog.ToolOf(fero));
             Assert.Equal(1.2f, ItemCatalog.Get(fero).Speed / ItemCatalog.Get(simple).Speed, 3);
 
-            var inv = Inventory.Starter();
+            var inv = TestKit.Starter();
             inv.Add(ItemId.Fero, 4);
             Assert.False(Crafting.Craft(inv, recipe));
             inv.Add(ItemId.Fero, 1);
@@ -205,7 +205,7 @@ public class TerrainTests
     public void ATorchHangsOnTheSideOfABlockAndComesBackWithARightClick()
     {
         var (world, s, q, r) = OnDeepGrass();
-        var inv = Inventory.Starter();
+        var inv = TestKit.Starter();
         inv.Add(ItemId.Torch, 2);
         var players = new[] { s };
         var edits = new List<EditOp>();
@@ -237,13 +237,92 @@ public class TerrainTests
     public void AnyToolKnocksATorchOff(ItemId tool)
     {
         var (world, s, q, r) = OnDeepGrass();
-        var inv = Inventory.Starter();
+        var inv = TestKit.Starter();
         var players = new[] { s };
         world.Edits.Apply(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)BlockKind.Torch));
         Assert.True(ItemUse.WouldActAt(world, tool, s, new Pick(q, r, 0), players));
         Assert.Equal(UseOutcome.TookBlock, ItemUse.UseAt(world, tool, s, inv, new Pick(q, r, 0), 0, 1, players, new List<EditOp>()).Outcome);
         Assert.Equal(BlockKind.None, world.Edits.BlockAt(q, r, 0));
         Assert.Equal(ItemId.Torch, Assert.Single(world.Drops.All).Item);
+    }
+
+    [Fact]
+    public void YouStartWithAHatchetAndMakeTheOtherToolsFromSticksAndRocks()
+    {
+        var inv = Inventory.Starter();
+        Assert.Equal(new[] { ItemId.SimpleAxe }, inv.Rows.Select(x => x.Id));
+        Assert.Equal("Worn Hatchet", ItemCatalog.Get(ItemId.SimpleAxe).Name);
+        Assert.Equal("Fero Hatchet", ItemCatalog.Get(ItemId.FeroAxe).Name);
+        var rock = ItemCatalog.Get(ItemId.Rock);
+        Assert.Equal(ItemCategory.Material, rock.Category);
+        Assert.True(rock.IsPlaceable);
+
+        inv.Add(ItemId.Gravel, 1);
+        inv.Add(ItemId.Stick, 2);
+        Recipe Making(ItemId output) => RecipeCatalog.All.Single(x => x.Output.Id == output && x.Uses(output == ItemId.Rock ? ItemId.Gravel : ItemId.Rock));
+        Assert.True(Crafting.Craft(inv, Making(ItemId.Rock)));
+        Assert.Equal(10, inv.Count(ItemId.Rock));
+        Assert.True(Crafting.Craft(inv, Making(ItemId.SimpleShovel)));
+        Assert.True(Crafting.Craft(inv, Making(ItemId.SimplePickaxe)));
+        Assert.True(inv.Has(ItemId.SimpleShovel) && inv.Has(ItemId.SimplePickaxe));
+        Assert.Equal(0, inv.Count(ItemId.Rock));
+        Assert.Equal(0, inv.Count(ItemId.Stick));
+    }
+
+    [Fact]
+    public void RocksAndOreNodesLieOnTheSurface()
+    {
+        var world = new IslandWorld(42);
+        var (sq, sr) = world.SpawnTile;
+        var s = PlayerState.SpawnAt(0, 0);
+        int grass = 0, grassRocks = 0, stony = 0, stonyRocks = 0;
+        (int Q, int R, int Level)? node = null, rockAt = null;
+        for (int r = sr - 45; r <= sr + 45; r++)
+            for (int q = sq - 45; q <= sq + 45; q++)
+            {
+                if (world.IslandAtTile(q, r) != world.StartIsland) continue;
+                var surface = world.Gen(q, r).Surface;
+                bool isStony = surface is TileKind.Stone or TileKind.Gravel;
+                var kind = world.Edits.BlockAt(q, r, world.NaturalHeight(q, r));
+                if (isStony) { stony++; if (kind == BlockKind.Rock) stonyRocks++; } else { grass++; if (kind == BlockKind.Rock) grassRocks++; }
+                if (kind == BlockKind.IncendiumNode) node ??= (q, r, world.NaturalHeight(q, r));
+                if (kind == BlockKind.Rock) rockAt ??= (q, r, world.NaturalHeight(q, r));
+                if (kind != BlockKind.None) Assert.Null(world.TreeAt(q, r));
+            }
+        // Uncommon on grass, very common on gravel and stone.
+        Assert.InRange(grassRocks / (float)grass, 0.005f, 0.04f);
+        Assert.InRange(stonyRocks / (float)stony, 0.2f, 0.4f);
+        Assert.NotNull(node);
+        Assert.NotNull(rockAt);
+
+        // A rock lifts straight into the inventory and does not come back, even after a save and load.
+        var (rq, rr, rl) = rockAt!.Value;
+        (s.X, s.Y) = Hex.Center(rq, rr); s.Z = rl;
+        var inv = Inventory.Starter();
+        var edits = new List<EditOp>();
+        Assert.Equal(UseOutcome.TookBlock, ItemUse.PickUpTorch(world, s, inv, new Pick(rq, rr, rl), edits).Outcome);
+        Assert.Equal(1, inv.Count(ItemId.Rock));
+        Assert.Equal(BlockKind.None, world.Edits.BlockAt(rq, rr, rl));
+        var again = new IslandWorld(42);
+        Assert.Equal(BlockKind.Rock, again.Edits.BlockAt(rq, rr, rl));
+        foreach (var op in world.Edits.ToOps()) again.Edits.Apply(op);
+        Assert.Equal(BlockKind.None, again.Edits.BlockAt(rq, rr, rl));
+        // ...and can be set down again on a top.
+        var players = new[] { s };
+        Assert.Equal(UseOutcome.Placed, ItemUse.UseAt(world, ItemId.Rock, s, inv, new Pick(rq, rr, rl - 1), 0, 1, players, edits).Outcome);
+        Assert.Equal(BlockKind.Rock, world.Edits.BlockAt(rq, rr, rl));
+
+        // A node takes a few hits of any tool, then breaks into 1 to 3 Incendium and 1 to 3 rocks.
+        var (nq, nr, nl) = node!.Value;
+        (s.X, s.Y) = Hex.Center(nq, nr); s.Z = nl;
+        players = new[] { s };
+        for (int i = 0; i < ItemUse.NodeHits - 1; i++)
+            Assert.Equal(UseOutcome.DugHit, ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, new Pick(nq, nr, nl), 0, 1, players, edits).Outcome);
+        Assert.Equal(BlockKind.IncendiumNode, world.Edits.BlockAt(nq, nr, nl));
+        Assert.Equal(UseOutcome.TookBlock, ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, new Pick(nq, nr, nl), 0, 1, players, edits).Outcome);
+        Assert.Equal(BlockKind.None, world.Edits.BlockAt(nq, nr, nl));
+        Assert.InRange(world.Drops.All.Count(d => d.Item == ItemId.Incendium), 1, 3);
+        Assert.InRange(world.Drops.All.Count(d => d.Item == ItemId.Rock), 1, 3);
     }
 
     [Fact]
@@ -278,7 +357,7 @@ public class TerrainTests
     public void ATorchIsPlacedButDoesNotBlockYou()
     {
         var (world, s, q, r) = OnDeepGrass();
-        var inv = Inventory.Starter();
+        var inv = TestKit.Starter();
         inv.Add(ItemId.Torch, 1);
         var players = new[] { s };
         Assert.Equal(UseOutcome.Placed, ItemUse.UseAt(world, ItemId.Torch, s, inv, new Pick(q, r, -1), 0, 1, players, new List<EditOp>()).Outcome);

@@ -55,7 +55,7 @@ What's in it:
   down (light is overhead), fainter the bigger the drop.
 - **Height shading.** Each level down is drawn 10% darker (full brightness
   from 2 levels up), so plateaus and stacks read apart.
-- **Simple Axe.** Everyone starts with one. Use it facing a tree (E or
+- **Worn Hatchet.** Everyone starts with one (shovels and pickaxes are crafted from a stick and 5 rocks). Use it facing a tree (E or
   left click) to chop: small oaks take 3 hits, medium 4, tall 5. A felled oak
   gives 2, 3 or 5 Oak Logs by height, plus one Oak Acorn.
 - **Oak Acorn.** Use it on open inland grass to plant a sapling; one in-game
