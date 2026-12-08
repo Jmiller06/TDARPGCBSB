@@ -83,6 +83,7 @@ public sealed partial class DriftGame : Game
         else
         {
             if (_options.Screen == "choose") ChooseWorld(false);
+            if (_options.Screen == "join") OpenJoin();
             if (_options.Options) OpenOptions();
         }
     }
@@ -163,7 +164,7 @@ public sealed partial class DriftGame : Game
             if (Pressed(keys, Keys.Escape)) Exit();
             else if (Pressed(keys, Keys.F1)) ChooseWorld(false);
             else if (Pressed(keys, Keys.F2)) ChooseWorld(true);
-            else if (Pressed(keys, Keys.Enter)) StartJoin();
+            else if (Pressed(keys, Keys.F3)) OpenJoin();
         }
         else
         {

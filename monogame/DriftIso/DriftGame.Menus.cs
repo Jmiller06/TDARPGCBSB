@@ -22,6 +22,8 @@ public sealed partial class DriftGame
     bool _menuOpen;
     /// <summary>Options is up, over the title screen or over the in-game menu.</summary>
     bool _optionsOpen;
+    /// <summary>The Join by IP box is up, over the title screen.</summary>
+    bool _joinOpen;
     string _nameEdit = "";
     string _optionsStatus = "", _menuNote = "";
     bool _confirmOverwrite;
@@ -61,6 +63,24 @@ public sealed partial class DriftGame
         }
         else Begin(GameSession.Solo(_options, NewSeed(), PlayerName, save), null);
         if (_session != null) _title = TitleScreen.Main;
+    }
+
+    void OpenJoin()
+    {
+        _joinOpen = true;
+        _menuStatus = "";
+    }
+
+    static bool IsAddressChar(char c) => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or ':';
+
+    /// <summary>Puts the clipboard's text in the address box, in place of what was there (stray spaces and the like dropped).</summary>
+    void PasteAddress()
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (char c in Clipboard.GetText())
+            if (IsAddressChar(c) && sb.Length < 40) sb.Append(c);
+        if (sb.Length > 0) { _address = sb.ToString(); _menuStatus = ""; }
+        else _menuStatus = "Nothing to paste: the clipboard holds no address.";
     }
 
     void OpenOptions()
@@ -120,6 +140,15 @@ public sealed partial class DriftGame
             if (Pressed(keys, Keys.Escape)) CloseMenus();
             return true;
         }
+        if (_joinOpen)
+        {
+            bool ctrl = keys.IsKeyDown(Keys.LeftControl) || keys.IsKeyDown(Keys.RightControl);
+            if (Pressed(keys, Keys.Escape)) _joinOpen = false;
+            else if (Pressed(keys, Keys.Enter)) { StartJoin(); if (_session != null) _joinOpen = false; }
+            else if (ctrl && Pressed(keys, Keys.V)) PasteAddress();
+            else if (ctrl && Pressed(keys, Keys.C)) Clipboard.SetText(_address);
+            return true;
+        }
         if (_title == TitleScreen.ChooseWorld)
         {
             if (Pressed(keys, Keys.Escape)) _title = TitleScreen.Main;
@@ -137,10 +166,12 @@ public sealed partial class DriftGame
             _optionsStatus = "";
             return;
         }
-        if (_session != null || _title != TitleScreen.Main) return;
+        if (_session != null || !_joinOpen) return;
+        var held = Keyboard.GetState();
+        if (held.IsKeyDown(Keys.LeftControl) || held.IsKeyDown(Keys.RightControl)) return;   // Ctrl+V and Ctrl+C are handled as keys
         if (e.Key == Keys.Back) { if (_address.Length > 0) _address = _address[..^1]; return; }
         char c = e.Character;
-        if (_address.Length < 40 && (char.IsLetterOrDigit(c) || c is '.' or '-' or ':'))
+        if (_address.Length < 40 && IsAddressChar(c))
             _address += c;
     }
 
@@ -201,15 +232,20 @@ public sealed partial class DriftGame
             DrawCentered("DRIFTLANDERS", 70, Color.White, 3);
             DrawCentered("hex prototype (MonoGame)", 100, new Color(40, 60, 90), 1);
             if (_updater.Status.Length > 0) DrawCentered(_updater.Status, 300, new Color(30, 70, 40), 1);
-            Button(new Rectangle(cx - 90, 126, 180, 24), "Single player  (F1)", () => ChooseWorld(false));
-            Button(new Rectangle(cx - 90, 160, 180, 24), "Host a world  (F2)", () => ChooseWorld(true));
-            DrawCentered($"Address: {_address}{((int)(_elapsed * 2) % 2 == 0 ? "_" : " ")}", 200, new Color(30, 40, 60), 1);
-            Button(new Rectangle(cx - 90, 214, 180, 24), "Join  (Enter)", StartJoin);
-            DrawCentered("Type the host's IP above.  Esc quits.", 250, new Color(40, 60, 90), 1);
-            Button(new Rectangle(WorldRenderer.ViewW - 84, 8, 76, 20), "Options", OpenOptions);
+            Button(new Rectangle(cx - 90, 126, 180, 24), "Single player  (F1)", () => ChooseWorld(false), !_joinOpen);
+            Button(new Rectangle(cx - 90, 160, 180, 24), "Host a world  (F2)", () => ChooseWorld(true), !_joinOpen);
+            Button(new Rectangle(cx - 90, 194, 180, 24), "Join by IP  (F3)", OpenJoin, !_joinOpen);
+            DrawCentered("Esc quits.", 230, new Color(40, 60, 90), 1);
+            Button(new Rectangle(WorldRenderer.ViewW - 84, 8, 76, 20), "Options", OpenOptions, !_joinOpen);
             string who = PlayerName.Length > 0 ? $"Playing as {PlayerName}" : "No display name set";
             _font.Draw(_sb, who, new Vector2(WorldRenderer.ViewW - _font.Measure(who) - 8, 32), new Color(40, 60, 90));
-            if (_menuStatus.Length > 0) DrawCentered(_menuStatus, 280, new Color(150, 30, 30), 1);
+            if (_menuStatus.Length > 0 && !_joinOpen) DrawCentered(_menuStatus, 280, new Color(150, 30, 30), 1);
+            if (_joinOpen)
+            {
+                // Over the title screen, whose buttons wait while it's up.
+                _sb.Draw(_art.Pixel, new Rectangle(0, 0, WorldRenderer.ViewW, WorldRenderer.ViewH), Dim);
+                DrawJoin(new Rectangle(cx - 150, 105, 300, 150));
+            }
         }
         _sb.End();
     }
@@ -240,6 +276,24 @@ public sealed partial class DriftGame
             }
         }
         _sb.End();
+    }
+
+    /// <summary>The Join by IP box: the host's address in a text field you can type or paste into.</summary>
+    void DrawJoin(Rectangle panel)
+    {
+        Panel(panel, "JOIN BY IP");
+        _font.Draw(_sb, "Host's IP address", new Vector2(panel.X + 16, panel.Y + 42), Color.White * 0.8f);
+        var box = new Rectangle(panel.X + 16, panel.Y + 54, 196, 20);
+        _sb.Draw(_art.Pixel, box, new Color(8, 10, 18));
+        _sb.Draw(_art.Pixel, new Rectangle(box.X, box.Bottom - 1, box.Width, 1), new Color(255, 230, 150));
+        string caret = (int)(_elapsed * 2) % 2 == 0 ? "_" : "";
+        _font.Draw(_sb, _address + caret, new Vector2(box.X + 5, box.Y + 6), Color.White);
+        Button(new Rectangle(box.Right + 8, box.Y, 64, 20), "Paste", PasteAddress);
+        _font.Draw(_sb, "Ctrl+V pastes, Ctrl+C copies.", new Vector2(panel.X + 16, panel.Y + 82), Color.White * 0.5f);
+        if (_menuStatus.Length > 0)
+            _font.Draw(_sb, _menuStatus, new Vector2(panel.X + 16, panel.Y + 96), new Color(255, 140, 140));
+        Button(new Rectangle(panel.X + 16, panel.Bottom - 32, 128, 22), "Join  (Enter)", () => { StartJoin(); if (_session != null) _joinOpen = false; });
+        Button(new Rectangle(panel.Right - 16 - 128, panel.Bottom - 32, 128, 22), "Back  (Esc)", () => _joinOpen = false);
     }
 
     void DrawOptions()
