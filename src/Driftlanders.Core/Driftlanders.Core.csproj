@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Engine-agnostic game rules. No engine (MonoGame) types allowed in here, so this
-       project can be unit tested on its own and could move to another engine. -->
+  <!-- The game's rules. No MonoGame types in here, so this project can be
+       unit tested on its own, without a window. -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>

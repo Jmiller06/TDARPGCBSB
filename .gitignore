@@ -1,10 +1,3 @@
-# Godot
-.godot/
-/android/
-*.translation
-export_presets.cfg
-export/
-
 # .NET
 bin/
 obj/

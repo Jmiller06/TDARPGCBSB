@@ -238,6 +238,3 @@ Things worth knowing:
   a level of side faces 32x20 (south-west 8 px, south 16, south-east 8), the player 16x24 with feet at the bottom centre.
 
 Run all tests from the repository folder with `dotnet test`. They also run on GitHub for every pull request.
-
-An earlier Godot 4 top-down version of the prototype is paused; it is kept on the
-`claude/project-thread-i10bot` branch (PR #1).
