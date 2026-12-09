@@ -558,7 +558,7 @@ public sealed class GameSession : IDisposable
                 var prev = _host.PrevStates[id];
                 var pos = Smooth(prev, s, frac);
                 var shown = s with { Z = MathHelper.Lerp(prev.Z, s.Z, frac) };
-                _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id), Held.GetValueOrDefault(id)));
+                _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id), Held.GetValueOrDefault(id), WalkPhase(id, pos, shown)));
                 if (id == HostId && s.Mode == PlayerMode.Walking) { focus = pos; FocusZ = shown.Z; }
             }
         }
@@ -569,13 +569,13 @@ public sealed class GameSession : IDisposable
                 var s = _prediction.State;
                 var pos = Smooth(_localPrev, s, frac);
                 var shown = s with { Z = MathHelper.Lerp(_localPrev.Z, s.Z, frac) };
-                _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(_myId - 1), NameOf(_myId), Swing(_myId), SwingItem.GetValueOrDefault(_myId), Held.GetValueOrDefault(_myId)));
+                _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(_myId - 1), NameOf(_myId), Swing(_myId), SwingItem.GetValueOrDefault(_myId), Held.GetValueOrDefault(_myId), WalkPhase(_myId, pos, shown)));
                 if (s.Mode == PlayerMode.Walking) { focus = pos; FocusZ = shown.Z; }
             }
             foreach (var (id, history) in _remoteHistory)
             {
                 var s = Interpolate(history, _renderTick);
-                _visuals.Add(new PlayerVisual(new Vector2(s.X, s.Y), s, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id), Held.GetValueOrDefault(id)));
+                _visuals.Add(new PlayerVisual(new Vector2(s.X, s.Y), s, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id), Held.GetValueOrDefault(id), WalkPhase(id, new Vector2(s.X, s.Y), s)));
             }
         }
         return _visuals;
@@ -607,5 +607,26 @@ public sealed class GameSession : IDisposable
         foreach (var r in MyInventory.Rows) sb.Append($" {r.Id}x{r.Count}");
         if (World != null) sb.Append($" saplings={World.Edits.Saplings.Count} drops={World.Drops.All.Count}");
         return sb.ToString();
+    }
+
+    /// <summary>World pixels a player covers in one turn of the walk animation (two steps).</summary>
+    const float WalkStride = 36f;
+    readonly Dictionary<int, (Vector2 Last, float Walked, int Still)> _walks = new();
+
+    /// <summary>
+    /// How far through the walk animation a player is, 0 to 1, or -1 when they stand still or are in the air.
+    /// It follows the ground they cover rather than the clock, so the feet don't slide.
+    /// </summary>
+    float WalkPhase(int id, Vector2 pos, PlayerState state)
+    {
+        var (last, walked, still) = _walks.TryGetValue(id, out var w) ? w : (pos, 0f, 99);
+        float step = Vector2.Distance(pos, last);
+        if (step > 40f) step = 0f;   // a respawn, not a stride
+        if (step > 0.02f) { walked += step; still = 0; } else still++;
+        // A few drawn frames can show the same spot between two ticks; only then is it standing.
+        if (still > 4) walked = 0f;
+        _walks[id] = (pos, walked, still);
+        if (still > 4 || !state.OnGround || state.Mode != PlayerMode.Walking) return -1f;
+        return walked / WalkStride % 1f;
     }
 }

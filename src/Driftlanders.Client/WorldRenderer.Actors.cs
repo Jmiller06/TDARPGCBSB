@@ -159,7 +159,14 @@ public sealed partial class WorldRenderer
         var faceScreen = Iso.ToScreen(p.State.FaceX, p.State.FaceY);
         var fx = faceScreen.X < -0.001f ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
         var pos = new Vector2(MathF.Round(feet.X), MathF.Round(feet.Y));
-        sb.Draw(_art.Player, pos, null, p.Tint * alpha, 0, new Vector2(8, 23), 1f, fx, 0);
+        if (_art.Doll.Ready)
+        {
+            // The doll has art for each way it can face, and its own colours: nothing is mirrored or tinted.
+            var facing = PlayerDoll.FacingOf(faceScreen);
+            fx = facing == DollFacing.West ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
+            _art.Doll.Draw(sb, pos, facing, null, Color.White * alpha, p.Walk);
+        }
+        else sb.Draw(_art.Player, pos, null, p.Tint * alpha, 0, new Vector2(8, 23), 1f, fx, 0);
 
         if (p.State.Mode == PlayerMode.Walking)
         {

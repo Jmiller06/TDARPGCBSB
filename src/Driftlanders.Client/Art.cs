@@ -20,6 +20,8 @@ public sealed partial class Art : IDisposable
     /// <summary>[kind, variant] hex tops, 32x16 (flat top and bottom, corners left and right).</summary>
     public readonly Texture2D[,] Tops;
     public readonly Texture2D Player;
+    /// <summary>The player as a layered doll, when art/player/ has a body; otherwise <see cref="Player"/> is drawn.</summary>
+    public readonly PlayerDoll Doll;
     public readonly Texture2D Shadow;
     public readonly Texture2D Light;
     public readonly Texture2D Cloud;
@@ -100,6 +102,7 @@ public sealed partial class Art : IDisposable
                 Tops[k, v] = MakeTop(gd, (TileKind)k, v);
 
         Player = MakePlayer(gd);
+        Doll = new PlayerDoll(gd, ArtFolder, TryLoad);
         Shadow = Make(gd, 14, 6, (x, y) =>
         {
             float dx = (x + 0.5f - 7f) / 7f, dy = (y + 0.5f - 3f) / 3f;
@@ -675,7 +678,7 @@ public sealed partial class Art : IDisposable
         DisposeTerrainArt();
         Sapling.Dispose(); TileOutline.Dispose(); LogOutline.Dispose(); foreach (var t in FaceOutlines) t.Dispose(); foreach (var t in LogFaceOutlines) t.Dispose(); LogShadow.Dispose(); foreach (var t in BlockOutlines) t?.Dispose(); foreach (var t in OakMasks) t.Dispose(); LogBlockOutline.Dispose(); foreach (var t in TopEdges) t.Dispose(); LogTop.Dispose(); BeamTop.Dispose(); BeamWalls.Dispose(); WallSouthEast.Dispose(); WallNorthEast.Dispose(); WallNorth.Dispose(); LogWalls.Dispose();
         TreeShadow.Dispose();
-        Pixel.Dispose(); Player.Dispose(); Shadow.Dispose(); Light.Dispose(); Cloud.Dispose(); Lantern.Dispose();
+        Pixel.Dispose(); Player.Dispose(); Doll.Dispose(); Shadow.Dispose(); Light.Dispose(); Cloud.Dispose(); Lantern.Dispose();
         foreach (var t in Tops) t?.Dispose();
     }
 }
