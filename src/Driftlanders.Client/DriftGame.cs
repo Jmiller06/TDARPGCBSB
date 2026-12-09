@@ -161,8 +161,8 @@ public sealed partial class DriftGame : Game
         {
             // Only restart into an update from the menu, never out from under a game.
             if (_updater.ReadyToRestart) _updater.ApplyAndRestart();
-            if (Pressed(keys, Keys.Escape)) Exit();
-            else if (Pressed(keys, Keys.F1)) ChooseWorld(false);
+            // Escape does nothing here: leaving the game is the Exit to Desktop button.
+            if (Pressed(keys, Keys.F1)) ChooseWorld(false);
             else if (Pressed(keys, Keys.F2)) ChooseWorld(true);
             else if (Pressed(keys, Keys.F3)) OpenJoin();
         }
