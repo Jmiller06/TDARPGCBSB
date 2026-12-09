@@ -9,7 +9,10 @@ using Microsoft.Xna.Framework.Graphics;
 namespace Driftlanders.Client;
 
 /// <summary>One player as the renderer needs to see them this frame.</summary>
-public readonly record struct PlayerVisual(Vector2 WorldPos, PlayerState State, Color Tint, string Name, float Swing = -1f, ItemId SwingItem = ItemId.None, ItemId Held = ItemId.None, float Walk = -1f);
+public readonly record struct PlayerVisual(Vector2 WorldPos, PlayerState State, Color Tint, string Name, float Swing = -1f, ItemId SwingItem = ItemId.None, ItemId Held = ItemId.None, float Walk = -1f, float Slash = -1f, float SlashAngle = 0f);
+
+/// <summary>A creature as drawn this frame: eased position, and how far it has walked since it last stood still (for its legs).</summary>
+public readonly record struct MobVisual(Vector2 WorldPos, float Z, Mob Mob, float Walked);
 
 /// <summary>
 /// Draws the Drift in a 3/4 hex view: a sky gradient, a cloud sea far below,
@@ -38,7 +41,10 @@ public sealed partial class WorldRenderer
     readonly List<Actor> _actors = new();
     readonly List<(Vector2 Screen, float Depth, float Z, int Slot)> _playerScreens = new();
 
-    readonly record struct Actor(int Slot, float Depth, PlayerVisual? Player, Tree? Tree, (int Q, int R)? Sapling = null, Drop? Drop = null, WallPiece? Wall = null);
+    readonly record struct Actor(int Slot, float Depth, PlayerVisual? Player, Tree? Tree, (int Q, int R)? Sapling = null, Drop? Drop = null, WallPiece? Wall = null, MobVisual? Mob = null);
+
+    /// <summary>The creatures to draw, set before <see cref="DrawWorld"/>.</summary>
+    public IReadOnlyList<MobVisual> Mobs = Array.Empty<MobVisual>();
 
     /// <summary>A quarter of a wall section (0 is nearest its home hex), cut up so players sort in front of or behind each part.</summary>
     readonly record struct WallPiece(Vector2 Foot, int Dir, int Quarter, Color Color, float ClipTop = float.MinValue, bool Covered = false);
@@ -176,6 +182,12 @@ public sealed partial class WorldRenderer
             _actors.Add(new Actor(slot, depth, p, null));
             if (p.State.Mode == PlayerMode.Walking)
                 _playerScreens.Add((Iso.ToScreen(p.WorldPos.X, p.WorldPos.Y) - new Vector2(0, p.State.Z * Art.LevelPx), depth, p.State.Z, slot));
+        }
+        foreach (var mob in Mobs)
+        {
+            float depth = Iso.Depth(mob.WorldPos.X, mob.WorldPos.Y);
+            if (depth < dMin - 1 || depth > dMax + 1) continue;
+            _actors.Add(new Actor(Math.Clamp(SlotAt(mob.WorldPos.X, mob.WorldPos.Y, mob.Z), dMin - 1, dMax + 1), depth, null, null, Mob: mob));
         }
         foreach (var drop in _world.Drops.All)
         {

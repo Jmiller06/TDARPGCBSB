@@ -123,4 +123,38 @@ public sealed partial class DriftGame
         dir.Normalize();
         return dir;
     }
+
+    /// <summary>
+    /// Fight bot: walks up to the nearest Spork and swings at it, picks up what it drops, and eats
+    /// Raw Spam when hurt.
+    /// </summary>
+    Vector2 FightBotMove(InventoryUi ui)
+    {
+        _botWantsUse = false;
+        if (_session?.World is not { } world || _session.MyState is not { Mode: PlayerMode.Walking } s) return Vector2.Zero;
+        var inv = _session.MyInventory;
+        var me = new Vector2(s.X, s.Y);
+        _placeTarget = null;
+        if (s.Health < SimConfig.MaxHealth && inv.Has(ItemId.RawSpam)) _session.Consume(ItemId.RawSpam);
+        ui.Toolbar.Selected = Math.Max(0, ui.Toolbar.SlotOf(inv.Has(ItemId.FeroAxe) ? ItemId.FeroAxe : ItemId.SimpleAxe));
+
+        Mob? target = null; float best = 400f;
+        foreach (var m in world.Mobs.All)
+        {
+            float d = Vector2.Distance(new Vector2(m.X, m.Y), me);
+            if (d < best) { best = d; target = m; }
+        }
+        if (target is { } mob)
+        {
+            var to = new Vector2(mob.X, mob.Y) - me;
+            if (best < Mobs.AttackReach - 4f) { _botAim = Vector2.Normalize(to); _botWantsUse = true; return Vector2.Zero; }
+            return Vector2.Normalize(to);
+        }
+        foreach (var d in world.Drops.All)
+        {
+            var to = new Vector2(d.X, d.Y) - me;
+            if (to.Length() < 200f && to.Length() > 0.5f) return Vector2.Normalize(to);
+        }
+        return Vector2.Zero;
+    }
 }

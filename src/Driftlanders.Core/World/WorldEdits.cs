@@ -28,6 +28,8 @@ public enum EditKind : byte
     PlaceWall = 10,
     /// <summary>That wall section was taken down.</summary>
     RemoveWall = 11,
+    /// <summary>Someone swung a weapon at the air or at a creature (effect only, not stored). Peer is who, Data the item, Q the direction in degrees.</summary>
+    Swing = 12,
 }
 
 /// <summary>One change to the world, as the host sends it.</summary>

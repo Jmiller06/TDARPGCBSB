@@ -42,7 +42,10 @@ public class BlockCatalogTests
             TileKind.Sky, TileKind.Grass, TileKind.GrassDark, TileKind.Flowers, TileKind.Dirt, TileKind.Stone, TileKind.Gravel,
             TileKind.IncendiumOre, TileKind.FeroOre, TileKind.Aetherroot }.Select(k => (int)k).ToArray());
         Assert.Equal(20, (int)ItemId.Rock);
-        Assert.Equal(Enumerable.Range(0, 21).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
+        // Added since (appended, never renumbered): 0.2.1 Raw Spam, the Swing effect.
+        Assert.Equal(21, (int)ItemId.RawSpam);
+        Assert.Equal(12, (int)EditKind.Swing);
+        Assert.Equal(Enumerable.Range(0, 22).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
     }
 
     [Fact]

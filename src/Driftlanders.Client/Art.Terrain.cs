@@ -62,6 +62,10 @@ public sealed partial class Art
             new() { ['o'] = Ink, ['A'] = IncendiumHot, ['B'] = new Color(214, 84, 30), ['W'] = IncendiumCore });
         Icons[ItemId.Fero] = TryLoad("icon_fero.png") ?? FromRows(gd, ChunkRows,
             new() { ['o'] = Ink, ['A'] = FeroRust, ['B'] = FeroDark, ['W'] = new Color(214, 140, 92) });
+        Icons[ItemId.RawSpam] = TryLoad("icon_raw_spam.png") ?? FromRows(gd, SpamRows,
+            new() { ['o'] = Ink, ['P'] = new Color(238, 150, 150), ['p'] = new Color(208, 112, 118), ['W'] = new Color(252, 214, 208), ['f'] = new Color(250, 236, 220) });
+        Spork = new MobSprites(gd, "spork", TryLoad, FromRows(gd, SporkRows,
+            new() { ['o'] = Ink, ['B'] = new Color(122, 86, 62), ['b'] = new Color(92, 62, 46), ['L'] = new Color(168, 128, 96), ['S'] = new Color(214, 150, 140), ['e'] = Ink, ['t'] = new Color(240, 232, 214) }));
         Icons[ItemId.OakPlanks] = TryLoad("icon_oak_planks.png") ?? FromRows(gd, PlankRows,
             new() { ['o'] = Ink, ['P'] = new Color(226, 188, 128), ['p'] = new Color(196, 154, 98), ['d'] = new Color(150, 112, 70) });
         Icons[ItemId.Stick] = TryLoad("icon_stick.png") ?? FromRows(gd, StickRows,
@@ -93,6 +97,7 @@ public sealed partial class Art
         foreach (var t in CellWalls) t?.Dispose();
         foreach (var t in Fringes) t.Dispose();
         TorchSprite.Dispose();
+        Spork.Dispose();
         TorchMask.Dispose();
         foreach (var t in RockSprites) t.Dispose(); foreach (var t in RockMasks) t.Dispose(); NodeSprite.Dispose(); NodeMask.Dispose();
     }
@@ -233,6 +238,46 @@ public sealed partial class Art
         "oHHo............",
         "oHo.............",
         ".o..............",
+        "................",
+    };
+
+    /// <summary>The Spork, a six-legged wild pig. Replacement art: art/mobs/spork_*.png (see art/README.md).</summary>
+    public MobSprites Spork = null!;
+
+    // Placeholder Spork, side on, facing right: bristly back, snout, three pairs of legs.
+    static readonly string[] SporkRows =
+    {
+        "....................",
+        "...bobobobo.........",
+        "..obBBBBBBBboo.oo...",
+        ".oBBBBBBBBBBBBoBBo..",
+        "oBBBBBBBBBBBBBBBeBo.",
+        "oBBBBBBBBBBBBBBBBSSo",
+        "oBLLBBBBBBBBBBBBtSSo",
+        ".oLLLLLLLLLLLLBBooo.",
+        "..oboooboooboooo....",
+        "..obo.obo..obo......",
+        "..obo.obo..obo......",
+        "..oo..oo...oo.......",
+    };
+
+    static readonly string[] SpamRows =
+    {
+        "................",
+        "................",
+        "................",
+        "....oooooooo....",
+        "...oWWWWWWWWo...",
+        "..oWPPPPPPPPPo..",
+        "..oPPfPPPPPPPo..",
+        "..oPPPPPPfPPPo..",
+        "..oPPPPPPPPPPo..",
+        "..oPfPPPPPPPpo..",
+        "..oPPPPPPPpppo..",
+        "..opppppppppo...",
+        "...ooooooooo....",
+        "................",
+        "................",
         "................",
     };
 

@@ -45,11 +45,56 @@ public sealed partial class WorldRenderer
         if (a.Player is { } p) DrawPlayer(sb, p, darkness);
         else if (a.Tree is { } t) DrawTree(sb, t, a.Depth);
         else if (a.Drop is { } drop) DrawDrop(sb, drop);
+        else if (a.Mob is { } mob) DrawMob(sb, mob);
         else if (a.Wall is { } wall) DrawWallPiece(sb, wall);
         else if (a.Sapling is { } sp)
         {
             var b = Iso.HexCenter(sp.Q, sp.R) - new Vector2(0, _tiles.NaturalHeight(sp.Q, sp.R) * Art.LevelPx);
             sb.Draw(_art.Sapling, new Vector2(MathF.Round(b.X) - _art.Sapling.Width / 2, MathF.Round(b.Y) - _art.Sapling.Height + 1), Color.White);
+        }
+    }
+
+    /// <summary>A creature: its shadow, then the frame for what it is doing and which way it faces. It flashes white when hit.</summary>
+    void DrawMob(SpriteBatch sb, MobVisual v)
+    {
+        var m = v.Mob;
+        var ground = Iso.ToScreen(v.WorldPos.X, v.WorldPos.Y);
+        var feet = new Vector2(MathF.Round(ground.X), MathF.Round(ground.Y - v.Z * Art.LevelPx));
+        sb.Draw(_art.Shadow, feet, null, Color.White * 0.9f, 0, new Vector2(7, 3), 1f, SpriteEffects.None, 0);
+        var facing = PlayerDoll.FacingOf(Iso.ToScreen(m.FaceX, m.FaceY));
+        var sprites = _art.Spork;
+        // Legs follow the ground covered; rooting runs on the clock (offset per creature so a clump is not in step).
+        float phase = m.Act == MobAct.Root ? (float)((Now * 1.6 + m.Id * 0.37) % 1.0)
+            : m.Act is MobAct.Wander or MobAct.Flee ? v.Walked / MobSprites.Stride % 1f : -1f;
+        sprites.Draw(sb, feet, facing, m.Act == MobAct.Root ? MobPose.Root : phase >= 0 ? MobPose.Walk : MobPose.Stand, MathF.Max(phase, 0f), Color.White);
+        if (m.Hurt < 0.12f) sprites.DrawFlash(sb, feet, facing, Color.White * 0.8f);
+    }
+
+    /// <summary>
+    /// A weapon's swing through the air: a short bright streak sweeping round in front of the player,
+    /// from one side of where they aim to the other. It lies flat on the ground plane at about waist height.
+    /// </summary>
+    void DrawSlash(SpriteBatch sb, Vector2 feet, float t, float angle)
+    {
+        const int Steps = 26;
+        const float Reach = 18f, Half = 1.15f;
+        // The streak's head runs ahead; a tail most of the arc long fades out behind it. It is a
+        // crescent: thick and bright at the head, thinning to nothing.
+        float head = MathHelper.Lerp(-Half, Half, MathF.Min(1f, t * 1.5f));
+        float fade = 1f - MathF.Max(0f, t - 0.55f) / 0.45f;
+        for (int i = 0; i < Steps; i++)
+        {
+            float back = i / (float)(Steps - 1);
+            float a = head - back * Half * 1.6f;
+            if (a < -Half) break;
+            int size = back < 0.25f ? 3 : back < 0.6f ? 2 : 1;
+            for (int ring = 0; ring < 2; ring++)
+            {
+                var world = new Vector2(MathF.Cos(angle + a), MathF.Sin(angle + a)) * (Reach - ring * 3f * (1f - back));
+                var at = feet + Iso.ToScreen(world.X, world.Y) + new Vector2(0, -9);
+                var color = ring == 0 ? new Color(255, 252, 235) : new Color(190, 215, 235);
+                sb.Draw(_art.Pixel, new Rectangle((int)MathF.Round(at.X) - size / 2, (int)MathF.Round(at.Y) - size / 2, size, size), color * ((1f - back * 0.8f) * fade));
+            }
         }
     }
 
@@ -193,6 +238,8 @@ public sealed partial class WorldRenderer
                 }
             }
         }
+
+        if (p.Slash >= 0f && p.State.Mode == PlayerMode.Walking) DrawSlash(sb, pos, p.Slash, p.SlashAngle);
 
         if (darkness > 0.05f)
         {

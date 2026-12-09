@@ -120,6 +120,7 @@ public sealed partial class DriftGame
         float darkness = 1f - brightness;
 
         _renderer.DrawSky(_sb, brightness, time);
+        _renderer.Mobs = session.MobVisuals(dt);
         _renderer.DrawWorld(_sb, players, darkness);
 
         // Day and night: build a light map (ambient colour plus each lantern),
