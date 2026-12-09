@@ -54,7 +54,7 @@ public sealed class UndergroundView
         SolidBefore = int.MinValue;
         // Everyone else: just enough to see them where they stand.
         foreach (var other in players)
-            if (other.State.Mode == PlayerMode.Walking) Uncover(other.WorldPos.X, other.WorldPos.Y, other.State.Z);
+            if (other.State.Mode == PlayerMode.Walking) Uncover(other.WorldPos.X, other.WorldPos.Y, other.State.Z, StepKept);
         if (viewer is not { } v) return;
         var (pq, pr) = Hex.FromPixel(v.X, v.Y);
         int floor = _world.FloorBelowAtPixel(v.X, v.Y, v.Z + 0.01f);
@@ -66,7 +66,7 @@ public sealed class UndergroundView
         foreach (var (dq, dr) in Hex.Neighbors)
             if (_world.GroundAt(pq + dq, pr + dr, zi) && _world.GroundAt(pq + dq, pr + dr, zi + 1)) walls++;
         IsUnderground = Roofed(pq, pr, zi) || walls >= 5;
-        Uncover(v.X, v.Y, v.Z);
+        Uncover(v.X, v.Y, v.Z, IsUnderground ? 0f : StepKept);
         if (IsUnderground)
         {
 
@@ -229,8 +229,17 @@ public sealed class UndergroundView
         if (_ghost.Add((q, r, level))) _ghostCols.Add((q, r));
     }
 
-    /// <summary>Marks see-through whatever ground, in any hex in front, actually covers a player's body.</summary>
-    bool Uncover(float x, float y, float z)
+    /// <summary>
+    /// On the surface, ground that stands just one level above a player's feet is left alone even
+    /// where it covers them: the renderer shows the hidden part of them through it instead.
+    /// </summary>
+    public const float StepKept = 1f;
+
+    /// <summary>
+    /// Marks see-through whatever ground, in any hex in front, actually covers a player's body
+    /// and rises more than <paramref name="keep"/> levels above their feet.
+    /// </summary>
+    bool Uncover(float x, float y, float z, float keep)
     {
         bool any = false;
         var (pq, pr) = Hex.FromPixel(x, y);
@@ -249,7 +258,7 @@ public sealed class UndergroundView
                 if (from >= IslandWorld.MaxLevel) break;
                 var col = _tiles.Span(q, r);
                 for (int level = Math.Max(col.Lo, from); level < col.Hi && level <= to; level++)
-                    if (level + 1 > z + 0.01f && _tiles.GroundAt(col, q, r, level)) { Add(q, r, level); any = true; }
+                    if (level + 1 > MathF.Floor(z + 0.01f) + keep + 0.01f && _tiles.GroundAt(col, q, r, level)) { Add(q, r, level); any = true; }
             }
         }
         return any;

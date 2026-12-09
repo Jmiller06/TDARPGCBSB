@@ -178,11 +178,10 @@ public sealed partial class WorldRenderer
     static readonly RasterizerState ClipState = new() { ScissorTestEnable = true, CullMode = CullMode.None };
 
     /// <param name="again">Drawn a second time over the selection outline: no shadow, no light.</param>
-    void DrawPlayer(SpriteBatch sb, PlayerVisual p, float darkness, bool again = false)
+    void DrawPlayer(SpriteBatch sb, PlayerVisual p, float darkness, bool again = false, float alpha = 1f)
     {
         var ground = Iso.ToScreen(p.WorldPos.X, p.WorldPos.Y);
         var feet = ground - new Vector2(0, p.State.Z * Art.LevelPx);
-        float alpha = 1f;
         if (p.State.Mode == PlayerMode.Falling)
         {
             float t = p.State.FallTime;
@@ -227,19 +226,19 @@ public sealed partial class WorldRenderer
                 {
                     // A tool is held by its handle, resting on the shoulder; a swing arcs it down in front.
                     float angle = side * (swinging ? MathHelper.Lerp(-1.4f, 1.1f, p.Swing) : -0.35f);
-                    sb.Draw(icon, hand, null, Color.White, angle, new Vector2(side < 0 ? 14 : 2, 13), 0.8f, flip, 0);
+                    sb.Draw(icon, hand, null, Color.White * alpha, angle, new Vector2(side < 0 ? 14 : 2, 13), 0.8f, flip, 0);
                 }
                 else
                 {
                     // Anything else sits in the hand in miniature; using it pushes it forward a little.
                     float reach = swinging ? MathF.Sin(p.Swing * MathF.PI) * 3f : 0f;
                     var at = pos + new Vector2(side * (6 + reach), -7);
-                    sb.Draw(icon, at, null, Color.White, 0f, new Vector2(icon.Width / 2f, icon.Height), 0.4f, flip, 0);
+                    sb.Draw(icon, at, null, Color.White * alpha, 0f, new Vector2(icon.Width / 2f, icon.Height), 0.4f, flip, 0);
                 }
             }
         }
 
-        if (p.Slash >= 0f && p.State.Mode == PlayerMode.Walking) DrawSlash(sb, pos, p.Slash, p.SlashAngle);
+        if (p.Slash >= 0f && p.State.Mode == PlayerMode.Walking && !again) DrawSlash(sb, pos, p.Slash, p.SlashAngle);
 
         if (darkness > 0.05f)
         {

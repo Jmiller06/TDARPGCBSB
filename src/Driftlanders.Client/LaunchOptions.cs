@@ -65,6 +65,8 @@ public sealed class LaunchOptions
     public int StartDrops;
     /// <summary>Test aid: this many Sporks stand near the spawn point at the start.</summary>
     public int StartSporks;
+    /// <summary>Test aid: start standing right behind ground this many levels higher (1 or 2).</summary>
+    public int DemoLedge;
     /// <summary>Test aid: start with a few beams, logs and walls standing by the spawn point.</summary>
     public bool DemoWalls;
     /// <summary>Test aid: start with torches standing and hung on every side of a log by the spawn point.</summary>
@@ -153,6 +155,7 @@ public sealed class LaunchOptions
                 case "craft-mod": o.CraftMod = val; break;
                 case "drops": int.TryParse(val, out o.StartDrops); break;
                 case "sporks": int.TryParse(val, out o.StartSporks); break;
+                case "demo-ledge": if (!int.TryParse(val, out o.DemoLedge)) o.DemoLedge = 1; break;
                 case "demo-walls": o.DemoWalls = true; break;
                 case "demo-torches": o.DemoTorches = true; break;
                 case "no-upnp": o.NoUpnp = true; break;

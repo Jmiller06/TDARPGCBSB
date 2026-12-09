@@ -217,7 +217,7 @@ public sealed partial class WorldRenderer
         foreach (var (ps, _, pz, slot) in _playerScreens)
         {
             if (slot >= row) continue;                              // drawn after this half row: in front
-            if (surface <= pz + 0.01f) continue;                    // not above their feet
+            if (surface <= MathF.Floor(pz + 0.01f) + UndergroundView.StepKept + 0.01f) continue;   // no more than a step above their feet: they show through it instead
             if (area.Intersects(new Rectangle((int)ps.X - 5, (int)ps.Y - 22, 10, 22))) return true;
         }
         return false;

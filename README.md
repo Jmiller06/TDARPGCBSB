@@ -61,6 +61,13 @@ What's in it:
 - **Worn Hatchet.** Everyone starts with one (shovels and pickaxes are crafted from a stick and 5 rocks). Use it facing a tree (E or
   left click) to chop: small oaks take 3 hits, medium 4, tall 5. A felled oak
   gives 2, 3 or 5 Oak Logs by height, plus one Oak Acorn.
+- **Sporks and combat.** Sporks, six-legged wild pigs, turn up by day in
+  clumps of one to three. They amble about and root in the ground. Click with
+  a hatchet when nothing to chop is under the mouse and it swings through the
+  air toward the mouse (E swings the way you face). A Worn Hatchet fells a
+  Spork in 5 hits; a Fero Hatchet hits 20% harder. A Spork that is hit runs
+  for a few seconds. A dead one drops **Raw Spam**: hold it and click or press
+  E to eat it for 5 health.
 - **Oak Acorn.** Use it on open inland grass to plant a sapling; one in-game
   day later (8 minutes, or hold T) it grows into an oak. The tile you're
   aiming at is outlined (green: you can plant there, red: you can't).

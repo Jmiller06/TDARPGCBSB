@@ -41,6 +41,9 @@ public sealed partial class WorldRenderer
     readonly List<Actor> _actors = new();
     readonly List<(Vector2 Screen, float Depth, float Z, int Slot)> _playerScreens = new();
 
+    /// <summary>How strongly a player shows through what stands in front of them.</summary>
+    public const float BodyGhostAlpha = 0.4f;
+
     readonly record struct Actor(int Slot, float Depth, PlayerVisual? Player, Tree? Tree, (int Q, int R)? Sapling = null, Drop? Drop = null, WallPiece? Wall = null, MobVisual? Mob = null);
 
     /// <summary>The creatures to draw, set before <see cref="DrawWorld"/>.</summary>
@@ -280,6 +283,18 @@ public sealed partial class WorldRenderer
             }
             if (any) sb.End();
         }
+
+        // Whoever is partly hidden behind something shows through it as a faint ghost: everyone is drawn
+        // once more, see-through, over the finished world. Where a player was in plain view this lands on
+        // their own pixels and changes nothing; only the covered part of them appears.
+        bool anyGhost = false;
+        foreach (var actor in _actors)
+        {
+            if (actor.Player is not { State.Mode: PlayerMode.Walking } pl) continue;
+            if (!anyGhost) { anyGhost = true; sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: m); }
+            DrawPlayer(sb, pl, darkness, again: true, alpha: BodyGhostAlpha);
+        }
+        if (anyGhost) sb.End();
 
         // Names on top of everything, so they're readable behind cliffs and trees.
         sb.Begin(samplerState: SamplerState.PointClamp);

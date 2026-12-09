@@ -31,3 +31,11 @@ canvas wide. Layers, in drawing order: `back`, `body`, `bottoms`, `shoes`,
 `top`, `waist`, `arms`, `hands`, `shoulders`, `hair`, `head` (the back layer
 goes on top when the player faces north). The body piece is `base`. Without
 `player/body/base_south.png` the old built-in placeholder is drawn.
+
+## Creatures
+
+`mobs/<name>_<direction>.png` is a creature standing, `<name>_walk_<direction>.png`
+its walk and `<name>_root_<direction>.png` its rooting, frames side by side on a
+square canvas. Directions as for the player; a missing west is east mirrored.
+The Spork is `spork`. With no files a built-in placeholder is drawn.
+`icon_raw_spam.png` replaces the Raw Spam icon.

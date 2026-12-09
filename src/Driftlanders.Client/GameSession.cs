@@ -157,6 +157,25 @@ public sealed class GameSession : IDisposable
         host.AddPlayer(HostId);
         MyInventory = host.InventoryOf(HostId)!;
         _demo = DemoScenes.Start(host, _options);
+        // Test aid: stand just behind (north of) ground that is a set number of levels higher.
+        if (_options.DemoLedge > 0)
+        {
+            var (sq, sr) = World.SpawnTile;
+            bool found = false;
+            for (int ring = 1; ring < 40 && !found; ring++)
+                for (int q = sq - ring; q <= sq + ring && !found; q++)
+                    for (int r = sr - ring; r <= sr + ring && !found; r++)
+                    {
+                        int top = World.ColumnTop(q, r);
+                        if (top == IslandWorld.NoGround || World.TreeAt(q, r) != null || World.TreeAt(q, r + 1) != null) continue;
+                        if (World.ColumnTop(q, r + 1) != top + _options.DemoLedge || World.ColumnTop(q - 1, r + 1) != top + _options.DemoLedge) continue;
+                        var (cx, cy) = Hex.Center(q, r);
+                        var st = PlayerState.SpawnAt(cx - 2, cy + 5);
+                        st.Z = top;
+                        host.SetState(HostId, st);
+                        found = true;
+                    }
+        }
         // Test aid: Sporks in a ring round the spawn point.
         for (int i = 0; i < _options.StartSporks; i++)
         {
