@@ -17,3 +17,17 @@ the exe on build). Straight (normal) alpha, transparent background.
 Any size works: the game lines up the bottom centre of the image with the
 trunk's spot on the ground, so leave about 2 px of space under the trunk base.
 Missing files fall back to the placeholders.
+
+## Player doll
+
+The player is drawn in layers: a base body with hair, clothes and equipment
+over it. Every piece uses the same square canvas as the body (36x36 now), so a
+piece lines up with the body just by being drawn at the same spot.
+
+Files go in `player/<layer>/` as `<piece>_<direction>.png`, with direction
+`south`, `east`, `north` or `west` (west is its own art, not east mirrored).
+`<piece>_walk_<direction>.png` holds the walk frames side by side, each one
+canvas wide. Layers, in drawing order: `back`, `body`, `bottoms`, `shoes`,
+`top`, `waist`, `arms`, `hands`, `shoulders`, `hair`, `head` (the back layer
+goes on top when the player faces north). The body piece is `base`. Without
+`player/body/base_south.png` the old built-in placeholder is drawn.
