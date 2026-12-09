@@ -1,0 +1,102 @@
+using System.Collections.Generic;
+using Driftlanders.Core.Items;
+
+namespace Driftlanders.Core.World;
+
+/// <summary>Kinds of placeable block. Values are saved and sent over the network: only append, never renumber.</summary>
+public enum BlockKind : byte
+{
+    None = 0, OakLog = 1, OakBeam = 2,
+    /// <summary>A torch standing on whatever is under its cell.</summary>
+    Torch = 3,
+    /// <summary>A torch hung like a sconce on the side of the solid cell next door, toward Hex.Neighbors[0] to [5].</summary>
+    TorchSide0 = 4, TorchSide1 = 5, TorchSide2 = 6, TorchSide3 = 7, TorchSide4 = 8, TorchSide5 = 9,
+    /// <summary>A loose rock lying on the ground: grown by the seed here and there, or put down by a player.</summary>
+    Rock = 10,
+    /// <summary>A lump of stone on the surface with Incendium in it. Only the seed grows these.</summary>
+    IncendiumNode = 11,
+}
+
+/// <summary>How a block sits in its cell.</summary>
+public enum BlockForm : byte
+{
+    /// <summary>Fills its hex one level high: it stops you, holds you up, and other things rest on it.</summary>
+    Solid,
+    /// <summary>A small thing lying on what is under it. You walk through it, and it comes away when its support goes.</summary>
+    Loose,
+    /// <summary>Loose, and either standing on what is under it or hung on the side of the cell next door.</summary>
+    Torch,
+}
+
+/// <summary>What a block gives off in the dark.</summary>
+public enum BlockLight : byte
+{
+    None,
+    /// <summary>A small pool of its own colour.</summary>
+    Glow,
+    /// <summary>Lights the ground around it.</summary>
+    Lamp,
+}
+
+/// <summary>
+/// The facts about one kind of block that the rules and the drawing go by.
+/// </summary>
+/// <param name="Item">The item it comes back as when knocked loose (and is placed from), or None.</param>
+/// <param name="Hits">Tool hits to knock it loose.</param>
+/// <param name="BreaksInto">Instead of coming back whole it breaks into 1 to 3 of this item and 1 to 3 rocks.</param>
+public sealed record BlockDef(BlockKind Kind, string Name, BlockForm Form, ItemId Item = ItemId.None, int Hits = 1,
+    ItemId BreaksInto = ItemId.None, BlockLight Light = BlockLight.None);
+
+/// <summary>
+/// The block catalogue. To add a block: append a value to <see cref="BlockKind"/>,
+/// add its line here, give its item a line in ItemCatalog (with Places set to
+/// it), and give it a picture in the game's Art.
+/// </summary>
+public static class BlockCatalog
+{
+    static readonly Dictionary<BlockKind, BlockDef> Defs = Build(
+        new(BlockKind.OakLog, "Oak Log", BlockForm.Solid, ItemId.OakLog),
+        new(BlockKind.OakBeam, "Oak Beam", BlockForm.Solid, ItemId.OakBeam),
+        new(BlockKind.Torch, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
+        new(BlockKind.TorchSide0, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
+        new(BlockKind.TorchSide1, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
+        new(BlockKind.TorchSide2, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
+        new(BlockKind.TorchSide3, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
+        new(BlockKind.TorchSide4, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
+        new(BlockKind.TorchSide5, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
+        new(BlockKind.Rock, "Rock", BlockForm.Loose, ItemId.Rock),
+        new(BlockKind.IncendiumNode, "Incendium Node", BlockForm.Loose, Hits: 3, BreaksInto: ItemId.Incendium, Light: BlockLight.Glow));
+
+    static Dictionary<BlockKind, BlockDef> Build(params BlockDef[] defs)
+    {
+        var d = new Dictionary<BlockKind, BlockDef>();
+        foreach (var def in defs) d[def.Kind] = def;
+        return d;
+    }
+
+    /// <summary>The facts about a block, or null for None and for values this version doesn't know.</summary>
+    public static BlockDef? Find(BlockKind kind) => Defs.GetValueOrDefault(kind);
+
+    public static BlockDef Get(BlockKind kind) => Defs[kind];
+    public static IEnumerable<BlockDef> All => Defs.Values;
+}
+
+public static class BlockKindExtensions
+{
+    /// <summary>Does this block stop you and hold you up? A torch doesn't.</summary>
+    public static bool IsSolid(this BlockKind kind) => BlockCatalog.Find(kind)?.Form == BlockForm.Solid;
+
+    /// <summary>Small things that lie or hang on something else and come away when it goes: torches, rocks, ore nodes.</summary>
+    public static bool IsLoose(this BlockKind kind) => BlockCatalog.Find(kind) is { Form: not BlockForm.Solid };
+
+    /// <summary>A loose thing that just lies there (a rock, an ore node), not a torch.</summary>
+    public static bool LiesLoose(this BlockKind kind) => BlockCatalog.Find(kind)?.Form == BlockForm.Loose;
+
+    public static bool IsTorch(this BlockKind kind) => BlockCatalog.Find(kind)?.Form == BlockForm.Torch;
+
+    /// <summary>What a torch hangs on: -1 for the cell under it, else the neighbour (0 to 5) whose side it is fixed to.</summary>
+    public static int TorchMount(this BlockKind kind) => kind is >= BlockKind.TorchSide0 and <= BlockKind.TorchSide5 ? kind - BlockKind.TorchSide0 : -1;
+
+    /// <summary>The torch fixed to the side of the neighbour in direction <paramref name="dir"/> (0 to 5).</summary>
+    public static BlockKind SideTorch(int dir) => (BlockKind)((int)BlockKind.TorchSide0 + dir);
+}

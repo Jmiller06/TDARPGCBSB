@@ -1,0 +1,87 @@
+using System;
+using System.Collections.Generic;
+
+namespace Driftlanders.Core.Items;
+
+/// <summary>
+/// One thing you can craft: the inputs it uses up and what it makes.
+/// Id is sent over the network: never reuse or renumber one.
+/// </summary>
+public sealed record Recipe(byte Id, ItemStack[] Inputs, ItemStack Output)
+{
+    public bool Uses(ItemId item)
+    {
+        foreach (var i in Inputs) if (i.Id == item) return true;
+        return false;
+    }
+}
+
+/// <summary>The recipe book. Add new recipes here.</summary>
+public static class RecipeCatalog
+{
+    static readonly Recipe[] Recipes =
+    {
+        new(1, new[] { new ItemStack(ItemId.OakLog, 1) }, new ItemStack(ItemId.OakBeam, 1)),
+        new(2, new[] { new ItemStack(ItemId.OakBeam, 1) }, new ItemStack(ItemId.OakPlanks, 4)),
+        new(3, new[] { new ItemStack(ItemId.Stick, 1), new ItemStack(ItemId.Incendium, 1) }, new ItemStack(ItemId.Torch, 6)),
+        new(4, new[] { new ItemStack(ItemId.SimpleAxe, 1), new ItemStack(ItemId.Fero, 5) }, new ItemStack(ItemId.FeroAxe, 1)),
+        new(5, new[] { new ItemStack(ItemId.SimpleShovel, 1), new ItemStack(ItemId.Fero, 5) }, new ItemStack(ItemId.FeroShovel, 1)),
+        new(6, new[] { new ItemStack(ItemId.SimplePickaxe, 1), new ItemStack(ItemId.Fero, 5) }, new ItemStack(ItemId.FeroPickaxe, 1)),
+        new(7, new[] { new ItemStack(ItemId.OakLog, 1) }, new ItemStack(ItemId.OakPlanks, 4)),
+        new(8, new[] { new ItemStack(ItemId.OakPlanks, 2) }, new ItemStack(ItemId.OakWall, 1)),
+        new(9, new[] { new ItemStack(ItemId.Gravel, 1) }, new ItemStack(ItemId.Rock, 10)),
+        new(10, new[] { new ItemStack(ItemId.Stick, 1), new ItemStack(ItemId.Rock, 5) }, new ItemStack(ItemId.SimpleShovel, 1)),
+        new(11, new[] { new ItemStack(ItemId.Stick, 1), new ItemStack(ItemId.Rock, 5) }, new ItemStack(ItemId.SimplePickaxe, 1)),
+    };
+
+    public static IReadOnlyList<Recipe> All => Recipes;
+
+    public static Recipe? Get(byte id)
+    {
+        foreach (var r in Recipes) if (r.Id == id) return r;
+        return null;
+    }
+
+    /// <summary>Recipes that use this item as an ingredient, in book order.</summary>
+    public static IEnumerable<Recipe> UsedIn(ItemId item)
+    {
+        foreach (var r in Recipes) if (r.Uses(item)) yield return r;
+    }
+}
+
+/// <summary>Crafting rules. The host runs Craft; everyone can ask CanCraft to decide what to show.</summary>
+public static class Crafting
+{
+    public static bool CanCraft(Inventory inv, Recipe recipe)
+    {
+        foreach (var i in recipe.Inputs) if (inv.Count(i.Id) < i.Count) return false;
+        return true;
+    }
+
+    /// <summary>How many times over the inventory could make this recipe.</summary>
+    public static int MaxCrafts(Inventory inv, Recipe recipe)
+    {
+        int most = int.MaxValue;
+        foreach (var i in recipe.Inputs) if (i.Count > 0) most = Math.Min(most, inv.Count(i.Id) / i.Count);
+        return most == int.MaxValue ? 0 : most;
+    }
+
+    /// <summary>Makes the recipe up to <paramref name="times"/> times over, as far as the inputs go. Returns how many were made.</summary>
+    public static int Craft(Inventory inv, Recipe recipe, int times)
+    {
+        int n = Math.Min(times, MaxCrafts(inv, recipe));
+        if (n <= 0) return 0;
+        foreach (var i in recipe.Inputs) inv.Remove(i.Id, i.Count * n);
+        inv.Add(recipe.Output.Id, recipe.Output.Count * n);
+        return n;
+    }
+
+    /// <summary>Takes the inputs and adds the output. False (and no change) if something is missing.</summary>
+    public static bool Craft(Inventory inv, Recipe recipe)
+    {
+        if (!CanCraft(inv, recipe)) return false;
+        foreach (var i in recipe.Inputs) inv.Remove(i.Id, i.Count);
+        inv.Add(recipe.Output.Id, recipe.Output.Count);
+        return true;
+    }
+}

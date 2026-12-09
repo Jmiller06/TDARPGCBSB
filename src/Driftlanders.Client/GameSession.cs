@@ -1,0 +1,611 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using Driftlanders.Core.Items;
+using Driftlanders.Core.Net;
+using Driftlanders.Core.Save;
+using Driftlanders.Core.Sim;
+using Driftlanders.Core.World;
+using LiteNetLib;
+using Microsoft.Xna.Framework;
+
+namespace Driftlanders.Client;
+
+/// <summary>
+/// One running world on this machine, as host, client or single player.
+///
+/// The rules live in Driftlanders.Core: a host (and single player) runs a
+/// <see cref="HostSim"/>; a client predicts its own movement with
+/// <see cref="ClientPrediction"/> and draws other players slightly in the
+/// past. This class only wires those to the network, the frame timing and
+/// the things the renderer needs (swings, shakes, who to draw where).
+/// </summary>
+public sealed class GameSession : IDisposable
+{
+    const int HostId = HostSim.HostId;
+    const float InterpDelayTicks = 3f;   // draw remote players ~100 ms in the past
+    const float FastTimeScale = 40f;
+
+    readonly LaunchOptions _options;
+    /// <summary>Null in single player: the world runs locally with no socket open.</summary>
+    readonly NetLink? _net;
+    public bool IsHost => _net?.IsHost ?? true;
+    public bool IsOffline => _net == null;
+    public IslandWorld? World { get; private set; }
+    public readonly DayNightClock Clock = new();
+    public string Status { get; private set; } = "Connecting...";
+    /// <summary>Set when the session should end, with the reason shown in the menu.</summary>
+    public string? EndReason { get; private set; }
+
+    int _myId;
+    double _accumulator;
+    double _now;                         // seconds since the session started
+    double _myLastUse = -10;
+    string _myName = "";
+
+    /// <summary>Host and single player: the world's rules and everyone's true state.</summary>
+    HostSim? _host;
+    DemoScenes? _demo;
+
+    // Client only.
+    ClientPrediction? _prediction;
+    PlayerState _localPrev;
+    int _inputSeq;
+    readonly List<InputFrame> _recentInputs = new();
+    readonly Dictionary<int, List<(int Tick, PlayerState State)>> _remoteHistory = new();
+    float _renderTick;
+    int _latestTick = -1;
+    readonly Dictionary<int, string> _clientNames = new();   // the host's latest list
+    readonly Dictionary<int, ItemId> _clientHeld = new();    // the host's latest list, plus my own
+    readonly List<KeyValuePair<int, PlayerState>> _dropPlayers = new();   // scratch list
+
+    readonly List<PlayerVisual> _visuals = new();
+
+    IReadOnlyDictionary<int, string> Names => _host?.Names ?? _clientNames;
+    IReadOnlyDictionary<int, ItemId> Held => _host?.Held ?? _clientHeld;
+
+    /// <summary>This player's items. On a client it's the host's latest copy.</summary>
+    public Inventory MyInventory { get; private set; } = new();
+
+    /// <summary>Trees recently hit, and until when they shake (session seconds).</summary>
+    public readonly Dictionary<(int, int), double> TreeShakeUntil = new();
+    /// <summary>Players recently swinging an axe, and when the swing started.</summary>
+    public readonly Dictionary<int, double> SwingStart = new();
+    /// <summary>The tool each player last swung, for drawing the swing.</summary>
+    public readonly Dictionary<int, ItemId> SwingItem = new();
+    /// <summary>Hexes of ground recently hit with a tool, and until when they jolt (session seconds).</summary>
+    public readonly Dictionary<(int, int, int), double> GroundHitUntil = new();
+    public double Now => _now;
+    public const double SwingSeconds = 0.25;
+
+    GameSession(LaunchOptions options, NetLink? net)
+    {
+        _options = options;
+        _net = net;
+        if (net == null) return;
+        net.Received += OnReceived;
+        if (net.IsHost)
+        {
+            net.PeerJoined += OnPeerJoined;
+            net.PeerLeft += OnPeerLeft;
+        }
+        else
+        {
+            net.Connected += () => Status = "Connected, waiting for the world...";
+            net.Disconnected += reason => EndReason ??= reason;
+        }
+    }
+
+    // ---------------------------------------------------------------- starting
+
+    /// <param name="save">A saved world to carry on from, or null for a new one grown from the seed.</param>
+    public static (GameSession? Session, string? Error) Host(LaunchOptions options, int port, int seed, string name = "", WorldSave? save = null)
+    {
+        var (link, error) = NetLink.Host(port);
+        if (link == null) return (null, error);
+        var s = new GameSession(options, link) { _myId = HostId, Status = "", _myName = name };
+        // Friends over the internet need the port sent on to this PC: ask the router to do it.
+        if (!options.NoUpnp) s.Forward = new PortForward(port);
+        s.StartWorld(seed, save);
+        Console.WriteLine($"[drift] hosting on port {port}, seed {s.World!.Seed}{(save != null ? " (saved world)" : "")}");
+        return (s, null);
+    }
+
+    /// <summary>
+    /// Single player: the same host simulation, minus the network. Nothing is
+    /// opened, so it works with no connection and no firewall prompt.
+    /// </summary>
+    public static GameSession Solo(LaunchOptions options, int seed, string name = "", WorldSave? save = null)
+    {
+        var s = new GameSession(options, null) { _myId = HostId, Status = "", _myName = name };
+        s.StartWorld(seed, save);
+        Console.WriteLine($"[drift] single player, seed {s.World!.Seed}{(save != null ? " (saved world)" : "")}");
+        return s;
+    }
+
+    public static (GameSession? Session, string? Error) Join(LaunchOptions options, string address, int port, string name = "")
+    {
+        var (link, error) = NetLink.Join(address, port);
+        if (link == null) return (null, error);
+        var s = new GameSession(options, link) { Status = $"Connecting to {address}:{port}...", _myName = name };
+        Console.WriteLine($"[drift] joining {address}:{port}");
+        return (s, null);
+    }
+
+    /// <summary>Host: build the world, new or from a save, and put the host in it.</summary>
+    void StartWorld(int seed, WorldSave? save)
+    {
+        if (save == null)
+        {
+            if (_options.StartTime is { } tod) Clock.TimeOfDay = tod;
+            World = new IslandWorld(seed);
+        }
+        else World = save.Restore(Clock);
+
+        var host = _host = new HostSim(World, Clock);
+        host.ExtraStartItems.AddRange(_options.Give);
+        if (_options.StartLogs > 0) host.ExtraStartItems.Add((ItemId.OakLog, _options.StartLogs));
+        host.InventoryChanged += SendInventory;
+        host.NamesChanged += SendNames;
+        host.HeldChanged += SendHeld;
+        host.DropsChanged += () => SendDrops();
+        host.EditsApplied += OnHostEdits;
+
+        host.AddPlayer(HostId);
+        MyInventory = host.InventoryOf(HostId)!;
+        _demo = DemoScenes.Start(host, _options);
+        if (save != null) host.RestorePlayers(save);
+        host.SetHostName(_myName);
+    }
+
+    /// <summary>Host: the world as it stands, to write to disk. Players who left are kept in it.</summary>
+    public WorldSave? ToSave() => _host?.ToSave();
+
+    /// <summary>Host of a shared world: the try at opening the port on the router, for the menu to report.</summary>
+    public PortForward? Forward { get; private set; }
+
+    public void Dispose()
+    {
+        Forward?.Dispose();
+        _net?.Dispose();
+    }
+
+    public int MyId => _myId;
+    public int PlayerCount => _host != null ? _host.States.Count : _remoteHistory.Count + (_prediction != null ? 1 : 0);
+    public PlayerState? MyState => _host != null ? (_host.States.TryGetValue(HostId, out var s) ? s : null) : _prediction?.State;
+    public ClientPrediction? Prediction => _prediction;
+    public int Tick => _host?.Tick ?? _latestTick;
+    public int Ping => _net?.Ping ?? 0;
+
+    /// <summary>Everyone's current state (host: true; client: predicted self plus latest snapshot), for placement checks.</summary>
+    public IEnumerable<PlayerState> AllPlayers()
+    {
+        if (_host != null) { foreach (var s in _host.States.Values) yield return s; yield break; }
+        if (_prediction != null) yield return _prediction.State;
+        foreach (var h in _remoteHistory.Values) if (h.Count > 0) yield return h[^1].State;
+    }
+
+    // ---------------------------------------------------------------- what this player does
+
+    /// <summary>Change the name others see for this player.</summary>
+    public void SetMyName(string name)
+    {
+        _myName = name;
+        if (_host != null) _host.SetHostName(name);
+        else if (World != null) _net!.Send(new HelloMsg(_myName).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>Tell everyone which item is in your hand (the one selected on the toolbar, if you have any).</summary>
+    public void SetHeld(ItemId item)
+    {
+        if (_host != null) { _host.SetHeld(HostId, item); return; }
+        if (_clientHeld.GetValueOrDefault(_myId) == item) return;
+        _clientHeld[_myId] = item;
+        _net!.Send(new HeldMsg(item).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>
+    /// Use the item in the selected toolbar slot (axe: chop, acorn: plant).
+    /// Returns false while the cooldown is running.
+    /// </summary>
+    public bool UseItem(ItemId item)
+    {
+        if (World == null || item == ItemId.None || _now - _myLastUse < SimConfig.UseCooldown) return false;
+        if (MyState is not { Mode: PlayerMode.Walking }) return false;
+        _myLastUse = _now;
+        StartSwing(_myId, item); // feel instant, even before the host answers
+        if (_host != null) { _host.Now = _now; _host.Use(HostId, item); }
+        else _net!.Send(new UseItemMsg(item).Encode(), DeliveryMethod.ReliableOrdered);
+        return true;
+    }
+
+    /// <summary>Use the selected item on the selected face: place a block against it, chop, or plant.</summary>
+    public bool UseItemAt(ItemId item, Pick pick)
+    {
+        if (World == null || item == ItemId.None || _now - _myLastUse < HostSim.CooldownFor(item)) return false;
+        if (MyState is not { Mode: PlayerMode.Walking }) return false;
+        _myLastUse = _now;
+        StartSwing(_myId, item);
+        if (_host != null) { _host.Now = _now; _host.UseAt(HostId, item, pick); }
+        else _net!.Send(new UseAtMsg(item, pick).Encode(), DeliveryMethod.ReliableOrdered);
+        return true;
+    }
+
+    /// <summary>Take the picked torch back into the inventory (right click with torches in hand).</summary>
+    public void TakeAt(Pick pick)
+    {
+        if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
+        if (_host != null) _host.TakeAt(HostId, pick);
+        else _net!.Send(new TakeAtMsg(pick.Q, pick.R, pick.Level).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>Run a wall from cell (q, r, level) for length steps toward neighbour dir (0 to 5).</summary>
+    public void PlaceWall(int q, int r, int level, int dir, int length)
+    {
+        if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
+        if (_host != null) _host.PlaceWall(HostId, q, r, level, dir, length);
+        else _net!.Send(new PlaceWallMsg(q, r, level, (byte)dir, (byte)length).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>Craft a recipe, up to <paramref name="times"/> times over. The result arrives in the inventory when the host has checked it.</summary>
+    public void Craft(Recipe recipe, int times = 1)
+    {
+        if (World == null) return;
+        times = Math.Clamp(times, 1, ushort.MaxValue);
+        if (_host != null) _host.Craft(HostId, recipe.Id, times);
+        else _net!.Send(new CraftMsg(recipe.Id, (ushort)times).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
+    // ---------------------------------------------------------------- effects
+
+    void StartSwing(int id, ItemId item)
+    {
+        if (ItemCatalog.ToolOf(item) == ToolKind.None) return;
+        SwingStart[id] = _now;
+        SwingItem[id] = item;
+    }
+
+    /// <summary>Effects of an edit, on every machine.</summary>
+    void OnEditEffect(EditOp op)
+    {
+        if (op.Kind == EditKind.ChopHit)
+        {
+            TreeShakeUntil[(op.Q, op.R)] = _now + 0.3;
+            if (op.Peer != _myId) StartSwing(op.Peer, (ItemId)op.Data);
+        }
+        else if (op.Kind == EditKind.DigHit)
+        {
+            GroundHitUntil[(op.Q, op.R, op.Level)] = _now + 0.1;
+            if (op.Peer != _myId) StartSwing(op.Peer, (ItemId)op.Data);
+        }
+        else if (op.Kind == EditKind.RemoveTree) TreeShakeUntil.Remove((op.Q, op.R));
+    }
+
+    // ---------------------------------------------------------------- host: sending
+
+    bool HasPeers => _net != null && _net.PeerCount > 0;
+
+    void OnPeerJoined(int id)
+    {
+        Console.WriteLine($"[drift] player {id} joined");
+        var host = _host!;
+        host.AddPlayer(id);
+        _net!.SendTo(id, new WelcomeMsg(id, World!.Seed, host.Tick).Encode(), DeliveryMethod.ReliableOrdered);
+        // Then everything players have changed so far, and their starting items.
+        _net.SendTo(id, Wire.Packet(Msg.Edits, EditOp.EncodeList(World.Edits.ToOps())), DeliveryMethod.ReliableOrdered);
+        SendInventory(id);
+        SendDrops(id);
+    }
+
+    void OnPeerLeft(int id)
+    {
+        Console.WriteLine($"[drift] player {id} left");
+        _host!.RemovePlayer(id);
+    }
+
+    /// <summary>Host: send the whole list of dropped items, to one player or (0) everyone.</summary>
+    void SendDrops(int to = 0)
+    {
+        if (!HasPeers) return;
+        var packet = Wire.Packet(Msg.Drops, World!.Drops.Encode());
+        if (to == 0) _net!.Send(packet, DeliveryMethod.ReliableOrdered);
+        else _net!.SendTo(to, packet, DeliveryMethod.ReliableOrdered);
+    }
+
+    void SendInventory(int id)
+    {
+        if (_net == null || id == HostId || _host?.InventoryOf(id) is not { } inv) return;
+        _net.SendTo(id, Wire.Packet(Msg.Inventory, inv.Encode()), DeliveryMethod.ReliableOrdered);
+    }
+
+    void SendHeld()
+    {
+        if (!HasPeers) return;
+        _net!.Send(new HeldAllMsg(_host!.Held.ToList()).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>Host: tell everyone who is who (and what they hold, for players who just arrived).</summary>
+    void SendNames()
+    {
+        SendHeld();
+        if (!HasPeers) return;
+        _net!.Send(new NamesMsg(_host!.Names.ToList()).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
+    void OnHostEdits(IReadOnlyList<EditOp> edits)
+    {
+        foreach (var op in edits) OnEditEffect(op);
+        if (HasPeers) _net!.Send(Wire.Packet(Msg.Edits, EditOp.EncodeList(edits)), DeliveryMethod.ReliableOrdered);
+    }
+
+    void HostTick(Vector2 localMove, bool jump, bool fastTime)
+    {
+        var host = _host!;
+        host.Now = _now;
+        _demo?.Tick(_now);
+        host.Step(localMove.X, localMove.Y, jump, _options.Still ? 0f : fastTime ? FastTimeScale : 1f);
+        if (HasPeers) _net!.Send(Wire.Packet(Msg.Snapshot, host.Snapshot().Encode()), DeliveryMethod.Sequenced, channel: 2);
+    }
+
+    // ---------------------------------------------------------------- messages
+
+    void OnReceived(int from, Msg type, byte[] payload)
+    {
+        if (_host != null) OnHostReceived(_host, from, type, payload);
+        else OnClientReceived(type, payload);
+    }
+
+    /// <summary>Host: a player asks for something. Everything is checked again in HostSim.</summary>
+    void OnHostReceived(HostSim host, int from, Msg type, byte[] payload)
+    {
+        host.Now = _now;
+        switch (type)
+        {
+            case Msg.Inputs:
+                if (InputsMsg.Decode(payload) is { } inputs)
+                    foreach (var frame in inputs.Frames) host.EnqueueInput(from, frame);
+                break;
+            case Msg.UseItem:
+                if (UseItemMsg.Decode(payload) is { } use) host.Use(from, use.Item);
+                break;
+            case Msg.UseAt:
+                if (UseAtMsg.Decode(payload) is { } useAt) host.UseAt(from, useAt.Item, useAt.Pick);
+                break;
+            case Msg.TakeAt:
+                if (TakeAtMsg.Decode(payload) is { } take) host.TakeAt(from, new Pick(take.Q, take.R, take.Level));
+                break;
+            case Msg.PlaceWall:
+                if (PlaceWallMsg.Decode(payload) is { } wall) host.PlaceWall(from, wall.Q, wall.R, wall.Level, wall.Dir, wall.Length);
+                break;
+            case Msg.Craft:
+                if (CraftMsg.Decode(payload) is { } craft) host.Craft(from, craft.RecipeId, craft.Times);
+                break;
+            case Msg.Hello:
+                if (HelloMsg.Decode(payload) is { } hello && host.Hello(from, hello.Name))
+                    Console.WriteLine($"[drift] player {from} is {host.Names[from]}, back where they left off");
+                break;
+            case Msg.Held:
+                if (HeldMsg.Decode(payload) is { } held) host.SetHeld(from, held.Item);
+                break;
+        }
+    }
+
+    /// <summary>Client: news from the host.</summary>
+    void OnClientReceived(Msg type, byte[] payload)
+    {
+        switch (type)
+        {
+            case Msg.Welcome:
+                if (WelcomeMsg.Decode(payload) is not { } welcome) break;
+                _myId = welcome.PlayerId;
+                _renderTick = welcome.Tick;
+                World = new IslandWorld(welcome.Seed);
+                Status = "";
+                Console.WriteLine($"[drift] welcomed as player {_myId} into world with seed {welcome.Seed}");
+                _net!.Send(new HelloMsg(_myName).Encode(), DeliveryMethod.ReliableOrdered);
+                break;
+            case Msg.Snapshot:
+                OnSnapshot(payload);
+                break;
+            case Msg.Edits:
+                if (World != null && EditOp.DecodeList(payload) is { } ops)
+                    foreach (var op in ops) { World.Edits.Apply(op); OnEditEffect(op); }
+                break;
+            case Msg.Inventory:
+                if (Inventory.Decode(payload) is { } inv) MyInventory.CopyFrom(inv);
+                break;
+            case Msg.Drops:
+                World?.Drops.Decode(payload);
+                break;
+            case Msg.Names:
+                if (NamesMsg.Decode(payload) is not { } names) break;
+                _clientNames.Clear();
+                foreach (var (who, name) in names.Names) _clientNames[who] = name;
+                break;
+            case Msg.Held:
+                if (HeldAllMsg.Decode(payload) is not { } all) break;
+                foreach (var (who, item) in all.Held)
+                    if (who != _myId) _clientHeld[who] = ItemCatalog.Exists(item) ? item : ItemId.None;
+                break;
+        }
+    }
+
+    // ---------------------------------------------------------------- client
+
+    void OnSnapshot(byte[] data)
+    {
+        if (World == null) return; // not welcomed yet
+        var snap = Snapshot.Decode(data);
+        if (snap == null || snap.Tick <= _latestTick) return;
+        _latestTick = snap.Tick;
+        Clock.TimeOfDay = snap.TimeOfDay;
+
+        var present = new HashSet<int>();
+        foreach (var p in snap.Players)
+        {
+            present.Add(p.PeerId);
+            if (p.PeerId == _myId)
+            {
+                if (_prediction == null)
+                {
+                    _prediction = new ClientPrediction(World, p.State);
+                    _localPrev = p.State;
+                }
+                else _prediction.Reconcile(p.State, p.LastInputSeq);
+                continue;
+            }
+            if (!_remoteHistory.TryGetValue(p.PeerId, out var history))
+                _remoteHistory[p.PeerId] = history = new();
+            history.Add((snap.Tick, p.State));
+            if (history.Count > 30) history.RemoveAt(0);
+        }
+        foreach (var id in _remoteHistory.Keys.Where(id => !present.Contains(id)).ToList())
+            _remoteHistory.Remove(id);
+    }
+
+    void ClientTick(Vector2 localMove, bool jump)
+    {
+        if (_prediction == null) return;
+        _localPrev = _prediction.State;
+        var input = new InputFrame(++_inputSeq, localMove.X, localMove.Y, jump);
+        _prediction.ApplyLocalInput(input);
+
+        // Animate dropped items the way the host does; only the host hands them out.
+        _dropPlayers.Clear();
+        _dropPlayers.Add(new(_myId, _prediction.State));
+        foreach (var (id, h) in _remoteHistory) if (h.Count > 0) _dropPlayers.Add(new(id, h[^1].State));
+        World!.Drops.Step(World, SimConfig.TickSeconds, _dropPlayers, null);
+
+        _recentInputs.Add(input);
+        if (_recentInputs.Count > InputsMsg.Redundancy) _recentInputs.RemoveAt(0);
+        _net!.Send(new InputsMsg(_recentInputs).Encode(), DeliveryMethod.Unreliable, channel: 1);
+    }
+
+    static PlayerState Interpolate(List<(int Tick, PlayerState State)> history, float tick)
+    {
+        if (tick <= history[0].Tick) return history[0].State;
+        for (int i = 1; i < history.Count; i++)
+        {
+            if (history[i].Tick >= tick)
+            {
+                var (t0, a) = history[i - 1];
+                var (t1, b) = history[i];
+                float f = (tick - t0) / Math.Max(1, t1 - t0);
+                if (a.Mode != b.Mode) return f < 0.5f ? a : b; // snap across a respawn
+                var s = b;
+                s.X = MathHelper.Lerp(a.X, b.X, f);
+                s.Y = MathHelper.Lerp(a.Y, b.Y, f);
+                s.Z = MathHelper.Lerp(a.Z, b.Z, f);
+                return s;
+            }
+        }
+        return history[^1].State;
+    }
+
+    // ---------------------------------------------------------------- loop and drawing
+
+    /// <summary>
+    /// Runs network events and as many fixed 30 Hz ticks as the frame time
+    /// covers. <paramref name="worldMove"/> is already in world space.
+    /// </summary>
+    bool _jumpLatch;
+
+    public void Update(double dt, Vector2 worldMove, bool jump, bool fastTime)
+    {
+        // Remember a jump press until the next tick, so a quick tap between ticks isn't lost.
+        _jumpLatch |= jump;
+        _now += dt;
+        _net?.Poll();
+        if (World == null) return;
+
+        _accumulator += dt;
+        int steps = 0;
+        while (_accumulator >= SimConfig.TickSeconds && steps < 5)
+        {
+            _accumulator -= SimConfig.TickSeconds;
+            steps++;
+            if (IsHost) HostTick(worldMove, _jumpLatch, fastTime);
+            else ClientTick(worldMove, _jumpLatch);
+            _jumpLatch = false;
+        }
+        if (steps == 5) _accumulator = 0; // too far behind (debugger pause, window drag): skip ahead
+
+        if (!IsHost)
+        {
+            // Trail the newest snapshot so remote players move smoothly between two known positions.
+            _renderTick += (float)dt * SimConfig.TicksPerSecond;
+            float target = _latestTick - InterpDelayTicks;
+            if (Math.Abs(target - _renderTick) > 15f) _renderTick = target;
+            else _renderTick += (target - _renderTick) * 0.05f;
+        }
+    }
+
+    /// <summary>Everyone to draw this frame, smoothed between ticks. Also returns where the camera should look.</summary>
+    /// <summary>Height (levels) of the player the camera follows, smoothed like their position.</summary>
+    public float FocusZ { get; private set; }
+
+    public IReadOnlyList<PlayerVisual> Visuals(out Vector2? focus)
+    {
+        _visuals.Clear();
+        focus = null;
+        float frac = (float)(_accumulator / SimConfig.TickSeconds);
+
+        if (_host != null)
+        {
+            foreach (var (id, s) in _host.States)
+            {
+                var prev = _host.PrevStates[id];
+                var pos = Smooth(prev, s, frac);
+                var shown = s with { Z = MathHelper.Lerp(prev.Z, s.Z, frac) };
+                _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id), Held.GetValueOrDefault(id)));
+                if (id == HostId && s.Mode == PlayerMode.Walking) { focus = pos; FocusZ = shown.Z; }
+            }
+        }
+        else
+        {
+            if (_prediction != null)
+            {
+                var s = _prediction.State;
+                var pos = Smooth(_localPrev, s, frac);
+                var shown = s with { Z = MathHelper.Lerp(_localPrev.Z, s.Z, frac) };
+                _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(_myId - 1), NameOf(_myId), Swing(_myId), SwingItem.GetValueOrDefault(_myId), Held.GetValueOrDefault(_myId)));
+                if (s.Mode == PlayerMode.Walking) { focus = pos; FocusZ = shown.Z; }
+            }
+            foreach (var (id, history) in _remoteHistory)
+            {
+                var s = Interpolate(history, _renderTick);
+                _visuals.Add(new PlayerVisual(new Vector2(s.X, s.Y), s, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id), Held.GetValueOrDefault(id)));
+            }
+        }
+        return _visuals;
+    }
+
+    /// <summary>Axe swing progress 0..1, or -1 when not swinging.</summary>
+    float Swing(int id) => SwingStart.TryGetValue(id, out var t) && _now - t < SwingSeconds ? (float)((_now - t) / SwingSeconds) : -1f;
+
+    static Vector2 Smooth(PlayerState prev, PlayerState s, float frac) => prev.Mode == s.Mode
+        ? new Vector2(MathHelper.Lerp(prev.X, s.X, frac), MathHelper.Lerp(prev.Y, s.Y, frac))
+        : new Vector2(s.X, s.Y);
+
+    /// <summary>The name over a player's head: the one they chose, else "Host" or "Player N".</summary>
+    string NameOf(int id)
+    {
+        if (IsOffline) return "";
+        if (Names.GetValueOrDefault(id, "") is { Length: > 0 } chosen) return chosen;
+        return (id == HostId ? "Host" : $"Player {id}") + (id == _myId ? " (you)" : "");
+    }
+
+    public string LogLine(double elapsed)
+    {
+        var sb = new StringBuilder($"[drift] {(IsOffline ? "solo" : IsHost ? "host" : $"client {_myId}")} t={elapsed:0.0}s time={Clock.ClockText} players:");
+        foreach (var v in _visuals.OrderBy(v => v.Name))
+            sb.Append($" {(v.Name.Length == 0 ? "you" : v.Name.Replace(" (you)", ""))}@({v.WorldPos.X:0},{v.WorldPos.Y:0})");
+        if (MyState is { } m) sb.Append($" myHP={m.Health} mode={m.Mode}");
+        if (_prediction != null) sb.Append($" corr={_prediction.LastCorrection:0.00}");
+        sb.Append(" items:");
+        foreach (var r in MyInventory.Rows) sb.Append($" {r.Id}x{r.Count}");
+        if (World != null) sb.Append($" saplings={World.Edits.Saplings.Count} drops={World.Drops.All.Count}");
+        return sb.ToString();
+    }
+}

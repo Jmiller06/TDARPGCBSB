@@ -1,0 +1,132 @@
+using System;
+using System.Collections.Generic;
+using Driftlanders.Core.Items;
+using Driftlanders.Core.World;
+
+namespace Driftlanders.Core.Sim;
+
+/// <summary>
+/// What happens when a player uses an item. Only the host calls this; it
+/// changes the world and the player's inventory, and the caller sends the
+/// resulting edits and inventory out.
+/// </summary>
+public static partial class ItemUse
+{
+    /// <summary>How far from the stump a felled tree's logs land, in world pixels.</summary>
+    public const float DropScatter = 9f;
+
+    /// <summary>The point a tool or seed reaches, in front of the player's feet.</summary>
+    public static (float X, float Y) Reach(in PlayerState s)
+    {
+        float fx = s.FaceX, fy = s.FaceY;
+        if (fx == 0 && fy == 0) fy = 1;
+        return (s.X + fx * SimConfig.UseReach, s.Y + fy * SimConfig.UseReach);
+    }
+
+    /// <param name="peer">Who is using it, for effects.</param>
+    /// <param name="edits">Receives the changes to broadcast.</param>
+    public static UseResult Use(IslandWorld world, ItemId item, in PlayerState s, Inventory inv, double nowDays, int peer, List<EditOp> edits)
+    {
+        if (s.Mode != PlayerMode.Walking || !inv.Has(item)) return default;
+        switch (ItemCatalog.ToolOf(item))
+        {
+            case ToolKind.Axe: return Chop(world, s, inv, peer, edits);
+            case ToolKind.Shovel or ToolKind.Pickaxe:
+                return FacingDigCell(world, item, s) is { } cell ? Dig(world, item, cell.Q, cell.R, cell.Level, peer, edits) : default;
+        }
+        return item == ItemId.OakAcorn ? Plant(world, s, inv, nowDays, edits) : default;
+    }
+
+    /// <summary>
+    /// Whether the player can reach a picked face: its cell is solid, at most
+    /// PlaceRange hexes away, with its top at most PlaceRange levels above or
+    /// below their feet.
+    /// </summary>
+    public static bool InReach(IslandWorld world, in PlayerState s, Pick p)
+    {
+        if (s.Mode != PlayerMode.Walking) return false;
+        if (p.IsWall)
+        {
+            if (p.WallDir > 2 || !world.Edits.HasWall(p.Q, p.R, p.WallDir, p.Level)) return false;
+        }
+        else if (!world.IsSolid(p.Q, p.R, p.Level) && world.Edits.BlockAt(p.Q, p.R, p.Level) == BlockKind.None) return false;
+        var (pq, pr) = Hex.FromPixel(s.X, s.Y);
+        return Hex.Distance(pq, pr, p.Q, p.R) <= SimConfig.PlaceRange && MathF.Abs(p.Level + 1 - s.Z) <= SimConfig.PlaceRange;
+    }
+
+    /// <summary>Is the picked cell the ground surface itself (not a block, not deeper ground)?</summary>
+    static bool IsGroundTop(IslandWorld world, Pick p) =>
+        !p.IsWall && p.Level == world.NaturalHeight(p.Q, p.R) - 1 && world.Edits.BlockAt(p.Q, p.R, p.Level) == BlockKind.None;
+
+    /// <summary>
+    /// Whether using the item on a picked face would do something: take that
+    /// block or chop the tree on that ground (axe), plant (acorn, on a ground
+    /// top), place a block against it (blocks).
+    /// </summary>
+    public static bool WouldActAt(IslandWorld world, ItemId item, in PlayerState s, Pick p, IEnumerable<PlayerState> players)
+    {
+        bool diggingOut = ItemCatalog.ToolOf(item) is ToolKind.Shovel or ToolKind.Pickaxe && GravelFall.BuriedCell(world, s) != null;
+        if (!diggingOut && !InReach(world, s, p)) return false;
+        if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsLoose())
+            return TorchSpot(world, p, ItemCatalog.Get(item).Places) is { } spot && CanPlaceTorch(world, s, spot.Q, spot.R, spot.Level);
+        if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places != BlockKind.None)
+        {
+            var (q, r, level) = p.PlaceCell;
+            return CanPlaceAt(world, s, q, r, level, players);
+        }
+        if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Fills != TileKind.Sky)
+        {
+            var (q, r, level) = p.PlaceCell;
+            return CanFillAt(world, s, q, r, level, players);
+        }
+        // Any tool knocks a torch or a rock off, and breaks an ore node.
+        if (ItemCatalog.ToolOf(item) != ToolKind.None && !p.IsWall && world.Edits.BlockAt(p.Q, p.R, p.Level).IsLoose()) return true;
+        switch (ItemCatalog.ToolOf(item))
+        {
+            case ToolKind.Axe:
+                return p.IsWall || world.Edits.BlockAt(p.Q, p.R, p.Level) != BlockKind.None || (IsGroundTop(world, p) && world.TreeAt(p.Q, p.R) != null);
+            case ToolKind.Shovel or ToolKind.Pickaxe:
+                return DigCell(world, item, s, p) is { } cell && CanDig(world, item, cell.Q, cell.R, cell.Level);
+        }
+        return item == ItemId.OakAcorn && p.IsTop && IsGroundTop(world, p) && world.CanPlantAt(p.Q, p.R);
+    }
+
+    /// <summary>Host: use an item on a face the player picked with the mouse.</summary>
+    public static UseResult UseAt(IslandWorld world, ItemId item, in PlayerState s, Inventory inv, Pick p,
+        double nowDays, int peer, IEnumerable<PlayerState> players, List<EditOp> edits)
+    {
+        if (!ItemCatalog.Exists(item) || !inv.Has(item)) return default;
+        bool diggingOut = ItemCatalog.ToolOf(item) is ToolKind.Shovel or ToolKind.Pickaxe && GravelFall.BuriedCell(world, s) != null;
+        if (!diggingOut && !InReach(world, s, p)) return default;
+        if (ItemCatalog.Get(item).Places.IsLoose()) return PlaceTorch(world, item, s, inv, p, edits);
+        if (ItemCatalog.Get(item).Places != BlockKind.None)
+        {
+            var (q, r, level) = p.PlaceCell;
+            return Place(world, item, s, inv, q, r, level, players, edits);
+        }
+        if (ItemCatalog.Get(item).Fills != TileKind.Sky)
+        {
+            var (q, r, level) = p.PlaceCell;
+            return Fill(world, item, s, inv, q, r, level, players, edits);
+        }
+        if (ItemCatalog.ToolOf(item) != ToolKind.None && !diggingOut && !p.IsWall && world.Edits.BlockAt(p.Q, p.R, p.Level).IsLoose())
+            return TakeBlock(world, p.Q, p.R, p.Level, inv, edits, peer);
+        switch (ItemCatalog.ToolOf(item))
+        {
+            case ToolKind.Axe:
+                if (p.IsWall) return TakeWall(world, p, edits);
+                if (world.Edits.BlockAt(p.Q, p.R, p.Level) != BlockKind.None) return TakeBlock(world, p.Q, p.R, p.Level, inv, edits, peer);
+                if (IsGroundTop(world, p) && world.TreeAt(p.Q, p.R) is { } tree) return Fell(world, tree, inv, peer, edits);
+                return default;
+            case ToolKind.Shovel or ToolKind.Pickaxe:
+                return DigCell(world, item, s, p) is { } cell ? Dig(world, item, cell.Q, cell.R, cell.Level, peer, edits) : default;
+        }
+        return item == ItemId.OakAcorn && p.IsTop && IsGroundTop(world, p) ? PlantAt(world, p.Q, p.R, inv, nowDays, edits) : default;
+    }
+
+    static float Dist(float ax, float ay, float bx, float by)
+    {
+        float dx = ax - bx, dy = ay - by;
+        return MathF.Sqrt(dx * dx + dy * dy);
+    }
+}

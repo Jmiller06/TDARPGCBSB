@@ -1,0 +1,31 @@
+using System;
+using System.Collections.Generic;
+using Driftlanders.Core.Items;
+using Driftlanders.Core.World;
+
+namespace Driftlanders.Core.Sim;
+
+public enum UseOutcome : byte { Nothing, Hit, Felled, Planted, Placed, TookBlock, DugHit, Dug, Filled }
+
+public readonly record struct UseResult(UseOutcome Outcome, int Q, int R, int Logs = 0, int Acorns = 0);
+
+/// <summary>
+/// A face of a solid cell, picked with the mouse: the cell (Q, R, Level) and
+/// which face. Side -1 is its top; 0 to 5 is the side toward Hex.Neighbors[Side].
+/// </summary>
+public readonly record struct Pick(int Q, int R, int Level, sbyte Side = -1)
+{
+    public bool IsTop => Side < 0;
+
+    /// <summary>
+    /// Sides from WallSide up name a wall section instead of a cell's face: the
+    /// one from hex (Q, R) toward neighbour Side - WallSide (0 to 2) at Level.
+    /// </summary>
+    public const sbyte WallSide = 6;
+    public bool IsWall => Side >= WallSide;
+    public int WallDir => Side - WallSide;
+
+    /// <summary>Where a block placed against this face goes: on top, or beside it at the same level. For a wall: the tile it starts in.</summary>
+    public (int Q, int R, int Level) PlaceCell =>
+        Side < 0 ? (Q, R, Level + 1) : IsWall ? (Q, R, Level) : (Q + Hex.Neighbors[Side].Dq, R + Hex.Neighbors[Side].Dr, Level);
+}
