@@ -248,7 +248,7 @@ public sealed partial class WorldRenderer
             float side = fx == SpriteEffects.FlipHorizontally ? -1 : 1;
             var lantern = pos + new Vector2(side * 6 - 2, -12);
             sb.Draw(_art.Lantern, lantern, Color.White * alpha);
-            if (alpha > 0.05f && !again) _lights.Add(new Vector3(WorldToView(lantern + new Vector2(2, 2)), 0f));
+            if (alpha > 0.05f && !again) _lights.Add(new LightSource(WorldToView(lantern + new Vector2(2, 2)), 0f, p.WorldPos.X, p.WorldPos.Y, p.State.Z + LightHeight));
         }
     }
 }

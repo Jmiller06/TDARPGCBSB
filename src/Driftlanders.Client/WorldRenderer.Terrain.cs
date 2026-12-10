@@ -214,7 +214,11 @@ public sealed partial class WorldRenderer
         {
             var (foot, lean) = TorchPose(c, level, kind);
             sb.Draw(_art.TorchSprite, foot, null, color, lean, TorchOrigin, 1f, SpriteEffects.None, 0);
-            if (def!.Light == BlockLight.Lamp && color.A > 200) _lights.Add(new Vector3(WorldToView(foot + TorchTip(lean) * 0.8f), foot.X * 0.37f + foot.Y * 0.11f));
+            if (def!.Light == BlockLight.Lamp && color.A > 200) 
+            {
+                var w = Iso.ToWorld(c.X, c.Y);
+                _lights.Add(new LightSource(WorldToView(foot + TorchTip(lean) * 0.8f), foot.X * 0.37f + foot.Y * 0.11f, w.X, w.Y, level + LightHeight));
+            }
             return;
         }
         if (kind.IsPlatform())
@@ -236,14 +240,7 @@ public sealed partial class WorldRenderer
     /// </summary>
     bool Hides(Rectangle area, int surface, int row)
     {
-        if (!_under.IsUnderground) return false;   // above ground nothing fades: the player shows through as a ghost
-        foreach (var (ps, _, pz, slot) in _playerScreens)
-        {
-            if (slot >= row) continue;                              // drawn after this half row: in front
-            if (surface <= MathF.Floor(pz + 0.01f) + UndergroundView.StepKept + 0.01f) continue;   // no more than a step above their feet: they show through it instead
-            if (area.Intersects(new Rectangle((int)ps.X - 5, (int)ps.Y - 22, 10, 22))) return true;
-        }
-        return false;
+        return false;   // nothing fades any more, above ground or below: the player shows through as a ghost
     }
 
     /// <summary>Outline on the selected face: the top or a front wall of a cell of ground or of a log.</summary>

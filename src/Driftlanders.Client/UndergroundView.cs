@@ -45,7 +45,7 @@ public sealed class UndergroundView
     /// How far, in hexes, the space the local player is in is followed underground. Past it
     /// there is only darkness.
     /// </summary>
-    public const int CaveRadius = 10;
+    public const int CaveRadius = 30;
 
     /// <summary>The open cells of the space the local player is in underground, and those cells plus every cell touching one.</summary>
     readonly HashSet<(int, int, int)> _shown = new();
@@ -99,11 +99,6 @@ public sealed class UndergroundView
         IsUnderground = Roofed(pq, pr, zi) || walls >= 5;
         if (IsUnderground)
         {
-            // Everyone else: just enough to see them where they stand.
-            foreach (var other in players)
-                if (other.State.Mode == PlayerMode.Walking) Uncover(other.WorldPos.X, other.WorldPos.Y, other.State.Z, StepKept);
-            Uncover(v.X, v.Y, v.Z, 0f);
-
             // The space they're in, worked out again only when they change cell or the world changes.
             var key = (pq, pr, zi, _world.Edits.Version);
             if (key != _caveKey)
@@ -111,22 +106,10 @@ public sealed class UndergroundView
                 _caveKey = key;
                 FindCave(pq, pr, zi);
             }
-            // Nothing to the north of them (further from the camera) is ever cut: what's in the way of
-            // digging on that way has to be plain to see. Only what's level with them or nearer goes.
-            _keepBefore = SolidBefore = Iso.HalfRowOf(pq, pr);
-            foreach (var (q, r, level) in _cave) Add(q, r, level);
-            foreach (var cell in _caveShell) _shell.Add(cell);
-            // And a lens around them as well.
-            Lens(v.X, v.Y, _keepBefore, zi);
-            _keepBefore = int.MinValue;
+            // Nothing down here is cut away or made see-through any more: with the surface left out,
+            // only the faces that look into the space are drawn, and those are all wanted. A player
+            // behind something shows through it as a ghost, as above ground.
         }
-        // Out of any cave (a pit, behind a cliff): what's see-through right beside or over them counts too.
-        for (int i = -1; i < 6; i++)
-            for (int level = zi; level <= zi + 2; level++)
-            {
-                var cell = (pq + (i < 0 ? 0 : Hex.Neighbors[i].Dq), pr + (i < 0 ? 0 : Hex.Neighbors[i].Dr), level);
-                if (_ghost.Contains(cell)) _shell.Add(cell);
-            }
     }
 
     (int, int, int, int) _caveKey = (int.MinValue, 0, 0, 0);
@@ -161,8 +144,8 @@ public sealed class UndergroundView
         _shown.Clear();
         void Visit(int q, int r, int level)
         {
-            if (Hex.Distance(q, r, pq, pr) > CaveRadius || level < zi - 6 || level > zi + 8) return;
-            if (_caveSeen.Count >= 3000 || !Roofed(q, r, level) || !_caveSeen.Add((q, r, level))) return;
+            if (Hex.Distance(q, r, pq, pr) > CaveRadius || level < zi - 12 || level > zi + 12) return;
+            if (_caveSeen.Count >= 20000 || !Roofed(q, r, level) || !_caveSeen.Add((q, r, level))) return;
             _caveQueue.Enqueue((q, r, level));
         }
         // Where they stand always counts, roofed or not (down a pit the sky is overhead).
@@ -178,26 +161,6 @@ public sealed class UndergroundView
             foreach (var (dq, dr) in Hex.Neighbors) Visit(q + dq, r + dr, level);
             Visit(q, r, level + 1);
             Visit(q, r, level - 1);
-
-            // What covers this cell on screen: in its own column the cells over it and, further
-            // toward the camera, those a bit over a level higher per hex; and the same in the
-            // columns either side, whose hexes overlap this one's corners.
-            for (int dc = -1; dc <= 1; dc++)
-            {
-                int cq = q + dc, first = r + (dc < 0 ? 1 : 0);
-                float reach = dc == 0 ? 26f : 20f;
-                for (int k = 0; k < 40; k++)
-                {
-                    int cr = first + k;
-                    float dy = Iso.HexH * (cr - r) + Iso.HalfRow * dc;   // how far down the screen its centre is
-                    int from = dy == 0 ? 1 : (int)MathF.Floor((dy - reach) / Art.LevelPx) + 1;
-                    int to = (int)MathF.Floor((dy + reach) / Art.LevelPx);
-                    if (level + from >= IslandWorld.MaxLevel) break;
-                    var col = _tiles.Span(cq, cr);
-                    for (int l = Math.Max(col.Lo, level + from); l < col.Hi && l <= level + to; l++)
-                        if (_tiles.GroundAt(col, cq, cr, l)) _cave.Add((cq, cr, l));
-                }
-            }
         }
 
         // The hiding cells that touch the space itself: its near walls and its roof.
@@ -225,41 +188,6 @@ public sealed class UndergroundView
         }
     }
 
-    /// <summary>Radius of the underground lens, in screen pixels before zoom: about two hexes.</summary>
-    public const float LensRadius = 64f;
-
-    /// <summary>
-    /// A circle on screen around the player in which the ground is cut down to
-    /// a floor plan of their level: in front of them everything at or above
-    /// their feet goes, and beside and behind them everything from two levels
-    /// up (the roof), so the walls of the space they're in stay standing.
-    /// </summary>
-    void Lens(float x, float y, int ph, int zi)
-    {
-        var c = Iso.ToScreen(x, y) - new Vector2(0, zi * Art.LevelPx + 8);
-        const float R = LensRadius;
-        int qFrom = (int)MathF.Ceiling((c.X - R) / Iso.ColW), qTo = (int)MathF.Floor((c.X + R) / Iso.ColW);
-        for (int q = qFrom; q <= qTo; q++)
-        {
-            float dx = q * Iso.ColW - c.X;
-            // Hexes of this column whose cells could reach the circle, whatever their level.
-            int rFrom = (int)MathF.Floor((c.Y - R + (zi - 8) * Art.LevelPx - Iso.HalfRow * q) / Iso.HexH);
-            int rTo = (int)MathF.Ceiling((c.Y + R + (IslandWorld.MaxLevel + 1) * Art.LevelPx - Iso.HalfRow * q) / Iso.HexH);
-            for (int r = rFrom; r <= rTo; r++)
-            {
-                var col = _tiles.Span(q, r);
-                if (!col.Any) continue;
-                float cy = Iso.HexH * r + Iso.HalfRow * q;
-                int lo = Iso.HalfRowOf(q, r) > ph ? zi : zi + 2;
-                for (int level = Math.Max(col.Lo, lo); level < col.Hi; level++)
-                {
-                    float dy = cy - (level + 0.5f) * Art.LevelPx - c.Y;
-                    if (dx * dx + dy * dy <= R * R && _tiles.GroundAt(col, q, r, level)) Add(q, r, level);
-                }
-            }
-        }
-    }
-
     /// <summary>
     /// Underground: the local player's half row. Ground north of it is drawn whole, its sides
     /// shown as they are even where a see-through cell stands against them (no black cut).
@@ -280,33 +208,4 @@ public sealed class UndergroundView
     /// where it covers them: the renderer shows the hidden part of them through it instead.
     /// </summary>
     public const float StepKept = 1f;
-
-    /// <summary>
-    /// Marks see-through whatever ground, in any hex in front, actually covers a player's body
-    /// and rises more than <paramref name="keep"/> levels above their feet.
-    /// </summary>
-    bool Uncover(float x, float y, float z, float keep)
-    {
-        bool any = false;
-        var (pq, pr) = Hex.FromPixel(x, y);
-        int ph = Iso.HalfRowOf(pq, pr);
-        var feet = Iso.ToScreen(x, y) - new Vector2(0, z * Art.LevelPx);
-        int qMid = (int)MathF.Round(feet.X / Iso.ColW);
-        for (int q = qMid - 1; q <= qMid + 1; q++)
-        {
-            if (MathF.Abs(q * Iso.ColW - feet.X) >= Iso.HexW / 2 + 2) continue;
-            int first = (int)MathF.Floor((ph - q) / 2f) + 1;   // the first hex of this column in a later half row
-            for (int k = 0; k < 30; k++)
-            {
-                int r = first + k;
-                float cy = Iso.HexH * r + Iso.HalfRow * q;
-                int from = (int)MathF.Floor((cy - feet.Y - 4) / Art.LevelPx), to = (int)MathF.Ceiling((cy - feet.Y + 44) / Art.LevelPx) - 1;
-                if (from >= IslandWorld.MaxLevel) break;
-                var col = _tiles.Span(q, r);
-                for (int level = Math.Max(col.Lo, from); level < col.Hi && level <= to; level++)
-                    if (level + 1 > MathF.Floor(z + 0.01f) + keep + 0.01f && _tiles.GroundAt(col, q, r, level)) { Add(q, r, level); any = true; }
-            }
-        }
-        return any;
-    }
 }

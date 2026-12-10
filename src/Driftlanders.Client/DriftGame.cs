@@ -22,7 +22,7 @@ public sealed partial class DriftGame : Game
     SpriteBatch _sb = null!;
     Art _art = null!;
     PixelFont _font = null!;
-    RenderTarget2D _scene = null!, _light = null!;
+    RenderTarget2D _scene = null!, _light = null!, _lightOne = null!, _lightMask = null!;
     /// <summary>Zoomed out, the world is drawn here, bigger than the view, and the HUD goes on <see cref="_scene"/> over it.</summary>
     RenderTarget2D? _worldBig;
     /// <summary>This frame's world is in <see cref="_worldBig"/>.</summary>
@@ -75,7 +75,10 @@ public sealed partial class DriftGame : Game
         _font = new PixelFont(_art.Pixel);
         // Preserve: we hop to the light map mid-frame and come back to the scene.
         _scene = new RenderTarget2D(GraphicsDevice, WorldRenderer.ViewW, WorldRenderer.ViewH, false, SurfaceFormat.Color, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
-        _light = new RenderTarget2D(GraphicsDevice, WorldRenderer.ViewW, WorldRenderer.ViewH);
+        // Preserve: each light is worked out on its own (its pool, less what it cannot reach) and added in.
+        _light = new RenderTarget2D(GraphicsDevice, WorldRenderer.ViewW, WorldRenderer.ViewH, false, SurfaceFormat.Color, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
+        _lightOne = new RenderTarget2D(GraphicsDevice, WorldRenderer.ViewW, WorldRenderer.ViewH);
+        _lightMask = new RenderTarget2D(GraphicsDevice, WorldRenderer.ViewW, WorldRenderer.ViewH);
         Window.TextInput += OnTextInput;
 
         if (_options.AutoStart)
@@ -208,6 +211,8 @@ public sealed partial class DriftGame : Game
         _art?.Dispose();
         _scene?.Dispose();
         _light?.Dispose();
+        _lightOne?.Dispose();
+        _lightMask?.Dispose();
         _worldBig?.Dispose();
     }
 }

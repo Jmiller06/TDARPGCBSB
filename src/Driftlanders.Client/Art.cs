@@ -51,6 +51,20 @@ public sealed partial class Art : IDisposable
     /// <summary>How thick a platform's front edge is drawn, in pixels.</summary>
     public const int PlatformThick = 2;
 
+    readonly System.Collections.Generic.Dictionary<Texture2D, Texture2D> _shapes = new();
+
+    /// <summary>The shape of a picture, all white: for the light map, where only what is lit matters.</summary>
+    public Texture2D ShapeOf(Texture2D picture)
+    {
+        if (_shapes.TryGetValue(picture, out var shape)) return shape;
+        var data = new Color[picture.Width * picture.Height];
+        picture.GetData(data);
+        for (int i = 0; i < data.Length; i++) data[i] = new Color(data[i].A, data[i].A, data[i].A, data[i].A);
+        shape = new Texture2D(picture.GraphicsDevice, picture.Width, picture.Height);
+        shape.SetData(data);
+        return _shapes[picture] = shape;
+    }
+
     /// <summary>The sides and the top of a solid block. A new solid block gets its line here.</summary>
     public (Texture2D Walls, Texture2D Top) SolidBlockLook(Driftlanders.Core.World.BlockKind kind) => kind switch
     {
@@ -738,6 +752,7 @@ public sealed partial class Art : IDisposable
         DisposeTerrainArt();
         Sapling.Dispose(); TileOutline.Dispose(); LogOutline.Dispose(); foreach (var t in FaceOutlines) t.Dispose(); foreach (var t in LogFaceOutlines) t.Dispose(); LogShadow.Dispose(); foreach (var t in BlockOutlines) t?.Dispose(); foreach (var t in OakMasks) t.Dispose(); LogBlockOutline.Dispose(); foreach (var t in TopEdges) t.Dispose(); LogTop.Dispose(); BeamTop.Dispose(); BeamWalls.Dispose(); Platform.Dispose(); WallSouthEast.Dispose(); WallNorthEast.Dispose(); WallNorth.Dispose(); LogWalls.Dispose();
         TreeShadow.Dispose();
+        foreach (var t in _shapes.Values) t.Dispose();
         Pixel.Dispose(); Player.Dispose(); Doll.Dispose(); Shadow.Dispose(); Light.Dispose(); Cloud.Dispose(); Lantern.Dispose();
         foreach (var t in Tops) t?.Dispose();
     }

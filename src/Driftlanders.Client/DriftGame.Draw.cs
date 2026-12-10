@@ -139,22 +139,46 @@ public sealed partial class DriftGame
         // then multiply the scene by it. Nights are meant to be truly dark.
         GraphicsDevice.SetRenderTarget(_light);
         GraphicsDevice.Clear(Color.Lerp(new Color(18, 20, 38), Color.White, brightness));
-        _sb.Begin(blendState: BlendState.Additive);
         var warm = new Color(255, 196, 120) * (darkness * 0.95f);
         var core = new Color(255, 230, 180) * (darkness * 0.5f);
-        foreach (var l in _renderer.Lights)
-        {
-            // A slow, slight shimmer, paced by the light itself: where it is on screen must not come
-            // into it, or every light flickers as the camera moves. Drawn at exact positions and
-            // sizes, not whole pixels, so the pools glide instead of jumping a pixel at a time.
-            float r = 78f * _zoom * (1f + 0.015f * MathF.Sin((float)time * 3f + l.Z));
-            var at = new Vector2(l.X, l.Y + r * 0.1f);   // the pool sits a little below the flame
-            var mid = new Vector2(_art.Light.Width / 2f, _art.Light.Height / 2f);
-            // Squashed 2:1 so the pool of light lies flat on the ground.
-            _sb.Draw(_art.Light, at, null, warm, 0f, mid, new Vector2(r * 2.4f / _art.Light.Width, r * 1.2f / _art.Light.Height), SpriteEffects.None, 0f);
-            float c = r * 0.4f;
-            _sb.Draw(_art.Light, new Vector2(l.X, l.Y), null, core, 0f, mid, new Vector2(c * 2f / _art.Light.Width, c * 2f / _art.Light.Height), SpriteEffects.None, 0f);
-        }
+        var mid = new Vector2(_art.Light.Width / 2f, _art.Light.Height / 2f);
+        if (darkness > 0.05f)
+            foreach (var l in _renderer.Lights)
+            {
+                // What this light can reach: ground and blocks stand in its way, so the top of a cliff
+                // over a lantern, or the ground behind a wall, stays dark. White where it reaches.
+                GraphicsDevice.SetRenderTarget(_lightMask);
+                GraphicsDevice.Clear(Color.White);
+                _renderer.DrawLightReach(_sb, l);
+                // Whoever carries it, or the torch itself, is always lit.
+                _sb.Begin(blendState: BlendState.Additive);
+                float near = 14f * _zoom;
+                _sb.Draw(_art.Light, l.View, null, Color.White, 0f, mid, near * 2f / _art.Light.Width, SpriteEffects.None, 0f);
+                _sb.End();
+
+                GraphicsDevice.SetRenderTarget(_lightOne);
+                GraphicsDevice.Clear(Color.Black);
+                _sb.Begin(blendState: BlendState.Additive);
+                // A slow, slight shimmer, paced by the light itself: where it is on screen must not come
+                // into it, or every light flickers as the camera moves. Drawn at exact positions and
+                // sizes, not whole pixels, so the pools glide instead of jumping a pixel at a time.
+                float r = 78f * _zoom * (1f + 0.015f * MathF.Sin((float)time * 3f + l.Seed));
+                var at = new Vector2(l.View.X, l.View.Y + r * 0.1f);   // the pool sits a little below the flame
+                // Squashed 2:1 so the pool of light lies flat on the ground.
+                _sb.Draw(_art.Light, at, null, warm, 0f, mid, new Vector2(r * 2.4f / _art.Light.Width, r * 1.2f / _art.Light.Height), SpriteEffects.None, 0f);
+                float c = r * 0.4f;
+                _sb.Draw(_art.Light, l.View, null, core, 0f, mid, new Vector2(c * 2f / _art.Light.Width, c * 2f / _art.Light.Height), SpriteEffects.None, 0f);
+                _sb.End();
+                _sb.Begin(blendState: Multiply, samplerState: SamplerState.PointClamp);
+                _sb.Draw(_lightMask, Vector2.Zero, Color.White);
+                _sb.End();
+
+                GraphicsDevice.SetRenderTarget(_light);
+                _sb.Begin(blendState: BlendState.Additive, samplerState: SamplerState.PointClamp);
+                _sb.Draw(_lightOne, Vector2.Zero, Color.White);
+                _sb.End();
+            }
+        _sb.Begin(blendState: BlendState.Additive);
         // Incendium showing in the rock glows on its own: a small orange pool, no flicker.
         var ember = new Color(255, 150, 60) * (darkness * 0.8f);
         foreach (var g in _renderer.Glows)
