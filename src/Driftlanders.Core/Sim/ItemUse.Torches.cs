@@ -16,6 +16,8 @@ public static partial class ItemUse
     /// <remarks>A rock (<paramref name="placing"/>) only lies on a top.</remarks>
     public static (int Q, int R, int Level, BlockKind Kind)? TorchSpot(IslandWorld world, Pick p, BlockKind placing = BlockKind.Torch)
     {
+        // On a platform it stands in the platform's own cell.
+        if (OnPlatformTop(world, p)) return (p.Q, p.R, p.Level, placing.IsTorch() ? BlockKind.Torch : placing);
         if (p.IsWall || !world.IsSolid(p.Q, p.R, p.Level)) return null;
         var (q, r, level) = p.PlaceCell;
         if (!placing.IsTorch()) return p.IsTop ? (q, r, level, placing) : null;
@@ -27,7 +29,7 @@ public static partial class ItemUse
     {
         if (s.Mode != PlayerMode.Walking) return false;
         if (level < IslandWorld.MinLevel || level >= IslandWorld.MaxLevel || world.IsSolid(q, r, level)) return false;
-        if (world.Edits.BlockAt(q, r, level) != BlockKind.None) return false;
+        if (world.Edits.BlockAt(q, r, level) is var there && there != BlockKind.None && !there.IsPlatform()) return false;
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
         if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange || MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return false;
         int ground = world.NaturalHeight(q, r);
@@ -64,7 +66,7 @@ public static partial class ItemUse
     public static bool TorchHeld(IslandWorld world, int q, int r, int level, BlockKind kind)
     {
         int mount = kind.TorchMount();
-        return mount < 0 ? world.IsSolid(q, r, level - 1) : world.IsSolid(q + Hex.Neighbors[mount].Dq, r + Hex.Neighbors[mount].Dr, level);
+        return mount < 0 ? world.IsSolid(q, r, level - 1) || world.Edits.FloorAt(q, r, level) : world.IsSolid(q + Hex.Neighbors[mount].Dq, r + Hex.Neighbors[mount].Dr, level);
     }
 
     /// <summary>

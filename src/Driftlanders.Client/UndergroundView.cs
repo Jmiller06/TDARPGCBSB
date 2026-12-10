@@ -161,7 +161,7 @@ public sealed class UndergroundView
             {
                 var (q, r, level) = _caveQueue.Dequeue();
                 foreach (var (dq, dr) in Hex.Neighbors)
-                    if (_world.Edits.BlockAt(q + dq, r + dr, level).IsPlatform() && _deck.Add((q + dq, r + dr, level))) _caveQueue.Enqueue((q + dq, r + dr, level));
+                    if (_world.Edits.FloorAt(q + dq, r + dr, level) && _deck.Add((q + dq, r + dr, level))) _caveQueue.Enqueue((q + dq, r + dr, level));
             }
         }
         if (_deck.Count > 0 || before > 0) DeckStamp++;

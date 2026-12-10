@@ -139,7 +139,7 @@ public sealed partial class IslandWorld
     public bool SolidOverAtPixel(float px, float py, int level, float radius)
     {
         var (q, r) = Hex.FromPixel(px, py);
-        if (GroundAt(q, r, level) || Edits.BlockAt(q, r, level).IsPlatform()) return true;
+        if (GroundAt(q, r, level) || Edits.FloorAt(q, r, level)) return true;
         for (int i = -1; i < 6; i++)
         {
             int bq = q, br = r;

@@ -80,7 +80,7 @@ public static partial class ItemUse
     /// would go in (on top of the ground, or beside the face).
     /// </summary>
     public static (int Q, int R, int Level) WallCell(IslandWorld world, Pick p) =>
-        !p.IsWall && world.Edits.BlockAt(p.Q, p.R, p.Level).IsSolid() ? (p.Q, p.R, p.Level) : p.PlaceCell;
+        !p.IsWall && world.Edits.BlockAt(p.Q, p.R, p.Level).IsSolid() ? (p.Q, p.R, p.Level) : BlockCell(world, p);
 
     /// <summary>Longest wall one placement can make: both ends have to be within reach.</summary>
     public const int MaxWallLength = SimConfig.PlaceRange * 2;
@@ -110,7 +110,7 @@ public static partial class ItemUse
             if (ground != IslandWorld.NoGround && ground > level) return "The ground is in the way.";
             if (ground != IslandWorld.NoGround && world.TreeAt(hq, hr) != null && level < ground + IslandWorld.TreeSpan) return "A tree is in the way.";
         }
-        bool Held(int hq, int hr) => world.IsSolid(hq, hr, level - 1) || world.Edits.BlockAt(hq, hr, level).IsSolid() || world.Edits.BlockAt(hq, hr, level).IsPlatform();
+        bool Held(int hq, int hr) => world.IsSolid(hq, hr, level - 1) || world.Edits.BlockAt(hq, hr, level).IsSolid() || world.Edits.FloorAt(hq, hr, level);
         if (!Held(q, r) || !Held(eq, er)) return "Each end needs something to stand on.";
 
         int cost = WallCost(world, q, r, level, dir, length);
@@ -158,12 +158,13 @@ public static partial class ItemUse
     {
         if (s.Mode != PlayerMode.Walking) return false;
         if (level < IslandWorld.MinLevel || level >= IslandWorld.MaxLevel || world.IsSolid(q, r, level)) return false;
-        if (world.Edits.BlockAt(q, r, level) != BlockKind.None) return false;   // a torch is there
+        var there = world.Edits.BlockAt(q, r, level);
+        if (there != BlockKind.None && !there.IsPlatform()) return false;   // a torch is there
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
         if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange) return false;
         if (MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return false;
 
-        bool against = world.IsSolid(q, r, level - 1) || world.IsSolid(q, r, level + 1);
+        bool against = world.IsSolid(q, r, level - 1) || world.IsSolid(q, r, level + 1) || there.IsPlatform();   // a platform is something to stand on
         foreach (var (dq, dr) in Hex.Neighbors)
             if (!against && world.IsSolid(q + dq, r + dr, level)) against = true;
         if (!against) return false;
@@ -177,6 +178,17 @@ public static partial class ItemUse
                 && level + 1 > p.Z + 0.01f && level < p.Z + SimConfig.BodyHeight) return false;
         return true;
     }
+
+    /// <summary>
+    /// Where a block, torch or wall goes when you pick a face: as <see cref="Pick.PlaceCell"/>, but
+    /// on the top of a platform it is the platform's own cell, since a platform is that cell's floor.
+    /// </summary>
+    public static (int Q, int R, int Level) BlockCell(IslandWorld world, Pick p) =>
+        OnPlatformTop(world, p) ? (p.Q, p.R, p.Level) : p.PlaceCell;
+
+    /// <summary>Is this pick the top of a platform (and not of something standing on it)?</summary>
+    public static bool OnPlatformTop(IslandWorld world, Pick p) =>
+        !p.IsWall && p.IsTop && world.Edits.FloorAt(p.Q, p.R, p.Level) && !world.IsSolid(p.Q, p.R, p.Level);
 
     /// <summary>
     /// The cell a platform goes in when you pick a face with one in hand. On a top: the cell above,
@@ -204,7 +216,7 @@ public static partial class ItemUse
         foreach (var (dq, dr) in Hex.Neighbors)
         {
             int nq = q + dq, nr = r + dr;
-            if (world.IsSolid(nq, nr, level - 1) || world.IsSolid(nq, nr, level) || world.Edits.BlockAt(nq, nr, level).IsPlatform()) return true;
+            if (world.IsSolid(nq, nr, level - 1) || world.IsSolid(nq, nr, level) || world.Edits.FloorAt(nq, nr, level)) return true;
         }
         return false;
     }
@@ -216,8 +228,9 @@ public static partial class ItemUse
     public static bool CanPlacePlatformAt(IslandWorld world, in PlayerState s, int q, int r, int level, IEnumerable<PlayerState> players)
     {
         if (s.Mode != PlayerMode.Walking) return false;
-        if (level < IslandWorld.MinLevel || level >= IslandWorld.MaxLevel || world.IsSolid(q, r, level)) return false;
-        if (world.Edits.BlockAt(q, r, level) != BlockKind.None) return false;
+        // Ground fills its cell; a log, beam, torch or rock does not, and a floor can go in round it.
+        if (level < IslandWorld.MinLevel || level >= IslandWorld.MaxLevel || world.GroundAt(q, r, level)) return false;
+        if (world.Edits.FloorAt(q, r, level)) return false;
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
         if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange || MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return false;
         if (!PlatformHeld(world, q, r, level)) return false;

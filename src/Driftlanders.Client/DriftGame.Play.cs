@@ -74,6 +74,7 @@ public sealed partial class DriftGame
 
         var input = ReadPlayInput(keys, mouse, overUi);
         if (_renderer != null) _renderer.PickWalls = ItemCatalog.ToolOf(item) == ToolKind.Axe;
+        if (_renderer != null) _renderer.GroundRoundBlocks = ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsPlatform();
         bool walling = item == ItemId.OakWall && session.MyInventory.Has(item);
         UpdateWallPlacing(session, walling, input);
 

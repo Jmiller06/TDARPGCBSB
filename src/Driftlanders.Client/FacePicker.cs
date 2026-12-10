@@ -37,6 +37,9 @@ public sealed class FacePicker
     /// against the player's space can be pointed at like any other. Faces for which
     /// <paramref name="accept"/> says no are skipped.
     /// </summary>
+    /// <summary>Holding a platform: the ground showing round a log or beam is picked as that ground, so the floor goes in round the block.</summary>
+    public bool GroundRoundBlocks;
+
     public Pick? PickFace(Vector2 p, IEnumerable<(int Q, int R)> columns, Func<Pick, bool> accept, bool pickGhosts = false, bool pickWalls = false)
     {
         Pick? best = null;
@@ -76,7 +79,7 @@ public sealed class FacePicker
                     if (MathF.Abs(p.Y - topY) <= edge && !Has(col, q, r, level + 1))
                     {
                         // Ground showing around a log that stands on it means the side of that log.
-                        if (_world.Edits.BlockAt(q, r, level + 1).IsSolid())
+                        if (!GroundRoundBlocks && _world.Edits.BlockAt(q, r, level + 1).IsSolid())
                             Consider(new Pick(q, r, level + 1, SideToward(dx, p.Y - topY)), (h, q, level + 1, 3));
                         else
                             Consider(new Pick(q, r, level), (h, q, level, 1));

@@ -59,6 +59,8 @@ public sealed partial class WorldRenderer
     public (int Q, int R, int Level, Color Color)? Marker;
     /// <summary>Should PickFace offer wall sections? Only while holding something that acts on them.</summary>
     public bool PickWalls;
+    /// <summary>Holding a platform: point at the ground round a block, not the block's side (see FacePicker).</summary>
+    public bool GroundRoundBlocks { get => _picker.GroundRoundBlocks; set => _picker.GroundRoundBlocks = value; }
 
     /// <summary>Trees that were just hit, and until when they shake (in <see cref="Now"/> seconds).</summary>
     public IReadOnlyDictionary<(int, int), double>? ShakeUntil;
@@ -279,7 +281,7 @@ public sealed partial class WorldRenderer
                 }
                 if (Target is { Pick.IsWall: false } tg)
                 {
-                    var (gq, gr, gl) = GhostKind.IsPlatform() && ItemUse.PlatformCell(_world, tg.Pick) is { } floor ? floor : tg.Pick.PlaceCell;
+                    var (gq, gr, gl) = GhostKind.IsPlatform() && ItemUse.PlatformCell(_world, tg.Pick) is { } floor ? floor : ItemUse.BlockCell(_world, tg.Pick);
                     if (tg.Ghost && gq == tx && gr == ty) DrawLog(sb, Iso.HexCenter(tx, ty), gl, tg.Color * 0.55f, GhostKind);
                 }
             }

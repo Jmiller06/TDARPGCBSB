@@ -150,12 +150,24 @@ public sealed class WorldEdits
     /// <summary>The block at (q, r, level), or None.</summary>
     public BlockKind BlockAt(int q, int r, int level)
     {
+        // A cell can hold a platform (its floor) and one other thing standing on it: the other thing is "the block".
+        var found = BlockKind.None;
         if (_blocks.TryGetValue((q, r), out var l))
-            foreach (var (lv, k) in l) if (lv == level) return k;
+            foreach (var (lv, k) in l)
+                if (lv == level) { if (!k.IsPlatform()) return k; found = k; }
+        if (found != BlockKind.None) return found;
         return NaturalAt(q, r) is { } n && n.Level == level ? n.Kind : BlockKind.None;
     }
 
-    /// <summary>Blocks in a hex column by level, lowest first. Empty if none.</summary>
+    /// <summary>Is there a platform across the bottom of cell (q, r, level)? It may share the cell with a block, a torch or a rock standing on it.</summary>
+    public bool FloorAt(int q, int r, int level)
+    {
+        if (_blocks.TryGetValue((q, r), out var l))
+            foreach (var (lv, k) in l) if (lv == level && k.IsPlatform()) return true;
+        return false;
+    }
+
+    /// <summary>Blocks in a hex column by level, lowest first; a platform comes before what stands on it in the same cell. Empty if none.</summary>
     public IReadOnlyList<KeyValuePair<int, BlockKind>> BlocksIn(int q, int r)
     {
         _blocks.TryGetValue((q, r), out var placed);
@@ -209,15 +221,18 @@ public sealed class WorldEdits
             case EditKind.PlaceBlock:
             {
                 if (!_blocks.TryGetValue(key, out var col)) _blocks[key] = col = new();
-                int i = 0;
-                while (i < col.Count && col[i].Key < op.Level) i++;
+                // One platform and one other thing to a cell, the platform first.
                 var entry = new KeyValuePair<int, BlockKind>(op.Level, (BlockKind)op.Data);
-                if (i < col.Count && col[i].Key == op.Level) col[i] = entry; else col.Insert(i, entry);
+                bool floor = entry.Value.IsPlatform();
+                int i = 0;
+                while (i < col.Count && (col[i].Key < op.Level || (col[i].Key == op.Level && !floor && col[i].Value.IsPlatform()))) i++;
+                if (i < col.Count && col[i].Key == op.Level && col[i].Value.IsPlatform() == floor) col[i] = entry; else col.Insert(i, entry);
                 break;
             }
             case EditKind.RemoveBlock:
             {
-                int i = _blocks.TryGetValue(key, out var col) ? col.FindIndex(e => e.Key == op.Level) : -1;
+                // What stands in the cell goes first; the platform under it only once the cell is otherwise empty.
+                int i = _blocks.TryGetValue(key, out var col) ? col.FindLastIndex(e => e.Key == op.Level) : -1;
                 if (i < 0)
                 {
                     // Not a placed block: the rock or node the seed left here, then. It's gone for good.

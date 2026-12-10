@@ -144,6 +144,10 @@ public sealed class DemoScenes
         // One beam with a platform level with its top beside it: a step.
         Put(sq + 1, sr + 2, BlockKind.OakBeam);
         Put(sq + 2, sr + 2, BlockKind.OakPlatform, 1);
+        // A log built on a platform, a torch on another, and a platform laid in round the beam's foot.
+        Put(sq + 2, sr, BlockKind.OakLog);
+        Put(sq + 3, sr, BlockKind.Torch);
+        Put(sq + 1, sr + 2, BlockKind.OakPlatform);
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakPlatform, 6);
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakPlanks, 14);
     }

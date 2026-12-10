@@ -73,7 +73,7 @@ public static partial class ItemUse
             return PlatformCell(world, p) is { } at && CanPlacePlatformAt(world, s, at.Q, at.R, at.Level, players);
         if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places != BlockKind.None)
         {
-            var (q, r, level) = p.PlaceCell;
+            var (q, r, level) = BlockCell(world, p);
             return CanPlaceAt(world, s, q, r, level, players);
         }
         if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Fills != TileKind.Sky)
@@ -105,7 +105,7 @@ public static partial class ItemUse
             return PlatformCell(world, p) is { } at ? Place(world, item, s, inv, at.Q, at.R, at.Level, players, edits) : default;
         if (ItemCatalog.Get(item).Places != BlockKind.None)
         {
-            var (q, r, level) = p.PlaceCell;
+            var (q, r, level) = BlockCell(world, p);
             return Place(world, item, s, inv, q, r, level, players, edits);
         }
         if (ItemCatalog.Get(item).Fills != TileKind.Sky)

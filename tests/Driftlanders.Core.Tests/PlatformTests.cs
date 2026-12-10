@@ -141,4 +141,49 @@ public class PlatformTests
         // Under their feet is fine.
         Assert.True(ItemUse.CanPlacePlatformAt(world, s, q, r, top, new[] { s }));
     }
+
+    [Fact]
+    public void YouCanBuildOnAPlatformAndPutOneRoundABlock()
+    {
+        var (world, s, inv, q, r, top) = Start();
+        inv.Add(ItemId.OakLog, 5);
+        inv.Add(ItemId.Torch, 5);
+        var edits = new List<EditOp>();
+        int aq = q + 2, ar = r, atop = world.ColumnTop(aq, ar);
+
+        // A platform on the ground, then a log on the platform: both in the one cell.
+        Put(world, aq, ar, atop, BlockKind.OakPlatform);
+        var onDeck = new Pick(aq, ar, atop);
+        Assert.True(ItemUse.WouldActAt(world, ItemId.OakLog, s, onDeck, new[] { s }));
+        Assert.Equal(UseOutcome.Placed, ItemUse.UseAt(world, ItemId.OakLog, s, inv, onDeck, 0, 1, new[] { s }, edits).Outcome);
+        Assert.Equal(BlockKind.OakLog, world.Edits.BlockAt(aq, ar, atop));
+        Assert.True(world.Edits.FloorAt(aq, ar, atop));
+        Assert.True(world.IsSolid(aq, ar, atop));
+
+        // A torch stands on a platform too, and comes loose when the platform goes.
+        int bq = q + 2, br = r - 1, btop = world.ColumnTop(bq, br);
+        Put(world, bq, br, btop + 1, BlockKind.OakPlatform);   // hanging beside nothing in particular: placed directly
+        Assert.Equal(UseOutcome.Placed, ItemUse.UseAt(world, ItemId.Torch, s, inv, new Pick(bq, br, btop + 1), 0, 1, new[] { s }, edits).Outcome);
+        Assert.Equal(BlockKind.Torch, world.Edits.BlockAt(bq, br, btop + 1));
+        Assert.True(ItemUse.TorchHeld(world, bq, br, btop + 1, BlockKind.Torch));
+
+        // A log standing on the ground, then a platform put in round it by pointing at that ground.
+        int cq = q - 2, cr = r, ctop = world.ColumnTop(cq, cr);
+        Put(world, cq, cr, ctop, BlockKind.OakLog);
+        Assert.Equal(UseOutcome.Placed, ItemUse.UseAt(world, ItemId.OakPlatform, s, inv, new Pick(cq, cr, ctop - 1), 0, 1, new[] { s }, edits).Outcome);
+        Assert.True(world.Edits.FloorAt(cq, cr, ctop));
+        Assert.Equal(BlockKind.OakLog, world.Edits.BlockAt(cq, cr, ctop));
+
+        // Taking: what stands in the cell goes first, the platform after it.
+        world.Edits.Apply(new EditOp(EditKind.RemoveBlock, cq, cr, Level: ctop));
+        Assert.Equal(BlockKind.OakPlatform, world.Edits.BlockAt(cq, cr, ctop));
+        world.Edits.Apply(new EditOp(EditKind.RemoveBlock, cq, cr, Level: ctop));
+        Assert.Equal(BlockKind.None, world.Edits.BlockAt(cq, cr, ctop));
+
+        // And the pair survives being written out and read back.
+        var copy = new IslandWorld(7);
+        foreach (var op in world.Edits.ToOps()) copy.Edits.Apply(op);
+        Assert.Equal(BlockKind.OakLog, copy.Edits.BlockAt(aq, ar, atop));
+        Assert.True(copy.Edits.FloorAt(aq, ar, atop));
+    }
 }
