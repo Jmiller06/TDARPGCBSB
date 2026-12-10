@@ -52,23 +52,24 @@ public sealed class UndergroundView
         _shell.Clear();
         IsUnderground = false;
         SolidBefore = int.MinValue;
-        // Everyone else: just enough to see them where they stand.
-        foreach (var other in players)
-            if (other.State.Mode == PlayerMode.Walking) Uncover(other.WorldPos.X, other.WorldPos.Y, other.State.Z, StepKept);
+        // Above ground nothing is ever cut or faded, whatever stands in front of anyone: a player
+        // behind something shows through it as a ghost instead (WorldRenderer.BodyGhostAlpha).
         if (viewer is not { } v) return;
         var (pq, pr) = Hex.FromPixel(v.X, v.Y);
         int floor = _world.FloorBelowAtPixel(v.X, v.Y, v.Z + 0.01f);
         int zi = floor == IslandWorld.NoGround ? (int)MathF.Floor(v.Z) : floor;
 
-        // On the surface nothing more is cut than what covers a body, however close a hill in front is.
         // Underground means under a roof, or down a pit: walled in two levels high on at least five sides.
         int walls = 0;
         foreach (var (dq, dr) in Hex.Neighbors)
             if (_world.GroundAt(pq + dq, pr + dr, zi) && _world.GroundAt(pq + dq, pr + dr, zi + 1)) walls++;
         IsUnderground = Roofed(pq, pr, zi) || walls >= 5;
-        Uncover(v.X, v.Y, v.Z, IsUnderground ? 0f : StepKept);
         if (IsUnderground)
         {
+            // Everyone else: just enough to see them where they stand.
+            foreach (var other in players)
+                if (other.State.Mode == PlayerMode.Walking) Uncover(other.WorldPos.X, other.WorldPos.Y, other.State.Z, StepKept);
+            Uncover(v.X, v.Y, v.Z, 0f);
 
             // The space they're in, worked out again only when they change cell or the world changes.
             var key = (pq, pr, zi, _world.Edits.Version);

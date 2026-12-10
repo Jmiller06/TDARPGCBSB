@@ -214,6 +214,7 @@ public sealed partial class WorldRenderer
     /// </summary>
     bool Hides(Rectangle area, int surface, int row)
     {
+        if (!_under.IsUnderground) return false;   // above ground nothing fades: the player shows through as a ghost
         foreach (var (ps, _, pz, slot) in _playerScreens)
         {
             if (slot >= row) continue;                              // drawn after this half row: in front
