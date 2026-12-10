@@ -129,7 +129,9 @@ public sealed partial class DriftGame
         float brightness = session.Clock.SkyBrightness;
         float darkness = 1f - brightness;
 
-        _renderer.DrawSky(_sb, brightness, time);
+        // Underground there is no sky to see: only darkness round the space you are in.
+        if (_renderer.Underground) GraphicsDevice.Clear(Color.Black);
+        else _renderer.DrawSky(_sb, brightness, time);
         _renderer.Mobs = session.MobVisuals(dt);
         _renderer.DrawWorld(_sb, players, darkness);
 

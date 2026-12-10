@@ -202,6 +202,10 @@ public sealed partial class WorldRenderer
         _playerScreens.Clear();
         foreach (var p in players)
         {
+            // Underground, only those in the same space show (the local player always does).
+            bool me = Viewer is { } vw && MathF.Abs(vw.X - p.State.X) < 0.5f && MathF.Abs(vw.Y - p.State.Y) < 0.5f;
+            if (!me && p.State.Mode == PlayerMode.Walking && !_under.InSpaceAt(p.WorldPos.X, p.WorldPos.Y, p.State.Z)) continue;
+            if (!me && p.State.Mode != PlayerMode.Walking && _under.IsUnderground) continue;
             float depth = Iso.Depth(p.WorldPos.X, p.WorldPos.Y);
             int slot = Math.Clamp(SlotAt(p.WorldPos.X, p.WorldPos.Y, p.State.Mode == PlayerMode.Walking ? p.State.Z : null), dMin - 1, dMax + 1);
             _actors.Add(new Actor(slot, depth, p, null));
@@ -211,13 +215,13 @@ public sealed partial class WorldRenderer
         foreach (var mob in Mobs)
         {
             float depth = Iso.Depth(mob.WorldPos.X, mob.WorldPos.Y);
-            if (depth < dMin - 1 || depth > dMax + 1) continue;
+            if (depth < dMin - 1 || depth > dMax + 1 || !_under.InSpaceAt(mob.WorldPos.X, mob.WorldPos.Y, mob.Z)) continue;
             _actors.Add(new Actor(Math.Clamp(SlotAt(mob.WorldPos.X, mob.WorldPos.Y, mob.Z), dMin - 1, dMax + 1), depth, null, null, Mob: mob));
         }
         foreach (var drop in _world.Drops.All)
         {
             float depth = Iso.Depth(drop.X, drop.Y);
-            if (depth < dMin - 1 || depth > dMax + 1) continue;
+            if (depth < dMin - 1 || depth > dMax + 1 || !_under.InSpaceAt(drop.X, drop.Y, drop.Z)) continue;
             _actors.Add(new Actor(Math.Clamp(SlotAt(drop.X, drop.Y, drop.Z), dMin - 1, dMax + 1), depth, null, null, null, drop));
         }
         for (int d = dMin; d <= dMax; d++)
@@ -226,7 +230,8 @@ public sealed partial class WorldRenderer
             {
                 if (((d - tx) & 1) != 0) continue;
                 int ty = (d - tx) >> 1;
-                if (_tiles.TreeAt(tx, ty) is { } tree)
+                if (_under.IsUnderground) { }   // no trees or saplings down there
+                else if (_tiles.TreeAt(tx, ty) is { } tree)
                     _actors.Add(new Actor(d, Iso.Depth(tree.X, tree.Y), null, tree));
                 else if (_world.Edits.HasSapling(tx, ty))
                     _actors.Add(new Actor(d, d, null, null, (tx, ty)));

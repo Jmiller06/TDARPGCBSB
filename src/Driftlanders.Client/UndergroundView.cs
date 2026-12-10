@@ -11,6 +11,9 @@ namespace Driftlanders.Client;
 /// players can be seen: whatever covers a body, and, for the local player
 /// underground (under a roof, or down a pit), the ground hiding the space
 /// they are in plus a lens around them. Nothing north of them is ever cut.
+/// Underground only the underground is drawn at all: that space with its
+/// floor, walls and what is in it. The surface, the sky and everything up
+/// there are left out.
 /// The renderer draws by these sets and the mouse picks by them.
 /// </summary>
 public sealed class UndergroundView
@@ -37,6 +40,36 @@ public sealed class UndergroundView
     public IReadOnlySet<(int, int)> GhostCols => _ghostCols;
     public IReadOnlySet<(int, int, int)> Shell => _shell;
     public IReadOnlySet<(int, int, int)> RoofOnly => _roofOnly;
+
+    /// <summary>
+    /// How far, in hexes, the space the local player is in is followed underground. Past it
+    /// there is only darkness.
+    /// </summary>
+    public const int CaveRadius = 10;
+
+    /// <summary>The open cells of the space the local player is in underground, and those cells plus every cell touching one.</summary>
+    readonly HashSet<(int, int, int)> _shown = new();
+
+    /// <summary>
+    /// Underground only the underground is drawn: is this open cell part of the space the local
+    /// player is in? Above ground everything is.
+    /// </summary>
+    public bool InSpace((int Q, int R, int Level) cell) => !IsUnderground || _caveSeen.Contains(cell);
+
+    /// <summary>
+    /// Underground only the underground is drawn: does this cell belong to it, as part of the
+    /// space the local player is in or as its floor, a wall or its roof? Above ground everything does.
+    /// </summary>
+    public bool Shows((int Q, int R, int Level) cell) => !IsUnderground || _shown.Contains(cell);
+
+    /// <summary>Is something at this spot (feet in world pixels, height in levels) inside that space?</summary>
+    public bool InSpaceAt(float x, float y, float z)
+    {
+        if (!IsUnderground) return true;
+        var (q, r) = Hex.FromPixel(x, y);
+        int level = (int)MathF.Floor(z + 0.01f);
+        return _caveSeen.Contains((q, r, level)) || _caveSeen.Contains((q, r, level + 1));
+    }
 
     /// <summary>
     /// Is the local player underground this frame (under a roof, or with ground between them
@@ -125,12 +158,16 @@ public sealed class UndergroundView
         _caveShell.Clear();
         _caveSeen.Clear();
         _caveQueue.Clear();
+        _shown.Clear();
         void Visit(int q, int r, int level)
         {
-            if (Hex.Distance(q, r, pq, pr) > SimConfig.ViewRadius || level < zi - 6 || level > zi + 8) return;
-            if (_caveSeen.Count >= 1500 || !Roofed(q, r, level) || !_caveSeen.Add((q, r, level))) return;
+            if (Hex.Distance(q, r, pq, pr) > CaveRadius || level < zi - 6 || level > zi + 8) return;
+            if (_caveSeen.Count >= 3000 || !Roofed(q, r, level) || !_caveSeen.Add((q, r, level))) return;
             _caveQueue.Enqueue((q, r, level));
         }
+        // Where they stand always counts, roofed or not (down a pit the sky is overhead).
+        for (int up = 0; up <= 1; up++)
+            if (!_world.IsSolid(pq, pr, zi + up) && _caveSeen.Add((pq, pr, zi + up))) _caveQueue.Enqueue((pq, pr, zi + up));
         for (int i = -1; i < 6; i++)
             for (int up = 0; up <= 1; up++)
                 Visit(pq + (i < 0 ? 0 : Hex.Neighbors[i].Dq), pr + (i < 0 ? 0 : Hex.Neighbors[i].Dr), zi + up);
@@ -169,6 +206,14 @@ public sealed class UndergroundView
             foreach (var (dq, dr) in Hex.Neighbors)
                 if (_cave.Contains((q + dq, r + dr, level))) _caveShell.Add((q + dq, r + dr, level));
             if (_cave.Contains((q, r, level + 1))) _caveShell.Add((q, r, level + 1));
+        }
+        // All that is drawn underground: the space, and whatever touches it.
+        foreach (var (q, r, level) in _caveSeen)
+        {
+            _shown.Add((q, r, level));
+            _shown.Add((q, r, level - 1));
+            _shown.Add((q, r, level + 1));
+            foreach (var (dq, dr) in Hex.Neighbors) _shown.Add((q + dq, r + dr, level));
         }
         _roofOnly.Clear();
         foreach (var (q, r, level) in _caveShell)

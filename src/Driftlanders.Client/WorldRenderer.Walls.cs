@@ -19,6 +19,7 @@ public sealed partial class WorldRenderer
     void AddWall(int q, int r, int dir, int level, Color color, float bias, int dMin, int dMax)
     {
         var (dq, dr) = Hex.Neighbors[dir];
+        if (!_under.Shows((q, r, level)) && !_under.Shows((q + dq, r + dr, level))) return;   // underground, walls up on the surface are not drawn
         bool blockA = _world.Edits.BlockAt(q, r, level).IsSolid(), blockB = _world.Edits.BlockAt(q + dq, r + dr, level).IsSolid();
         var foot = Iso.HexCenter(q, r) - new Vector2(0, level * Art.LevelPx);
         // A wall coming up from the south stands in front of the block it meets; nothing is cut.

@@ -30,6 +30,7 @@ public sealed partial class WorldRenderer
         void Block(int i)
         {
             int level = blocks[i].Key;
+            if (!_under.Shows((q, r, level))) return;   // underground, what is up on the surface is not drawn
             // A log hanging over the ground shades it, straight down.
             if (i == 0 && col.Any && level > col.Hi && blocks[i].Value.IsSolid()) DrawDropShadow(sb, c, col.Hi, level);
             var tint = Tint(level + 1);
@@ -63,6 +64,7 @@ public sealed partial class WorldRenderer
             {
                 while (bi < blocks.Count && blocks[bi].Key < level) Block(bi++);
                 if (!_tiles.GroundAt(col, q, r, level)) continue;
+                if (!_under.Shows((q, r, level))) continue;   // underground, only the space you are in and what bounds it
                 bool ghost = ghosts && _under.Ghost.Contains((q, r, level));
                 bool shell = ghost && _under.Shell.Contains((q, r, level));
                 bool hot = ghost && level == hotLevel;
@@ -70,7 +72,7 @@ public sealed partial class WorldRenderer
                 // A cell against the player's space shows its faces even where fainter see-through cells are in front of it.
                 int Face(TerrainCache.ColInfo n, int nq, int nr, int nl)
                 {
-                    if (!_tiles.GroundAt(n, nq, nr, nl)) return 1;
+                    if (!_tiles.GroundAt(n, nq, nr, nl)) return _under.InSpace((nq, nr, nl)) ? 1 : 0;   // underground a face shows only into that space
                     if (!ghosts || !_under.Ghost.Contains((nq, nr, nl))) return 0;
                     return !ghost ? 2 : hot || shell && !_under.Shell.Contains((nq, nr, nl)) ? 1 : 0;
                 }
