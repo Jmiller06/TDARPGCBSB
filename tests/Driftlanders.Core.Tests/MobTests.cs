@@ -132,7 +132,11 @@ public class MobTests
     {
         var host = NewHost(time: 0.0f);
         SporkInFront(host, facingPlayer: true);
+        var was = host.States[1];
         Swing(host, ItemId.SimpleAxe);
+        // Shoved a little way back, straight away from the Spork (which stood at +Y).
+        Assert.Equal(was.X, host.States[1].X, 3);
+        Assert.Equal(was.Y - Mobs.CounterKnockback, host.States[1].Y, 3);
         Assert.Equal(10, Mobs.CounterDamage);
         Assert.Equal(SimConfig.MaxHealth - 10, host.States[1].Health);
         Assert.Equal(MobAct.Strike, host.World.Mobs.All[0].Act);
@@ -170,6 +174,21 @@ public class MobTests
         Swing(host, ItemId.SimpleAxe);
         Swing(host, ItemId.SimpleAxe);   // still mid-lunge, still facing the player
         Assert.Equal(SimConfig.MaxHealth - 10, host.States[1].Health);
+    }
+
+    [Fact]
+    public void AShoveStopsAtAnEdgeAndNeverThrowsYouOff()
+    {
+        var world = new IslandWorld(7);
+        var (tx, ty) = world.SpawnTile;
+        var (cx, cy) = Hex.Center(tx, ty);
+        var s = PlayerState.SpawnAt(cx, cy);
+        s.Z = world.ColumnTop(tx, ty);
+        // A long way in one direction: wherever it ends up, there is still ground under the player at their level.
+        PlayerSim.Knockback(ref s, world, 1, 0, 4000f);
+        Assert.NotEqual(IslandWorld.NoGround, world.FloorBelowAtPixel(s.X, s.Y, s.Z, SimConfig.StepUp));
+        Assert.True(world.FloorBelowAtPixel(s.X, s.Y, s.Z, SimConfig.StepUp) >= s.Z - 0.5f);
+        Assert.True(s.X > cx, "it should have moved at all");
     }
 
     [Fact]

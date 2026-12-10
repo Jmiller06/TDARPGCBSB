@@ -132,12 +132,30 @@ public sealed partial class WorldRenderer
     /// <summary>Small glows from the last Draw (Incendium showing in the rock), in view pixels.</summary>
     public IReadOnlyList<Vector2> Glows => _glows;
 
+    /// <summary>
+    /// How many pixels of the picture being drawn into there are per view pixel. Zoomed out, the
+    /// world is drawn into a bigger picture (2 at half zoom) so that every pixel of the art still
+    /// gets a pixel of its own: squeezed straight into the 640x360 view, one-pixel outlines fell
+    /// between its pixels and flickered in and out as the camera moved.
+    /// </summary>
+    public int RenderScale = 1;
+
+    /// <summary>The scale to draw the world's own picture at for a zoom level.</summary>
+    public static int RenderScaleFor(float zoom) => zoom >= 1f ? 1 : Math.Clamp((int)MathF.Ceiling(1f / zoom - 0.001f), 1, 4);
+
     Matrix CameraMatrix(float parallax = 1f)
     {
         var cam = Camera * parallax;
-        if (Zoom >= 1f) cam = new Vector2(MathF.Round(cam.X * Zoom) / Zoom, MathF.Round(cam.Y * Zoom) / Zoom); // keep pixels crisp
+        // Keep pixels crisp: the camera sits on a whole pixel of what is being drawn into.
+        float step = Zoom * RenderScale;
+        if (step >= 1f) cam = new Vector2(MathF.Round(cam.X * step) / step, MathF.Round(cam.Y * step) / step);
         return Matrix.CreateTranslation(-cam.X, -cam.Y, 0) * Matrix.CreateScale(Zoom, Zoom, 1) * Matrix.CreateTranslation(ViewW / 2f, ViewH / 2f, 0);
     }
+
+    /// <summary>View pixels to pixels of the picture being drawn into.</summary>
+    Matrix ToTarget => Matrix.CreateScale(RenderScale, RenderScale, 1);
+    /// <summary>World (screen-space) coordinates to pixels of the picture being drawn into.</summary>
+    Matrix DrawMatrix(float parallax = 1f) => CameraMatrix(parallax) * ToTarget;
 
     public Vector2 WorldToView(Vector2 screen) => Vector2.Transform(screen, CameraMatrix());
     public (int Q, int R) CameraTile
@@ -165,7 +183,7 @@ public sealed partial class WorldRenderer
     /// <summary>Draws islands and players. <paramref name="darkness"/> 0..1 decides whether lanterns show.</summary>
     public void DrawWorld(SpriteBatch sb, IReadOnlyList<PlayerVisual> players, float darkness)
     {
-        var m = CameraMatrix();
+        var m = DrawMatrix();
         float halfW = ViewW / 2f / Zoom, halfH = ViewH / 2f / Zoom;
         float left = Camera.X - halfW, right = Camera.X + halfW, top = Camera.Y - halfH, bottom = Camera.Y + halfH;
 
@@ -267,6 +285,7 @@ public sealed partial class WorldRenderer
         {
             var cc = Iso.HexCenter(cut.Q, cut.R) - new Vector2(0, (cut.Level + 1) * Art.LevelPx);
             Vector2 a = WorldToView(cc - new Vector2(Iso.HexW / 2 + 2, Iso.HexH / 2 + 18)), b = WorldToView(cc + new Vector2(Iso.HexW / 2 + 2, Iso.HexH / 2 + Art.LevelPx + 2));
+            a *= RenderScale; b *= RenderScale;
             var clip = Rectangle.Intersect(new Rectangle((int)a.X, (int)a.Y, (int)MathF.Ceiling(b.X - a.X), (int)MathF.Ceiling(b.Y - a.Y)), sb.GraphicsDevice.Viewport.Bounds);
             int row = Iso.HalfRowOf(cut.Q, cut.R);
             bool any = false;
@@ -297,7 +316,7 @@ public sealed partial class WorldRenderer
         if (anyGhost) sb.End();
 
         // Names on top of everything, so they're readable behind cliffs and trees.
-        sb.Begin(samplerState: SamplerState.PointClamp);
+        sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: ToTarget);
         foreach (var a in _actors)
         {
             if (a.Player is not { } p || p.State.Mode == PlayerMode.Falling || p.Name.Length == 0) continue;

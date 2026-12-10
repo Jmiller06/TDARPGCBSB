@@ -250,12 +250,13 @@ public sealed class HostSim
         dirX /= len; dirY /= len;
         s.FaceX = dirX; s.FaceY = dirY;
         _states[id] = s;
-        World.Mobs.Attack(World, s, dirX, dirY, ItemCatalog.Get(item).Damage, out int counter);
+        World.Mobs.Attack(World, s, dirX, dirY, ItemCatalog.Get(item).Damage, out int counter, out float knockX, out float knockY);
         if (counter > 0)
         {
-            // Creatures that were facing the swing hit back.
+            // Creatures that were facing the swing hit back, and the blow shoves the player a little.
             s.Health -= counter;
             if (s.Health <= 0) PlayerSim.Respawn(ref s, World);
+            else PlayerSim.Knockback(ref s, World, knockX, knockY, Mobs.CounterKnockback);
             _states[id] = s;
         }
         int degrees = (int)MathF.Round(MathF.Atan2(dirY, dirX) * 180f / MathF.PI);

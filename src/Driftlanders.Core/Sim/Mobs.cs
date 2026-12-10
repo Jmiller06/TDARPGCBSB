@@ -55,6 +55,8 @@ public sealed class Mobs
     public const float FleeSeconds = 3f;
     /// <summary>Health a Spork takes off someone who hits it while it is facing them.</summary>
     public const int CounterDamage = 10;
+    /// <summary>How far, in world pixels, that blow shoves them back.</summary>
+    public const float CounterKnockback = 6f;
     /// <summary>It counts as facing its attacker when they are within this angle of where it looks.</summary>
     public const float CounterHalfAngle = 60f * MathF.PI / 180f;
     /// <summary>The lunge that goes with the counterattack: how long it lasts and how fast it goes.</summary>
@@ -263,11 +265,14 @@ public sealed class Mobs
     /// back before it runs: <paramref name="counter"/> is the health that
     /// costs the player in all. Returns how many were hit.
     /// </summary>
-    public int Attack(IslandWorld world, in PlayerState s, float dirX, float dirY, int damage) => Attack(world, s, dirX, dirY, damage, out _);
+    public int Attack(IslandWorld world, in PlayerState s, float dirX, float dirY, int damage) => Attack(world, s, dirX, dirY, damage, out _, out _, out _);
 
-    public int Attack(IslandWorld world, in PlayerState s, float dirX, float dirY, int damage, out int counter)
+    public int Attack(IslandWorld world, in PlayerState s, float dirX, float dirY, int damage, out int counter) => Attack(world, s, dirX, dirY, damage, out counter, out _, out _);
+
+    /// <param name="knockX">With <paramref name="knockY"/>: which way the blows that came back shove the player (unit vector, or zero).</param>
+    public int Attack(IslandWorld world, in PlayerState s, float dirX, float dirY, int damage, out int counter, out float knockX, out float knockY)
     {
-        counter = 0;
+        counter = 0; knockX = 0; knockY = 0;
         if (damage <= 0) return 0;
         int hits = 0;
         for (int i = _list.Count - 1; i >= 0; i--)
@@ -298,6 +303,7 @@ public sealed class Mobs
             if (facing)
             {
                 counter += CounterDamage;
+                knockX -= awayX; knockY -= awayY;
                 m.Act = MobAct.Strike; m.ActTime = StrikeSeconds;
                 m.FaceX = -awayX; m.FaceY = -awayY;
             }
@@ -308,6 +314,8 @@ public sealed class Mobs
             }
             _list[i] = m;
         }
+        float knock = MathF.Sqrt(knockX * knockX + knockY * knockY);
+        if (knock > 0.001f) { knockX /= knock; knockY /= knock; } else { knockX = 0; knockY = 0; }
         return hits;
     }
 

@@ -20,6 +20,7 @@ public sealed partial class DriftGame
         double fdt = gameTime.ElapsedGameTime.TotalSeconds;
         if (fdt > 0) _fps += (1.0 / fdt - _fps) * 0.05;
         GraphicsDevice.SetRenderTarget(_scene);
+        _bigWorld = false;
         if (_session?.World is { } world)
         {
             DrawWorld(world, gameTime.TotalGameTime.TotalSeconds, gameTime.ElapsedGameTime.TotalSeconds);
@@ -30,9 +31,7 @@ public sealed partial class DriftGame
 
         GraphicsDevice.SetRenderTarget(null);
         GraphicsDevice.Clear(Color.Black);
-        _sb.Begin(samplerState: SamplerState.PointClamp);
-        _sb.Draw(_scene, ViewRect(), Color.White);
-        _sb.End();
+        Present(ViewRect());
 
         if (_screenshotPending)
         {
@@ -61,6 +60,17 @@ public sealed partial class DriftGame
             else _renderer.Camera = Vector2.Lerp(_renderer.Camera, target, 1f - MathF.Exp(-8f * (float)dt));
         }
         _renderer.Zoom = _zoom;
+        // Zoomed out, the world gets a bigger picture of its own, so the art keeps a pixel per pixel.
+        int big = WorldRenderer.RenderScaleFor(_zoom);
+        _renderer.RenderScale = big;
+        _bigWorld = big > 1;
+        if (_bigWorld && (_worldBig == null || _worldBig.Width != WorldRenderer.ViewW * big))
+        {
+            _worldBig?.Dispose();
+            _worldBig = new RenderTarget2D(GraphicsDevice, WorldRenderer.ViewW * big, WorldRenderer.ViewH * big, false, SurfaceFormat.Color, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
+        }
+        var worldTarget = _bigWorld ? _worldBig! : _scene;
+        GraphicsDevice.SetRenderTarget(worldTarget);
         _renderer.ShakeUntil = session.TreeShakeUntil;
         _renderer.GroundHitUntil = session.GroundHitUntil;
         _renderer.Now = session.Now;
@@ -147,10 +157,17 @@ public sealed partial class DriftGame
         }
         _sb.End();
 
-        GraphicsDevice.SetRenderTarget(_scene);
-        _sb.Begin(blendState: Multiply, samplerState: SamplerState.PointClamp);
-        _sb.Draw(_light, Vector2.Zero, Color.White);
+        GraphicsDevice.SetRenderTarget(worldTarget);
+        _sb.Begin(blendState: Multiply, samplerState: _bigWorld ? SamplerState.LinearClamp : SamplerState.PointClamp);
+        _sb.Draw(_light, worldTarget.Bounds, Color.White);
         _sb.End();
+
+        if (_bigWorld)
+        {
+            // The HUD and menus go on the view-sized picture, clear where the world shows through.
+            GraphicsDevice.SetRenderTarget(_scene);
+            GraphicsDevice.Clear(Color.Transparent);
+        }
 
         DrawHud(session);
     }
@@ -264,6 +281,26 @@ public sealed partial class DriftGame
         return new Rectangle((pp.BackBufferWidth - w) / 2, (pp.BackBufferHeight - h) / 2, w, h);
     }
 
+    /// <summary>
+    /// The finished frame into a rectangle of whatever is being drawn to: the world's bigger picture
+    /// first when it is zoomed out, then the view (all of it, or just the HUD over that world).
+    /// The bigger picture is smoothed when it does not land on whole pixels, which keeps thin
+    /// lines from dropping out.
+    /// </summary>
+    void Present(Rectangle dest)
+    {
+        if (_bigWorld && _worldBig != null)
+        {
+            bool whole = dest.Width >= _worldBig.Width && dest.Width % _worldBig.Width == 0;
+            _sb.Begin(samplerState: whole ? SamplerState.PointClamp : SamplerState.LinearClamp, blendState: BlendState.Opaque);
+            _sb.Draw(_worldBig, dest, Color.White);
+            _sb.End();
+        }
+        _sb.Begin(samplerState: SamplerState.PointClamp);
+        _sb.Draw(_scene, dest, Color.White);
+        _sb.End();
+    }
+
     Point WindowToView(Point p)
     {
         var r = ViewRect();
@@ -274,9 +311,8 @@ public sealed partial class DriftGame
     {
         using var big = new RenderTarget2D(GraphicsDevice, WorldRenderer.ViewW * 2, WorldRenderer.ViewH * 2);
         GraphicsDevice.SetRenderTarget(big);
-        _sb.Begin(samplerState: SamplerState.PointClamp);
-        _sb.Draw(_scene, new Rectangle(0, 0, big.Width, big.Height), Color.White);
-        _sb.End();
+        GraphicsDevice.Clear(Color.Black);
+        Present(new Rectangle(0, 0, big.Width, big.Height));
         GraphicsDevice.SetRenderTarget(null);
         var dir = Path.GetDirectoryName(Path.GetFullPath(path));
         if (dir != null) Directory.CreateDirectory(dir);

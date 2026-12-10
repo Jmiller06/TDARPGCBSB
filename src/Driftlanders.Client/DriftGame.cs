@@ -23,6 +23,10 @@ public sealed partial class DriftGame : Game
     Art _art = null!;
     PixelFont _font = null!;
     RenderTarget2D _scene = null!, _light = null!;
+    /// <summary>Zoomed out, the world is drawn here, bigger than the view, and the HUD goes on <see cref="_scene"/> over it.</summary>
+    RenderTarget2D? _worldBig;
+    /// <summary>This frame's world is in <see cref="_worldBig"/>.</summary>
+    bool _bigWorld;
 
     GameSession? _session;
     InventoryUi? _ui;
@@ -204,5 +208,6 @@ public sealed partial class DriftGame : Game
         _art?.Dispose();
         _scene?.Dispose();
         _light?.Dispose();
+        _worldBig?.Dispose();
     }
 }
