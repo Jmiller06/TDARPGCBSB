@@ -116,6 +116,7 @@ public sealed class FacePicker
                     Consider(middle ? new Pick(q, r, level) : new Pick(q, r, level, SideToward(dx, py)), (h, q, level, middle ? 4 : 3));
                     continue;
                 }
+                if (_under.LensHides(new Vector2(c.X, c.Y - (level + 0.5f) * L), h, level + 1)) continue;   // left out by the indoor lens: point at what is behind it
                 float cy = c.Y - (level + 1) * L;   // centre of the log's top
                 float dy = p.Y - cy;
                 float hw = Art.LogW / 2f;

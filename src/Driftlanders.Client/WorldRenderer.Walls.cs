@@ -31,6 +31,13 @@ public sealed partial class WorldRenderer
         for (int i = 0; i < 4; i++)
         {
             if ((i == 0 && blockA) || (i == 3 && blockB)) continue;
+            // Indoors, the stretches of wall in front of you inside the lens are left out.
+            {
+                var (ax, ay) = Hex.Center(q, r);
+                var (bx, by) = Hex.Center(q + dq, r + dr);
+                float t = (i + 0.5f) / 4f, mx = ax + (bx - ax) * t, my = ay + (by - ay) * t;
+                if (_under.LensHides(Iso.ToScreen(mx, my) - new Vector2(0, (level + 0.5f) * Art.LevelPx), Iso.Depth(mx, my), level + 1)) continue;
+            }
             // A wall leaving a block by one of its rear sides (north-east or north) is behind that block:
             // its nearest quarter is drawn with the tile, just before the block itself.
             if (i == 1 && blockA && dir != 0) { _rearWalls.Add((q, r, level, new WallPiece(foot, dir, i, color, clip, covered))); continue; }

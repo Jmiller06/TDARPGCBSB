@@ -134,6 +134,18 @@ public sealed class DemoScenes
         Put(sq - 2, sr + 2, BlockKind.OakPlatform, 2);
         Put(sq - 1, sr + 1, BlockKind.OakPlatform, 2);
         if (under) { Put(sq, sr, BlockKind.OakPlatform, 2); Put(sq + 1, sr - 1, BlockKind.OakPlatform, 2); }
+        if (under)
+        {
+            // A two-storey wall between two posts right in front of where you stand: the indoor lens clears a view through it.
+            foreach (int dq in new[] { -1, 3 })
+                for (int up = 0; up < 2; up++) Put(sq + dq, sr + 2, BlockKind.OakBeam, up);
+            for (int i = 0; i < 4; i++)
+                for (int up = 0; up < 2; up++)
+                {
+                    var (hq, hr, hd) = WorldEdits.WallHome(sq - 1 + i, sr + 2, 0);
+                    _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)hd, Level: lv + up));
+                }
+        }
         if (roof)
         {
             // A roofed room: posts two high with a sconce on each, a platform roof right across, a torch standing inside.

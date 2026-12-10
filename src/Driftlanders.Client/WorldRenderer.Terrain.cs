@@ -51,6 +51,8 @@ public sealed partial class WorldRenderer
                 DrawLog(sb, c, level, Tint(level), blocks[i].Value);
                 return;
             }
+            // Indoors, beams and logs in front of you inside the lens are left out.
+            if (blocks[i].Value.IsSolid() && _under.LensHides(new Vector2(c.X, c.Y - (level + 0.5f) * Art.LevelPx), Iso.HalfRowOf(q, r), level + 1)) return;
             var tint = Tint(level + 1);
             var area = new Rectangle((int)c.X - Art.LogW / 2, (int)(c.Y - (level + 1) * Art.LevelPx - Art.LogH / 2), Art.LogW, Art.LevelPx + Art.LogH);
             bool faded = Hides(area, level + 1, Iso.HalfRowOf(q, r));

@@ -87,11 +87,12 @@ public sealed class UndergroundView
         SolidBefore = int.MinValue;
         // Above ground nothing is ever cut or faded, whatever stands in front of anyone: a player
         // behind something shows through it as a ghost instead (WorldRenderer.BodyGhostAlpha).
-        if (viewer is not { } v) { _deck.Clear(); _deckKey = (int.MinValue, 0, 0, 0); return; }
+        if (viewer is not { } v) { _lens = null; _deck.Clear(); _deckKey = (int.MinValue, 0, 0, 0); return; }
         var (pq, pr) = Hex.FromPixel(v.X, v.Y);
         int floor = _world.FloorBelowAtPixel(v.X, v.Y, v.Z + 0.01f);
         int zi = floor == IslandWorld.NoGround ? (int)MathF.Floor(v.Z) : floor;
         FindDeck(pq, pr, zi);
+        _lens = _deck.Count > 0 ? (Iso.ToScreen(v.X, v.Y) - new Vector2(0, v.Z * Art.LevelPx + LensLift), Iso.Depth(v.X, v.Y), v.Z) : null;
 
         // Underground means under a roof, or down a pit: walled in two levels high on at least five sides.
         int walls = 0;
@@ -129,6 +130,26 @@ public sealed class UndergroundView
             foreach (var cell in _hole) _shell.Add(cell);
             SolidBefore = int.MaxValue;   // no black cuts: what stands behind a see-through cell shows as it is
         }
+    }
+
+    /// <summary>Radius of the indoor lens, in screen pixels before zoom: about two hexes.</summary>
+    public const float LensRadius = 60f;
+    /// <summary>The lens is centred this far above the player's feet, on their middle.</summary>
+    const float LensLift = 12f;
+    (Vector2 Centre, float Depth, float Z)? _lens;
+
+    /// <summary>Is the local player indoors: under a platform, with the deck over them left out?</summary>
+    public bool Indoors => _deck.Count > 0;
+
+    /// <summary>
+    /// Indoors, a circle round the local player is kept clear of what stands in front of them:
+    /// is a beam, log or stretch of wall at this point (screen space before zoom), drawn at this
+    /// depth (half rows) with its top at this height, inside it and nearer the camera than they are?
+    /// </summary>
+    public bool LensHides(Vector2 point, float depth, float top)
+    {
+        if (_lens is not { } lens) return false;
+        return depth > lens.Depth + 0.01f && top > lens.Z + 0.01f && Vector2.DistanceSquared(point, lens.Centre) <= LensRadius * LensRadius;
     }
 
     (int, int, int, int) _deckKey = (int.MinValue, 0, 0, 0);
