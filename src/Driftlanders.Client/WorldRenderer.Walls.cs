@@ -42,7 +42,13 @@ public sealed partial class WorldRenderer
                 int hq = i < 2 ? q : q + dq, hr = i < 2 ? r : r + dr, over = int.MaxValue;
                 foreach (var b in _world.Edits.BlocksIn(hq, hr))
                     if (b.Key > level && b.Key < over && b.Value.IsPlatform()) over = b.Key;
-                if (over != int.MaxValue) { _rearWalls.Add((hq, hr, over, new WallPiece(foot, dir, i, color, clip, covered))); continue; }
+                // (Not when that platform is left out because you stand under it: then walls sort as they always do.)
+                if (over != int.MaxValue && !_under.DeckHidden((hq, hr, over)))
+                {
+                    int rh = Iso.HalfRowOf(q, r), rdh = Iso.HalfRowOf(dq, dr);
+                    _underDeck.Add((hq, hr, over, rh + rdh * (i + 0.5f) / 4f + bias, new WallPiece(foot, dir, i, color, clip, covered)));
+                    continue;
+                }
             }
             // Half rows: the first two quarters stand in this hex, the other two in the neighbour.
             int h = Iso.HalfRowOf(q, r), dh = Iso.HalfRowOf(dq, dr);
@@ -77,6 +83,15 @@ public sealed partial class WorldRenderer
     readonly List<(int Q, int R, int Level, WallPiece Piece)> _rearWalls = new();
 
     /// <summary>One quarter of a wall section; with <paramref name="shape"/>, only its shape in its colour (for the light map).</summary>
+    /// <summary>
+    /// Wall quarters standing under the platform at (q, r, level), drawn just before it so it lies over
+    /// them. Kept in the order walls are always drawn in (see SortUnderDeck): further back first, and a
+    /// wall over the one it stands on.
+    /// </summary>
+    readonly List<(int Q, int R, int Level, float Depth, WallPiece Piece)> _underDeck = new();
+
+    void SortUnderDeck() => _underDeck.Sort((a, b) => a.Depth.CompareTo(b.Depth));
+
     void DrawWallPiece(SpriteBatch sb, WallPiece w, bool shape = false)
     {
         Texture2D Look(Texture2D t) => shape ? _art.ShapeOf(t) : t;

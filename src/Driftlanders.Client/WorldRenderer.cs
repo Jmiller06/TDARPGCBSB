@@ -201,6 +201,7 @@ public sealed partial class WorldRenderer
         _under.Build(players, Viewer);
         _actors.Clear();
         _rearWalls.Clear();
+        _underDeck.Clear();
         _playerScreens.Clear();
         foreach (var p in players)
         {
@@ -255,6 +256,7 @@ public sealed partial class WorldRenderer
                 AddWall(hx, hy, hd, gw.Level, gw.Color * 0.55f, 0.01f, dMin, dMax);
             }
         }
+        SortUnderDeck();
         _actors.Sort((a, b) => a.Slot != b.Slot ? a.Slot.CompareTo(b.Slot) : a.Depth.CompareTo(b.Depth));
         _lights.Clear();
         _glows.Clear();

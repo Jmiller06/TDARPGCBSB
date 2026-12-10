@@ -105,8 +105,9 @@ public sealed class UndergroundView
             if (key != _caveKey)
             {
                 _caveKey = key;
+                _was.Clear(); _was.UnionWith(_shown);
                 FindCave(pq, pr, zi);
-                Stamp++;
+                if (!_shown.SetEquals(_was)) Stamp++;   // only when what is shown really changed: lights are repainted on it
             }
             // Nothing down here is cut away or made see-through any more: with the surface left out,
             // only the faces that look into the space are drawn, and those are all wanted. A player
@@ -120,8 +121,9 @@ public sealed class UndergroundView
             if (key != _holeKey)
             {
                 _holeKey = key;
+                _was.Clear(); _was.UnionWith(_hole);
                 FindHole(pq, pr, zi);
-                Stamp++;
+                if (!_hole.SetEquals(_was)) Stamp++;
             }
             foreach (var (q, r, level) in _hole) Add(q, r, level);
             foreach (var cell in _hole) _shell.Add(cell);
@@ -131,6 +133,8 @@ public sealed class UndergroundView
 
     (int, int, int, int) _deckKey = (int.MinValue, 0, 0, 0);
     readonly HashSet<(int, int, int)> _deck = new();
+    readonly HashSet<(int, int, int)> _deckWas = new();
+    readonly HashSet<(int, int, int)> _was = new();
 
     /// <summary>
     /// Is this platform left out this frame? Standing under a platform hides it and every
@@ -147,7 +151,8 @@ public sealed class UndergroundView
         var key = (pq, pr, zi, _world.Edits.Version);
         if (key == _deckKey) return;
         _deckKey = key;
-        int before = _deck.Count;
+        _deckWas.Clear();
+        _deckWas.UnionWith(_deck);
         _deck.Clear();
         int over = int.MaxValue;
         foreach (var b in _world.Edits.BlocksIn(pq, pr))
@@ -164,7 +169,8 @@ public sealed class UndergroundView
                     if (_world.Edits.FloorAt(q + dq, r + dr, level) && _deck.Add((q + dq, r + dr, level))) _caveQueue.Enqueue((q + dq, r + dr, level));
             }
         }
-        if (_deck.Count > 0 || before > 0) DeckStamp++;
+        // Only a real change counts: walking about under the same deck changes nothing.
+        if (!_deck.SetEquals(_deckWas)) DeckStamp++;
     }
 
     /// <summary>How far below where the ground first stood your feet must be to count as down a hole, in levels.</summary>

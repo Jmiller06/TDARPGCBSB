@@ -130,7 +130,9 @@ public sealed partial class WorldRenderer
     sealed class ReachCache
     {
         public int Edits, Shown, Used;
-        public readonly System.Collections.Generic.List<ReachDraw> Draws = new();
+        public (int, int, int) At;
+        /// <summary>The light's pool with its shadows already in it, half size, the light itself at LightSpot.</summary>
+        public RenderTarget2D? Baked;
     }
     readonly System.Collections.Generic.Dictionary<(int, int, int), ReachCache> _reach = new();
     int _reachFrame;
@@ -138,42 +140,84 @@ public sealed partial class WorldRenderer
 
     void Put(Texture2D shape, Vector2 at, Rectangle? part, Color shade) => _rec.Add(new ReachDraw(shape, at, part, shade, null));
 
+    /// <summary>A baked light picture is this many world (screen-space) pixels each way from the light, at half size.</summary>
+    const int BakeLeft = 96, BakeUp = 52, BakeW = 192, BakeH = 112;
+    /// <summary>Where the light itself is in its baked picture, in that picture's pixels.</summary>
+    public static readonly Vector2 LightSpot = new(BakeLeft / 2f, BakeUp / 2f);
+    /// <summary>A light's pool reaches this far, in world (screen-space) pixels.</summary>
+    public const float LightRadius = 78f;
+    RenderTarget2D? _bakeMask;
+    readonly System.Collections.Generic.List<ReachDraw> _recList = new();
+
     /// <summary>
-    /// Draws, over a white picture, the ground and blocks round a light the way the world draws
-    /// them, back to front: white where the light reaches a face, dark where something solid
-    /// stands between. The light's pool is multiplied by it. <paramref name="scale"/> is the size
-    /// of that picture against the view: drawn small and stretched back, its edges come out soft.
+    /// A light's whole contribution as one small picture: its warm pool, already cut by what the
+    /// light cannot reach (ground, blocks, walls and floors stand in its way; white where it
+    /// reaches, dark where it does not). Painted once and kept until the light moves or the world
+    /// round it changes, so a lit base costs one picture per torch per frame and no more.
+    /// Draw it with its <see cref="LightSpot"/> on the light, at twice the zoom. Changes the render target.
     /// </summary>
-    public void DrawLightReach(SpriteBatch sb, LightSource l, float scale)
+    public Texture2D LightTexture(SpriteBatch sb, LightSource l, int carried, BlendState multiply)
     {
         // The light to the nearest two pixels and fifth of a level: a carried one is worked out afresh only as it moves.
-        var key = ((int)MathF.Round(l.X / 2f), (int)MathF.Round(l.Y / 2f), (int)MathF.Round(l.Z * 5f));
-        l = l with { X = key.Item1 * 2f, Y = key.Item2 * 2f, Z = key.Item3 / 5f };
+        var at = ((int)MathF.Round(l.X / 2f), (int)MathF.Round(l.Y / 2f), (int)MathF.Round(l.Z * 5f));
+        // A carried light keeps one picture of its own, repainted as it goes; a fixed one is known by where it is.
+        var key = l.Carried ? (int.MinValue, carried, 0) : at;
+        var view = l.View;
+        l = l with { X = at.Item1 * 2f, Y = at.Item2 * 2f, Z = at.Item3 / 5f };
         int shown = (_under.IsUnderground ? _under.Stamp : _under.Ghost.Count > 0 ? -2 - _under.Stamp : -1) * 100003 + _under.DeckStamp;
         if (!_reach.TryGetValue(key, out var kept))
         {
-            if (_reach.Count > 200)
+            if (_reach.Count > 300)
             {
-                // Lights long gone (where a lantern has been carried): forget them.
+                // Torches long out of sight: forget them.
                 var old = new System.Collections.Generic.List<(int, int, int)>();
-                foreach (var (k, v) in _reach) if (_reachFrame - v.Used > 120) old.Add(k);
-                foreach (var k in old) _reach.Remove(k);
+                foreach (var (k, v) in _reach) if (_reachFrame - v.Used > 2000) old.Add(k);
+                foreach (var k in old) { _reach[k].Baked?.Dispose(); _reach.Remove(k); }
             }
             _reach[key] = kept = new ReachCache { Edits = -1 };
         }
-        if (kept.Edits != _world.Edits.Version || kept.Shown != shown)
-        {
-            kept.Edits = _world.Edits.Version; kept.Shown = shown;
-            kept.Draws.Clear();
-            _rec = kept.Draws;
-            WorkOutReach(l);
-        }
         kept.Used = ++_reachFrame;
-        sb.Begin(samplerState: SamplerState.LinearClamp, transformMatrix: CameraMatrix() * Matrix.CreateScale(scale, scale, 1));
-        foreach (var d in kept.Draws)
+        if (kept.Baked != null && !kept.Baked.IsContentLost && kept.Edits == _world.Edits.Version && kept.Shown == shown && kept.At == at) return kept.Baked;
+        kept.Edits = _world.Edits.Version; kept.Shown = shown; kept.At = at;
+
+        _recList.Clear();
+        _rec = _recList;
+        WorkOutReach(l);
+        var gd = sb.GraphicsDevice;
+        _bakeMask ??= new RenderTarget2D(gd, BakeW / 2, BakeH / 2);
+        kept.Baked ??= new RenderTarget2D(gd, BakeW / 2, BakeH / 2);
+        // Where the light is in the world's own screen space, whatever the camera is doing.
+        var spot = Vector2.Transform(view, Matrix.Invert(CameraMatrix()));
+        var mid = new Vector2(_art.Light.Width / 2f, _art.Light.Height / 2f);
+
+        gd.SetRenderTarget(_bakeMask);
+        gd.Clear(Color.White);
+        sb.Begin(samplerState: SamplerState.LinearClamp, transformMatrix: Matrix.CreateTranslation(BakeLeft - spot.X, BakeUp - spot.Y, 0) * Matrix.CreateScale(0.5f, 0.5f, 1));
+        foreach (var d in _recList)
             if (d.Wall is { } wall) DrawWallPiece(sb, wall, shape: true);
             else sb.Draw(d.Shape, d.At, d.Part, d.Shade);
         sb.End();
+        // Whoever carries a lantern is always lit by it. (Not so a torch: that glow showed
+        // straight through a floor laid over the torch, as a bright patch on a dark roof.)
+        if (l.Carried)
+        {
+            sb.Begin(blendState: BlendState.Additive);
+            sb.Draw(_art.Light, LightSpot, null, Color.White, 0f, mid, 14f / _art.Light.Width, SpriteEffects.None, 0f);
+            sb.End();
+        }
+
+        gd.SetRenderTarget(kept.Baked);
+        gd.Clear(Color.Black);
+        sb.Begin(blendState: BlendState.Additive);
+        const float r = LightRadius * 0.5f;
+        // Squashed 2:1 so the pool of light lies flat on the ground, and a little below the flame.
+        sb.Draw(_art.Light, LightSpot + new Vector2(0, r * 0.1f), null, new Color(255, 196, 120) * 0.95f, 0f, mid, new Vector2(r * 2.4f / _art.Light.Width, r * 1.2f / _art.Light.Height), SpriteEffects.None, 0f);
+        sb.Draw(_art.Light, LightSpot, null, new Color(255, 230, 180) * 0.5f, 0f, mid, r * 0.4f * 2f / _art.Light.Width, SpriteEffects.None, 0f);
+        sb.End();
+        sb.Begin(blendState: multiply, samplerState: SamplerState.PointClamp);
+        sb.Draw(_bakeMask, Vector2.Zero, Color.White);
+        sb.End();
+        return kept.Baked;
     }
 
     readonly System.Collections.Generic.List<(int Slot, WallPiece Piece)> _litWalls = new();
