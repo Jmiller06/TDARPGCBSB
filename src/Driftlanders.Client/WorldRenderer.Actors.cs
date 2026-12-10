@@ -65,7 +65,7 @@ public sealed partial class WorldRenderer
         var sprites = _art.Spork;
         // Legs follow the ground covered; rooting runs on the clock (offset per creature so a clump is not in step).
         float phase = m.Act == MobAct.Root ? (float)((Now * 1.6 + m.Id * 0.37) % 1.0)
-            : m.Act is MobAct.Wander or MobAct.Flee ? v.Walked / MobSprites.Stride % 1f : -1f;
+            : m.Act is MobAct.Wander or MobAct.Flee or MobAct.Strike ? v.Walked / MobSprites.Stride % 1f : -1f;
         sprites.Draw(sb, feet, facing, m.Act == MobAct.Root ? MobPose.Root : phase >= 0 ? MobPose.Walk : MobPose.Stand, MathF.Max(phase, 0f), Color.White);
         if (m.Hurt < 0.12f) sprites.DrawFlash(sb, feet, facing, Color.White * 0.8f);
     }
@@ -208,7 +208,9 @@ public sealed partial class WorldRenderer
             // The doll has art for each way it can face, and its own colours: nothing is mirrored or tinted.
             var facing = PlayerDoll.FacingOf(faceScreen);
             fx = facing == DollFacing.West ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
-            _art.Doll.Draw(sb, pos, facing, null, Color.White * alpha, p.Walk);
+            // Just lost health: a red flash that fades back.
+            var skin = p.Hurt >= 0f && !again ? Color.Lerp(new Color(255, 70, 70), Color.White, p.Hurt) : Color.White;
+            _art.Doll.Draw(sb, pos, facing, null, skin * alpha, p.Walk);
         }
         else sb.Draw(_art.Player, pos, null, p.Tint * alpha, 0, new Vector2(8, 23), 1f, fx, 0);
 

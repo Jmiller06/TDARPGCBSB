@@ -22,11 +22,13 @@ public class MobTests
         for (int i = 0; i < ticks; i++) { host.Now += SimConfig.TickSeconds; host.Step(0, 0, false, clockScale: 0f); }
     }
 
-    /// <summary>A Spork right in front of the host (who faces +Y at the spawn point).</summary>
-    static int SporkInFront(HostSim host, float ahead = 12f)
+    /// <summary>A Spork right in front of the host (who faces +Y at the spawn point), looking away from them unless told to face them.</summary>
+    static int SporkInFront(HostSim host, float ahead = 12f, bool facingPlayer = false)
     {
         var s = host.States[1];
-        return host.World.Mobs.Add(MobKind.Spork, s.X, s.Y + ahead, s.Z);
+        int id = host.World.Mobs.Add(MobKind.Spork, s.X, s.Y + ahead, s.Z);
+        host.World.Mobs.Face(id, 0, facingPlayer ? -1 : 1);
+        return id;
     }
 
     static void Swing(HostSim host, ItemId item, float dx = 0, float dy = 1)
@@ -123,6 +125,62 @@ public class MobTests
         SporkInFront(far, 45f);
         Swing(far, ItemId.SimpleAxe);
         Assert.Equal(Mobs.SporkHealth, far.World.Mobs.All[0].Health);
+    }
+
+    [Fact]
+    public void ASporkHitWhileFacingThePlayerStrikesBackThenRuns()
+    {
+        var host = NewHost(time: 0.0f);
+        SporkInFront(host, facingPlayer: true);
+        Swing(host, ItemId.SimpleAxe);
+        Assert.Equal(10, Mobs.CounterDamage);
+        Assert.Equal(SimConfig.MaxHealth - 10, host.States[1].Health);
+        Assert.Equal(MobAct.Strike, host.World.Mobs.All[0].Act);
+        var p = host.States[1];
+        float Dist() { var m = host.World.Mobs.All[0]; return MathF.Sqrt((m.X - p.X) * (m.X - p.X) + (m.Y - p.Y) * (m.Y - p.Y)); }
+        Run(host, (int)(30 * Mobs.StrikeSeconds) + 2);
+        Assert.Equal(MobAct.Flee, host.World.Mobs.All[0].Act);
+        float before = Dist();
+        Run(host, 30);
+        Assert.True(Dist() > before + 20f, "it should run once it has struck");
+        Assert.Equal(SimConfig.MaxHealth - 10, host.States[1].Health);
+    }
+
+    [Fact]
+    public void ASporkHitFromBehindOrTheSideDoesNotStrikeBack()
+    {
+        var host = NewHost(time: 0.0f);
+        SporkInFront(host);
+        Swing(host, ItemId.SimpleAxe);
+        Assert.Equal(SimConfig.MaxHealth, host.States[1].Health);
+        Assert.Equal(MobAct.Flee, host.World.Mobs.All[0].Act);
+
+        var side = NewHost(time: 0.0f);
+        int id = SporkInFront(side);
+        side.World.Mobs.Face(id, 1, 0);
+        Swing(side, ItemId.SimpleAxe);
+        Assert.Equal(SimConfig.MaxHealth, side.States[1].Health);
+    }
+
+    [Fact]
+    public void ASporkAlreadyStrikingOrRunningDoesNotStrikeAgain()
+    {
+        var host = NewHost(time: 0.0f);
+        SporkInFront(host, facingPlayer: true);
+        Swing(host, ItemId.SimpleAxe);
+        Swing(host, ItemId.SimpleAxe);   // still mid-lunge, still facing the player
+        Assert.Equal(SimConfig.MaxHealth - 10, host.States[1].Health);
+    }
+
+    [Fact]
+    public void TheKillingBlowIsNotAnswered()
+    {
+        var host = NewHost(time: 0.0f);
+        SporkInFront(host, facingPlayer: true);
+        int hits = host.World.Mobs.Attack(host.World, host.States[1], 0, 1, Mobs.SporkHealth, out int counter);
+        Assert.Equal(1, hits);
+        Assert.Equal(0, counter);
+        Assert.Empty(host.World.Mobs.All);
     }
 
     [Fact]

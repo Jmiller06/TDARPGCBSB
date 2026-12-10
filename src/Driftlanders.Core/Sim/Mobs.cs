@@ -10,7 +10,12 @@ namespace Driftlanders.Core.Sim;
 public enum MobKind : byte { Spork = 1 }
 
 /// <summary>What a creature is doing right now. Values go over the network: only append.</summary>
-public enum MobAct : byte { Idle = 0, Wander = 1, Root = 2, Flee = 3 }
+public enum MobAct : byte
+{
+    Idle = 0, Wander = 1, Root = 2, Flee = 3,
+    /// <summary>Lunging at whoever just hit it from the front; it runs as soon as this is over.</summary>
+    Strike = 4,
+}
 
 /// <summary>A creature in the world. Position is its feet, in world pixels; Z in levels.</summary>
 public struct Mob
@@ -38,7 +43,8 @@ public struct Mob
 ///
 /// Sporks: six-legged wild pigs. They turn up in clumps of one to three
 /// during the day, amble about, root in the ground, and run for a few
-/// seconds when hit.
+/// seconds when hit. One that is hit while it faces its attacker gores
+/// them first.
 /// </summary>
 public sealed class Mobs
 {
@@ -47,6 +53,12 @@ public sealed class Mobs
     public const int SporkHealth = 50;
     public const float WanderSpeed = 20f, FleeSpeed = 72f;
     public const float FleeSeconds = 3f;
+    /// <summary>Health a Spork takes off someone who hits it while it is facing them.</summary>
+    public const int CounterDamage = 10;
+    /// <summary>It counts as facing its attacker when they are within this angle of where it looks.</summary>
+    public const float CounterHalfAngle = 60f * MathF.PI / 180f;
+    /// <summary>The lunge that goes with the counterattack: how long it lasts and how fast it goes.</summary>
+    public const float StrikeSeconds = 0.25f, StrikeSpeed = 36f;
     /// <summary>How far a swing reaches from the player, and how wide it is to each side of where they aim.</summary>
     public const float AttackReach = 24f, AttackHalfAngle = 65f * MathF.PI / 180f;
     /// <summary>Anything this close is hit wherever the swing points.</summary>
@@ -84,6 +96,18 @@ public sealed class Mobs
             Health = SporkHealth, Act = MobAct.Idle, ActTime = Range(0.3f, 1.5f), WandersLeft = _rng.Next(1, 4), Hurt = 99f,
         });
         return _nextId - 1;
+    }
+
+    /// <summary>Turns a creature to look along (fx, fy) (tests and set-up). False when there is none with that id.</summary>
+    public bool Face(int id, float fx, float fy)
+    {
+        float len = MathF.Sqrt(fx * fx + fy * fy);
+        int i = _list.FindIndex(m => m.Id == id);
+        if (i < 0 || !(len > 0.001f)) return false;
+        var m = _list[i];
+        m.FaceX = fx / len; m.FaceY = fy / len;
+        _list[i] = m;
+        return true;
     }
 
     float Range(float lo, float hi) => lo + (float)_rng.NextDouble() * (hi - lo);
@@ -137,6 +161,11 @@ public sealed class Mobs
                     break;
                 case MobAct.Root:
                     if (m.ActTime <= 0f) { m.Act = MobAct.Idle; m.ActTime = Range(0.5f, 1.5f); }
+                    break;
+                case MobAct.Strike:
+                    // A short lunge at whoever hit it, then it turns tail.
+                    Walk(world, ref m, m.FaceX, m.FaceY, StrikeSpeed * dt);
+                    if (m.ActTime <= 0f) { m.Act = MobAct.Flee; m.ActTime = FleeSeconds; m.FaceX = -m.FaceX; m.FaceY = -m.FaceY; }
                     break;
                 case MobAct.Flee:
                     if (!Walk(world, ref m, m.FaceX, m.FaceY, FleeSpeed * dt))
@@ -230,10 +259,15 @@ public sealed class Mobs
     /// <summary>
     /// A player swings a weapon: every creature in the arc in front of them
     /// is hurt and runs from them. One that dies leaves its drop where it
-    /// stood. Returns how many were hit.
+    /// stood. One that was facing the player when hit, and lives, strikes
+    /// back before it runs: <paramref name="counter"/> is the health that
+    /// costs the player in all. Returns how many were hit.
     /// </summary>
-    public int Attack(IslandWorld world, in PlayerState s, float dirX, float dirY, int damage)
+    public int Attack(IslandWorld world, in PlayerState s, float dirX, float dirY, int damage) => Attack(world, s, dirX, dirY, damage, out _);
+
+    public int Attack(IslandWorld world, in PlayerState s, float dirX, float dirY, int damage, out int counter)
     {
+        counter = 0;
         if (damage <= 0) return 0;
         int hits = 0;
         for (int i = _list.Count - 1; i >= 0; i--)
@@ -256,10 +290,22 @@ public sealed class Mobs
                 continue;
             }
             m.Hurt = 0f;
-            m.Act = MobAct.Flee;
-            m.ActTime = FleeSeconds;
-            if (dist > 0.5f) { m.FaceX = dx / dist; m.FaceY = dy / dist; }
-            else { m.FaceX = dirX; m.FaceY = dirY; }
+            // Away from the player; straight down the swing when they stand on top of it.
+            float awayX = dist > 0.5f ? dx / dist : dirX, awayY = dist > 0.5f ? dy / dist : dirY;
+            // Looking at the one who hit it (and not already running or mid-lunge): it gores them first.
+            bool facing = m.Act is not (MobAct.Flee or MobAct.Strike)
+                && -(m.FaceX * awayX + m.FaceY * awayY) >= MathF.Cos(CounterHalfAngle);
+            if (facing)
+            {
+                counter += CounterDamage;
+                m.Act = MobAct.Strike; m.ActTime = StrikeSeconds;
+                m.FaceX = -awayX; m.FaceY = -awayY;
+            }
+            else
+            {
+                m.Act = MobAct.Flee; m.ActTime = FleeSeconds;
+                m.FaceX = awayX; m.FaceY = awayY;
+            }
             _list[i] = m;
         }
         return hits;

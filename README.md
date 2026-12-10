@@ -66,7 +66,8 @@ What's in it:
   a hatchet when nothing to chop is under the mouse and it swings through the
   air toward the mouse (E swings the way you face). A Worn Hatchet fells a
   Spork in 5 hits; a Fero Hatchet hits 20% harder. A Spork that is hit runs
-  for a few seconds. A dead one drops **Raw Spam**: hold it and click or press
+  for a few seconds; hit one while it is facing you and it gores you for 10
+  health first. A dead one drops **Raw Spam**: hold it and click or press
   E to eat it for 5 health.
 - **Oak Acorn.** Use it on open inland grass to plant a sapling; one in-game
   day later (8 minutes, or hold T) it grows into an oak. The tile you're

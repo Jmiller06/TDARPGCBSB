@@ -633,7 +633,7 @@ public sealed class GameSession : IDisposable
                 var prev = _host.PrevStates[id];
                 var pos = Smooth(prev, s, frac);
                 var shown = s with { Z = MathHelper.Lerp(prev.Z, s.Z, frac) };
-                _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id), Held.GetValueOrDefault(id), WalkPhase(id, pos, shown), Slash(id), SlashAngle(id)));
+                _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id), Held.GetValueOrDefault(id), WalkPhase(id, pos, shown), Slash(id), SlashAngle(id), HurtOf(id, shown)));
                 if (id == HostId && s.Mode == PlayerMode.Walking) { focus = pos; FocusZ = shown.Z; }
             }
         }
@@ -644,13 +644,13 @@ public sealed class GameSession : IDisposable
                 var s = _prediction.State;
                 var pos = Smooth(_localPrev, s, frac);
                 var shown = s with { Z = MathHelper.Lerp(_localPrev.Z, s.Z, frac) };
-                _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(_myId - 1), NameOf(_myId), Swing(_myId), SwingItem.GetValueOrDefault(_myId), Held.GetValueOrDefault(_myId), WalkPhase(_myId, pos, shown), Slash(_myId), SlashAngle(_myId)));
+                _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(_myId - 1), NameOf(_myId), Swing(_myId), SwingItem.GetValueOrDefault(_myId), Held.GetValueOrDefault(_myId), WalkPhase(_myId, pos, shown), Slash(_myId), SlashAngle(_myId), HurtOf(_myId, shown)));
                 if (s.Mode == PlayerMode.Walking) { focus = pos; FocusZ = shown.Z; }
             }
             foreach (var (id, history) in _remoteHistory)
             {
                 var s = Interpolate(history, _renderTick);
-                _visuals.Add(new PlayerVisual(new Vector2(s.X, s.Y), s, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id), Held.GetValueOrDefault(id), WalkPhase(id, new Vector2(s.X, s.Y), s), Slash(id), SlashAngle(id)));
+                _visuals.Add(new PlayerVisual(new Vector2(s.X, s.Y), s, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id), Held.GetValueOrDefault(id), WalkPhase(id, new Vector2(s.X, s.Y), s), Slash(id), SlashAngle(id), HurtOf(id, s)));
             }
         }
         return _visuals;
@@ -681,7 +681,7 @@ public sealed class GameSession : IDisposable
             var (pos, z, walked) = _mobShown.TryGetValue(m.Id, out var shown) ? shown : (target, m.Z, 0f);
             if (Vector2.Distance(pos, target) > 60f) pos = target;
             var next = pos + (target - pos) * ease;
-            walked = m.Act is MobAct.Wander or MobAct.Flee ? walked + Vector2.Distance(next, pos) : 0f;
+            walked = m.Act is MobAct.Wander or MobAct.Flee or MobAct.Strike ? walked + Vector2.Distance(next, pos) : 0f;
             z += (m.Z - z) * ease;
             _mobShown[m.Id] = (next, z, walked);
             _mobVisuals.Add(new MobVisual(next, z, m, walked));
@@ -689,6 +689,19 @@ public sealed class GameSession : IDisposable
         if (_mobShown.Count > _mobSeen.Count)
             foreach (var id in _mobShown.Keys.Where(id => !_mobSeen.Contains(id)).ToList()) _mobShown.Remove(id);
         return _mobVisuals;
+    }
+
+    readonly Dictionary<int, (int Health, double At)> _hurt = new();
+    /// <summary>How long a player keeps flashing red after losing health.</summary>
+    public const float HurtSeconds = 0.3f;
+
+    /// <summary>0 to 1 through the red flash of a player who just lost health, else -1.</summary>
+    float HurtOf(int id, in PlayerState s)
+    {
+        var (health, at) = _hurt.TryGetValue(id, out var h) ? h : (s.Health, -10.0);
+        if (s.Health < health) at = _now;
+        _hurt[id] = (s.Health, at);
+        return _now - at < HurtSeconds ? (float)((_now - at) / HurtSeconds) : -1f;
     }
 
     float Swing(int id) => SwingStart.TryGetValue(id, out var t) && _now - t < SwingSeconds ? (float)((_now - t) / SwingSeconds) : -1f;

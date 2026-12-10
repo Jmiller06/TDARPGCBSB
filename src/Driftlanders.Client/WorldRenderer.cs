@@ -9,7 +9,7 @@ using Microsoft.Xna.Framework.Graphics;
 namespace Driftlanders.Client;
 
 /// <summary>One player as the renderer needs to see them this frame.</summary>
-public readonly record struct PlayerVisual(Vector2 WorldPos, PlayerState State, Color Tint, string Name, float Swing = -1f, ItemId SwingItem = ItemId.None, ItemId Held = ItemId.None, float Walk = -1f, float Slash = -1f, float SlashAngle = 0f);
+public readonly record struct PlayerVisual(Vector2 WorldPos, PlayerState State, Color Tint, string Name, float Swing = -1f, ItemId SwingItem = ItemId.None, ItemId Held = ItemId.None, float Walk = -1f, float Slash = -1f, float SlashAngle = 0f, float Hurt = -1f);
 
 /// <summary>A creature as drawn this frame: eased position, and how far it has walked since it last stood still (for its legs).</summary>
 public readonly record struct MobVisual(Vector2 WorldPos, float Z, Mob Mob, float Walked);
