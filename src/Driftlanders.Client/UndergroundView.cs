@@ -105,12 +105,16 @@ public sealed class UndergroundView
             {
                 _caveKey = key;
                 FindCave(pq, pr, zi);
+                Stamp++;
             }
             // Nothing down here is cut away or made see-through any more: with the surface left out,
             // only the faces that look into the space are drawn, and those are all wanted. A player
             // behind something shows through it as a ghost, as above ground.
         }
     }
+
+    /// <summary>Goes up each time the space shown underground is worked out afresh.</summary>
+    public int Stamp { get; private set; }
 
     (int, int, int, int) _caveKey = (int.MinValue, 0, 0, 0);
     /// <summary>The ground that hides the roofed space the local player is in (see FindCave).</summary>

@@ -29,18 +29,120 @@ public sealed partial class WorldRenderer
     {
         float dx = x - l.X, dy = y - l.Y, dh = h - l.Z;
         float dist = MathF.Sqrt(dx * dx + dy * dy);
-        int steps = Math.Max(1, (int)MathF.Ceiling(dist / 3f));
-        bool walls = _world.Edits.WallCount > 0;
+        int steps = Math.Max(1, (int)MathF.Ceiling(dist / 4f));
         for (int i = 1; i < steps; i++)
         {
-            float t = i / (float)steps, sx = l.X + dx * t, sy = l.Y + dy * t, sh = l.Z + dh * t;
-            var (q, r) = Hex.FromPixel(sx, sy);
-            int level = (int)MathF.Floor(sh);
-            if ((q, r, level) != skip && _world.IsSolid(q, r, level)) return false;
-            // Walls are thin: not right at the light (held against one) nor right at the point lit (a wall runs through its hex).
-            if (walls && dist * t > 4f && dist * (1f - t) > 4.5f && _world.WallDistance(sx, sy, sh - 0.01f, 0.02f) < IslandWorld.WallHalfWidth + 0.3f) return false;
+            float t = i / (float)steps;
+            var (q, r) = Hex.FromPixel(l.X + dx * t, l.Y + dy * t);
+            int level = (int)MathF.Floor(l.Z + dh * t);
+            if ((q, r, level) != skip && SolidNear(q, r, level)) return false;
+        }
+        // Walls are thin: one in the line's way counts, but not right at the light (held against
+        // one) nor right at the point lit (a wall runs through its hex).
+        foreach (var (ax, ay, bx, by, level) in _nearWalls)
+        {
+            float ex = bx - ax, ey = by - ay, den = dx * ey - dy * ex;
+            if (MathF.Abs(den) < 0.0001f) continue;
+            float t = ((ax - l.X) * ey - (ay - l.Y) * ex) / den, u = ((ax - l.X) * dy - (ay - l.Y) * dx) / den;
+            if (t <= 0f || t >= 1f || u < 0f || u > 1f || dist * t <= 4f || dist * (1f - t) <= 4.5f) continue;
+            float sh = l.Z + dh * t;
+            if (sh >= level && sh <= level + 1) return false;
         }
         return true;
+    }
+
+    // What is solid round the light being worked out, looked up once: lines of sight are tested against this many thousands of times.
+    const int NearSpan = 2 * LightReach + 3, NearLevels = 24;
+    readonly bool[] _near = new bool[NearSpan * NearSpan * NearLevels];
+    int _nearQ, _nearR, _nearLevel;
+    readonly System.Collections.Generic.List<(float Ax, float Ay, float Bx, float By, int Level)> _nearWalls = new();
+
+    bool SolidNear(int q, int r, int level)
+    {
+        int a = q - _nearQ, b = r - _nearR, c = level - _nearLevel;
+        return (uint)a < NearSpan && (uint)b < NearSpan && (uint)c < NearLevels && _near[(a * NearSpan + b) * NearLevels + c];
+    }
+
+    void LookNear(int lq, int lr, int lz)
+    {
+        _nearQ = lq - LightReach - 1; _nearR = lr - LightReach - 1; _nearLevel = lz - NearLevels / 2;
+        Array.Clear(_near);
+        _nearWalls.Clear();
+        for (int a = 0; a < NearSpan; a++)
+            for (int b = 0; b < NearSpan; b++)
+            {
+                int q = _nearQ + a, r = _nearR + b, at = (a * NearSpan + b) * NearLevels;
+                var col = _tiles.Span(q, r);
+                if (col.Any)
+                    for (int level = Math.Max(col.Lo, _nearLevel); level < col.Hi && level < _nearLevel + NearLevels; level++)
+                        if (_tiles.GroundAt(col, q, r, level)) _near[at + level - _nearLevel] = true;
+                foreach (var block in _world.Edits.BlocksIn(q, r))
+                    if (block.Value.IsSolid() && (uint)(block.Key - _nearLevel) < NearLevels) _near[at + block.Key - _nearLevel] = true;
+                if (_world.Edits.WallCount == 0) continue;
+                foreach (var (dir, level) in _world.Edits.WallsFrom(q, r))
+                {
+                    var (ax, ay) = Hex.Center(q, r);
+                    var (bx, by) = Hex.Center(q + Hex.Neighbors[dir].Dq, r + Hex.Neighbors[dir].Dr);
+                    _nearWalls.Add((ax, ay, bx, by, level));
+                }
+            }
+    }
+
+    /// <summary>One thing drawn into a light's reach picture: a shape in a grey, or a wall quarter.</summary>
+    readonly record struct ReachDraw(Texture2D? Shape, Vector2 At, Rectangle? Part, Color Shade, WallPiece? Wall);
+
+    /// <summary>
+    /// A light's reach as last worked out, kept while nothing changes: the light itself (to a pixel
+    /// or so), the world and what of it is shown. Working one out costs thousands of lines of
+    /// sight; a base full of torches would otherwise cost that for every torch, every frame.
+    /// </summary>
+    sealed class ReachCache
+    {
+        public int Edits, Shown, Used;
+        public readonly System.Collections.Generic.List<ReachDraw> Draws = new();
+    }
+    readonly System.Collections.Generic.Dictionary<(int, int, int), ReachCache> _reach = new();
+    int _reachFrame;
+    System.Collections.Generic.List<ReachDraw> _rec = null!;
+
+    void Put(Texture2D shape, Vector2 at, Rectangle? part, Color shade) => _rec.Add(new ReachDraw(shape, at, part, shade, null));
+
+    /// <summary>
+    /// Draws, over a white picture, the ground and blocks round a light the way the world draws
+    /// them, back to front: white where the light reaches a face, dark where something solid
+    /// stands between. The light's pool is multiplied by it. <paramref name="scale"/> is the size
+    /// of that picture against the view: drawn small and stretched back, its edges come out soft.
+    /// </summary>
+    public void DrawLightReach(SpriteBatch sb, LightSource l, float scale)
+    {
+        // The light to the nearest two pixels and fifth of a level: a carried one is worked out afresh only as it moves.
+        var key = ((int)MathF.Round(l.X / 2f), (int)MathF.Round(l.Y / 2f), (int)MathF.Round(l.Z * 5f));
+        l = l with { X = key.Item1 * 2f, Y = key.Item2 * 2f, Z = key.Item3 / 5f };
+        int shown = _under.IsUnderground ? _under.Stamp : -1;
+        if (!_reach.TryGetValue(key, out var kept))
+        {
+            if (_reach.Count > 200)
+            {
+                // Lights long gone (where a lantern has been carried): forget them.
+                var old = new System.Collections.Generic.List<(int, int, int)>();
+                foreach (var (k, v) in _reach) if (_reachFrame - v.Used > 120) old.Add(k);
+                foreach (var k in old) _reach.Remove(k);
+            }
+            _reach[key] = kept = new ReachCache { Edits = -1 };
+        }
+        if (kept.Edits != _world.Edits.Version || kept.Shown != shown)
+        {
+            kept.Edits = _world.Edits.Version; kept.Shown = shown;
+            kept.Draws.Clear();
+            _rec = kept.Draws;
+            WorkOutReach(l);
+        }
+        kept.Used = ++_reachFrame;
+        sb.Begin(samplerState: SamplerState.LinearClamp, transformMatrix: CameraMatrix() * Matrix.CreateScale(scale, scale, 1));
+        foreach (var d in kept.Draws)
+            if (d.Wall is { } wall) DrawWallPiece(sb, wall, shape: true);
+            else sb.Draw(d.Shape, d.At, d.Part, d.Shade);
+        sb.End();
     }
 
     readonly System.Collections.Generic.List<(int Slot, WallPiece Piece)> _litWalls = new();
@@ -59,16 +161,12 @@ public sealed partial class WorldRenderer
         return new Color(k, k, k, 1f);
     }
 
-    /// <summary>
-    /// Draws, over a white picture, the ground and blocks round a light the way the world draws
-    /// them, back to front: white where the light reaches a face, dark where something solid
-    /// stands between. The light's pool is multiplied by it. <paramref name="scale"/> is the size
-    /// of that picture against the view: drawn small and stretched back, its edges come out soft.
-    /// </summary>
-    public void DrawLightReach(SpriteBatch sb, LightSource l, float scale)
+    /// <summary>Works out a light's reach picture into the list being recorded.</summary>
+    void WorkOutReach(LightSource l)
     {
         var (lq, lr) = Hex.FromPixel(l.X, l.Y);
         int lh = Iso.HalfRowOf(lq, lr);
+        LookNear(lq, lr, (int)MathF.Floor(l.Z));
         const int W = Iso.HexW, WallH = Iso.HexW / 4 + Art.LevelPx;
         var none = (int.MinValue, 0, 0);
         // Oak Walls near it, a quarter at a time as the world draws them: each as lit as the side of it that faces the camera.
@@ -94,7 +192,6 @@ public sealed partial class WorldRenderer
                             _litWalls.Add((i < 2 ? h : h + dh, new WallPiece(foot, dir, i, Share(l, mx + ox, my + oy, level + 0.5f, none), float.MinValue, covered)));
                         }
                     }
-        sb.Begin(samplerState: SamplerState.LinearClamp, transformMatrix: CameraMatrix() * Matrix.CreateScale(scale, scale, 1));
         for (int d = lh - 2 * LightReach - 2; d <= lh + 2 * LightReach + 2; d++)
         {
             for (int q = lq - LightReach; q <= lq + LightReach; q++)
@@ -125,8 +222,8 @@ public sealed partial class WorldRenderer
                     var (walls, top) = _art.SolidBlockLook(blocks[i].Value);
                     float topY = c.Y - (level + 1) * Art.LevelPx;
                     int grey = Math.Max((int)best, (int)(ShadeFloor * 255)); var shade = new Color(grey, grey, grey, 255);
-                    sb.Draw(_art.ShapeOf(walls), new Vector2(c.X - Art.LogW / 2, topY), shade);
-                    sb.Draw(_art.ShapeOf(top), new Vector2(c.X - Art.LogW / 2, topY - Art.LogH / 2), shade);
+                    Put(_art.ShapeOf(walls), new Vector2(c.X - Art.LogW / 2, topY), null, shade);
+                    Put(_art.ShapeOf(top), new Vector2(c.X - Art.LogW / 2, topY - Art.LogH / 2), null, shade);
                 }
 
                 if (col.Any)
@@ -141,22 +238,21 @@ public sealed partial class WorldRenderer
                         for (int f = 0; f < 3; f++)
                         {
                             int nq = f == 0 ? q - 1 : f == 1 ? q : q + 1, nr = f == 2 ? r : r + 1;
-                            if (_world.GroundAt(nq, nr, level) || !_under.InSpace((nq, nr, level))) continue;
+                            if (_tiles.GroundAt(_tiles.Span(nq, nr), nq, nr, level) || !_under.InSpace((nq, nr, level))) continue;
                             var (nx, ny) = Hex.Center(nq, nr);
                             var part = Art.FaceRect(f, W, WallH);
-                            sb.Draw(_art.ShapeOf(_art.CellWalls[(int)kind]), new Vector2(c.X - W / 2 + part.X, c.Y - (level + 1) * Art.LevelPx), part,
+                            Put(_art.ShapeOf(_art.CellWalls[(int)kind]), new Vector2(c.X - W / 2 + part.X, c.Y - (level + 1) * Art.LevelPx), part,
                                 Share(l, nx, ny, level + 0.5f, none));
                         }
-                        if (_world.GroundAt(q, r, level + 1) || !_under.InSpace((q, r, level + 1))) continue;
-                        sb.Draw(_art.ShapeOf(_art.Tops[(int)kind, variant]), new Vector2(c.X - W / 2, c.Y - Iso.HexH / 2 - (level + 1) * Art.LevelPx),
+                        if (_tiles.GroundAt(col, q, r, level + 1) || !_under.InSpace((q, r, level + 1))) continue;
+                        Put(_art.ShapeOf(_art.Tops[(int)kind, variant]), new Vector2(c.X - W / 2, c.Y - Iso.HexH / 2 - (level + 1) * Art.LevelPx), null,
                             Share(l, wx, wy, level + 1.1f, (q, r, level + 1)));
                     }
                 }
                 while (bi < blocks.Count) Block(bi++);
             }
             foreach (var (slot, piece) in _litWalls)
-                if (slot == d) DrawWallPiece(sb, piece, shape: true);
+                if (slot == d) _rec.Add(new ReachDraw(null, default, null, default, piece));
         }
-        sb.End();
     }
 }
