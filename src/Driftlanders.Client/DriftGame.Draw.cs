@@ -149,11 +149,11 @@ public sealed partial class DriftGame
                 // over a lantern, or the ground behind a wall, stays dark. White where it reaches.
                 GraphicsDevice.SetRenderTarget(_lightMask);
                 GraphicsDevice.Clear(Color.White);
-                _renderer.DrawLightReach(_sb, l);
+                _renderer.DrawLightReach(_sb, l, 0.5f);
                 // Whoever carries it, or the torch itself, is always lit.
                 _sb.Begin(blendState: BlendState.Additive);
                 float near = 14f * _zoom;
-                _sb.Draw(_art.Light, l.View, null, Color.White, 0f, mid, near * 2f / _art.Light.Width, SpriteEffects.None, 0f);
+                _sb.Draw(_art.Light, l.View * 0.5f, null, Color.White, 0f, mid, near / _art.Light.Width, SpriteEffects.None, 0f);
                 _sb.End();
 
                 GraphicsDevice.SetRenderTarget(_lightOne);
@@ -169,8 +169,8 @@ public sealed partial class DriftGame
                 float c = r * 0.4f;
                 _sb.Draw(_art.Light, l.View, null, core, 0f, mid, new Vector2(c * 2f / _art.Light.Width, c * 2f / _art.Light.Height), SpriteEffects.None, 0f);
                 _sb.End();
-                _sb.Begin(blendState: Multiply, samplerState: SamplerState.PointClamp);
-                _sb.Draw(_lightMask, Vector2.Zero, Color.White);
+                _sb.Begin(blendState: Multiply, samplerState: SamplerState.LinearClamp);
+                _sb.Draw(_lightMask, new Rectangle(0, 0, WorldRenderer.ViewW, WorldRenderer.ViewH), Color.White);
                 _sb.End();
 
                 GraphicsDevice.SetRenderTarget(_light);

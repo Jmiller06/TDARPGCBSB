@@ -78,7 +78,7 @@ public sealed partial class DriftGame : Game
         // Preserve: each light is worked out on its own (its pool, less what it cannot reach) and added in.
         _light = new RenderTarget2D(GraphicsDevice, WorldRenderer.ViewW, WorldRenderer.ViewH, false, SurfaceFormat.Color, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
         _lightOne = new RenderTarget2D(GraphicsDevice, WorldRenderer.ViewW, WorldRenderer.ViewH);
-        _lightMask = new RenderTarget2D(GraphicsDevice, WorldRenderer.ViewW, WorldRenderer.ViewH);
+        _lightMask = new RenderTarget2D(GraphicsDevice, WorldRenderer.ViewW / 2, WorldRenderer.ViewH / 2);   // half size: stretched back, its edges come out soft
         Window.TextInput += OnTextInput;
 
         if (_options.AutoStart)

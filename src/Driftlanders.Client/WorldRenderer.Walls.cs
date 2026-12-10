@@ -68,25 +68,27 @@ public sealed partial class WorldRenderer
     /// <summary>Wall quarters to draw just before the block at (q, r, level), which stands in front of them.</summary>
     readonly List<(int Q, int R, int Level, WallPiece Piece)> _rearWalls = new();
 
-    void DrawWallPiece(SpriteBatch sb, WallPiece w)
+    /// <summary>One quarter of a wall section; with <paramref name="shape"/>, only its shape in its colour (for the light map).</summary>
+    void DrawWallPiece(SpriteBatch sb, WallPiece w, bool shape = false)
     {
+        Texture2D Look(Texture2D t) => shape ? _art.ShapeOf(t) : t;
         // The face's bottom row sits a pixel below the line between the two centres.
         float top = w.Foot.Y + 1 - Art.WallTexH;
         const int Q = Art.WallRun / 4;
         switch (w.Dir)
         {
             case 0:   // down to the south-east
-                sb.Draw(_art.WallSouthEast, new Vector2(w.Foot.X + w.Quarter * Q, top), new Rectangle(w.Quarter * Q, 0, Q, Art.WallRise + Art.WallTexH), w.Color);
+                sb.Draw(Look(_art.WallSouthEast), new Vector2(w.Foot.X + w.Quarter * Q, top), new Rectangle(w.Quarter * Q, 0, Q, Art.WallRise + Art.WallTexH), w.Color);
                 break;
             case 1:   // up to the north-east
-                sb.Draw(_art.WallNorthEast, new Vector2(w.Foot.X + w.Quarter * Q, top - (Art.WallRise - 1)), new Rectangle(w.Quarter * Q, 0, Q, Art.WallRise + Art.WallTexH), w.Color);
+                sb.Draw(Look(_art.WallNorthEast), new Vector2(w.Foot.X + w.Quarter * Q, top - (Art.WallRise - 1)), new Rectangle(w.Quarter * Q, 0, Q, Art.WallRise + Art.WallTexH), w.Color);
                 break;
             default:  // north: end on, each quarter a step further up the screen
                 float y = top - Art.WallNorthStep - w.Quarter * Art.WallNorthStep;
                 int skip = Math.Clamp((int)MathF.Ceiling(w.ClipTop - y), 0, _art.WallNorth.Height);
                 // With a wall standing on it, its top doesn't show: only the end, below the cap.
                 if (w.Covered) skip = Math.Max(skip, Art.WallNorthStep + Art.WallCap);
-                sb.Draw(_art.WallNorth, new Vector2(w.Foot.X - Art.WallNorthW / 2, y + skip), new Rectangle(0, skip, Art.WallNorthW, _art.WallNorth.Height - skip), w.Color);
+                sb.Draw(Look(_art.WallNorth), new Vector2(w.Foot.X - Art.WallNorthW / 2, y + skip), new Rectangle(0, skip, Art.WallNorthW, _art.WallNorth.Height - skip), w.Color);
                 break;
         }
     }
