@@ -87,10 +87,11 @@ public sealed class UndergroundView
         SolidBefore = int.MinValue;
         // Above ground nothing is ever cut or faded, whatever stands in front of anyone: a player
         // behind something shows through it as a ghost instead (WorldRenderer.BodyGhostAlpha).
-        if (viewer is not { } v) return;
+        if (viewer is not { } v) { _deck.Clear(); _deckKey = (int.MinValue, 0, 0, 0); return; }
         var (pq, pr) = Hex.FromPixel(v.X, v.Y);
         int floor = _world.FloorBelowAtPixel(v.X, v.Y, v.Z + 0.01f);
         int zi = floor == IslandWorld.NoGround ? (int)MathF.Floor(v.Z) : floor;
+        FindDeck(pq, pr, zi);
 
         // Underground means under a roof, or down a pit: walled in two levels high on at least five sides.
         int walls = 0;
@@ -126,6 +127,44 @@ public sealed class UndergroundView
             foreach (var cell in _hole) _shell.Add(cell);
             SolidBefore = int.MaxValue;   // no black cuts: what stands behind a see-through cell shows as it is
         }
+    }
+
+    (int, int, int, int) _deckKey = (int.MinValue, 0, 0, 0);
+    readonly HashSet<(int, int, int)> _deck = new();
+
+    /// <summary>
+    /// Is this platform left out this frame? Standing under a platform hides it and every
+    /// platform joined to it on the same level, so the room under a deck can be seen.
+    /// </summary>
+    public bool DeckHidden((int Q, int R, int Level) cell) => _deck.Contains(cell);
+
+    /// <summary>Goes up whenever the set of hidden platforms changes.</summary>
+    public int DeckStamp { get; private set; }
+
+    /// <summary>The nearest platform over the local player's head, and all that join it level with it.</summary>
+    void FindDeck(int pq, int pr, int zi)
+    {
+        var key = (pq, pr, zi, _world.Edits.Version);
+        if (key == _deckKey) return;
+        _deckKey = key;
+        int before = _deck.Count;
+        _deck.Clear();
+        int over = int.MaxValue;
+        foreach (var b in _world.Edits.BlocksIn(pq, pr))
+            if (b.Key > zi && b.Key < over && b.Value.IsPlatform()) over = b.Key;
+        if (over != int.MaxValue)
+        {
+            _caveQueue.Clear();
+            _deck.Add((pq, pr, over));
+            _caveQueue.Enqueue((pq, pr, over));
+            while (_caveQueue.Count > 0 && _deck.Count < 4000)
+            {
+                var (q, r, level) = _caveQueue.Dequeue();
+                foreach (var (dq, dr) in Hex.Neighbors)
+                    if (_world.Edits.BlockAt(q + dq, r + dr, level).IsPlatform() && _deck.Add((q + dq, r + dr, level))) _caveQueue.Enqueue((q + dq, r + dr, level));
+            }
+        }
+        if (_deck.Count > 0 || before > 0) DeckStamp++;
     }
 
     /// <summary>How far below where the ground first stood your feet must be to count as down a hole, in levels.</summary>

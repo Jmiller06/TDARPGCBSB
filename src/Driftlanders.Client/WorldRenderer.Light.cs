@@ -30,12 +30,28 @@ public sealed partial class WorldRenderer
         float dx = x - l.X, dy = y - l.Y, dh = h - l.Z;
         float dist = MathF.Sqrt(dx * dx + dy * dy);
         int steps = Math.Max(1, (int)MathF.Ceiling(dist / 4f));
+        // With floors about, steps short enough that a line cannot hop a whole level between two of them.
+        if (_anyDeck) steps = Math.Max(steps, (int)MathF.Ceiling(MathF.Abs(dh) * 2f) + 1);
+        int was = (int)MathF.Floor(l.Z);
         for (int i = 1; i < steps; i++)
         {
             float t = i / (float)steps;
             var (q, r) = Hex.FromPixel(l.X + dx * t, l.Y + dy * t);
             int level = (int)MathF.Floor(l.Z + dh * t);
             if ((q, r, level) != skip && SolidNear(q, r, level)) return false;
+            // A platform is a floor: the line is stopped where it passes through one, from above or below.
+            if (_anyDeck)
+            {
+                if (level != was && i > 1 && DeckNear(q, r, Math.Max(level, was))) return false;
+                was = level;
+            }
+        }
+        if (_anyDeck)
+        {
+            // ...and the last stretch, up to the point itself.
+            var (q, r) = Hex.FromPixel(x, y);
+            int level = (int)MathF.Floor(h);
+            if (level != was && DeckNear(q, r, Math.Max(level, was))) return false;
         }
         // Walls are thin: one in the line's way counts, but not right at the light (held against
         // one) nor right at the point lit (a wall runs through its hex).
@@ -57,6 +73,15 @@ public sealed partial class WorldRenderer
     int _nearQ, _nearR, _nearLevel;
     readonly System.Collections.Generic.List<(float Ax, float Ay, float Bx, float By, int Level)> _nearWalls = new();
 
+    readonly bool[] _nearDeck = new bool[NearSpan * NearSpan * NearLevels];
+    bool _anyDeck;
+
+    bool DeckNear(int q, int r, int level)
+    {
+        int a = q - _nearQ, b = r - _nearR, c = level - _nearLevel;
+        return (uint)a < NearSpan && (uint)b < NearSpan && (uint)c < NearLevels && _nearDeck[(a * NearSpan + b) * NearLevels + c];
+    }
+
     bool SolidNear(int q, int r, int level)
     {
         int a = q - _nearQ, b = r - _nearR, c = level - _nearLevel;
@@ -67,6 +92,8 @@ public sealed partial class WorldRenderer
     {
         _nearQ = lq - LightReach - 1; _nearR = lr - LightReach - 1; _nearLevel = lz - NearLevels / 2;
         Array.Clear(_near);
+        Array.Clear(_nearDeck);
+        _anyDeck = false;
         _nearWalls.Clear();
         for (int a = 0; a < NearSpan; a++)
             for (int b = 0; b < NearSpan; b++)
@@ -77,7 +104,11 @@ public sealed partial class WorldRenderer
                     for (int level = Math.Max(col.Lo, _nearLevel); level < col.Hi && level < _nearLevel + NearLevels; level++)
                         if (_tiles.GroundAt(col, q, r, level)) _near[at + level - _nearLevel] = true;
                 foreach (var block in _world.Edits.BlocksIn(q, r))
-                    if (block.Value.IsSolid() && (uint)(block.Key - _nearLevel) < NearLevels) _near[at + block.Key - _nearLevel] = true;
+                {
+                    if ((uint)(block.Key - _nearLevel) >= NearLevels) continue;
+                    if (block.Value.IsSolid()) _near[at + block.Key - _nearLevel] = true;
+                    else if (block.Value.IsPlatform()) _anyDeck = _nearDeck[at + block.Key - _nearLevel] = true;
+                }
                 if (_world.Edits.WallCount == 0) continue;
                 foreach (var (dir, level) in _world.Edits.WallsFrom(q, r))
                 {
@@ -118,7 +149,7 @@ public sealed partial class WorldRenderer
         // The light to the nearest two pixels and fifth of a level: a carried one is worked out afresh only as it moves.
         var key = ((int)MathF.Round(l.X / 2f), (int)MathF.Round(l.Y / 2f), (int)MathF.Round(l.Z * 5f));
         l = l with { X = key.Item1 * 2f, Y = key.Item2 * 2f, Z = key.Item3 / 5f };
-        int shown = _under.IsUnderground ? _under.Stamp : _under.Ghost.Count > 0 ? -2 - _under.Stamp : -1;
+        int shown = (_under.IsUnderground ? _under.Stamp : _under.Ghost.Count > 0 ? -2 - _under.Stamp : -1) * 100003 + _under.DeckStamp;
         if (!_reach.TryGetValue(key, out var kept))
         {
             if (_reach.Count > 200)
@@ -146,6 +177,7 @@ public sealed partial class WorldRenderer
     }
 
     readonly System.Collections.Generic.List<(int Slot, WallPiece Piece)> _litWalls = new();
+    readonly System.Collections.Generic.List<(int Q, int R, int Level, WallPiece Piece)> _litUnder = new();
 
     /// <summary>What an unlit face still gets of a light: a little, so shade reads as shade and not as a hole.</summary>
     const float ShadeFloor = 0.1f;
@@ -171,6 +203,7 @@ public sealed partial class WorldRenderer
         var none = (int.MinValue, 0, 0);
         // Oak Walls near it, a quarter at a time as the world draws them: each as lit as the side of it that faces the camera.
         _litWalls.Clear();
+        _litUnder.Clear();
         if (_world.Edits.WallCount > 0)
             for (int q = lq - LightReach; q <= lq + LightReach; q++)
                 for (int r = lr - LightReach; r <= lr + LightReach; r++)
@@ -189,7 +222,13 @@ public sealed partial class WorldRenderer
                             float t = (i + 0.5f) / 4f, mx = ax + (bx - ax) * t, my = ay + (by - ay) * t;
                             // The side that shows is the south one; a wall seen end on shows whichever side the light is on.
                             float ox = dir == 2 ? (l.X < mx ? -6f : 6f) : 0f, oy = dir == 2 ? 0f : 6f;
-                            _litWalls.Add((i < 2 ? h : h + dh, new WallPiece(foot, dir, i, Share(l, mx + ox, my + oy, level + 0.5f, none), float.MinValue, covered)));
+                            var piece = new WallPiece(foot, dir, i, Share(l, mx + ox, my + oy, level + 0.5f, none), float.MinValue, covered);
+                            // Under a platform it goes in with that tile, before the platform, as the world draws it.
+                            int hq = i < 2 ? q : q + dq, hr = i < 2 ? r : r + dr, over = int.MaxValue;
+                            foreach (var b in _world.Edits.BlocksIn(hq, hr))
+                                if (b.Key > level && b.Key < over && b.Value.IsPlatform()) over = b.Key;
+                            if (over != int.MaxValue) _litUnder.Add((hq, hr, over, piece));
+                            else _litWalls.Add((i < 2 ? h : h + dh, piece));
                         }
                     }
         for (int d = lh - 2 * LightReach - 2; d <= lh + 2 * LightReach + 2; d++)
@@ -209,7 +248,17 @@ public sealed partial class WorldRenderer
                 void Block(int i)
                 {
                     int level = blocks[i].Key;
-                    if (!blocks[i].Value.IsSolid() || !_under.Shows((q, r, level))) return;
+                    if (!_under.Shows((q, r, level))) return;
+                    if (blocks[i].Value.IsPlatform())
+                    {
+                        foreach (var under in _litUnder)
+                            if (under.Q == q && under.R == r && under.Level == level) _rec.Add(new ReachDraw(null, default, null, default, under.Piece));
+                        // A platform: lit across its top, by whatever reaches it from above.
+                        if (!_under.DeckHidden((q, r, level)))
+                            Put(_art.ShapeOf(_art.Platform), new Vector2(c.X - Iso.HexW / 2, c.Y - level * Art.LevelPx - Iso.HexH / 2), null, Share(l, wx, wy, level + 0.2f, none));
+                        return;
+                    }
+                    if (!blocks[i].Value.IsSolid()) return;
                     // As lit as its best lit side, or its top.
                     float best = _world.IsSolid(q, r, level + 1) ? 0f : Share(l, wx, wy, level + 1.1f, none).R;
                     for (int side = 0; side < 6; side++)

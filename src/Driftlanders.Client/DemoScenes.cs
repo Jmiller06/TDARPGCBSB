@@ -26,7 +26,7 @@ public sealed class DemoScenes
         if (options.DemoCave != null) demo.Cave(options.DemoCave, options.DemoGravel);
         if (options.DemoTorches) demo.Torches();
         if (options.DemoWalls) demo.Walls();
-        if (options.DemoPlatforms) demo.Platforms();
+        if (options.DemoPlatforms) demo.Platforms(options.DemoUnderDeck);
         if (options.StartDrops > 0) demo.Drops(options.StartDrops);
         return demo;
     }
@@ -119,7 +119,7 @@ public sealed class DemoScenes
     }
 
     /// <summary>Oak Platforms: two laid on the ground, a raised deck on a post, and some in the pack to place.</summary>
-    void Platforms()
+    void Platforms(bool under)
     {
         var (sq, sr) = World.SpawnTile;
         int lv = World.NaturalHeight(sq, sr);
@@ -133,6 +133,7 @@ public sealed class DemoScenes
         Put(sq - 3, sr + 1, BlockKind.OakPlatform, 2);
         Put(sq - 2, sr + 2, BlockKind.OakPlatform, 2);
         Put(sq - 1, sr + 1, BlockKind.OakPlatform, 2);
+        if (under) { Put(sq, sr, BlockKind.OakPlatform, 2); Put(sq + 1, sr - 1, BlockKind.OakPlatform, 2); }
         // Walls under the deck, two storeys of them: the deck lies over their tops.
         foreach (int dir in new[] { 0, 3, 5 })
             for (int up = 0; up < 2; up++)

@@ -37,7 +37,7 @@ public sealed partial class WorldRenderer
             {
                 // A floor across the bottom of its cell: drawn at the height of what it lies on.
                 // One up in the air shades whatever is under it, straight down, a whole hex of it.
-                if (!_world.IsSolid(q, r, level - 1))
+                if (!_world.IsSolid(q, r, level - 1) && !_under.DeckHidden((q, r, level)))
                     for (int under = level - 2; under >= level - 8; under--)
                     {
                         if (!_world.IsSolid(q, r, under)) continue;
@@ -47,6 +47,7 @@ public sealed partial class WorldRenderer
                     }
                 foreach (var rw in _rearWalls)
                     if (rw.Q == q && rw.R == r && rw.Level == level) DrawWallPiece(sb, rw.Piece);
+                if (_under.DeckHidden((q, r, level))) return;   // you are under this deck: it is left out
                 DrawLog(sb, c, level, Tint(level), blocks[i].Value);
                 return;
             }

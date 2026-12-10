@@ -104,6 +104,7 @@ public sealed class FacePicker
                 }
                 if (blockKind.IsPlatform())
                 {
+                    if (_under.DeckHidden((q, r, level))) continue;   // a deck left out over your head: point at what is under it
                     // A platform: the whole hex, at the height it lies at. Its middle is its top; the
                     // six pieces round the middle are its sides, for carrying on in that direction.
                     float py = p.Y - (c.Y - level * L);
