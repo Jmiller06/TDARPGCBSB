@@ -156,6 +156,10 @@ public sealed partial class WorldRenderer
     /// round it changes, so a lit base costs one picture per torch per frame and no more.
     /// Draw it with its <see cref="LightSpot"/> on the light, at twice the zoom. Changes the render target.
     /// </summary>
+    /// <summary>How many out-of-date light pictures may still be repainted this frame.</summary>
+    int _bakesLeft;
+    const int BakesPerFrame = 2;
+
     public Texture2D LightTexture(SpriteBatch sb, LightSource l, int carried, BlendState multiply)
     {
         // The light to the nearest two pixels and fifth of a level: a carried one is worked out afresh only as it moves.
@@ -164,7 +168,7 @@ public sealed partial class WorldRenderer
         var key = l.Carried ? (int.MinValue, carried, 0) : at;
         var view = l.View;
         l = l with { X = at.Item1 * 2f, Y = at.Item2 * 2f, Z = at.Item3 / 5f };
-        int shown = (_under.IsUnderground ? _under.Stamp : _under.Ghost.Count > 0 ? -2 - _under.Stamp : -1) * 100003 + _under.DeckStamp;
+        int shown = ((_under.IsUnderground ? _under.Stamp : _under.Ghost.Count > 0 ? -2 - _under.Stamp : -1) * 100003 + _under.DeckStamp) * 1009 + _under.LensStamp;
         if (!_reach.TryGetValue(key, out var kept))
         {
             if (_reach.Count > 300)
@@ -178,6 +182,11 @@ public sealed partial class WorldRenderer
         }
         kept.Used = ++_reachFrame;
         if (kept.Baked != null && !kept.Baked.IsContentLost && kept.Edits == _world.Edits.Version && kept.Shown == shown && kept.At == at) return kept.Baked;
+        // When the world changes (a block placed, a roof hidden or shown as you step in or out) every
+        // light's picture is out of date at once. Repainting them all on one frame is a hitch, so only
+        // a few are redone each frame; the rest show their old picture for the few frames until their turn.
+        if (kept.Baked != null && !kept.Baked.IsContentLost && kept.At == at && !l.Carried && _bakesLeft <= 0) return kept.Baked;
+        _bakesLeft--;
         kept.Edits = _world.Edits.Version; kept.Shown = shown; kept.At = at;
 
         _recList.Clear();
@@ -259,6 +268,7 @@ public sealed partial class WorldRenderer
                     {
                         var (dq, dr) = Hex.Neighbors[dir];
                         if (!_under.Shows((q, r, level)) && !_under.Shows((q + dq, r + dr, level))) continue;
+                        if (_under.LensHidesWall(q, r, dir, level)) continue;   // left out indoors
                         var (ax, ay) = Hex.Center(q, r);
                         var (bx, by) = Hex.Center(q + dq, r + dr);
                         var foot = Iso.HexCenter(q, r) - new Vector2(0, level * Art.LevelPx);
@@ -306,7 +316,7 @@ public sealed partial class WorldRenderer
                             Put(_art.ShapeOf(_art.Platform), new Vector2(c.X - Iso.HexW / 2, c.Y - level * Art.LevelPx - Iso.HexH / 2), null, Share(l, wx, wy, level + 0.2f, none));
                         return;
                     }
-                    if (!blocks[i].Value.IsSolid()) return;
+                    if (!blocks[i].Value.IsSolid() || _under.LensHidesBlock(q, r, level)) return;   // one left out indoors is not there to be lit
                     // As lit as its best lit side, or its top.
                     float best = _world.IsSolid(q, r, level + 1) ? 0f : Share(l, wx, wy, level + 1.1f, none).R;
                     for (int side = 0; side < 6; side++)

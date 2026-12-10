@@ -259,6 +259,7 @@ public sealed partial class WorldRenderer
         SortUnderDeck();
         _actors.Sort((a, b) => a.Slot != b.Slot ? a.Slot.CompareTo(b.Slot) : a.Depth.CompareTo(b.Depth));
         _lights.Clear();
+        _bakesLeft = BakesPerFrame;
         _glows.Clear();
 
         sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: m);

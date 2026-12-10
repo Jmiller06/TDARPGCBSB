@@ -197,7 +197,12 @@ public sealed class UndergroundView
     /// </summary>
     void FindLensed(float x, float y, float z, int pq, int pr)
     {
-        if (_lens == null) { _lensBlocks.Clear(); _lensWalls.Clear(); _lensKey = (int.MinValue, 0, 0, 0); return; }
+        if (_lens == null)
+        {
+            if (_lensBlocks.Count + _lensWalls.Count > 0) { LensStamp++; _lensSum = 0; }
+            _lensBlocks.Clear(); _lensWalls.Clear(); _lensKey = (int.MinValue, 0, 0, 0);
+            return;
+        }
         var key = ((int)MathF.Round(x / 2f), (int)MathF.Round(y / 2f), (int)MathF.Round(z * 5f), _world.Edits.Version);
         if (key == _lensKey) return;
         _lensKey = key;
@@ -259,7 +264,16 @@ public sealed class UndergroundView
             Post(q, r, level);
             Post(q + dq, r + dr, level);
         }
+        // Has what is left out really changed? Lights are repainted on it.
+        long sum = _lensBlocks.Count * 31L + _lensWalls.Count;
+        foreach (var b in _lensBlocks) sum += b.GetHashCode();
+        foreach (var w in _lensWalls) sum += w.GetHashCode() * 3L;
+        if (sum != _lensSum) { _lensSum = sum; LensStamp++; }
     }
+
+    long _lensSum;
+    /// <summary>Goes up whenever the set of beams and walls the indoor lens leaves out changes.</summary>
+    public int LensStamp { get; private set; }
 
     (int, int, int, int) _deckKey = (int.MinValue, 0, 0, 0);
     readonly HashSet<(int, int, int)> _deck = new();

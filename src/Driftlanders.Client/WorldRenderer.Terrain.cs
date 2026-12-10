@@ -54,7 +54,13 @@ public sealed partial class WorldRenderer
             // A torch hung on one of the rear sides of the block in this cell was drawn before that block, behind it.
             if (RearTorch(blocks[i].Value) && _world.Edits.BlockAt(q, r, level).IsSolid()) return;
             // Indoors, beams and logs in front of you inside the lens are left out.
-            if (blocks[i].Value.IsSolid() && _under.LensHidesBlock(q, r, level)) return;
+            if (blocks[i].Value.IsSolid() && _under.LensHidesBlock(q, r, level))
+            {
+                // ...but not the end of a wall that reaches it from behind and is still standing.
+                foreach (var rw in _rearWalls)
+                    if (rw.Q == q && rw.R == r && rw.Level == level) DrawWallPiece(sb, rw.Piece);
+                return;
+            }
             var tint = Tint(level + 1);
             var area = new Rectangle((int)c.X - Art.LogW / 2, (int)(c.Y - (level + 1) * Art.LevelPx - Art.LogH / 2), Art.LogW, Art.LevelPx + Art.LogH);
             bool faded = Hides(area, level + 1, Iso.HalfRowOf(q, r));
