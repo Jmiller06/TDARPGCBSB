@@ -118,7 +118,7 @@ public sealed partial class WorldRenderer
         // The light to the nearest two pixels and fifth of a level: a carried one is worked out afresh only as it moves.
         var key = ((int)MathF.Round(l.X / 2f), (int)MathF.Round(l.Y / 2f), (int)MathF.Round(l.Z * 5f));
         l = l with { X = key.Item1 * 2f, Y = key.Item2 * 2f, Z = key.Item3 / 5f };
-        int shown = _under.IsUnderground ? _under.Stamp : -1;
+        int shown = _under.IsUnderground ? _under.Stamp : _under.Ghost.Count > 0 ? -2 - _under.Stamp : -1;
         if (!_reach.TryGetValue(key, out var kept))
         {
             if (_reach.Count > 200)
@@ -233,6 +233,7 @@ public sealed partial class WorldRenderer
                     {
                         while (bi < blocks.Count && blocks[bi].Key < level) Block(bi++);
                         if (!_tiles.GroundAt(col, q, r, level) || !_under.Shows((q, r, level))) continue;
+                        if (_under.Ghost.Contains((q, r, level))) continue;   // see-through: what shows behind it keeps its own light
                         var kind = _world.CellKind(q, r, level);
                         // The three sides that face the camera: south-west, south, south-east.
                         for (int f = 0; f < 3; f++)

@@ -111,6 +111,81 @@ public sealed class UndergroundView
             // only the faces that look into the space are drawn, and those are all wanted. A player
             // behind something shows through it as a ghost, as above ground.
         }
+        else if (Sunk(pq, pr, zi, HoleDepth))
+        {
+            // Down a hole dug in the ground, with open sky overhead: the surface stays as it is,
+            // but the ground hiding the dug-out space from the camera goes see-through.
+            var key = (pq, pr, zi, _world.Edits.Version);
+            if (key != _holeKey)
+            {
+                _holeKey = key;
+                FindHole(pq, pr, zi);
+                Stamp++;
+            }
+            foreach (var (q, r, level) in _hole) Add(q, r, level);
+            foreach (var cell in _hole) _shell.Add(cell);
+            SolidBefore = int.MaxValue;   // no black cuts: what stands behind a see-through cell shows as it is
+        }
+    }
+
+    /// <summary>How far below where the ground first stood your feet must be to count as down a hole, in levels.</summary>
+    public const int HoleDepth = 2;
+    /// <summary>How far, in hexes, a hole is followed from where you stand.</summary>
+    public const int HoleRadius = 6;
+
+    /// <summary>Is this open cell dug out of the ground, at least <paramref name="depth"/> levels below where the seed put the surface?</summary>
+    bool Sunk(int q, int r, int level, int depth)
+    {
+        var gen = _world.Gen(q, r);
+        return gen.Ground && level <= gen.Height - depth && !_world.IsSolid(q, r, level);
+    }
+
+    (int, int, int, int) _holeKey = (int.MinValue, 0, 0, 0);
+    /// <summary>The ground that hides the hole the local player is down (see FindHole).</summary>
+    readonly HashSet<(int, int, int)> _hole = new();
+    readonly HashSet<(int, int, int)> _holeSeen = new();
+
+    /// <summary>
+    /// Finds the dug-out space connected to the player (cells at least a level below the old
+    /// surface, out to HoleRadius), and collects the ground that hides any of it from the camera.
+    /// </summary>
+    void FindHole(int pq, int pr, int zi)
+    {
+        _hole.Clear();
+        _holeSeen.Clear();
+        _caveQueue.Clear();
+        void Visit(int q, int r, int level)
+        {
+            if (Hex.Distance(q, r, pq, pr) > HoleRadius || Math.Abs(level - zi) > 4) return;
+            if (!Sunk(q, r, level, 1) || !_holeSeen.Add((q, r, level))) return;
+            _caveQueue.Enqueue((q, r, level));
+        }
+        Visit(pq, pr, zi);
+        while (_caveQueue.Count > 0)
+        {
+            var (q, r, level) = _caveQueue.Dequeue();
+            foreach (var (dq, dr) in Hex.Neighbors) Visit(q + dq, r + dr, level);
+            Visit(q, r, level + 1);
+            Visit(q, r, level - 1);
+            // What covers this cell on screen: toward the camera, the cells a bit over a level
+            // higher per hex, in its own column and the two either side, whose hexes overlap its corners.
+            for (int dc = -1; dc <= 1; dc++)
+            {
+                int cq = q + dc, first = r + (dc < 0 ? 1 : 0);
+                float reach = dc == 0 ? 26f : 20f;
+                for (int k = dc == 0 ? 1 : 0; k < 8; k++)
+                {
+                    int cr = first + k;
+                    float dy = Iso.HexH * (cr - r) + Iso.HalfRow * dc;   // how far down the screen its centre is
+                    if (dy <= 0) continue;
+                    int from = (int)MathF.Floor((dy - reach) / Art.LevelPx) + 1;
+                    int to = (int)MathF.Floor((dy + reach) / Art.LevelPx);
+                    var col = _tiles.Span(cq, cr);
+                    for (int l = Math.Max(col.Lo, level + from); l < col.Hi && l <= level + to; l++)
+                        if (_tiles.GroundAt(col, cq, cr, l)) _hole.Add((cq, cr, l));
+                }
+            }
+        }
     }
 
     /// <summary>Goes up each time the space shown underground is worked out afresh.</summary>

@@ -72,6 +72,18 @@ public sealed class DemoScenes
         void Cell(int q, int r, int level, TileKind fill = TileKind.Sky) => _host.ApplyEdit(fill == TileKind.Sky
             ? new EditOp(EditKind.DigGround, q, r, Level: level)
             : new EditOp(EditKind.FillGround, q, r, Data: (byte)fill, Level: level));
+        if (kind == "trench")
+        {
+            // An open trench two deep with a side branch, sky overhead: a hole, but not underground.
+            int top = World.NaturalHeight(sq, sr);
+            for (int i = -3; i <= 3; i++)
+                for (int down = 1; down <= 2; down++) Cell(sq + i, sr, top - down);
+            for (int i = 1; i <= 2; i++)
+                for (int down = 1; down <= 2; down++) Cell(sq + 1, sr - i, top - down);
+            spawn.Z = top - 2;
+            _host.SetState(HostSim.HostId, spawn);
+            return;
+        }
         const int floor = -5;
         for (int level = -1; level >= floor; level--) Cell(sq, sr, level);
         if (kind == "tunnel")

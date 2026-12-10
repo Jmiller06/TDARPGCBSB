@@ -100,6 +100,7 @@ public sealed partial class WorldRenderer
                     if (fl == 2) fl = 1;
                     if (fm == 2) fm = 1;
                     if (fr == 2) fr = 1;
+                    if (ft == 2) ft = 1;
                 }
                 if (shell && !hot && _under.RoofOnly.Contains((q, r, level))) fl = fm = fr = 0;
                 if ((fl | fm | fr | ft) == 0) continue;
