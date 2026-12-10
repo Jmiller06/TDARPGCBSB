@@ -48,7 +48,7 @@ public static partial class ItemUse
 
     /// <summary>Is the picked cell a torch or a rock the player can reach? Those lift straight off into the inventory.</summary>
     public static bool CanPickUpTorch(IslandWorld world, in PlayerState s, Pick p) =>
-        !p.IsWall && world.Edits.BlockAt(p.Q, p.R, p.Level) is var k && (k.IsTorch() || k == BlockKind.Rock) && InReach(world, s, p);
+        !p.IsWall && Picked(world, p) is var k && (k.IsTorch() || k == BlockKind.Rock) && InReach(world, s, p);
 
     /// <summary>Host: takes the picked torch off its spot, straight into the player's inventory.</summary>
     public static UseResult PickUpTorch(IslandWorld world, in PlayerState s, Inventory inv, Pick p, List<EditOp> edits)

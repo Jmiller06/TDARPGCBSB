@@ -258,7 +258,7 @@ public sealed partial class WorldRenderer
     void DrawOutline(SpriteBatch sb, Pick p, Color color)
     {
         var c = Iso.HexCenter(p.Q, p.R) - new Vector2(0, (p.Level + 1) * Art.LevelPx);
-        var kind = _world.Edits.BlockAt(p.Q, p.R, p.Level);
+        var kind = ItemUse.Picked(_world, p);
         if (kind.LiesLoose())
         {
             var (sprite, mask, at) = LoosePose(Iso.HexCenter(p.Q, p.R), p.Level, kind);

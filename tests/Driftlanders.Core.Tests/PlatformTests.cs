@@ -143,6 +143,39 @@ public class PlatformTests
     }
 
     [Fact]
+    public void APlatformWithATorchInItsCellCanStillBePointedAt()
+    {
+        var (world, s, inv, q, r, top) = Start();
+        inv.Add(ItemId.OakPlatform, 2);
+        var edits = new List<EditOp>();
+        int aq = q + 2, ar = r, atop = world.ColumnTop(aq, ar);
+        Put(world, aq, ar, atop + 1, BlockKind.OakPlatform);
+        Put(world, aq, ar, atop + 1, BlockKind.Torch);
+
+        // The torch's own pick is the torch; the platform's middle and outer pieces are the platform.
+        var torch = new Pick(aq, ar, atop + 1);
+        var middle = new Pick(aq, ar, atop + 1, Pick.Floor);
+        var piece = new Pick(aq, ar, atop + 1, 0);
+        Assert.Equal(BlockKind.Torch, ItemUse.Picked(world, torch));
+        Assert.Equal(BlockKind.OakPlatform, ItemUse.Picked(world, middle));
+        Assert.Equal(BlockKind.OakPlatform, ItemUse.Picked(world, piece));
+        Assert.True(ItemUse.CanPickUpTorch(world, s, torch));
+        Assert.False(ItemUse.CanPickUpTorch(world, s, middle));
+        Assert.True(ItemUse.InReach(world, s, middle));
+
+        // Carrying on from an outer piece stays at the platform's height.
+        var (dq, dr) = Hex.Neighbors[0];
+        Assert.Equal((aq + dq, ar + dr, atop + 1), ItemUse.PlatformCell(world, piece));
+
+        // The axe on the middle takes the platform from under the torch, which then has nothing to stand on.
+        inv.Add(ItemId.SimpleAxe, 1);
+        Assert.Equal(UseOutcome.TookBlock, ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, middle, 0, 1, new[] { s }, edits).Outcome);
+        Assert.False(world.Edits.FloorAt(aq, ar, atop + 1));
+        Assert.Equal(BlockKind.Torch, world.Edits.BlockAt(aq, ar, atop + 1));
+        Assert.False(ItemUse.TorchHeld(world, aq, ar, atop + 1, BlockKind.Torch));
+    }
+
+    [Fact]
     public void YouCanBuildOnAPlatformAndPutOneRoundABlock()
     {
         var (world, s, inv, q, r, top) = Start();

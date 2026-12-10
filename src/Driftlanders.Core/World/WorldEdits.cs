@@ -16,7 +16,7 @@ public enum EditKind : byte
     ChopHit = 4,
     /// <summary>A block was placed in hex (Q, R) at Level. Data is the BlockKind.</summary>
     PlaceBlock = 5,
-    /// <summary>The block in hex (Q, R) at Level was taken.</summary>
+    /// <summary>The block in hex (Q, R) at Level was taken. Data, if not 0, is the BlockKind taken where the cell holds two (a platform from under a torch).</summary>
     RemoveBlock = 6,
     /// <summary>The cell of ground in hex (Q, R) at Level was dug out.</summary>
     DigGround = 7,
@@ -232,7 +232,9 @@ public sealed class WorldEdits
             case EditKind.RemoveBlock:
             {
                 // What stands in the cell goes first; the platform under it only once the cell is otherwise empty.
-                int i = _blocks.TryGetValue(key, out var col) ? col.FindLastIndex(e => e.Key == op.Level) : -1;
+                // Data names a kind when it is the platform that is taken from under what stands on it.
+                int i = _blocks.TryGetValue(key, out var col) ? col.FindLastIndex(e => e.Key == op.Level && (op.Data == 0 || (byte)e.Value == op.Data)) : -1;
+                if (i < 0 && op.Data != 0) return;
                 if (i < 0)
                 {
                     // Not a placed block: the rock or node the seed left here, then. It's gone for good.

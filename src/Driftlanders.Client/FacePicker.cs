@@ -113,7 +113,7 @@ public sealed class FacePicker
                     float py = p.Y - (c.Y - level * L);
                     if (MathF.Abs(dx) > Iso.HexW / 2f || MathF.Abs(py) > MathF.Min(Iso.HexH / 2f, Iso.HexW / 2f - MathF.Abs(dx))) continue;
                     bool middle = MathF.Abs(dx) <= Art.LogW / 2f && MathF.Abs(py) <= MathF.Min(Art.LogH / 2f, Art.LogW / 2f - MathF.Abs(dx));
-                    Consider(middle ? new Pick(q, r, level) : new Pick(q, r, level, SideToward(dx, py)), (h, q, level, middle ? 4 : 3));
+                    Consider(middle ? new Pick(q, r, level, Pick.Floor) : new Pick(q, r, level, SideToward(dx, py)), (h, q, level, middle ? 4 : 3));
                     continue;
                 }
                 if (_under.LensHides(new Vector2(c.X, c.Y - (level + 0.5f) * L), h, level + 1)) continue;   // left out by the indoor lens: point at what is behind it

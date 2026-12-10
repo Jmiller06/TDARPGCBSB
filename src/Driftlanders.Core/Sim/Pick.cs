@@ -18,6 +18,13 @@ public readonly record struct Pick(int Q, int R, int Level, sbyte Side = -1)
     public bool IsTop => Side < 0;
 
     /// <summary>
+    /// As a side: the platform across the bottom of the cell, and not the torch, rock or
+    /// block that shares the cell with it. It still counts as a top.
+    /// </summary>
+    public const sbyte Floor = -2;
+    public bool IsFloor => Side == Floor;
+
+    /// <summary>
     /// Sides from WallSide up name a wall section instead of a cell's face: the
     /// one from hex (Q, R) toward neighbour Side - WallSide (0 to 2) at Level.
     /// </summary>

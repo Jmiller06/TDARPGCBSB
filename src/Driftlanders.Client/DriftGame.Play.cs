@@ -81,7 +81,7 @@ public sealed partial class DriftGame
         // Right click with torches in hand takes the torch under the mouse back.
         // A rock comes up with a right click whatever you hold.
         if (input.RightPressed && _placeTarget is { } torch && session.World is { } tw && session.MyState is { } ts
-            && (item == ItemId.Torch || tw.Edits.BlockAt(torch.Q, torch.R, torch.Level) == BlockKind.Rock)
+            && (item == ItemId.Torch || ItemUse.Picked(tw, torch) == BlockKind.Rock)
             && ItemUse.CanPickUpTorch(tw, ts, torch))
             session.TakeAt(torch);
 

@@ -191,7 +191,7 @@ public readonly record struct UseAtMsg(ItemId Item, Pick Pick)
         var item = (ItemId)r.ReadByte();
         int q = r.ReadInt32(), rr = r.ReadInt32(), level = r.ReadInt32();
         sbyte side = r.ReadSByte();
-        if (side < -1 || side >= Pick.WallSide + 3) return null;   // not a side of anything
+        if (side < Pick.Floor || side >= Pick.WallSide + 3) return null;   // not a side of anything
         return new UseAtMsg(item, new Pick(q, rr, level, side));
     });
 }

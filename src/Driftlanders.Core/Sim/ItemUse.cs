@@ -54,6 +54,21 @@ public static partial class ItemUse
         return Hex.Distance(pq, pr, p.Q, p.R) <= SimConfig.PlaceRange && MathF.Abs(p.Level + 1 - s.Z) <= SimConfig.PlaceRange;
     }
 
+    /// <summary>
+    /// What a pick points at in its cell: the block, torch or rock there, or the platform
+    /// under it when the pick names the floor (<see cref="Pick.IsFloor"/>).
+    /// </summary>
+    public static BlockKind Picked(IslandWorld world, Pick p) =>
+        p.IsWall ? BlockKind.None : PicksFloor(world, p) ? BlockKind.OakPlatform : world.Edits.BlockAt(p.Q, p.R, p.Level);
+
+    /// <summary>
+    /// Does the pick name the platform of its cell and not what shares the cell with it? Its
+    /// middle says so itself; one of its six outer pieces does unless a log or beam stands there,
+    /// whose sides those picks then are.
+    /// </summary>
+    public static bool PicksFloor(IslandWorld world, Pick p) =>
+        !p.IsWall && world.Edits.FloorAt(p.Q, p.R, p.Level) && (p.IsFloor || !p.IsTop && !world.Edits.BlockAt(p.Q, p.R, p.Level).IsSolid());
+
     /// <summary>Is the picked cell the ground surface itself (not a block, not deeper ground)?</summary>
     static bool IsGroundTop(IslandWorld world, Pick p) =>
         !p.IsWall && p.Level == world.NaturalHeight(p.Q, p.R) - 1 && world.Edits.BlockAt(p.Q, p.R, p.Level) == BlockKind.None;
@@ -82,11 +97,11 @@ public static partial class ItemUse
             return CanFillAt(world, s, q, r, level, players);
         }
         // Any tool knocks a torch or a rock off, and breaks an ore node.
-        if (ItemCatalog.ToolOf(item) != ToolKind.None && !p.IsWall && world.Edits.BlockAt(p.Q, p.R, p.Level).IsLoose()) return true;
+        if (ItemCatalog.ToolOf(item) != ToolKind.None && !p.IsWall && Picked(world, p).IsLoose()) return true;
         switch (ItemCatalog.ToolOf(item))
         {
             case ToolKind.Axe:
-                return p.IsWall || world.Edits.BlockAt(p.Q, p.R, p.Level) != BlockKind.None || (IsGroundTop(world, p) && world.TreeAt(p.Q, p.R) != null);
+                return p.IsWall || Picked(world, p) != BlockKind.None || (IsGroundTop(world, p) && world.TreeAt(p.Q, p.R) != null);
             case ToolKind.Shovel or ToolKind.Pickaxe:
                 return DigCell(world, item, s, p) is { } cell && CanDig(world, item, cell.Q, cell.R, cell.Level);
         }
@@ -113,13 +128,13 @@ public static partial class ItemUse
             var (q, r, level) = p.PlaceCell;
             return Fill(world, item, s, inv, q, r, level, players, edits);
         }
-        if (ItemCatalog.ToolOf(item) != ToolKind.None && !diggingOut && !p.IsWall && world.Edits.BlockAt(p.Q, p.R, p.Level).IsLoose())
+        if (ItemCatalog.ToolOf(item) != ToolKind.None && !diggingOut && !p.IsWall && Picked(world, p).IsLoose())
             return TakeBlock(world, p.Q, p.R, p.Level, inv, edits, peer);
         switch (ItemCatalog.ToolOf(item))
         {
             case ToolKind.Axe:
                 if (p.IsWall) return TakeWall(world, p, edits);
-                if (world.Edits.BlockAt(p.Q, p.R, p.Level) != BlockKind.None) return TakeBlock(world, p.Q, p.R, p.Level, inv, edits, peer);
+                if (Picked(world, p) != BlockKind.None) return TakeBlock(world, p.Q, p.R, p.Level, inv, edits, peer, floor: PicksFloor(world, p));
                 if (IsGroundTop(world, p) && world.TreeAt(p.Q, p.R) is { } tree) return Fell(world, tree, inv, peer, edits);
                 return default;
             case ToolKind.Shovel or ToolKind.Pickaxe:
