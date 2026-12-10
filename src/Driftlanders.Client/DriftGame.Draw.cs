@@ -142,18 +142,23 @@ public sealed partial class DriftGame
         var core = new Color(255, 230, 180) * (darkness * 0.5f);
         foreach (var l in _renderer.Lights)
         {
-            float r = 78f * _zoom * (1f + 0.03f * MathF.Sin((float)time * 9f + l.X));  // a little flicker
+            // A slow, slight shimmer, paced by the light itself: where it is on screen must not come
+            // into it, or every light flickers as the camera moves. Drawn at exact positions and
+            // sizes, not whole pixels, so the pools glide instead of jumping a pixel at a time.
+            float r = 78f * _zoom * (1f + 0.015f * MathF.Sin((float)time * 3f + l.Z));
+            var at = new Vector2(l.X, l.Y + r * 0.1f);   // the pool sits a little below the flame
+            var mid = new Vector2(_art.Light.Width / 2f, _art.Light.Height / 2f);
             // Squashed 2:1 so the pool of light lies flat on the ground.
-            _sb.Draw(_art.Light, new Rectangle((int)(l.X - r * 1.2f), (int)(l.Y - r * 0.5f), (int)(r * 2.4f), (int)(r * 1.2f)), warm);
+            _sb.Draw(_art.Light, at, null, warm, 0f, mid, new Vector2(r * 2.4f / _art.Light.Width, r * 1.2f / _art.Light.Height), SpriteEffects.None, 0f);
             float c = r * 0.4f;
-            _sb.Draw(_art.Light, new Rectangle((int)(l.X - c), (int)(l.Y - c), (int)(c * 2), (int)(c * 2)), core);
+            _sb.Draw(_art.Light, new Vector2(l.X, l.Y), null, core, 0f, mid, new Vector2(c * 2f / _art.Light.Width, c * 2f / _art.Light.Height), SpriteEffects.None, 0f);
         }
         // Incendium showing in the rock glows on its own: a small orange pool, no flicker.
         var ember = new Color(255, 150, 60) * (darkness * 0.8f);
         foreach (var g in _renderer.Glows)
         {
             float r = 20f * _zoom;
-            _sb.Draw(_art.Light, new Rectangle((int)(g.X - r), (int)(g.Y - r), (int)(r * 2), (int)(r * 2)), ember);
+            _sb.Draw(_art.Light, g, null, ember, 0f, new Vector2(_art.Light.Width / 2f, _art.Light.Height / 2f), r * 2f / _art.Light.Width, SpriteEffects.None, 0f);
         }
         _sb.End();
 

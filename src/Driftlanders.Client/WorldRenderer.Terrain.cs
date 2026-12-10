@@ -197,7 +197,7 @@ public sealed partial class WorldRenderer
         {
             var (foot, lean) = TorchPose(c, level, kind);
             sb.Draw(_art.TorchSprite, foot, null, color, lean, TorchOrigin, 1f, SpriteEffects.None, 0);
-            if (def!.Light == BlockLight.Lamp && color.A > 200) _lights.Add(WorldToView(foot + TorchTip(lean) * 0.8f));
+            if (def!.Light == BlockLight.Lamp && color.A > 200) _lights.Add(new Vector3(WorldToView(foot + TorchTip(lean) * 0.8f), foot.X * 0.37f + foot.Y * 0.11f));
             return;
         }
         // Solid blocks are all the same half-width hex block with their own sides and top.

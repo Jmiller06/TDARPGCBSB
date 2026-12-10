@@ -29,6 +29,7 @@ public sealed partial class WorldRenderer
 {
     public const int ViewW = 640, ViewH = 360;
     const int FaceMargin = 8;      // extra half rows above the view, for cliff faces hanging into it
+    const int LightMargin = 4;     // extra columns to each side at night, for torches whose light reaches into the view
     const int TallMargin = 12;     // extra half rows below the view, for trees reaching up into it
 
     readonly IslandWorld _world;
@@ -78,7 +79,7 @@ public sealed partial class WorldRenderer
     const float HotAlpha = 0.5f;
     /// <summary>Which block the ghost preview shows.</summary>
     public BlockKind GhostKind = BlockKind.OakLog;
-    readonly List<Vector2> _lights = new();
+    readonly List<Vector3> _lights = new();
     readonly List<Vector2> _glows = new();
     /// <summary>Cells of ground just hit with a tool, and until when they jolt (in <see cref="Now"/> seconds).</summary>
     public IReadOnlyDictionary<(int, int, int), double>? GroundHitUntil;
@@ -127,8 +128,8 @@ public sealed partial class WorldRenderer
     }
 
     public TerrainCache Tiles => _tiles;
-    /// <summary>Lantern positions from the last Draw, in view pixels.</summary>
-    public IReadOnlyList<Vector2> Lights => _lights;
+    /// <summary>Lantern and torch positions from the last Draw, in view pixels. Z is a number of the light's own that stays the same wherever the camera is (it sets the pace of its shimmer).</summary>
+    public IReadOnlyList<Vector3> Lights => _lights;
     /// <summary>Small glows from the last Draw (Incendium showing in the rock), in view pixels.</summary>
     public IReadOnlyList<Vector2> Glows => _glows;
 
@@ -191,6 +192,9 @@ public sealed partial class WorldRenderer
         int dMin = (int)MathF.Floor(top / Iso.HalfRow) - 2 - FaceMargin;
         int dMax = (int)MathF.Ceiling(bottom / Iso.HalfRow) + 2 + TallMargin;
         int qMin = (int)MathF.Floor((left - Iso.HexW) / Iso.ColW), qMax = (int)MathF.Ceiling((right + Iso.HexW) / Iso.ColW);
+        // In the dark a torch just off the side of the view still lights ground inside it, so the
+        // columns out to a light's reach are drawn too: otherwise its pool would pop out at the edge.
+        if (darkness > 0.05f) { qMin -= LightMargin; qMax += LightMargin; }
 
         _under.Build(players, Viewer);
         _actors.Clear();
