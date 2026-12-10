@@ -93,6 +93,7 @@ public sealed class UndergroundView
         int zi = floor == IslandWorld.NoGround ? (int)MathF.Floor(v.Z) : floor;
         FindDeck(pq, pr, zi);
         _lens = _deck.Count > 0 ? (Iso.ToScreen(v.X, v.Y) - new Vector2(0, v.Z * Art.LevelPx + LensLift), Iso.Depth(v.X, v.Y), v.Z) : null;
+        FindLensed(v.X, v.Y, v.Z, pq, pr);
 
         // Underground means under a roof, or down a pit: walled in two levels high on at least five sides.
         int walls = 0;
@@ -150,6 +151,113 @@ public sealed class UndergroundView
     {
         if (_lens is not { } lens) return false;
         return depth > lens.Depth + 0.01f && top > lens.Z + 0.01f && Vector2.DistanceSquared(point, lens.Centre) <= LensRadius * LensRadius;
+    }
+
+    bool LensAt(int q, int r, int level)
+    {
+        var c = Iso.HexCenter(q, r);
+        return LensHides(new Vector2(c.X, c.Y - (level + 0.5f) * Art.LevelPx), Iso.HalfRowOf(q, r), level + 1);
+    }
+
+    /// <summary>
+    /// Is a torch in this cell left out by the indoor lens? Either the torch itself is in front
+    /// of the player inside the circle, or it hangs on a block that the lens has left out.
+    /// </summary>
+    public bool LensHidesTorch(int q, int r, int level, BlockKind kind)
+    {
+        if (_lens == null) return false;
+        if (LensAt(q, r, level)) return true;
+        int mount = kind.TorchMount();
+        return mount >= 0 && _lensBlocks.Contains((q + Hex.Neighbors[mount].Dq, r + Hex.Neighbors[mount].Dr, level));
+    }
+
+    /// <summary>Is the beam or log in this cell left out indoors: in the lens, or joined on its level to something that is?</summary>
+    public bool LensHidesBlock(int q, int r, int level) => _lensBlocks.Contains((q, r, level));
+
+    /// <summary>Is the wall section from (q, r) toward neighbour dir at this level left out indoors, likewise?</summary>
+    public bool LensHidesWall(int q, int r, int dir, int level)
+    {
+        var (hq, hr, hd) = WorldEdits.WallHome(q, r, dir);
+        return _lensWalls.Contains((hq, hr, hd, level));
+    }
+
+    readonly HashSet<(int, int, int)> _lensBlocks = new();
+    readonly HashSet<(int, int, int, int)> _lensWalls = new();
+    (int, int, int, int) _lensKey = (int.MinValue, 0, 0, 0);
+
+    readonly Queue<(int Q, int R, int Dir, int Level)> _lensQueue = new();
+
+    /// <summary>
+    /// What the indoor lens leaves out: every beam, log and wall section in front of the player
+    /// inside the circle, and with each of those the rest of the flat face it is part of. For a
+    /// wall that is the straight run it belongs to, end to end and storey on storey, with the
+    /// posts it meets; for a post, the blocks stacked with it and any straight row of blocks it
+    /// stands in. Walls that turn a corner away are another face and stay.
+    /// </summary>
+    void FindLensed(float x, float y, float z, int pq, int pr)
+    {
+        if (_lens == null) { _lensBlocks.Clear(); _lensWalls.Clear(); _lensKey = (int.MinValue, 0, 0, 0); return; }
+        var key = ((int)MathF.Round(x / 2f), (int)MathF.Round(y / 2f), (int)MathF.Round(z * 5f), _world.Edits.Version);
+        if (key == _lensKey) return;
+        _lensKey = key;
+        _lensBlocks.Clear(); _lensWalls.Clear(); _lensQueue.Clear();
+        bool Above(int level) => level + 1 > z + 0.01f;   // nothing at or under the feet is ever left out
+        bool Solid(int q, int r, int level) => Above(level) && _world.Edits.BlockAt(q, r, level).IsSolid();
+        // A block and those stacked straight on and under it.
+        void Post(int q, int r, int level)
+        {
+            if (!Solid(q, r, level)) return;
+            for (int l = level; Solid(q, r, l) && _lensBlocks.Add((q, r, l)); l++) { }
+            for (int l = level - 1; Solid(q, r, l) && _lensBlocks.Add((q, r, l)); l--) { }
+        }
+        void Wall(int q, int r, int dir, int level)
+        {
+            if (Above(level) && _lensBlocks.Count + _lensWalls.Count < 4000 && _world.Edits.HasWall(q, r, dir, level) && _lensWalls.Add((q, r, dir, level)))
+                _lensQueue.Enqueue((q, r, dir, level));
+        }
+
+        // Those the circle itself covers.
+        const int n = 5;
+        for (int r = pr - n; r <= pr + n; r++)
+            for (int q = pq - n; q <= pq + n; q++)
+            {
+                foreach (var (level, kind) in _world.Edits.BlocksIn(q, r))
+                {
+                    if (!kind.IsSolid() || !LensAt(q, r, level) || _lensBlocks.Contains((q, r, level))) continue;
+                    Post(q, r, level);
+                    // A straight row of blocks, side by side, is a wall too: all of it, each with its stack.
+                    for (int dir = 0; dir < 6; dir++)
+                    {
+                        var (dq, dr) = Hex.Neighbors[dir];
+                        for (int k = 1; k < 200 && Solid(q + dq * k, r + dr * k, level); k++) Post(q + dq * k, r + dr * k, level);
+                    }
+                }
+                foreach (var (dir, level) in _world.Edits.WallsFrom(q, r))
+                {
+                    var (dq, dr) = Hex.Neighbors[dir];
+                    var (ax, ay) = Hex.Center(q, r);
+                    var (bx, by) = Hex.Center(q + dq, r + dr);
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float t = (i + 0.5f) / 4f, mx = ax + (bx - ax) * t, my = ay + (by - ay) * t;
+                        if (!LensHides(Iso.ToScreen(mx, my) - new Vector2(0, (level + 0.5f) * Art.LevelPx), Iso.Depth(mx, my), level + 1)) continue;
+                        Wall(q, r, dir, level);
+                        break;
+                    }
+                }
+            }
+        // The rest of each wall's run: on along its line both ways, and the storeys over and under it.
+        while (_lensQueue.Count > 0)
+        {
+            var (q, r, dir, level) = _lensQueue.Dequeue();
+            var (dq, dr) = Hex.Neighbors[dir];
+            Wall(q + dq, r + dr, dir, level);
+            Wall(q - dq, r - dr, dir, level);
+            Wall(q, r, dir, level + 1);
+            Wall(q, r, dir, level - 1);
+            Post(q, r, level);
+            Post(q + dq, r + dr, level);
+        }
     }
 
     (int, int, int, int) _deckKey = (int.MinValue, 0, 0, 0);

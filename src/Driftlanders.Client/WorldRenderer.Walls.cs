@@ -20,6 +20,7 @@ public sealed partial class WorldRenderer
     {
         var (dq, dr) = Hex.Neighbors[dir];
         if (!_under.Shows((q, r, level)) && !_under.Shows((q + dq, r + dr, level))) return;   // underground, walls up on the surface are not drawn
+        if (_under.LensHidesWall(q, r, dir, level)) return;   // indoors: in the lens in front of you, or joined to a wall or beam that is
         bool blockA = _world.Edits.BlockAt(q, r, level).IsSolid(), blockB = _world.Edits.BlockAt(q + dq, r + dr, level).IsSolid();
         var foot = Iso.HexCenter(q, r) - new Vector2(0, level * Art.LevelPx);
         // A wall coming up from the south stands in front of the block it meets; nothing is cut.
@@ -31,13 +32,6 @@ public sealed partial class WorldRenderer
         for (int i = 0; i < 4; i++)
         {
             if ((i == 0 && blockA) || (i == 3 && blockB)) continue;
-            // Indoors, the stretches of wall in front of you inside the lens are left out.
-            {
-                var (ax, ay) = Hex.Center(q, r);
-                var (bx, by) = Hex.Center(q + dq, r + dr);
-                float t = (i + 0.5f) / 4f, mx = ax + (bx - ax) * t, my = ay + (by - ay) * t;
-                if (_under.LensHides(Iso.ToScreen(mx, my) - new Vector2(0, (level + 0.5f) * Art.LevelPx), Iso.Depth(mx, my), level + 1)) continue;
-            }
             // A wall leaving a block by one of its rear sides (north-east or north) is behind that block:
             // its nearest quarter is drawn with the tile, just before the block itself.
             if (i == 1 && blockA && dir != 0) { _rearWalls.Add((q, r, level, new WallPiece(foot, dir, i, color, clip, covered))); continue; }

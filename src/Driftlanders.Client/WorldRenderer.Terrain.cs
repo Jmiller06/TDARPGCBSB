@@ -52,7 +52,7 @@ public sealed partial class WorldRenderer
                 return;
             }
             // Indoors, beams and logs in front of you inside the lens are left out.
-            if (blocks[i].Value.IsSolid() && _under.LensHides(new Vector2(c.X, c.Y - (level + 0.5f) * Art.LevelPx), Iso.HalfRowOf(q, r), level + 1)) return;
+            if (blocks[i].Value.IsSolid() && _under.LensHidesBlock(q, r, level)) return;
             var tint = Tint(level + 1);
             var area = new Rectangle((int)c.X - Art.LogW / 2, (int)(c.Y - (level + 1) * Art.LevelPx - Art.LogH / 2), Art.LogW, Art.LevelPx + Art.LogH);
             bool faded = Hides(area, level + 1, Iso.HalfRowOf(q, r));
@@ -224,6 +224,8 @@ public sealed partial class WorldRenderer
             int cut = 0;
             if (_world.Edits.FloorAt(tq, tr, level + 1) && !_under.DeckHidden((tq, tr, level + 1)))
                 cut = Math.Clamp((int)MathF.Ceiling(c.Y - (level + 1) * Art.LevelPx - Iso.HexH / 2 - (foot.Y + TorchTip(lean).Y)) + 2, 0, _art.TorchSprite.Height - 1);
+            // Left out by the indoor lens: not drawn, but it still gives its light.
+            if (color.A <= 200 || !_under.LensHidesTorch(tq, tr, level, kind))   // a see-through preview of one being placed still shows
             sb.Draw(_art.TorchSprite, foot, new Rectangle(0, cut, _art.TorchSprite.Width, _art.TorchSprite.Height - cut), color, lean, TorchOrigin - new Vector2(0, cut), 1f, SpriteEffects.None, 0);
             if (def!.Light == BlockLight.Lamp && color.A > 200) 
             {

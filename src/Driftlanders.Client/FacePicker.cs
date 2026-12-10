@@ -98,6 +98,7 @@ public sealed class FacePicker
                 }
                 if (blockKind.IsTorch())
                 {
+                    if (_under.LensHidesTorch(q, r, level, blockKind)) continue;   // left out by the indoor lens
                     // A torch is picked by its own small shape, foot to flame.
                     var (foot, lean) = TorchLayout.Pose(_world, c, level, blockKind, (q, r));
                     var tip = foot + TorchLayout.Tip(lean);
@@ -116,7 +117,7 @@ public sealed class FacePicker
                     Consider(middle ? new Pick(q, r, level, Pick.Floor) : new Pick(q, r, level, SideToward(dx, py)), (h, q, level, middle ? 4 : 3));
                     continue;
                 }
-                if (_under.LensHides(new Vector2(c.X, c.Y - (level + 0.5f) * L), h, level + 1)) continue;   // left out by the indoor lens: point at what is behind it
+                if (_under.LensHidesBlock(q, r, level)) continue;   // left out by the indoor lens: point at what is behind it
                 float cy = c.Y - (level + 1) * L;   // centre of the log's top
                 float dy = p.Y - cy;
                 float hw = Art.LogW / 2f;
@@ -136,6 +137,7 @@ public sealed class FacePicker
             if (!pickWalls) continue;
             foreach (var (dir, level) in _world.Edits.WallsFrom(q, r))
             {
+                if (_under.LensHidesWall(q, r, dir, level)) continue;   // left out indoors
                 // A wall's face: one level tall over the line from this hex's centre to the neighbour's.
                 float footY = c.Y - level * L;
                 if (dir == 2)

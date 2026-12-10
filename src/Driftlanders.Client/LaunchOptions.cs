@@ -75,6 +75,8 @@ public sealed class LaunchOptions
     public bool DemoUnderDeck;
     /// <summary>Test aid, --demo-platforms=roof: a torch-lit room of posts with a platform roof.</summary>
     public bool DemoRoof;
+    /// <summary>Test aid: with --demo-platforms=room, start inside a walled, roofed room (for the indoor lens).</summary>
+    public bool DemoRoom;
     /// <summary>Test aid: start with torches standing and hung on every side of a log by the spawn point.</summary>
     public bool DemoTorches;
     /// <summary>When hosting, don't ask the router to open the port (UPnP).</summary>
@@ -163,7 +165,7 @@ public sealed class LaunchOptions
                 case "sporks": int.TryParse(val, out o.StartSporks); break;
                 case "demo-ledge": if (!int.TryParse(val, out o.DemoLedge)) o.DemoLedge = 1; break;
                 case "demo-walls": o.DemoWalls = true; break;
-                case "demo-platforms": o.DemoPlatforms = true; o.DemoUnderDeck = val == "under"; o.DemoRoof = val == "roof"; break;
+                case "demo-platforms": o.DemoPlatforms = true; o.DemoUnderDeck = val == "under"; o.DemoRoof = val == "roof"; o.DemoRoom = val == "room"; break;
                 case "demo-torches": o.DemoTorches = true; break;
                 case "no-upnp": o.NoUpnp = true; break;
                 case "demo-coast": if (!int.TryParse(val, out o.DemoCoast)) o.DemoCoast = 1; break;
