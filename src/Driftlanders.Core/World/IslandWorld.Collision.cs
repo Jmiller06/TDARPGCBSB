@@ -94,6 +94,9 @@ public sealed partial class IslandWorld
     {
         var (q, r) = Hex.FromPixel(px, py);
         int best = GroundFloor(q, r, z + stepUp + 0.001f);
+        // A platform is a floor across its whole hex, at the bottom of its cell.
+        foreach (var (level, kind) in Edits.BlocksIn(q, r))
+            if (kind.IsPlatform() && level <= z + stepUp + 0.001f && level > best) best = level;
         for (int i = -1; i < 6; i++)
         {
             int bq = q, br = r;
@@ -117,6 +120,9 @@ public sealed partial class IslandWorld
     {
         var (q, r) = Hex.FromPixel(px, py);
         if (GroundBetween(q, r, z + stepUp, z + height)) return true;
+        // A platform anywhere between a step above the feet and the top of the head is in the way.
+        foreach (var (level, kind) in Edits.BlocksIn(q, r))
+            if (kind.IsPlatform() && level > z + stepUp + 0.001f && level < z + height - 0.001f) return true;
         for (int i = -1; i < 6; i++)
         {
             int bq = q, br = r;
@@ -133,7 +139,7 @@ public sealed partial class IslandWorld
     public bool SolidOverAtPixel(float px, float py, int level, float radius)
     {
         var (q, r) = Hex.FromPixel(px, py);
-        if (GroundAt(q, r, level)) return true;
+        if (GroundAt(q, r, level) || Edits.BlockAt(q, r, level).IsPlatform()) return true;
         for (int i = -1; i < 6; i++)
         {
             int bq = q, br = r;

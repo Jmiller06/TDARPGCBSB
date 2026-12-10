@@ -151,7 +151,7 @@ dotnet run --no-build -- --join=127.0.0.1
 
 After `--`: `--solo` (single player), `--host`, `--join=IP`, `--port=7777`,
 `--seed=N`, `--time=0.5` (0 midnight, 0.5 noon), `--zoom=0.5`, `--bot` or
-`--bot=edge`, `--bot=chop` (chops trees and plants acorns), `--bot=build` (also stacks logs and builds a beam off one), `--logs=N` (start with N logs), `--mouse=x,y;x,y --click-every=0.4` (scripted clicks at view points), `--inventory`
+`--bot=edge`, `--bot=chop` (chops trees and plants acorns), `--bot=build` (also stacks logs and builds a beam off one), `--logs=N` (start with N logs), `--mouse=x,y;x,y --click-every=0.4` (scripted clicks at view points), `--inventory`, `--demo-platforms` (Oak Platforms on the ground, on a post and beside a beam)
 (start with it open), `--log`, `--quit-after=SECONDS`, `--screenshot=PATH`, plus
 `--windowed=1600x900`. Example: `dotnet run -- --host --seed=42 --time=0.9`.
 

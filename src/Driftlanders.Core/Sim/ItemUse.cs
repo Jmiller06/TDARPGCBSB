@@ -69,6 +69,8 @@ public static partial class ItemUse
         if (!diggingOut && !InReach(world, s, p)) return false;
         if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsLoose())
             return TorchSpot(world, p, ItemCatalog.Get(item).Places) is { } spot && CanPlaceTorch(world, s, spot.Q, spot.R, spot.Level);
+        if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsPlatform())
+            return PlatformCell(world, p) is { } at && CanPlacePlatformAt(world, s, at.Q, at.R, at.Level, players);
         if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places != BlockKind.None)
         {
             var (q, r, level) = p.PlaceCell;
@@ -99,6 +101,8 @@ public static partial class ItemUse
         bool diggingOut = ItemCatalog.ToolOf(item) is ToolKind.Shovel or ToolKind.Pickaxe && GravelFall.BuriedCell(world, s) != null;
         if (!diggingOut && !InReach(world, s, p)) return default;
         if (ItemCatalog.Get(item).Places.IsLoose()) return PlaceTorch(world, item, s, inv, p, edits);
+        if (ItemCatalog.Get(item).Places.IsPlatform())
+            return PlatformCell(world, p) is { } at ? Place(world, item, s, inv, at.Q, at.R, at.Level, players, edits) : default;
         if (ItemCatalog.Get(item).Places != BlockKind.None)
         {
             var (q, r, level) = p.PlaceCell;

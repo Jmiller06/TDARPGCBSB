@@ -69,6 +69,8 @@ public sealed class LaunchOptions
     public int DemoLedge;
     /// <summary>Test aid: start with a few beams, logs and walls standing by the spawn point.</summary>
     public bool DemoWalls;
+    /// <summary>Test aid: Oak Platforms near the start (flooring, a raised deck, a step) and some in the pack.</summary>
+    public bool DemoPlatforms;
     /// <summary>Test aid: start with torches standing and hung on every side of a log by the spawn point.</summary>
     public bool DemoTorches;
     /// <summary>When hosting, don't ask the router to open the port (UPnP).</summary>
@@ -157,6 +159,7 @@ public sealed class LaunchOptions
                 case "sporks": int.TryParse(val, out o.StartSporks); break;
                 case "demo-ledge": if (!int.TryParse(val, out o.DemoLedge)) o.DemoLedge = 1; break;
                 case "demo-walls": o.DemoWalls = true; break;
+                case "demo-platforms": o.DemoPlatforms = true; break;
                 case "demo-torches": o.DemoTorches = true; break;
                 case "no-upnp": o.NoUpnp = true; break;
                 case "demo-coast": if (!int.TryParse(val, out o.DemoCoast)) o.DemoCoast = 1; break;

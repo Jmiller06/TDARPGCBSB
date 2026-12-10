@@ -45,7 +45,10 @@ public class BlockCatalogTests
         // Added since (appended, never renumbered): 0.2.1 Raw Spam, the Swing effect.
         Assert.Equal(21, (int)ItemId.RawSpam);
         Assert.Equal(12, (int)EditKind.Swing);
-        Assert.Equal(Enumerable.Range(0, 22).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
+        // 0.2.1 Oak Platform.
+        Assert.Equal(22, (int)ItemId.OakPlatform);
+        Assert.Equal(12, (int)BlockKind.OakPlatform);
+        Assert.Equal(Enumerable.Range(0, 23).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
     }
 
     [Fact]
@@ -55,6 +58,9 @@ public class BlockCatalogTests
         Assert.False(BlockKind.Torch.IsSolid() || BlockKind.Rock.IsSolid() || BlockKind.IncendiumNode.IsSolid() || BlockKind.None.IsSolid());
         Assert.True(BlockKind.Torch.IsLoose() && BlockKind.TorchSide3.IsLoose() && BlockKind.Rock.IsLoose() && BlockKind.IncendiumNode.IsLoose());
         Assert.False(BlockKind.OakLog.IsLoose() || BlockKind.None.IsLoose());
+        // A platform is neither a solid block nor a loose thing that falls off when its support goes.
+        Assert.True(BlockKind.OakPlatform.IsPlatform());
+        Assert.False(BlockKind.OakPlatform.IsSolid() || BlockKind.OakPlatform.IsLoose() || BlockKind.OakLog.IsPlatform());
         Assert.True(BlockKind.Torch.IsTorch() && BlockKind.TorchSide0.IsTorch() && BlockKind.TorchSide5.IsTorch());
         Assert.False(BlockKind.Rock.IsTorch() || BlockKind.OakBeam.IsTorch());
         Assert.Equal(ItemId.OakLog, ItemCatalog.ItemFor(BlockKind.OakLog));

@@ -26,6 +26,7 @@ public sealed class DemoScenes
         if (options.DemoCave != null) demo.Cave(options.DemoCave, options.DemoGravel);
         if (options.DemoTorches) demo.Torches();
         if (options.DemoWalls) demo.Walls();
+        if (options.DemoPlatforms) demo.Platforms();
         if (options.StartDrops > 0) demo.Drops(options.StartDrops);
         return demo;
     }
@@ -103,6 +104,28 @@ public sealed class DemoScenes
         Put(sq - 4, sr + 2, BlockKindExtensions.SideTorch(1), 1);
         Put(sq - 2, sr + 1, BlockKindExtensions.SideTorch(3), 1);
         Put(sq, sr + 2, BlockKind.Torch);
+    }
+
+    /// <summary>Oak Platforms: two laid on the ground, a raised deck on a post, and some in the pack to place.</summary>
+    void Platforms()
+    {
+        var (sq, sr) = World.SpawnTile;
+        int lv = World.NaturalHeight(sq, sr);
+        void Put(int q, int r, BlockKind kind, int up = 0) => _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)kind, Level: lv + up));
+        Put(sq + 2, sr, BlockKind.OakPlatform);
+        Put(sq + 3, sr, BlockKind.OakPlatform);
+        // A post two logs high with a deck across its top and out to three sides.
+        Put(sq - 2, sr + 1, BlockKind.OakLog);
+        Put(sq - 2, sr + 1, BlockKind.OakLog, 1);
+        Put(sq - 2, sr + 1, BlockKind.OakPlatform, 2);
+        Put(sq - 3, sr + 1, BlockKind.OakPlatform, 2);
+        Put(sq - 2, sr + 2, BlockKind.OakPlatform, 2);
+        Put(sq - 1, sr + 1, BlockKind.OakPlatform, 2);
+        // One beam with a platform level with its top beside it: a step.
+        Put(sq + 1, sr + 2, BlockKind.OakBeam);
+        Put(sq + 2, sr + 2, BlockKind.OakPlatform, 1);
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakPlatform, 6);
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakPlanks, 14);
     }
 
     /// <summary>A few beams, logs and walls in every direction, some two storeys high.</summary>

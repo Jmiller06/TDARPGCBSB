@@ -39,3 +39,4 @@ its walk and `<name>_root_<direction>.png` its rooting, frames side by side on a
 square canvas. Directions as for the player; a missing west is east mirrored.
 The Spork is `spork`. With no files a built-in placeholder is drawn.
 `icon_raw_spam.png` replaces the Raw Spam icon.
+`block_oak_platform.png` replaces the Oak Platform tile and `icon_oak_platform.png` its icon.

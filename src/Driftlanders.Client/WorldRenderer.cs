@@ -279,7 +279,7 @@ public sealed partial class WorldRenderer
                 }
                 if (Target is { Pick.IsWall: false } tg)
                 {
-                    var (gq, gr, gl) = tg.Pick.PlaceCell;
+                    var (gq, gr, gl) = GhostKind.IsPlatform() && ItemUse.PlatformCell(_world, tg.Pick) is { } floor ? floor : tg.Pick.PlaceCell;
                     if (tg.Ghost && gq == tx && gr == ty) DrawLog(sb, Iso.HexCenter(tx, ty), gl, tg.Color * 0.55f, GhostKind);
                 }
             }

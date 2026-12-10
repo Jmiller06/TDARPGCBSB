@@ -147,7 +147,7 @@ public class WallTests
     [Fact]
     public void WallsAndPlanksAreCrafted()
     {
-        var wall = RecipeCatalog.UsedIn(ItemId.OakPlanks).Single();
+        var wall = RecipeCatalog.UsedIn(ItemId.OakPlanks).Single(x => x.Output.Id == ItemId.OakWall);
         Assert.Equal(new ItemStack(ItemId.OakWall, 1), wall.Output);
         Assert.Equal(new ItemStack(ItemId.OakPlanks, 2), wall.Inputs.Single());
         Assert.Contains(RecipeCatalog.UsedIn(ItemId.OakLog), x => x.Output == new ItemStack(ItemId.OakPlanks, 4));

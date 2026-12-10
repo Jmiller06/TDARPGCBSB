@@ -102,6 +102,16 @@ public sealed class FacePicker
                         Consider(new Pick(q, r, level), (h, q, level, 5));
                     continue;
                 }
+                if (blockKind.IsPlatform())
+                {
+                    // A platform: the whole hex, at the height it lies at. Its middle is its top; the
+                    // six pieces round the middle are its sides, for carrying on in that direction.
+                    float py = p.Y - (c.Y - level * L);
+                    if (MathF.Abs(dx) > Iso.HexW / 2f || MathF.Abs(py) > MathF.Min(Iso.HexH / 2f, Iso.HexW / 2f - MathF.Abs(dx))) continue;
+                    bool middle = MathF.Abs(dx) <= Art.LogW / 2f && MathF.Abs(py) <= MathF.Min(Art.LogH / 2f, Art.LogW / 2f - MathF.Abs(dx));
+                    Consider(middle ? new Pick(q, r, level) : new Pick(q, r, level, SideToward(dx, py)), (h, q, level, middle ? 4 : 3));
+                    continue;
+                }
                 float cy = c.Y - (level + 1) * L;   // centre of the log's top
                 float dy = p.Y - cy;
                 float hw = Art.LogW / 2f;

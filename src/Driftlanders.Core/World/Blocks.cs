@@ -15,6 +15,8 @@ public enum BlockKind : byte
     Rock = 10,
     /// <summary>A lump of stone on the surface with Incendium in it. Only the seed grows these.</summary>
     IncendiumNode = 11,
+    /// <summary>A flat floor of planks across the bottom of its cell: level with the top of whatever is under or beside it.</summary>
+    OakPlatform = 12,
 }
 
 /// <summary>How a block sits in its cell.</summary>
@@ -26,6 +28,11 @@ public enum BlockForm : byte
     Loose,
     /// <summary>Loose, and either standing on what is under it or hung on the side of the cell next door.</summary>
     Torch,
+    /// <summary>
+    /// A thin floor a whole hex wide, lying across the bottom of its cell. You stand on it and
+    /// can't pass up or down through it, but it takes up no room: you walk under it where there is height to.
+    /// </summary>
+    Platform,
 }
 
 /// <summary>What a block gives off in the dark.</summary>
@@ -65,7 +72,8 @@ public static class BlockCatalog
         new(BlockKind.TorchSide4, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
         new(BlockKind.TorchSide5, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
         new(BlockKind.Rock, "Rock", BlockForm.Loose, ItemId.Rock),
-        new(BlockKind.IncendiumNode, "Incendium Node", BlockForm.Loose, Hits: 3, BreaksInto: ItemId.Incendium, Light: BlockLight.Glow));
+        new(BlockKind.IncendiumNode, "Incendium Node", BlockForm.Loose, Hits: 3, BreaksInto: ItemId.Incendium, Light: BlockLight.Glow),
+        new(BlockKind.OakPlatform, "Oak Platform", BlockForm.Platform, ItemId.OakPlatform));
 
     static Dictionary<BlockKind, BlockDef> Build(params BlockDef[] defs)
     {
@@ -87,7 +95,10 @@ public static class BlockKindExtensions
     public static bool IsSolid(this BlockKind kind) => BlockCatalog.Find(kind)?.Form == BlockForm.Solid;
 
     /// <summary>Small things that lie or hang on something else and come away when it goes: torches, rocks, ore nodes.</summary>
-    public static bool IsLoose(this BlockKind kind) => BlockCatalog.Find(kind) is { Form: not BlockForm.Solid };
+    public static bool IsLoose(this BlockKind kind) => BlockCatalog.Find(kind) is { Form: BlockForm.Loose or BlockForm.Torch };
+
+    /// <summary>A thin floor across the bottom of its cell (see <see cref="BlockForm.Platform"/>).</summary>
+    public static bool IsPlatform(this BlockKind kind) => BlockCatalog.Find(kind)?.Form == BlockForm.Platform;
 
     /// <summary>A loose thing that just lies there (a rock, an ore node), not a torch.</summary>
     public static bool LiesLoose(this BlockKind kind) => BlockCatalog.Find(kind)?.Form == BlockForm.Loose;

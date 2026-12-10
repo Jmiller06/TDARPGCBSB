@@ -33,6 +33,21 @@ public sealed partial class WorldRenderer
             if (!_under.Shows((q, r, level))) return;   // underground, what is up on the surface is not drawn
             // A log hanging over the ground shades it, straight down.
             if (i == 0 && col.Any && level > col.Hi && blocks[i].Value.IsSolid()) DrawDropShadow(sb, c, col.Hi, level);
+            if (blocks[i].Value.IsPlatform())
+            {
+                // A floor across the bottom of its cell: drawn at the height of what it lies on.
+                // One up in the air shades whatever is under it, straight down, a whole hex of it.
+                if (!_world.IsSolid(q, r, level - 1))
+                    for (int under = level - 2; under >= level - 8; under--)
+                    {
+                        if (!_world.IsSolid(q, r, under)) continue;
+                        float strength = Math.Clamp(0.36f - 0.04f * (level - under - 1), 0.14f, 0.36f);
+                        sb.Draw(_art.LogShadow, new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - (under + 1) * Art.LevelPx), null, Color.White * strength, 0f, Vector2.Zero, 2f, SpriteEffects.None, 0f);
+                        break;
+                    }
+                DrawLog(sb, c, level, Tint(level), blocks[i].Value);
+                return;
+            }
             var tint = Tint(level + 1);
             var area = new Rectangle((int)c.X - Art.LogW / 2, (int)(c.Y - (level + 1) * Art.LevelPx - Art.LogH / 2), Art.LogW, Art.LevelPx + Art.LogH);
             bool faded = Hides(area, level + 1, Iso.HalfRowOf(q, r));
@@ -202,6 +217,11 @@ public sealed partial class WorldRenderer
             if (def!.Light == BlockLight.Lamp && color.A > 200) _lights.Add(new Vector3(WorldToView(foot + TorchTip(lean) * 0.8f), foot.X * 0.37f + foot.Y * 0.11f));
             return;
         }
+        if (kind.IsPlatform())
+        {
+            sb.Draw(_art.Platform, new Vector2(c.X - Iso.HexW / 2, c.Y - level * Art.LevelPx - Iso.HexH / 2), color);
+            return;
+        }
         // Solid blocks are all the same half-width hex block with their own sides and top.
         var (walls, top) = _art.SolidBlockLook(kind);
         float topY = c.Y - (level + 1) * Art.LevelPx;
@@ -245,6 +265,12 @@ public sealed partial class WorldRenderer
             foreach (var step in OutlineSteps)
                 sb.Draw(_art.TorchMask, foot + step, null, color, lean, TorchOrigin, 1f, SpriteEffects.None, 0);
             sb.Draw(_art.TorchSprite, foot, null, Color.White, lean, TorchOrigin, 1f, SpriteEffects.None, 0);
+            return;
+        }
+        if (kind.IsPlatform())
+        {
+            // A platform: the whole tile ringed, at the height it lies at.
+            sb.Draw(_art.TileOutline, new Vector2(c.X - Iso.HexW / 2, c.Y + Art.LevelPx - Iso.HexH / 2), color);
             return;
         }
         bool block = kind != BlockKind.None;

@@ -110,7 +110,7 @@ public static partial class ItemUse
             if (ground != IslandWorld.NoGround && ground > level) return "The ground is in the way.";
             if (ground != IslandWorld.NoGround && world.TreeAt(hq, hr) != null && level < ground + IslandWorld.TreeSpan) return "A tree is in the way.";
         }
-        bool Held(int hq, int hr) => world.IsSolid(hq, hr, level - 1) || world.Edits.BlockAt(hq, hr, level).IsSolid();
+        bool Held(int hq, int hr) => world.IsSolid(hq, hr, level - 1) || world.Edits.BlockAt(hq, hr, level).IsSolid() || world.Edits.BlockAt(hq, hr, level).IsPlatform();
         if (!Held(q, r) || !Held(eq, er)) return "Each end needs something to stand on.";
 
         int cost = WallCost(world, q, r, level, dir, length);
@@ -178,13 +178,72 @@ public static partial class ItemUse
         return true;
     }
 
+    /// <summary>
+    /// The cell a platform goes in when you pick a face with one in hand. On a top: the cell above,
+    /// so it lies on that block. On a side: beside it and level with its top, so it carries on
+    /// from there over whatever is, or isn't, below. On the side of another platform: next to it
+    /// at the same height.
+    /// </summary>
+    public static (int Q, int R, int Level)? PlatformCell(IslandWorld world, Pick p)
+    {
+        if (p.IsWall) return null;
+        if (p.IsTop) return (p.Q, p.R, p.Level + 1);
+        var (dq, dr) = Hex.Neighbors[p.Side];
+        bool onPlatform = world.Edits.BlockAt(p.Q, p.R, p.Level).IsPlatform();
+        return (p.Q + dq, p.R + dr, onPlatform ? p.Level : p.Level + 1);
+    }
+
+    /// <summary>
+    /// Is a platform in cell (q, r, level) held up? It is on top of something solid, beside the top
+    /// of something solid, against the side of something solid, or next to another platform at
+    /// the same height.
+    /// </summary>
+    public static bool PlatformHeld(IslandWorld world, int q, int r, int level)
+    {
+        if (world.IsSolid(q, r, level - 1)) return true;
+        foreach (var (dq, dr) in Hex.Neighbors)
+        {
+            int nq = q + dq, nr = r + dr;
+            if (world.IsSolid(nq, nr, level - 1) || world.IsSolid(nq, nr, level) || world.Edits.BlockAt(nq, nr, level).IsPlatform()) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Whether a platform can go in cell (q, r, level): empty, in reach, inside the build limits,
+    /// held up (see <see cref="PlatformHeld"/>), clear of trees and saplings, and not through anyone.
+    /// </summary>
+    public static bool CanPlacePlatformAt(IslandWorld world, in PlayerState s, int q, int r, int level, IEnumerable<PlayerState> players)
+    {
+        if (s.Mode != PlayerMode.Walking) return false;
+        if (level < IslandWorld.MinLevel || level >= IslandWorld.MaxLevel || world.IsSolid(q, r, level)) return false;
+        if (world.Edits.BlockAt(q, r, level) != BlockKind.None) return false;
+        var (pq, pr) = Hex.FromPixel(s.X, s.Y);
+        if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange || MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return false;
+        if (!PlatformHeld(world, q, r, level)) return false;
+
+        int ground = world.NaturalHeight(q, r);
+        bool inTreeSpace = ground != IslandWorld.NoGround && level >= ground && level < ground + IslandWorld.TreeSpan;
+        if (inTreeSpace && (world.TreeAt(q, r) != null || world.Edits.HasSapling(q, r))) return false;
+
+        // Not through a body: someone in that hex with the floor between their feet and their head.
+        foreach (var p in players)
+        {
+            if (p.Mode != PlayerMode.Walking) continue;
+            var (bq, br) = Hex.FromPixel(p.X, p.Y);
+            if (bq == q && br == r && level > p.Z + 0.01f && level < p.Z + SimConfig.BodyHeight) return false;
+        }
+        return true;
+    }
+
     /// <summary>Host: puts the item's block in cell (q, r, level), if allowed.</summary>
     public static UseResult Place(IslandWorld world, ItemId item, in PlayerState s, Inventory inv, int q, int r, int level,
         IEnumerable<PlayerState> players, List<EditOp> edits)
     {
         if (!ItemCatalog.Exists(item)) return default;
         var block = ItemCatalog.Get(item).Places;
-        if (block == BlockKind.None || !inv.Has(item) || !CanPlaceAt(world, s, q, r, level, players)) return default;
+        if (block == BlockKind.None || !inv.Has(item)) return default;
+        if (!(block.IsPlatform() ? CanPlacePlatformAt(world, s, q, r, level, players) : CanPlaceAt(world, s, q, r, level, players))) return default;
         inv.Remove(item);
         var op = new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)block, Level: level);
         world.Edits.Apply(op);
