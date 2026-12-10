@@ -217,7 +217,12 @@ public sealed partial class WorldRenderer
         if (kind.IsTorch())
         {
             var (foot, lean) = TorchPose(c, level, kind);
-            sb.Draw(_art.TorchSprite, foot, null, color, lean, TorchOrigin, 1f, SpriteEffects.None, 0);
+            // Under a floor one level up, its tip would stick out over the floor tile behind: cut it off at the floor's far edge.
+            int tq = (int)MathF.Round(c.X / Iso.ColW), tr = (int)MathF.Round((c.Y - Iso.HalfRow * tq) / Iso.HexH);
+            int cut = 0;
+            if (_world.Edits.FloorAt(tq, tr, level + 1) && !_under.DeckHidden((tq, tr, level + 1)))
+                cut = Math.Clamp((int)MathF.Ceiling(c.Y - (level + 1) * Art.LevelPx - Iso.HexH / 2 - (foot.Y + TorchTip(lean).Y)) + 2, 0, _art.TorchSprite.Height - 1);
+            sb.Draw(_art.TorchSprite, foot, new Rectangle(0, cut, _art.TorchSprite.Width, _art.TorchSprite.Height - cut), color, lean, TorchOrigin - new Vector2(0, cut), 1f, SpriteEffects.None, 0);
             if (def!.Light == BlockLight.Lamp && color.A > 200) 
             {
                 var w = Iso.ToWorld(c.X, c.Y);

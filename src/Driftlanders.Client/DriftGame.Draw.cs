@@ -150,10 +150,11 @@ public sealed partial class DriftGame
                 GraphicsDevice.SetRenderTarget(_lightMask);
                 GraphicsDevice.Clear(Color.White);
                 _renderer.DrawLightReach(_sb, l, 0.5f);
-                // Whoever carries it, or the torch itself, is always lit.
+                // Whoever carries a lantern is always lit by it. (Not so a torch: that glow showed
+                // straight through a floor laid over the torch, as a bright patch on a dark roof.)
                 _sb.Begin(blendState: BlendState.Additive);
                 float near = 14f * _zoom;
-                _sb.Draw(_art.Light, l.View * 0.5f, null, Color.White, 0f, mid, near / _art.Light.Width, SpriteEffects.None, 0f);
+                if (l.Carried) _sb.Draw(_art.Light, l.View * 0.5f, null, Color.White, 0f, mid, near / _art.Light.Width, SpriteEffects.None, 0f);
                 _sb.End();
 
                 GraphicsDevice.SetRenderTarget(_lightOne);

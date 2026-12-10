@@ -10,7 +10,7 @@ namespace Driftlanders.Client;
 /// shimmer and stays the same wherever the camera is, and where it is in the world (pixels,
 /// and its height in levels).
 /// </summary>
-public readonly record struct LightSource(Vector2 View, float Seed, float X, float Y, float Z);
+public readonly record struct LightSource(Vector2 View, float Seed, float X, float Y, float Z, bool Carried = false);
 
 /// <summary>What a light reaches: ground and solid blocks stand in its way.</summary>
 public sealed partial class WorldRenderer
@@ -42,7 +42,7 @@ public sealed partial class WorldRenderer
             // A platform is a floor: the line is stopped where it passes through one, from above or below.
             if (_anyDeck)
             {
-                if (level != was && i > 1 && DeckNear(q, r, Math.Max(level, was))) return false;
+                if (level != was && DeckNear(q, r, Math.Max(level, was))) return false;
                 was = level;
             }
         }
@@ -199,6 +199,10 @@ public sealed partial class WorldRenderer
         var (lq, lr) = Hex.FromPixel(l.X, l.Y);
         int lh = Iso.HalfRowOf(lq, lr);
         LookNear(lq, lr, (int)MathF.Floor(l.Z));
+        // A light never sits above a ceiling over the cell it is in: under a floor or a block one
+        // level up, it shines from just beneath that, not through it.
+        for (int level = (int)MathF.Floor(l.Z - LightHeight + 0.01f) + 1; level <= (int)MathF.Floor(l.Z); level++)
+            if (SolidNear(lq, lr, level) || DeckNear(lq, lr, level)) { l = l with { Z = level - 0.15f }; break; }
         const int W = Iso.HexW, WallH = Iso.HexW / 4 + Art.LevelPx;
         var none = (int.MinValue, 0, 0);
         // Oak Walls near it, a quarter at a time as the world draws them: each as lit as the side of it that faces the camera.
