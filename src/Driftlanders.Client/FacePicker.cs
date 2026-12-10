@@ -103,7 +103,7 @@ public sealed class FacePicker
                     var (foot, lean) = TorchLayout.Pose(_world, c, level, blockKind, (q, r));
                     var tip = foot + TorchLayout.Tip(lean);
                     if (p.X >= MathF.Min(foot.X, tip.X) - 4 && p.X <= MathF.Max(foot.X, tip.X) + 4 && p.Y >= tip.Y - 2 && p.Y <= foot.Y + 1)
-                        Consider(new Pick(q, r, level), (h, q, level, 5));
+                        Consider(blockKind.TorchFace() is >= 0 and var face ? new Pick(q, r, level, (sbyte)(Pick.HungTorch + face)) : new Pick(q, r, level), (h, q, level, 5));
                     continue;
                 }
                 if (blockKind.IsPlatform())

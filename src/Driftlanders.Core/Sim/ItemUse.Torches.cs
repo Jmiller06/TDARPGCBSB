@@ -18,16 +18,28 @@ public static partial class ItemUse
     {
         // On a platform it stands in the platform's own cell.
         if (OnPlatformTop(world, p)) return (p.Q, p.R, p.Level, placing.IsTorch() ? BlockKind.Torch : placing);
-        if (p.IsWall || !world.IsSolid(p.Q, p.R, p.Level)) return null;
+        if (p.IsWall || p.IsHung || !world.IsSolid(p.Q, p.R, p.Level)) return null;
+        // On the side of a log or beam it hangs in that block's own cell, and leaves the space beside it free.
+        if (!p.IsTop && placing.IsTorch() && !world.GroundAt(p.Q, p.R, p.Level) && world.Edits.BlockAt(p.Q, p.R, p.Level).IsSolid())
+            return (p.Q, p.R, p.Level, BlockKindExtensions.TorchOn(p.Side));
         var (q, r, level) = p.PlaceCell;
         if (!placing.IsTorch()) return p.IsTop ? (q, r, level, placing) : null;
         return (q, r, level, p.IsTop ? BlockKind.Torch : BlockKindExtensions.SideTorch((p.Side + 3) % 6));
     }
 
     /// <summary>Whether a torch fits in cell (q, r, level): empty, in reach, and clear of trees. It may share a cell with a player.</summary>
-    public static bool CanPlaceTorch(IslandWorld world, in PlayerState s, int q, int r, int level)
+    public static bool CanPlaceTorch(IslandWorld world, in PlayerState s, int q, int r, int level, BlockKind kind = BlockKind.Torch)
     {
         if (s.Mode != PlayerMode.Walking) return false;
+        if (kind.TorchFace() is >= 0 and var face)
+        {
+            // Hung on the block in this cell: that side must be bare, and not up against ground or another block.
+            var (dq, dr) = Hex.Neighbors[face];
+            if (!world.Edits.BlockAt(q, r, level).IsSolid() || world.Edits.Has(q, r, level, kind) || world.IsSolid(q + dq, r + dr, level)
+                || world.Edits.HasWall(q, r, face, level)) return false;   // nor where a wall joins the block
+            var (hq, hr) = Hex.FromPixel(s.X, s.Y);
+            return Hex.Distance(hq, hr, q, r) <= SimConfig.PlaceRange && MathF.Abs(level - s.Z) <= SimConfig.PlaceRange;
+        }
         if (level < IslandWorld.MinLevel || level >= IslandWorld.MaxLevel || world.IsSolid(q, r, level)) return false;
         if (world.Edits.BlockAt(q, r, level) is var there && there != BlockKind.None && !there.IsPlatform()) return false;
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
@@ -39,7 +51,7 @@ public static partial class ItemUse
 
     static UseResult PlaceTorch(IslandWorld world, ItemId item, in PlayerState s, Inventory inv, Pick p, List<EditOp> edits)
     {
-        if (TorchSpot(world, p, ItemCatalog.Get(item).Places) is not { } spot || !CanPlaceTorch(world, s, spot.Q, spot.R, spot.Level) || !inv.Remove(item)) return default;
+        if (TorchSpot(world, p, ItemCatalog.Get(item).Places) is not { } spot || !CanPlaceTorch(world, s, spot.Q, spot.R, spot.Level, spot.Kind) || !inv.Remove(item)) return default;
         var op = new EditOp(EditKind.PlaceBlock, spot.Q, spot.R, Data: (byte)spot.Kind, Level: spot.Level);
         world.Edits.Apply(op);
         edits.Add(op);
@@ -54,8 +66,9 @@ public static partial class ItemUse
     public static UseResult PickUpTorch(IslandWorld world, in PlayerState s, Inventory inv, Pick p, List<EditOp> edits)
     {
         if (!CanPickUpTorch(world, s, p)) return default;
-        var item = ItemCatalog.ItemFor(world.Edits.BlockAt(p.Q, p.R, p.Level));
-        var op = new EditOp(EditKind.RemoveBlock, p.Q, p.R, Level: p.Level);
+        var kind = Picked(world, p);
+        var item = ItemCatalog.ItemFor(kind);
+        var op = new EditOp(EditKind.RemoveBlock, p.Q, p.R, Data: p.IsHung ? (byte)kind : (byte)0, Level: p.Level);
         world.Edits.Apply(op);
         edits.Add(op);
         inv.Add(item, 1);
@@ -65,6 +78,7 @@ public static partial class ItemUse
     /// <summary>Does the torch in cell (q, r, level) still have what it was fixed to?</summary>
     public static bool TorchHeld(IslandWorld world, int q, int r, int level, BlockKind kind)
     {
+        if (kind.TorchFace() >= 0) return world.Edits.BlockAt(q, r, level).IsSolid();   // hung on the block in its own cell
         int mount = kind.TorchMount();
         return mount < 0 ? world.IsSolid(q, r, level - 1) || world.Edits.FloorAt(q, r, level) : world.IsSolid(q + Hex.Neighbors[mount].Dq, r + Hex.Neighbors[mount].Dr, level);
     }
@@ -85,7 +99,7 @@ public static partial class ItemUse
             {
                 var (level, kind) = (blocks[b].Key, blocks[b].Value);
                 if (!kind.IsLoose() || TorchHeld(world, tq, tr, level, kind)) continue;
-                var op = new EditOp(EditKind.RemoveBlock, tq, tr, Level: level);
+                var op = new EditOp(EditKind.RemoveBlock, tq, tr, Data: kind.TorchFace() >= 0 ? (byte)kind : (byte)0, Level: level);
                 world.Edits.Apply(op);
                 edits.Add(op);
                 SpillBlock(world, kind, tq, tr, level);

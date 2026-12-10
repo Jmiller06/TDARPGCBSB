@@ -45,7 +45,8 @@ public static partial class ItemUse
     public static bool InReach(IslandWorld world, in PlayerState s, Pick p)
     {
         if (s.Mode != PlayerMode.Walking) return false;
-        if (p.IsWall)
+        if (p.IsHung) { if (Picked(world, p) == BlockKind.None) return false; }
+        else if (p.IsWall)
         {
             if (p.WallDir > 2 || !world.Edits.HasWall(p.Q, p.R, p.WallDir, p.Level)) return false;
         }
@@ -59,7 +60,8 @@ public static partial class ItemUse
     /// under it when the pick names the floor (<see cref="Pick.IsFloor"/>).
     /// </summary>
     public static BlockKind Picked(IslandWorld world, Pick p) =>
-        p.IsWall ? BlockKind.None : PicksFloor(world, p) ? BlockKind.OakPlatform : world.Edits.BlockAt(p.Q, p.R, p.Level);
+        p.IsHung ? (world.Edits.Has(p.Q, p.R, p.Level, BlockKindExtensions.TorchOn(p.HungFace)) ? BlockKindExtensions.TorchOn(p.HungFace) : BlockKind.None)
+        : p.IsWall ? BlockKind.None : PicksFloor(world, p) ? BlockKind.OakPlatform : world.Edits.BlockAt(p.Q, p.R, p.Level);
 
     /// <summary>
     /// Does the pick name the platform of its cell and not what shares the cell with it? Its
@@ -67,7 +69,7 @@ public static partial class ItemUse
     /// whose sides those picks then are.
     /// </summary>
     public static bool PicksFloor(IslandWorld world, Pick p) =>
-        !p.IsWall && world.Edits.FloorAt(p.Q, p.R, p.Level) && (p.IsFloor || !p.IsTop && !world.Edits.BlockAt(p.Q, p.R, p.Level).IsSolid());
+        !p.IsWall && !p.IsHung && world.Edits.FloorAt(p.Q, p.R, p.Level) && (p.IsFloor || !p.IsTop && !world.Edits.BlockAt(p.Q, p.R, p.Level).IsSolid());
 
     /// <summary>Is the picked cell the ground surface itself (not a block, not deeper ground)?</summary>
     static bool IsGroundTop(IslandWorld world, Pick p) =>
@@ -82,8 +84,9 @@ public static partial class ItemUse
     {
         bool diggingOut = ItemCatalog.ToolOf(item) is ToolKind.Shovel or ToolKind.Pickaxe && GravelFall.BuriedCell(world, s) != null;
         if (!diggingOut && !InReach(world, s, p)) return false;
+        if (p.IsHung) return ItemCatalog.ToolOf(item) != ToolKind.None;   // a torch on a beam: any tool knocks it off, nothing goes against it
         if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsLoose())
-            return TorchSpot(world, p, ItemCatalog.Get(item).Places) is { } spot && CanPlaceTorch(world, s, spot.Q, spot.R, spot.Level);
+            return TorchSpot(world, p, ItemCatalog.Get(item).Places) is { } spot && CanPlaceTorch(world, s, spot.Q, spot.R, spot.Level, spot.Kind);
         if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsPlatform())
             return PlatformCell(world, p) is { } at && CanPlacePlatformAt(world, s, at.Q, at.R, at.Level, players);
         if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places != BlockKind.None)
@@ -115,6 +118,7 @@ public static partial class ItemUse
         if (!ItemCatalog.Exists(item) || !inv.Has(item)) return default;
         bool diggingOut = ItemCatalog.ToolOf(item) is ToolKind.Shovel or ToolKind.Pickaxe && GravelFall.BuriedCell(world, s) != null;
         if (!diggingOut && !InReach(world, s, p)) return default;
+        if (p.IsHung) return ItemCatalog.ToolOf(item) != ToolKind.None && !diggingOut ? TakeBlock(world, p.Q, p.R, p.Level, inv, edits, peer, Picked(world, p)) : default;
         if (ItemCatalog.Get(item).Places.IsLoose()) return PlaceTorch(world, item, s, inv, p, edits);
         if (ItemCatalog.Get(item).Places.IsPlatform())
             return PlatformCell(world, p) is { } at ? Place(world, item, s, inv, at.Q, at.R, at.Level, players, edits) : default;
@@ -134,7 +138,7 @@ public static partial class ItemUse
         {
             case ToolKind.Axe:
                 if (p.IsWall) return TakeWall(world, p, edits);
-                if (Picked(world, p) != BlockKind.None) return TakeBlock(world, p.Q, p.R, p.Level, inv, edits, peer, floor: PicksFloor(world, p));
+                if (Picked(world, p) != BlockKind.None) return TakeBlock(world, p.Q, p.R, p.Level, inv, edits, peer, PicksFloor(world, p) ? BlockKind.OakPlatform : BlockKind.None);
                 if (IsGroundTop(world, p) && world.TreeAt(p.Q, p.R) is { } tree) return Fell(world, tree, inv, peer, edits);
                 return default;
             case ToolKind.Shovel or ToolKind.Pickaxe:

@@ -176,6 +176,55 @@ public class PlatformTests
     }
 
     [Fact]
+    public void ATorchOnABeamLivesInTheBeamsOwnCell()
+    {
+        var (world, s, inv, q, r, top) = Start();
+        inv.Add(ItemId.Torch, 5);
+        inv.Add(ItemId.OakLog, 2);
+        inv.Add(ItemId.SimpleAxe, 1);
+        var edits = new List<EditOp>();
+        int aq = q + 1, ar = r, atop = world.ColumnTop(aq, ar);
+        Put(world, aq, ar, atop, BlockKind.OakBeam);
+        var (dq, dr) = Hex.Neighbors[5];
+
+        // Hung on the beam's south side: kept with the beam, and the cell beside it stays empty.
+        var south = new Pick(aq, ar, atop, 5);
+        Assert.True(ItemUse.WouldActAt(world, ItemId.Torch, s, south, new[] { s }));
+        Assert.Equal(UseOutcome.Placed, ItemUse.UseAt(world, ItemId.Torch, s, inv, south, 0, 1, new[] { s }, edits).Outcome);
+        Assert.True(world.Edits.Has(aq, ar, atop, BlockKind.TorchOn5));
+        Assert.Equal(BlockKind.OakBeam, world.Edits.BlockAt(aq, ar, atop));
+        Assert.Equal(BlockKind.None, world.Edits.BlockAt(aq + dq, ar + dr, atop));
+        // Not a second one on the same side; another side is fine.
+        Assert.False(ItemUse.WouldActAt(world, ItemId.Torch, s, south, new[] { s }));
+        Assert.Equal(UseOutcome.Placed, ItemUse.UseAt(world, ItemId.Torch, s, inv, new Pick(aq, ar, atop, 0), 0, 1, new[] { s }, edits).Outcome);
+        // So a log can go in the space the torch sticks out over... no: that side would be buried. But a platform can.
+        Put(world, aq + dq, ar + dr, atop, BlockKind.OakPlatform);
+        Assert.True(world.Edits.Has(aq, ar, atop, BlockKind.TorchOn5));
+
+        // It survives a save: the same blocks come back in the same order.
+        var again = new WorldEdits();
+        foreach (var op in world.Edits.ToOps()) again.Apply(op);
+        Assert.Equal(world.Edits.BlocksIn(aq, ar), again.BlocksIn(aq, ar));
+
+        // Right click takes that torch alone; the axe on the beam's face takes the beam, and the other torch falls off.
+        var hung = new Pick(aq, ar, atop, (sbyte)(Pick.HungTorch + 5));
+        Assert.Equal(BlockKind.TorchOn5, ItemUse.Picked(world, hung));
+        Assert.True(ItemUse.CanPickUpTorch(world, s, hung));
+        int had = inv.Count(ItemId.Torch);
+        Assert.Equal(UseOutcome.TookBlock, ItemUse.PickUpTorch(world, s, inv, hung, edits).Outcome);
+        Assert.Equal(had + 1, inv.Count(ItemId.Torch));
+        Assert.False(world.Edits.Has(aq, ar, atop, BlockKind.TorchOn5));
+        Assert.True(world.Edits.Has(aq, ar, atop, BlockKind.TorchOn0));
+        Assert.Equal(BlockKind.OakBeam, world.Edits.BlockAt(aq, ar, atop));
+
+        Assert.Equal(UseOutcome.TookBlock, ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, south, 0, 1, new[] { s }, edits).Outcome);
+        Assert.Equal(BlockKind.None, world.Edits.BlockAt(aq, ar, atop));
+        Assert.True(world.Edits.Has(aq, ar, atop, BlockKind.TorchOn0));
+        Assert.Equal(1, ItemUse.BreakLooseTorches(world, aq, ar, edits));
+        Assert.False(world.Edits.Has(aq, ar, atop, BlockKind.TorchOn0));
+    }
+
+    [Fact]
     public void YouCanBuildOnAPlatformAndPutOneRoundABlock()
     {
         var (world, s, inv, q, r, top) = Start();

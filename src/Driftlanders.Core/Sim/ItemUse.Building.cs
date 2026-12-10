@@ -15,10 +15,10 @@ public static partial class ItemUse
     /// A tool knocks a block loose: it drops where it stood, as an item to pick
     /// up. An ore node takes a few hits, then breaks into ore and rocks.
     /// </summary>
-    static UseResult TakeBlock(IslandWorld world, int q, int r, int level, Inventory inv, List<EditOp> edits, int peer = 0, bool floor = false)
+    static UseResult TakeBlock(IslandWorld world, int q, int r, int level, Inventory inv, List<EditOp> edits, int peer = 0, BlockKind which = BlockKind.None)
     {
-        // floor: the platform itself, leaving what stands in its cell.
-        var kind = floor ? BlockKind.OakPlatform : world.Edits.BlockAt(q, r, level);
+        // which: that very thing where the cell holds more than one (the platform from under what stands on it, a torch off a beam).
+        var kind = which != BlockKind.None ? which : world.Edits.BlockAt(q, r, level);
         if (kind == BlockKind.None) return default;
         var def = BlockCatalog.Find(kind);
         if (def is { Hits: > 1 })
@@ -32,7 +32,7 @@ public static partial class ItemUse
             }
             world.Edits.DigHits.Remove((q, r, level));
         }
-        var op = new EditOp(EditKind.RemoveBlock, q, r, Data: floor ? (byte)kind : (byte)0, Level: level);
+        var op = new EditOp(EditKind.RemoveBlock, q, r, Data: (byte)which, Level: level);
         world.Edits.Apply(op);
         edits.Add(op);
         SpillBlock(world, kind, q, r, level);
@@ -199,7 +199,7 @@ public static partial class ItemUse
     /// </summary>
     public static (int Q, int R, int Level)? PlatformCell(IslandWorld world, Pick p)
     {
-        if (p.IsWall) return null;
+        if (p.IsWall || p.IsHung) return null;
         if (p.IsTop) return (p.Q, p.R, p.Level + 1);
         var (dq, dr) = Hex.Neighbors[p.Side];
         bool onPlatform = PicksFloor(world, p);

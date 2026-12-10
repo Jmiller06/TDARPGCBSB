@@ -16,7 +16,7 @@ public enum EditKind : byte
     ChopHit = 4,
     /// <summary>A block was placed in hex (Q, R) at Level. Data is the BlockKind.</summary>
     PlaceBlock = 5,
-    /// <summary>The block in hex (Q, R) at Level was taken. Data, if not 0, is the BlockKind taken where the cell holds two (a platform from under a torch).</summary>
+    /// <summary>The block in hex (Q, R) at Level was taken. Data, if not 0, is the BlockKind taken where the cell holds more than one (a platform from under a torch, a torch off a beam).</summary>
     RemoveBlock = 6,
     /// <summary>The cell of ground in hex (Q, R) at Level was dug out.</summary>
     DigGround = 7,
@@ -154,9 +154,17 @@ public sealed class WorldEdits
         var found = BlockKind.None;
         if (_blocks.TryGetValue((q, r), out var l))
             foreach (var (lv, k) in l)
-                if (lv == level) { if (!k.IsPlatform()) return k; found = k; }
+                if (lv == level && k.TorchFace() < 0) { if (!k.IsPlatform()) return k; found = k; }   // torches hung on the block are not "the block"
         if (found != BlockKind.None) return found;
         return NaturalAt(q, r) is { } n && n.Level == level ? n.Kind : BlockKind.None;
+    }
+
+    /// <summary>Is this very kind of thing in cell (q, r, level)? For the torches hung on a block, which share its cell.</summary>
+    public bool Has(int q, int r, int level, BlockKind kind)
+    {
+        if (_blocks.TryGetValue((q, r), out var l))
+            foreach (var (lv, k) in l) if (lv == level && k == kind) return true;
+        return false;
     }
 
     /// <summary>Is there a platform across the bottom of cell (q, r, level)? It may share the cell with a block, a torch or a rock standing on it.</summary>
@@ -221,19 +229,20 @@ public sealed class WorldEdits
             case EditKind.PlaceBlock:
             {
                 if (!_blocks.TryGetValue(key, out var col)) _blocks[key] = col = new();
-                // One platform and one other thing to a cell, the platform first.
+                // One platform and one other thing to a cell, the platform first; then any torches hung on that thing, one to a side.
                 var entry = new KeyValuePair<int, BlockKind>(op.Level, (BlockKind)op.Data);
-                bool floor = entry.Value.IsPlatform();
+                static int Rank(BlockKind k) => k.IsPlatform() ? 0 : k.TorchFace() < 0 ? 1 : 2 + k.TorchFace();
+                int rank = Rank(entry.Value);
                 int i = 0;
-                while (i < col.Count && (col[i].Key < op.Level || (col[i].Key == op.Level && !floor && col[i].Value.IsPlatform()))) i++;
-                if (i < col.Count && col[i].Key == op.Level && col[i].Value.IsPlatform() == floor) col[i] = entry; else col.Insert(i, entry);
+                while (i < col.Count && (col[i].Key < op.Level || (col[i].Key == op.Level && Rank(col[i].Value) < rank))) i++;
+                if (i < col.Count && col[i].Key == op.Level && Rank(col[i].Value) == rank) col[i] = entry; else col.Insert(i, entry);
                 break;
             }
             case EditKind.RemoveBlock:
             {
                 // What stands in the cell goes first; the platform under it only once the cell is otherwise empty.
                 // Data names a kind when it is the platform that is taken from under what stands on it.
-                int i = _blocks.TryGetValue(key, out var col) ? col.FindLastIndex(e => e.Key == op.Level && (op.Data == 0 || (byte)e.Value == op.Data)) : -1;
+                int i = _blocks.TryGetValue(key, out var col) ? col.FindLastIndex(e => e.Key == op.Level && (op.Data == 0 ? e.Value.TorchFace() < 0 : (byte)e.Value == op.Data)) : -1;
                 if (i < 0 && op.Data != 0) return;
                 if (i < 0)
                 {

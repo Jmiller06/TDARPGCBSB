@@ -18,6 +18,13 @@ public static class TorchLayout
     /// </summary>
     public static (Vector2 Foot, float Lean) Pose(IslandWorld world, Vector2 c, int level, BlockKind kind, (int Q, int R)? cell = null)
     {
+        if (kind.TorchFace() is >= 0 and var face)
+        {
+            // Hung on the log or beam in its own cell: foot on that side of the block, leaning out from it.
+            var o = Iso.HexCenter(Hex.Neighbors[face].Dq, Hex.Neighbors[face].Dr);
+            var at = c + o * 0.3f - new Vector2(0, level * Art.LevelPx + 4);
+            return (new Vector2(MathF.Round(at.X) + 0.5f, MathF.Round(at.Y)), o.X > 0 ? 0.5f : o.X < 0 ? -0.5f : 0f);
+        }
         int mount = kind.TorchMount();
         if (mount < 0) return (new Vector2(MathF.Round(c.X) + 0.5f, MathF.Round(c.Y - level * Art.LevelPx) + 1), 0f);
         var (dq, dr) = Hex.Neighbors[mount];

@@ -191,16 +191,23 @@ public readonly record struct UseAtMsg(ItemId Item, Pick Pick)
         var item = (ItemId)r.ReadByte();
         int q = r.ReadInt32(), rr = r.ReadInt32(), level = r.ReadInt32();
         sbyte side = r.ReadSByte();
-        if (side < Pick.Floor || side >= Pick.WallSide + 3) return null;   // not a side of anything
+        if (side < Pick.Floor || side >= Pick.HungTorch + 6) return null;   // not a side of anything
         return new UseAtMsg(item, new Pick(q, rr, level, side));
     });
 }
 
-public readonly record struct TakeAtMsg(int Q, int R, int Level)
+/// <param name="Side">The pick's side when it names a torch hung on a block (sent only then; else -1).</param>
+public readonly record struct TakeAtMsg(int Q, int R, int Level, sbyte Side = -1)
 {
-    public byte[] Encode() { var m = this; return Wire.Packet(Msg.TakeAt, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); }); }
+    public byte[] Encode() { var m = this; return Wire.Packet(Msg.TakeAt, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); if (m.Side >= Pick.HungTorch) w.Write(m.Side); }); }
     public static TakeAtMsg? Decode(byte[] payload) =>
-        Wire.Read<TakeAtMsg>(payload, r => new TakeAtMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32()));
+        Wire.Read<TakeAtMsg>(payload, r =>
+        {
+            int q = r.ReadInt32(), rr = r.ReadInt32(), level = r.ReadInt32();
+            sbyte side = r.BaseStream.Position < r.BaseStream.Length ? r.ReadSByte() : (sbyte)-1;
+            if (side != -1 && (side < Pick.HungTorch || side >= Pick.HungTorch + 6)) return null;
+            return new TakeAtMsg(q, rr, level, side);
+        });
 }
 
 public readonly record struct PlaceWallMsg(int Q, int R, int Level, byte Dir, byte Length)

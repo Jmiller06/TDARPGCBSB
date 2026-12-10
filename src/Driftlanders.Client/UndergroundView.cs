@@ -166,6 +166,7 @@ public sealed class UndergroundView
     public bool LensHidesTorch(int q, int r, int level, BlockKind kind)
     {
         if (_lens == null) return false;
+        if (kind.TorchFace() >= 0) return _lensBlocks.Contains((q, r, level));   // hung on the block in its own cell: goes with it
         if (LensAt(q, r, level)) return true;
         int mount = kind.TorchMount();
         return mount >= 0 && _lensBlocks.Contains((q + Hex.Neighbors[mount].Dq, r + Hex.Neighbors[mount].Dr, level));

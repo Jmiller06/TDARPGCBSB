@@ -51,14 +51,21 @@ public sealed partial class WorldRenderer
                 DrawLog(sb, c, level, Tint(level), blocks[i].Value);
                 return;
             }
+            // A torch hung on one of the rear sides of the block in this cell was drawn before that block, behind it.
+            if (RearTorch(blocks[i].Value) && _world.Edits.BlockAt(q, r, level).IsSolid()) return;
             // Indoors, beams and logs in front of you inside the lens are left out.
             if (blocks[i].Value.IsSolid() && _under.LensHidesBlock(q, r, level)) return;
             var tint = Tint(level + 1);
             var area = new Rectangle((int)c.X - Art.LogW / 2, (int)(c.Y - (level + 1) * Art.LevelPx - Art.LogH / 2), Art.LogW, Art.LevelPx + Art.LogH);
             bool faded = Hides(area, level + 1, Iso.HalfRowOf(q, r));
             if (faded) tint *= SeeThrough;
-            foreach (var rw in _rearWalls)
-                if (rw.Q == q && rw.R == r && rw.Level == level) DrawWallPiece(sb, rw.Piece);
+            if (blocks[i].Value.IsSolid())
+            {
+                foreach (var rw in _rearWalls)
+                    if (rw.Q == q && rw.R == r && rw.Level == level) DrawWallPiece(sb, rw.Piece);
+                for (int j = i + 1; j < blocks.Count && blocks[j].Key == level; j++)
+                    if (RearTorch(blocks[j].Value)) DrawLog(sb, c, level, tint, blocks[j].Value);
+            }
             DrawLog(sb, c, level, tint, blocks[i].Value);
             // ...and a log hanging over another log shades that one's top.
             if (i + 1 < blocks.Count && blocks[i + 1].Key > level + 1)
@@ -201,6 +208,9 @@ public sealed partial class WorldRenderer
         return (_art.RockSprites[v], _art.RockMasks[v], foot - new Vector2(_art.RockSprites[v].Width / 2, _art.RockSprites[v].Height - 2));
     }
 
+    /// <summary>A torch hung on one of the three sides of its block that face away from the camera.</summary>
+    static bool RearTorch(BlockKind kind) => kind.TorchFace() is 1 or 2 or 3;
+
     static Vector2 TorchTip(float lean) => TorchLayout.Tip(lean);
 
     (Vector2 Foot, float Lean) TorchPose(Vector2 c, int level, BlockKind kind, (int Q, int R)? cell = null) => TorchLayout.Pose(_world, c, level, kind, cell);
@@ -230,6 +240,8 @@ public sealed partial class WorldRenderer
             if (def!.Light == BlockLight.Lamp && color.A > 200) 
             {
                 var w = Iso.ToWorld(c.X, c.Y);
+                // One hung on a block shines from just outside that block, not from inside it.
+                if (kind.TorchFace() is >= 0 and var face) { var (ox, oy) = Hex.Center(Hex.Neighbors[face].Dq, Hex.Neighbors[face].Dr); w += new Vector2(ox, oy) * 0.56f; }
                 _lights.Add(new LightSource(WorldToView(foot + TorchTip(lean) * 0.8f), foot.X * 0.37f + foot.Y * 0.11f, w.X, w.Y, level + LightHeight));
             }
             return;

@@ -289,7 +289,7 @@ public sealed class GameSession : IDisposable
     {
         if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
         if (_host != null) _host.TakeAt(HostId, pick);
-        else _net!.Send(new TakeAtMsg(pick.Q, pick.R, pick.Level).Encode(), DeliveryMethod.ReliableOrdered);
+        else _net!.Send(new TakeAtMsg(pick.Q, pick.R, pick.Level, pick.IsHung ? pick.Side : (sbyte)-1).Encode(), DeliveryMethod.ReliableOrdered);
     }
 
     /// <summary>Run a wall from cell (q, r, level) for length steps toward neighbour dir (0 to 5).</summary>
@@ -445,7 +445,7 @@ public sealed class GameSession : IDisposable
                 if (ConsumeMsg.Decode(payload) is { } eat) host.Consume(from, eat.Item);
                 break;
             case Msg.TakeAt:
-                if (TakeAtMsg.Decode(payload) is { } take) host.TakeAt(from, new Pick(take.Q, take.R, take.Level));
+                if (TakeAtMsg.Decode(payload) is { } take) host.TakeAt(from, new Pick(take.Q, take.R, take.Level, take.Side));
                 break;
             case Msg.PlaceWall:
                 if (PlaceWallMsg.Decode(payload) is { } wall) host.PlaceWall(from, wall.Q, wall.R, wall.Level, wall.Dir, wall.Length);

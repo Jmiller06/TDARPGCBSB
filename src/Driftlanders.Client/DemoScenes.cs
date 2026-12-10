@@ -140,8 +140,11 @@ public sealed class DemoScenes
         }
         for (int q = sq - w; q <= sq + w; q++)
             for (int r = sr - d; r <= sr + d; r++) Put(q, r, BlockKind.OakPlatform, 2);
-        Put(sq - w + 1, sr + d, BlockKindExtensions.SideTorch(3), 1);   // on the near left post
-        Put(sq + w - 1, sr - d, BlockKindExtensions.SideTorch(0), 1);   // on the far right post
+        // Torches hung on the posts, in the posts' own cells: front sides, and rear ones that show only their flame.
+        Put(sq - w, sr + d, BlockKindExtensions.TorchOn(4), 1);
+        foreach (int face in new[] { 4, 2 }) Put(sq - w, sr - d, BlockKindExtensions.TorchOn(face), 1);
+        foreach (int face in new[] { 0, 4, 1 }) Put(sq + w, sr - d, BlockKindExtensions.TorchOn(face), 1);
+        Put(sq + w, sr - d, BlockKindExtensions.TorchOn(0));
         Put(sq + 1, sr + 1, BlockKind.Torch);
         Put(sq - 1, sr - 1, BlockKind.Torch);
     }
