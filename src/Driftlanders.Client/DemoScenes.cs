@@ -121,6 +121,13 @@ public sealed class DemoScenes
         Put(sq - 3, sr + 1, BlockKind.OakPlatform, 2);
         Put(sq - 2, sr + 2, BlockKind.OakPlatform, 2);
         Put(sq - 1, sr + 1, BlockKind.OakPlatform, 2);
+        // Walls under the deck, two storeys of them: the deck lies over their tops.
+        foreach (int dir in new[] { 0, 3, 5 })
+            for (int up = 0; up < 2; up++)
+            {
+                var (hq, hr, hd) = WorldEdits.WallHome(sq - 2, sr + 1, dir);
+                _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)hd, Level: lv + up));
+            }
         // One beam with a platform level with its top beside it: a step.
         Put(sq + 1, sr + 2, BlockKind.OakBeam);
         Put(sq + 2, sr + 2, BlockKind.OakPlatform, 1);

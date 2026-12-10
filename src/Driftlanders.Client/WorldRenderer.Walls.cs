@@ -36,6 +36,14 @@ public sealed partial class WorldRenderer
             if (i == 1 && blockA && dir != 0) { _rearWalls.Add((q, r, level, new WallPiece(foot, dir, i, color, clip, covered))); continue; }
             // Likewise at the far end: a wall reaching a block from its north-west is behind it.
             if (i == 2 && blockB && dir == 0) { _rearWalls.Add((q + dq, r + dr, level, new WallPiece(foot, dir, i, color, clip, covered))); continue; }
+            // Under a platform (any height over it, in the hex this quarter stands in): drawn with that
+            // tile, just before the platform, which then lies over it.
+            {
+                int hq = i < 2 ? q : q + dq, hr = i < 2 ? r : r + dr, over = int.MaxValue;
+                foreach (var b in _world.Edits.BlocksIn(hq, hr))
+                    if (b.Key > level && b.Key < over && b.Value.IsPlatform()) over = b.Key;
+                if (over != int.MaxValue) { _rearWalls.Add((hq, hr, over, new WallPiece(foot, dir, i, color, clip, covered))); continue; }
+            }
             // Half rows: the first two quarters stand in this hex, the other two in the neighbour.
             int h = Iso.HalfRowOf(q, r), dh = Iso.HalfRowOf(dq, dr);
             float depth = h + dh * (i + 0.5f) / 4f + bias;

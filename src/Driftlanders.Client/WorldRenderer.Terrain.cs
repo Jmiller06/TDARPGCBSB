@@ -45,6 +45,8 @@ public sealed partial class WorldRenderer
                         sb.Draw(_art.LogShadow, new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - (under + 1) * Art.LevelPx), null, Color.White * strength, 0f, Vector2.Zero, 2f, SpriteEffects.None, 0f);
                         break;
                     }
+                foreach (var rw in _rearWalls)
+                    if (rw.Q == q && rw.R == r && rw.Level == level) DrawWallPiece(sb, rw.Piece);
                 DrawLog(sb, c, level, Tint(level), blocks[i].Value);
                 return;
             }
