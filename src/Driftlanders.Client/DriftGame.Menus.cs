@@ -64,6 +64,8 @@ public sealed partial class DriftGame
             Begin(session, error);
         }
         else Begin(GameSession.Solo(_options, NewSeed(), PlayerName, save), null);
+        // Your quick slots come back the way you left them.
+        if (_session != null && save is { Toolbar.Length: > 0 }) _ui?.RestoreToolbar(save.Toolbar);
         if (_session != null) _title = TitleScreen.Main;
     }
 
@@ -117,6 +119,7 @@ public sealed partial class DriftGame
             return false;
         }
         _confirmOverwrite = false;
+        if (_ui != null) save.Toolbar = _ui.Toolbar.Encode();
         string? error = GameData.SaveWorld(save);
         _menuNote = error ?? "World saved.";
         Console.WriteLine($"[drift] {_menuNote} ({save.Players.Count} players, {save.Edits.Count} edits)");
