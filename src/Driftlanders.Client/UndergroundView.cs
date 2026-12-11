@@ -126,7 +126,7 @@ public sealed class UndergroundView
             foreach (var (q, r, level) in _cover) Add(q, r, level);
             if (_cover.Count > 0) SolidBefore = int.MaxValue;
         }
-        else if (Sunk(pq, pr, zi, HoleDepth))
+        else if (Sunk(pq, pr, zi, HoleDepth) && (walls >= 3 || HiddenFromFront(pq, pr, zi)))
         {
             // Down a hole dug in the ground, with open sky overhead: the surface stays as it is,
             // but the ground hiding the dug-out space from the camera goes see-through.
@@ -385,6 +385,21 @@ public sealed class UndergroundView
     {
         var gen = _world.Gen(q, r);
         return gen.Ground && level <= gen.Height - depth && !_world.IsSolid(q, r, level);
+    }
+
+    /// <summary>
+    /// Being below the old surface is not enough to be "down a hole" (Miller, 2026-12-10: standing on
+    /// dug ground beside a hole is still the surface). The hole's side has to stand over you: two levels
+    /// of ground on three or more sides, or on one of the three sides toward the camera.
+    /// </summary>
+    bool HiddenFromFront(int q, int r, int level)
+    {
+        foreach (int side in new[] { Hex.SouthWest, Hex.South, Hex.SouthEast })
+        {
+            var (dq, dr) = Hex.Neighbors[side];
+            if (_world.GroundAt(q + dq, r + dr, level) && _world.GroundAt(q + dq, r + dr, level + 1)) return true;
+        }
+        return false;
     }
 
     (int, int, int, int) _holeKey = (int.MinValue, 0, 0, 0);
