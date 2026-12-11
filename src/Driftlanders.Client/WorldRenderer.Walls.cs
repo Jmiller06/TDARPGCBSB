@@ -20,7 +20,8 @@ public sealed partial class WorldRenderer
     {
         var (dq, dr) = Hex.Neighbors[dir];
         if (!_under.Shows((q, r, level)) && !_under.Shows((q + dq, r + dr, level))) return;   // underground, walls up on the surface are not drawn
-        if (_under.LensHidesWall(q, r, dir, level)) return;   // indoors: in the lens in front of you, or joined to a wall or beam that is
+        bool faint = _under.TouchedWall(q, r, dir, level);   // hidden, but you are pushed up against it: it shows faintly
+        if (_under.LensHidesWall(q, r, dir, level) && !faint) return;   // indoors: in the lens in front of you, or joined to a wall or beam that is
         bool blockA = _world.Edits.BlockAt(q, r, level).IsSolid(), blockB = _world.Edits.BlockAt(q + dq, r + dr, level).IsSolid();
         var foot = Iso.HexCenter(q, r) - new Vector2(0, level * Art.LevelPx);
         // A wall coming up from the south stands in front of the block it meets; nothing is cut.
@@ -28,7 +29,8 @@ public sealed partial class WorldRenderer
         // Stacked walls: the higher one is drawn over the lower one, whose top edge it stands on.
         bool covered = _world.Edits.HasWall(q, r, dir, level + 1);
         bias += level * 0.0005f;
-        if (WallHides(foot, dir, level)) color *= SeeThrough;
+        if (faint) color *= TouchAlpha;
+        else if (WallHides(foot, dir, level)) color *= SeeThrough;
         for (int i = 0; i < 4; i++)
         {
             if ((i == 0 && blockA) || (i == 3 && blockB)) continue;

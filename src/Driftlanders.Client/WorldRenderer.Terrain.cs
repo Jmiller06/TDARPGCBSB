@@ -57,7 +57,9 @@ public sealed partial class WorldRenderer
             // that block's foot, so it is drawn after that block (below), not now.
             if (blocks[i].Value.TorchFace() >= 0 && _world.Edits.BlockAt(q, r, level + 1).IsSolid() && !_under.LensHidesBlock(q, r, level + 1) && _under.Shows((q, r, level + 1))) return;
             // Indoors, beams and logs in front of you inside the lens are left out.
-            if (blocks[i].Value.IsSolid() && _under.LensHidesBlock(q, r, level))
+            bool faint = false;
+            if (blocks[i].Value.IsSolid() && _under.LensHidesBlock(q, r, level) && _under.Touched((q, r, level))) faint = true;   // pushed up against it: it shows faintly
+            else if (blocks[i].Value.IsSolid() && _under.LensHidesBlock(q, r, level))
             {
                 // ...but not the end of a wall that reaches it from behind and is still standing.
                 foreach (var rw in _rearWalls)
@@ -65,6 +67,7 @@ public sealed partial class WorldRenderer
                 return;
             }
             var tint = Tint(level + 1);
+            if (faint) tint *= TouchAlpha;
             var area = new Rectangle((int)c.X - Art.LogW / 2, (int)(c.Y - (level + 1) * Art.LevelPx - Art.LogH / 2), Art.LogW, Art.LevelPx + Art.LogH);
             bool faded = Hides(area, level + 1, Iso.HalfRowOf(q, r));
             if (faded) tint *= SeeThrough;
@@ -108,7 +111,8 @@ public sealed partial class WorldRenderer
                 if (!_under.Shows((q, r, level))) continue;   // underground, only the space you are in and what bounds it
                 bool ghost = ghosts && _under.Ghost.Contains((q, r, level));
                 bool shell = ghost && _under.Shell.Contains((q, r, level));
-                bool hot = ghost && level == hotLevel;
+                bool touched = ghost && _under.Touched((q, r, level));   // pushed up against it: it shows faintly
+                bool hot = ghost && (level == hotLevel || touched);
                 // What shows of each face: 0 nothing, 1 the face itself, 2 a black cut where a see-through cell was against it.
                 // A cell against the player's space shows its faces even where fainter see-through cells are in front of it.
                 int Face(TerrainCache.ColInfo n, int nq, int nr, int nl)
@@ -131,7 +135,7 @@ public sealed partial class WorldRenderer
 
                 var kind = _world.CellKind(q, r, level);
                 var tint = Tint(level + 1);
-                float fade = !ghost ? 1f : hot ? HotAlpha : _under.IsUnderground ? 0f : shell ? ShellAlpha : GhostAlpha;   // underground the cut is clean: nothing left of it
+                float fade = !ghost ? 1f : level == hotLevel ? HotAlpha : touched ? TouchAlpha : _under.IsUnderground ? 0f : shell ? ShellAlpha : GhostAlpha;   // underground the cut is clean: nothing left of it
                 tint *= fade;
                 // A tool just hit it: it jolts down a pixel.
                 float jolt = GroundHitUntil != null && GroundHitUntil.TryGetValue((q, r, level), out var until) && Now < until ? 1f : 0f;

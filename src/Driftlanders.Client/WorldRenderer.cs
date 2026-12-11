@@ -79,6 +79,8 @@ public sealed partial class WorldRenderer
     const float RimAlpha = 0.8f;
     /// <summary>How much shows of a see-through cell while it is the one selected.</summary>
     const float HotAlpha = 0.5f;
+    /// <summary>How solid a hidden wall, post or block of ground is drawn while the local player is pushed up against it.</summary>
+    const float TouchAlpha = 0.3f;
     /// <summary>Which block the ghost preview shows.</summary>
     public BlockKind GhostKind = BlockKind.OakLog;
     readonly List<LightSource> _lights = new();

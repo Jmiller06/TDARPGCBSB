@@ -85,6 +85,8 @@ public sealed class UndergroundView
         _shell.Clear();
         IsUnderground = false;
         SolidBefore = int.MinValue;
+        _touched.Clear();
+        _touchedWalls.Clear();
         // Above ground nothing is ever cut or faded, whatever stands in front of anyone: a player
         // behind something shows through it as a ghost instead (WorldRenderer.BodyGhostAlpha).
         if (viewer is not { } v) { _lens = null; _deck.Clear(); _deckKey = (int.MinValue, 0, 0, 0); return; }
@@ -142,6 +144,48 @@ public sealed class UndergroundView
             foreach (var cell in _hole) _shell.Add(cell);
             SolidBefore = int.MaxValue;   // no black cuts: what stands behind a see-through cell shows as it is
         }
+        FindTouched(v.X, v.Y, v.Z);
+    }
+
+    readonly HashSet<(int, int, int)> _touched = new();
+    readonly HashSet<(int, int, int, int)> _touchedWalls = new();
+    /// <summary>How close to touching, in world pixels, counts as pushing up against something.</summary>
+    const float TouchSlack = 2.5f;
+
+    /// <summary>
+    /// Is this hidden cell of ground, or hidden log or beam, one the local player is pushed up
+    /// against? Then it is drawn faintly, so they can see what is stopping them.
+    /// </summary>
+    public bool Touched((int Q, int R, int Level) cell) => _touched.Contains(cell);
+
+    /// <summary>Likewise for a hidden wall section (from (q, r) toward neighbour dir, at this level).</summary>
+    public bool TouchedWall(int q, int r, int dir, int level)
+    {
+        if (_touchedWalls.Count == 0) return false;
+        var (hq, hr, hd) = WorldEdits.WallHome(q, r, dir);
+        return _touchedWalls.Contains((hq, hr, hd, level));
+    }
+
+    /// <summary>The hidden things the local player's body is up against, at the heights their body is at.</summary>
+    void FindTouched(float x, float y, float z)
+    {
+        bool AtBody(int level) => level + 1 > z + 0.01f && level < z + SimConfig.BodyHeight;
+        foreach (var (q, r, level) in _lensBlocks)
+            if (AtBody(level) && IslandWorld.DistToCenter(x, y, q, r) < IslandWorld.BlockRadius + SimConfig.BodyRadius + TouchSlack) _touched.Add((q, r, level));
+        foreach (var (q, r, dir, level) in _lensWalls)
+        {
+            if (!AtBody(level)) continue;
+            var (ax, ay) = Hex.Center(q, r);
+            var (bx, by) = Hex.Center(q + Hex.Neighbors[dir].Dq, r + Hex.Neighbors[dir].Dr);
+            float ex = bx - ax, ey = by - ay;
+            float t = Math.Clamp(((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey), 0f, 1f);
+            float dx = x - (ax + ex * t), dy = y - (ay + ey * t);
+            if (dx * dx + dy * dy < MathF.Pow(IslandWorld.WallHalfWidth + SimConfig.BodyRadius + TouchSlack, 2)) _touchedWalls.Add((q, r, dir, level));
+        }
+        // Ground left out in front of them underground: a hex is about 10 pixels from its middle to a side.
+        if (IsUnderground)
+            foreach (var (q, r, level) in _cover)
+                if (AtBody(level) && IslandWorld.DistToCenter(x, y, q, r) < 10f + SimConfig.BodyRadius + TouchSlack) _touched.Add((q, r, level));
     }
 
     readonly HashSet<(int, int, int)> _cover = new();
