@@ -246,6 +246,23 @@ public sealed partial class WorldRenderer
         return new Color(k, k, k, 1f);
     }
 
+    /// <summary>
+    /// How lit the top of a tile is when a log or beam stands on it (in cell <paramref name="skip"/>):
+    /// the block never shades the top it stands on, so the tile is as lit as the best lit part of
+    /// the ring that shows round the block: by a torch on the block itself, most of all.
+    /// </summary>
+    Color RingShare(LightSource l, int q, int r, float h, (int Q, int R, int Level) skip)
+    {
+        var (wx, wy) = Hex.Center(q, r);
+        float best = Share(l, wx, wy, h, skip).R;
+        for (int side = 0; side < 6; side++)
+        {
+            var (nx, ny) = Hex.Center(q + Hex.Neighbors[side].Dq, r + Hex.Neighbors[side].Dr);
+            best = MathF.Max(best, Share(l, wx + (nx - wx) * 0.45f, wy + (ny - wy) * 0.45f, h, skip).R);
+        }
+        return new Color((int)best, (int)best, (int)best, 255);
+    }
+
     /// <summary>Works out a light's reach picture into the list being recorded.</summary>
     void WorkOutReach(LightSource l)
     {
@@ -314,19 +331,8 @@ public sealed partial class WorldRenderer
                         // A platform: lit across its top, by whatever reaches it from above.
                         if (!_under.DeckHidden((q, r, level)))
                         {
-                            var lit = Share(l, wx, wy, level + 0.2f, none);
-                            if (_world.Edits.BlockAt(q, r, level).IsSolid())
-                            {
-                                // A log or beam stands on it: what shows of the platform is the ring round the block,
-                                // lit from whichever side light reaches (a torch on the beam itself, most of all).
-                                float ring = lit.R;
-                                for (int side = 0; side < 6; side++)
-                                {
-                                    var (nx, ny) = Hex.Center(q + Hex.Neighbors[side].Dq, r + Hex.Neighbors[side].Dr);
-                                    ring = MathF.Max(ring, Share(l, wx + (nx - wx) * 0.45f, wy + (ny - wy) * 0.45f, level + 0.2f, (q, r, level)).R);
-                                }
-                                lit = new Color((int)ring, (int)ring, (int)ring, 255);
-                            }
+                            // With a log or beam standing on it, what shows of the platform is the ring round that block.
+                            var lit = _world.Edits.BlockAt(q, r, level).IsSolid() ? RingShare(l, q, r, level + 0.2f, (q, r, level)) : Share(l, wx, wy, level + 0.2f, none);
                             Put(_art.ShapeOf(_art.Platform), new Vector2(c.X - Iso.HexW / 2, c.Y - level * Art.LevelPx - Iso.HexH / 2), null, lit);
                         }
                         return;
@@ -369,7 +375,7 @@ public sealed partial class WorldRenderer
                         }
                         if (_tiles.GroundAt(col, q, r, level + 1) || !_under.InSpace((q, r, level + 1))) continue;
                         Put(_art.ShapeOf(_art.Tops[(int)kind, variant]), new Vector2(c.X - W / 2, c.Y - Iso.HexH / 2 - (level + 1) * Art.LevelPx), null,
-                            Share(l, wx, wy, level + 1.1f, (q, r, level + 1)));
+                            _world.Edits.BlockAt(q, r, level + 1).IsSolid() ? RingShare(l, q, r, level + 1.1f, (q, r, level + 1)) : Share(l, wx, wy, level + 1.1f, (q, r, level + 1)));
                     }
                 }
                 while (bi < blocks.Count) Block(bi++);

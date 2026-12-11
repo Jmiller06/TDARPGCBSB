@@ -151,6 +151,9 @@ public sealed class DemoScenes
         Put(sq + w + 3, sr, BlockKind.OakPlatform); Put(sq + w + 3, sr, BlockKind.OakBeam); Put(sq + w + 3, sr, BlockKind.OakBeam, 1);
         Put(sq + w + 4, sr, BlockKind.OakPlatform); Put(sq + w + 3, sr + 1, BlockKind.OakPlatform);
         Put(sq + w + 3, sr, BlockKindExtensions.TorchOn(5)); Put(sq + w + 3, sr, BlockKindExtensions.TorchOn(0), 1);
+        // And one standing on bare ground, two high, with a torch only on the upper beam.
+        Put(sq + w + 5, sr - 1, BlockKind.OakBeam); Put(sq + w + 5, sr - 1, BlockKind.OakBeam, 1);
+        Put(sq + w + 5, sr - 1, BlockKindExtensions.TorchOn(4), 1);
     }
 
     /// <summary>Oak Platforms: two laid on the ground, a raised deck on a post, and some in the pack to place.</summary>
