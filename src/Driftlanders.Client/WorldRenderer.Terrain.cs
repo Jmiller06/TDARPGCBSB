@@ -137,6 +137,9 @@ public sealed partial class WorldRenderer
                 var tint = Tint(level + 1);
                 float fade = !ghost ? 1f : level == hotLevel ? HotAlpha : touched ? TouchAlpha : 0f;   // what is left out is left out clean, underground and round an open hole alike (Miller, 2026-12-10)
                 tint *= fade;
+                // Where ground left out stood against this cell. Round an open hole it is the cell's own stuff in deep shade,
+                // so it reads as solid ground cut through and not as a black pit or a lit step.
+                var cut = _under.InHole ? new Color((byte)(tint.R * HoleCutShade), (byte)(tint.G * HoleCutShade), (byte)(tint.B * HoleCutShade), tint.A) : CutColor;
                 // A tool just hit it: it jolts down a pixel.
                 float jolt = GroundHitUntil != null && GroundHitUntil.TryGetValue((q, r, level), out var until) && Now < until ? 1f : 0f;
                 var wallAt = new Vector2(c.X - W / 2, c.Y - (level + 1) * Art.LevelPx + jolt);
@@ -146,7 +149,7 @@ public sealed partial class WorldRenderer
                     int show = f == 0 ? fl : f == 1 ? fm : fr;
                     if (show == 0) continue;
                     var part = Art.FaceRect(f, W, WallH);
-                    sb.Draw(walls, wallAt + new Vector2(part.X, 0), part, show == 2 ? CutColor : tint);
+                    sb.Draw(walls, wallAt + new Vector2(part.X, 0), part, show == 2 ? cut : tint);
                 }
                 // Root tips hang under the island's lowest cell where it faces open sky.
                 if (level == genBottom)
@@ -163,7 +166,7 @@ public sealed partial class WorldRenderer
                 if (ft != 0)
                 {
                     var topAt = new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - (level + 1) * Art.LevelPx + jolt);
-                    sb.Draw(_art.Tops[(int)kind, variant], topAt, ft == 2 ? CutColor : tint);
+                    sb.Draw(_art.Tops[(int)kind, variant], topAt, ft == 2 ? cut : tint);
                     // A thin black rim wherever the surface stops: next door there's no ground at this
                     // level, or more ground on top of it. A level patch of hexes ends up with one outline.
                     if (ft == 1 && !ghost)   // not on see-through blocks: their rims only add clutter

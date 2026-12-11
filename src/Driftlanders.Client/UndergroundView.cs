@@ -84,6 +84,7 @@ public sealed class UndergroundView
         _ghostCols.Clear();
         _shell.Clear();
         IsUnderground = false;
+        InHole = false;
         SolidBefore = int.MinValue;
         _touched.Clear();
         _touchedWalls.Clear();
@@ -121,29 +122,32 @@ public sealed class UndergroundView
             {
                 _coverKey = at;
                 _was.Clear(); _was.UnionWith(_cover);
-                FindCover(v.X, v.Y, v.Z);
+                FindCover(v.X, v.Y, v.Z, CoverRadius, onlyShown: true);
                 if (!_cover.SetEquals(_was)) Stamp++;
                 _coverKey = (at.Item1, at.Item2, at.Item3, _world.Edits.Version + Stamp * 7919);
             }
             foreach (var (q, r, level) in _cover) Add(q, r, level);
             if (_cover.Count > 0) SolidBefore = int.MaxValue;
         }
-        else if (Sunk(pq, pr, zi, HoleDepth) && (walls >= 3 || HiddenFromFront(pq, pr, zi)))
+        else if (Sunk(pq, pr, zi, HoleDepth))
         {
-            // Down a hole dug in the ground, with open sky overhead: the surface stays as it is,
-            // but the ground hiding the dug-out space from the camera goes see-through.
-            var key = (pq, pr, zi, _world.Edits.Version);
-            if (key != _holeKey)
+            // Down a hole dug in the ground, with open sky overhead (Miller, 2026-12-11): the surface
+            // stays exactly as it is except for the ground that stands over the player or the tiles
+            // right round them, by the same rule as underground. Where a piece is left out, what was
+            // against it is drawn as a dark cut, not as a real face: those sides and tops are solid
+            // ground that was never open, and must not read as steps you could walk on.
+            var at = ((int)MathF.Round(v.X / 2f), (int)MathF.Round(v.Y / 2f), (int)MathF.Round(v.Z * 5f), -1 - _world.Edits.Version);
+            if (at != _coverKey)
             {
-                _holeKey = key;
-                _was.Clear(); _was.UnionWith(_hole);
-                FindHole(pq, pr, zi);
-                if (!_hole.SetEquals(_was)) Stamp++;
+                _coverKey = at;
+                _was.Clear(); _was.UnionWith(_cover);
+                FindCover(v.X, v.Y, v.Z, HoleCoverRadius, onlyShown: false);
+                if (!_cover.SetEquals(_was)) Stamp++;
             }
-            foreach (var (q, r, level) in _hole) Add(q, r, level);
-            foreach (var cell in _hole) _shell.Add(cell);
-            SolidBefore = int.MaxValue;   // no black cuts: what stands behind a see-through cell shows as it is
+            foreach (var (q, r, level) in _cover) Add(q, r, level);
+            InHole = _cover.Count > 0;
         }
+        else if (_cover.Count > 0) { _cover.Clear(); _coverKey = (int.MinValue, 0, 0, 0); Stamp++; }
         FindTouched(v.X, v.Y, v.Z);
     }
 
@@ -183,7 +187,7 @@ public sealed class UndergroundView
             if (dx * dx + dy * dy < MathF.Pow(IslandWorld.WallHalfWidth + SimConfig.BodyRadius + TouchSlack, 2)) _touchedWalls.Add((q, r, dir, level));
         }
         // Ground left out in front of them underground: a hex is about 10 pixels from its middle to a side.
-        if (IsUnderground)
+        if (IsUnderground || InHole)
             foreach (var (q, r, level) in _cover)
                 if (AtBody(level) && IslandWorld.DistToCenter(x, y, q, r) < 10f + SimConfig.BodyRadius + TouchSlack) _touched.Add((q, r, level));
     }
@@ -194,13 +198,17 @@ public sealed class UndergroundView
     const float CoverRadius = 60f;
     /// <summary>Ground with its top up to this many levels above the feet is never left out: it is what you walk and jump on.</summary>
     const int CoverKeeps = 1;
+    /// <summary>Down an open hole the circle is tighter: the player and the tiles next to them.</summary>
+    const float HoleCoverRadius = 32f;
+    /// <summary>Is the local player down an open hole with ground in front of them left out this frame?</summary>
+    public bool InHole { get; private set; }
 
     /// <summary>
     /// Underground: the cells of ground that are drawn, stand nearer the camera than the player,
     /// rise more than a step above their feet, and lie over the circle round them on screen.
     /// The floor they walk on and the one-level steps they could jump onto always stay.
     /// </summary>
-    void FindCover(float x, float y, float z)
+    void FindCover(float x, float y, float z, float radius, bool onlyShown)
     {
         _cover.Clear();
         var mid = Iso.ToScreen(x, y) - new Vector2(0, z * Art.LevelPx + LensLift);
@@ -214,15 +222,15 @@ public sealed class UndergroundView
                 if (h <= mine) continue;
                 var c = Iso.HexCenter(q, r);
                 float dx = MathF.Max(0f, MathF.Abs(c.X - mid.X) - Iso.HexW / 2f);
-                if (dx >= CoverRadius) continue;
+                if (dx >= radius) continue;
                 for (int level = z0; level <= z0 + 20; level++)
                 {
                     // What a cell covers on screen: its top, and its front sides below that.
                     float cellTop = c.Y - (level + 1) * Art.LevelPx - Iso.HexH / 2f, cellBottom = c.Y - level * Art.LevelPx + Iso.HexH / 2f;
-                    if (cellBottom <= mid.Y - CoverRadius) break;        // higher ones are higher still on screen
+                    if (cellBottom <= mid.Y - radius) break;        // higher ones are higher still on screen
                     float dy = cellTop > mid.Y ? cellTop - mid.Y : cellBottom < mid.Y ? mid.Y - cellBottom : 0f;
-                    if (dx * dx + dy * dy >= CoverRadius * CoverRadius) continue;
-                    if (_shown.Contains((q, r, level)) && _world.GroundAt(q, r, level)) _cover.Add((q, r, level));
+                    if (dx * dx + dy * dy >= radius * radius) continue;
+                    if ((!onlyShown || _shown.Contains((q, r, level))) && _world.GroundAt(q, r, level)) _cover.Add((q, r, level));
                 }
             }
     }
@@ -430,77 +438,12 @@ public sealed class UndergroundView
 
     /// <summary>How far below where the ground first stood your feet must be to count as down a hole, in levels.</summary>
     public const int HoleDepth = 2;
-    /// <summary>How far, in hexes, a hole is followed from where you stand.</summary>
-    public const int HoleRadius = 6;
 
     /// <summary>Is this open cell dug out of the ground, at least <paramref name="depth"/> levels below where the seed put the surface?</summary>
     bool Sunk(int q, int r, int level, int depth)
     {
         var gen = _world.Gen(q, r);
         return gen.Ground && level <= gen.Height - depth && !_world.IsSolid(q, r, level);
-    }
-
-    /// <summary>
-    /// Being below the old surface is not enough to be "down a hole" (Miller, 2026-12-10: standing on
-    /// dug ground beside a hole is still the surface). The hole's side has to stand over you: two levels
-    /// of ground on three or more sides, or on one of the three sides toward the camera.
-    /// </summary>
-    bool HiddenFromFront(int q, int r, int level)
-    {
-        foreach (int side in new[] { Hex.SouthWest, Hex.South, Hex.SouthEast })
-        {
-            var (dq, dr) = Hex.Neighbors[side];
-            if (_world.GroundAt(q + dq, r + dr, level) && _world.GroundAt(q + dq, r + dr, level + 1)) return true;
-        }
-        return false;
-    }
-
-    (int, int, int, int) _holeKey = (int.MinValue, 0, 0, 0);
-    /// <summary>The ground that hides the hole the local player is down (see FindHole).</summary>
-    readonly HashSet<(int, int, int)> _hole = new();
-    readonly HashSet<(int, int, int)> _holeSeen = new();
-
-    /// <summary>
-    /// Finds the dug-out space connected to the player (cells at least a level below the old
-    /// surface, out to HoleRadius), and collects the ground that hides any of it from the camera.
-    /// </summary>
-    void FindHole(int pq, int pr, int zi)
-    {
-        _hole.Clear();
-        _holeSeen.Clear();
-        _caveQueue.Clear();
-        void Visit(int q, int r, int level)
-        {
-            if (Hex.Distance(q, r, pq, pr) > HoleRadius || Math.Abs(level - zi) > 4) return;
-            if (!Sunk(q, r, level, 1) || !_holeSeen.Add((q, r, level))) return;
-            _caveQueue.Enqueue((q, r, level));
-        }
-        Visit(pq, pr, zi);
-        while (_caveQueue.Count > 0)
-        {
-            var (q, r, level) = _caveQueue.Dequeue();
-            foreach (var (dq, dr) in Hex.Neighbors) Visit(q + dq, r + dr, level);
-            Visit(q, r, level + 1);
-            Visit(q, r, level - 1);
-            // What covers this cell on screen: toward the camera, the cells a bit over a level
-            // higher per hex, in its own column and the two either side, whose hexes overlap its corners.
-            for (int dc = -1; dc <= 1; dc++)
-            {
-                int cq = q + dc, first = r + (dc < 0 ? 1 : 0);
-                float reach = dc == 0 ? 26f : 20f;
-                for (int k = dc == 0 ? 1 : 0; k < 8; k++)
-                {
-                    int cr = first + k;
-                    float dy = Iso.HexH * (cr - r) + Iso.HalfRow * dc;   // how far down the screen its centre is
-                    if (dy <= 0) continue;
-                    int from = (int)MathF.Floor((dy - reach) / Art.LevelPx) + 1;
-                    int to = (int)MathF.Floor((dy + reach) / Art.LevelPx);
-                    var col = _tiles.Span(cq, cr);
-                    for (int l = Math.Max(col.Lo, level + from); l < col.Hi && l <= level + to; l++)
-                        if (_tiles.GroundAt(col, cq, cr, l)) _hole.Add((cq, cr, l));
-                }
-            }
-        }
     }
 
     /// <summary>Goes up each time the space shown underground is worked out afresh.</summary>

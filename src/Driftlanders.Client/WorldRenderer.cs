@@ -102,6 +102,8 @@ public sealed partial class WorldRenderer
     const float ShellAlpha = 0.28f, GhostAlpha = 0.10f;
     /// <summary>What shows where a ghosted cell is cut away from solid ground behind or under it.</summary>
     static readonly Color CutColor = new(9, 9, 13);
+    /// <summary>Round an open hole, how bright the cut through solid ground is drawn, against the ground's own colour.</summary>
+    const float HoleCutShade = 0.3f;
 
     /// <summary>
     /// The level that is drawn at full brightness; each level below it is 10%

@@ -65,7 +65,7 @@ public sealed class DemoScenes
         _host.SetState(HostSim.HostId, spawn);
     }
 
-    /// <summary>Start at the bottom of a dug shaft: "tunnel" has one leading east, "shaft" is closed in. Gravel can hang overhead.</summary>
+    /// <summary>Start at the bottom of a dug shaft: "tunnel" has one leading east, "shaft" is closed in; "trench" and "pit" are open to the sky. Gravel can hang overhead.</summary>
     void Cave(string kind, int gravel)
     {
         var (sq, sr) = World.SpawnTile;
@@ -82,6 +82,23 @@ public sealed class DemoScenes
             for (int i = 1; i <= 2; i++)
                 for (int down = 1; down <= 2; down++) Cell(sq + 1, sr - i, top - down);
             spawn.Z = top - 2;
+            _host.SetState(HostSim.HostId, spawn);
+            return;
+        }
+        if (kind == "pit")
+        {
+            // A wide open pit, deeper toward the middle, with the player by its camera-side wall.
+            int top = World.NaturalHeight(sq, sr);
+            for (int q = sq - 4; q <= sq + 4; q++)
+                for (int r = sr - 4; r <= sr + 4; r++)
+                {
+                    int d = Hex.Distance(q, r, sq, sr);
+                    if (d > 3) continue;
+                    int h = World.NaturalHeight(q, r);   // read before digging: it follows the digging
+                    for (int down = 1; down <= (d <= 1 ? 4 : 3); down++) Cell(q, r, h - down);
+                }
+            (spawn.X, spawn.Y) = Hex.Center(sq, sr + 3);
+            spawn.Z = top - 3;
             _host.SetState(HostSim.HostId, spawn);
             return;
         }
