@@ -199,7 +199,7 @@ public sealed partial class DriftGame
         // Underground you can only pick what you could see from where you stand: nothing through solid rock.
         bool sightOnly = _renderer.Underground;
         const float Eye = 1.2f;
-        bool Ok(Pick p) => ItemUse.InReach(world, s, p) && (!sightOnly || p.IsWall || world.CanSeeCell(s.X, s.Y, s.Z + Eye, p.Q, p.R, p.Level));
+        bool Ok(Pick p) => ItemUse.InReach(world, s, p) && (!sightOnly || p.IsWall || _renderer.IsRaisedWall(p.Q, p.R, p.Level) || world.CanSeeCell(s.X, s.Y, s.Z + Eye, p.Q, p.R, p.Level));
         var pick = _renderer.PickFace(mouseView.ToVector2(), Nearby(s), Ok, shift);
         _ghostUnderMouse = !shift && _renderer.PickFace(mouseView.ToVector2(), Nearby(s), Ok, true) is { IsWall: false } g
             && _renderer.IsGhost(g.Q, g.R, g.Level);

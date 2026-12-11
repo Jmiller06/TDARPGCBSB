@@ -112,6 +112,7 @@ public sealed partial class WorldRenderer
                 if (!_under.Shows((q, r, level))) continue;   // underground, only the space you are in and what bounds it
                 if (_under.Ceiling((q, r, level)) && level != hotLevel) continue;   // ...and of that, not the ceiling
                 bool ghost = ghosts && _under.Ghost.Contains((q, r, level));
+                bool raised = _under.RaisedWall((q, r, level));
                 bool shell = ghost && _under.Shell.Contains((q, r, level));
                 bool touched = ghost && _under.Touched((q, r, level));   // pushed up against it: it shows faintly
                 bool hot = ghost && (level == hotLevel || touched);
@@ -120,6 +121,8 @@ public sealed partial class WorldRenderer
                 int Face(TerrainCache.ColInfo n, int nq, int nr, int nl)
                 {
                     if (!_tiles.GroundAt(n, nq, nr, nl)) return _under.InSpace((nq, nr, nl)) ? 1 : 0;   // underground a face shows only into that space
+                    // The back wall carried on up above the cave: its front shows where the rock before it is not drawn. It gets no top.
+                    if (raised && nl == level && (!_under.Shows((nq, nr, nl)) || _under.Ceiling((nq, nr, nl)))) return 1;
                     if (!ghosts || !_under.Ghost.Contains((nq, nr, nl))) return 0;
                     return !ghost ? 2 : hot || shell && !_under.Shell.Contains((nq, nr, nl)) ? 1 : 0;
                 }

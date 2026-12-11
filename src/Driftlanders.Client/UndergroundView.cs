@@ -71,6 +71,14 @@ public sealed class UndergroundView
         || _world.Gen(q, r) is { Ground: true } gen && level < gen.Height || Roofed(q, r, level);
 
     readonly Dictionary<(int, int), int> _spaceFloor = new();
+    readonly HashSet<(int, int, int)> _wallUp = new();
+    /// <summary>How many levels the wall at the back of the space is drawn on up past the space's own height.</summary>
+    public const int WallRise = 3;
+    /// <summary>The sides of an open cell that its back wall stands on: north-west, north, north-east.</summary>
+    static readonly int[] BackSides = { 1, 2, 3 };
+
+    /// <summary>Underground: is this cell of ground part of the back wall drawn on up above the space, with solid rock in front of it?</summary>
+    public bool RaisedWall((int Q, int R, int Level) cell) => IsUnderground && _wallUp.Contains(cell);
 
     /// <summary>
     /// Underground, is this cell of ground part of the ceiling: hanging over open space of the
@@ -554,6 +562,30 @@ public sealed class UndergroundView
         _spaceFloor.Clear();
         foreach (var (q, r, level) in _caveSeen)
             if (level >= zi && (!_spaceFloor.TryGetValue((q, r), out int low) || level < low)) _spaceFloor[(q, r)] = level;
+        // The wall at the back of the space carries on up past its roof, so there is rock to see and
+        // dig into on the way up (Miller, 2026-12-10). Not where that would stand over another part of
+        // the space farther back, and never through ceiling.
+        _wallUp.Clear();
+        foreach (var (sq, sr, level) in _caveSeen)
+        {
+            if (level < zi) continue;
+            foreach (int side in BackSides)
+            {
+                int q = sq + Hex.Neighbors[side].Dq, r = sr + Hex.Neighbors[side].Dr;
+                if (!_world.GroundAt(q, r, level) || _spaceFloor.ContainsKey((q, r))) continue;
+                for (int up = level + 1; up <= level + WallRise && _world.GroundAt(q, r, up); up++)
+                {
+                    if (_caveSeen.Contains((sq, sr, up))) continue;   // still beside the space: drawn anyway
+                    bool covers = false;
+                    for (int j = 1; j <= 5 && !covers; j++)
+                        for (int l = (int)MathF.Floor(up - 1.34f * j - 2f); l <= (int)MathF.Ceiling(up - 1.34f * j + 1f); l++)
+                            if (_caveSeen.Contains((q, r - j, l))) { covers = true; break; }
+                    if (covers) break;
+                    _wallUp.Add((q, r, up));
+                }
+            }
+        }
+        _shown.UnionWith(_wallUp);
         _roofOnly.Clear();
         foreach (var (q, r, level) in _caveShell)
         {
