@@ -152,6 +152,26 @@ public static class PlayerSim
     }
 
     /// <summary>Out of health: back to the start island, fully healed, on top of whatever is there now.</summary>
+    /// <summary>
+    /// Shoves a walking player up to <paramref name="distance"/> world pixels along a direction. They
+    /// stop short of anything in the way, and of any edge or drop: a shove never throws you off.
+    /// </summary>
+    public static void Knockback(ref PlayerState s, IslandWorld world, float dirX, float dirY, float distance)
+    {
+        float len = MathF.Sqrt(dirX * dirX + dirY * dirY);
+        if (s.Mode != PlayerMode.Walking || !(len > 0.001f) || !(distance > 0f)) return;
+        dirX /= len; dirY /= len;
+        for (float done = 0f; done < distance; done += 1f)
+        {
+            float step = MathF.Min(1f, distance - done);
+            float nx = s.X + dirX * step, ny = s.Y + dirY * step;
+            int floor = world.FloorBelowAtPixel(nx, ny, s.Z, SimConfig.StepUp);
+            if (floor == IslandWorld.NoGround || floor < s.Z - 0.5f) return;
+            if (!CanEnter(world, nx, ny, s.Z) || world.WallBlocksMove(s.X, s.Y, nx, ny, s.Z, SimConfig.BodyRadius, SimConfig.BodyHeight)) return;
+            s.X = nx; s.Y = ny;
+        }
+    }
+
     public static void Respawn(ref PlayerState s, IslandWorld world)
     {
         var (tx, ty) = world.SpawnTile;

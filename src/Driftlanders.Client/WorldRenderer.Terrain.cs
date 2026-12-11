@@ -30,15 +30,61 @@ public sealed partial class WorldRenderer
         void Block(int i)
         {
             int level = blocks[i].Key;
+            // Underground, what is up on the surface is not drawn. Torches down in the ground are, wherever they stand: they mark the way (Miller, 2026-12-10).
+            if (!_under.Shows((q, r, level)) && !(blocks[i].Value.IsTorch() && _under.ShowsTorch(q, r, level))) return;
             // A log hanging over the ground shades it, straight down.
             if (i == 0 && col.Any && level > col.Hi && blocks[i].Value.IsSolid()) DrawDropShadow(sb, c, col.Hi, level);
+            if (blocks[i].Value.IsPlatform())
+            {
+                // A floor across the bottom of its cell: drawn at the height of what it lies on.
+                // One up in the air shades whatever is under it, straight down, a whole hex of it.
+                if (!_world.IsSolid(q, r, level - 1) && !_under.DeckHidden((q, r, level)))
+                    for (int under = level - 2; under >= level - 8; under--)
+                    {
+                        if (!_world.IsSolid(q, r, under)) continue;
+                        float strength = Math.Clamp(0.36f - 0.04f * (level - under - 1), 0.14f, 0.36f);
+                        sb.Draw(_art.LogShadow, new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - (under + 1) * Art.LevelPx), null, Color.White * strength, 0f, Vector2.Zero, 2f, SpriteEffects.None, 0f);
+                        break;
+                    }
+                foreach (var rw in _underDeck)
+                    if (rw.Q == q && rw.R == r && rw.Level == level) DrawWallPiece(sb, rw.Piece);
+                if (_under.DeckHidden((q, r, level))) return;   // you are under this deck: it is left out
+                DrawLog(sb, c, level, Tint(level), blocks[i].Value);
+                return;
+            }
+            // A torch hung on one of the rear sides of the block in this cell was drawn before that block, behind it.
+            if (RearTorch(blocks[i].Value) && _world.Edits.BlockAt(q, r, level).IsSolid()) return;
+            // One hung on a front side, with another block stacked on this one: its flame reaches up over
+            // that block's foot, so it is drawn after that block (below), not now.
+            if (blocks[i].Value.TorchFace() >= 0 && _world.Edits.BlockAt(q, r, level + 1).IsSolid() && !_under.LensHidesBlock(q, r, level + 1) && _under.Shows((q, r, level + 1))) return;
+            // Indoors, beams and logs in front of you inside the lens are left out.
+            bool faint = false;
+            if (blocks[i].Value.IsSolid() && _under.LensHidesBlock(q, r, level) && _under.Touched((q, r, level))) faint = true;   // pushed up against it: it shows faintly
+            else if (blocks[i].Value.IsSolid() && _under.LensHidesBlock(q, r, level))
+            {
+                // ...but not the end of a wall that reaches it from behind and is still standing.
+                foreach (var rw in _rearWalls)
+                    if (rw.Q == q && rw.R == r && rw.Level == level) DrawWallPiece(sb, rw.Piece);
+                return;
+            }
             var tint = Tint(level + 1);
+            if (faint) tint *= TouchAlpha;
             var area = new Rectangle((int)c.X - Art.LogW / 2, (int)(c.Y - (level + 1) * Art.LevelPx - Art.LogH / 2), Art.LogW, Art.LevelPx + Art.LogH);
             bool faded = Hides(area, level + 1, Iso.HalfRowOf(q, r));
             if (faded) tint *= SeeThrough;
-            foreach (var rw in _rearWalls)
-                if (rw.Q == q && rw.R == r && rw.Level == level) DrawWallPiece(sb, rw.Piece);
+            if (blocks[i].Value.IsSolid())
+            {
+                foreach (var rw in _rearWalls)
+                    if (rw.Q == q && rw.R == r && rw.Level == level) DrawWallPiece(sb, rw.Piece);
+                for (int j = i + 1; j < blocks.Count && blocks[j].Key == level; j++)
+                    if (RearTorch(blocks[j].Value)) DrawLog(sb, c, level, tint, blocks[j].Value);
+            }
             DrawLog(sb, c, level, tint, blocks[i].Value);
+            // Torches on the front sides of the block under this one, held back until now.
+            if (blocks[i].Value.IsSolid())
+                for (int j = i - 1; j >= 0 && blocks[j].Key >= level - 1; j--)
+                    if (blocks[j].Key == level - 1 && blocks[j].Value.TorchFace() >= 0 && !RearTorch(blocks[j].Value) && _world.Edits.BlockAt(q, r, level - 1).IsSolid())
+                        DrawLog(sb, c, level - 1, Tint(level), blocks[j].Value);
             // ...and a log hanging over another log shades that one's top.
             if (i + 1 < blocks.Count && blocks[i + 1].Key > level + 1)
                 DrawDropShadow(sb, c, level + 1, blocks[i + 1].Key, faded ? SeeThrough : 1f);
@@ -63,14 +109,21 @@ public sealed partial class WorldRenderer
             {
                 while (bi < blocks.Count && blocks[bi].Key < level) Block(bi++);
                 if (!_tiles.GroundAt(col, q, r, level)) continue;
+                if (!_under.Shows((q, r, level))) continue;   // underground, only the space you are in and what bounds it
+                if (_under.Ceiling((q, r, level)) && level != hotLevel) continue;   // ...and of that, not the ceiling
                 bool ghost = ghosts && _under.Ghost.Contains((q, r, level));
+                bool blocker = _under.Blocker((q, r, level));   // in the way of a step you could take: shown, faintly if it stands in front of you
+                bool raised = blocker || _under.RaisedWall((q, r, level));
                 bool shell = ghost && _under.Shell.Contains((q, r, level));
-                bool hot = ghost && level == hotLevel;
+                bool touched = ghost && _under.Touched((q, r, level));   // pushed up against it: it shows faintly
+                bool hot = ghost && (level == hotLevel || touched || blocker);
                 // What shows of each face: 0 nothing, 1 the face itself, 2 a black cut where a see-through cell was against it.
                 // A cell against the player's space shows its faces even where fainter see-through cells are in front of it.
                 int Face(TerrainCache.ColInfo n, int nq, int nr, int nl)
                 {
-                    if (!_tiles.GroundAt(n, nq, nr, nl)) return 1;
+                    if (!_tiles.GroundAt(n, nq, nr, nl)) return _under.InSpace((nq, nr, nl)) ? 1 : 0;   // underground a face shows only into that space
+                    // The back wall carried on up above the cave: its front shows where the rock before it is not drawn. It gets no top.
+                    if (raised && nl == level && (!_under.Shows((nq, nr, nl)) || _under.Ceiling((nq, nr, nl)))) return 1;
                     if (!ghosts || !_under.Ghost.Contains((nq, nr, nl))) return 0;
                     return !ghost ? 2 : hot || shell && !_under.Shell.Contains((nq, nr, nl)) ? 1 : 0;
                 }
@@ -81,14 +134,18 @@ public sealed partial class WorldRenderer
                     if (fl == 2) fl = 1;
                     if (fm == 2) fm = 1;
                     if (fr == 2) fr = 1;
+                    if (ft == 2) ft = 1;
                 }
                 if (shell && !hot && _under.RoofOnly.Contains((q, r, level))) fl = fm = fr = 0;
                 if ((fl | fm | fr | ft) == 0) continue;
 
                 var kind = _world.CellKind(q, r, level);
                 var tint = Tint(level + 1);
-                float fade = !ghost ? 1f : hot ? HotAlpha : _under.IsUnderground ? 0f : shell ? ShellAlpha : GhostAlpha;   // underground the cut is clean: nothing left of it
+                float fade = !ghost ? 1f : level == hotLevel ? HotAlpha : blocker ? BlockerAlpha : touched ? TouchAlpha : 0f;   // what is left out is left out clean, underground and round an open hole alike (Miller, 2026-12-10)
                 tint *= fade;
+                // Where ground left out stood against this cell. Round an open hole it is the cell's own stuff in deep shade,
+                // so it reads as solid ground cut through and not as a black pit or a lit step.
+                var cut = _under.InHole ? new Color((byte)(tint.R * HoleCutShade), (byte)(tint.G * HoleCutShade), (byte)(tint.B * HoleCutShade), tint.A) : CutColor;
                 // A tool just hit it: it jolts down a pixel.
                 float jolt = GroundHitUntil != null && GroundHitUntil.TryGetValue((q, r, level), out var until) && Now < until ? 1f : 0f;
                 var wallAt = new Vector2(c.X - W / 2, c.Y - (level + 1) * Art.LevelPx + jolt);
@@ -98,7 +155,7 @@ public sealed partial class WorldRenderer
                     int show = f == 0 ? fl : f == 1 ? fm : fr;
                     if (show == 0) continue;
                     var part = Art.FaceRect(f, W, WallH);
-                    sb.Draw(walls, wallAt + new Vector2(part.X, 0), part, show == 2 ? CutColor : tint);
+                    sb.Draw(walls, wallAt + new Vector2(part.X, 0), part, show == 2 ? cut : tint);
                 }
                 // Root tips hang under the island's lowest cell where it faces open sky.
                 if (level == genBottom)
@@ -115,7 +172,7 @@ public sealed partial class WorldRenderer
                 if (ft != 0)
                 {
                     var topAt = new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - (level + 1) * Art.LevelPx + jolt);
-                    sb.Draw(_art.Tops[(int)kind, variant], topAt, ft == 2 ? CutColor : tint);
+                    sb.Draw(_art.Tops[(int)kind, variant], topAt, ft == 2 ? cut : tint);
                     // A thin black rim wherever the surface stops: next door there's no ground at this
                     // level, or more ground on top of it. A level patch of hexes ends up with one outline.
                     if (ft == 1 && !ghost)   // not on see-through blocks: their rims only add clutter
@@ -150,13 +207,17 @@ public sealed partial class WorldRenderer
     const float SeeThrough = 0.4f;
 
     /// <summary>
-    /// Brightness by a surface's height: each level below <see cref="ShadeRef"/>
-    /// is 10% darker, down to a floor that still shows what things are made of.
+    /// Brightness by a surface's height against <see cref="ShadeRef"/> (the height of your feet),
+    /// down to a floor that still shows what things are made of.
     /// </summary>
     public Color Tint(int surface)
     {
-        float k = Math.Clamp(1f - 0.10f * (ShadeRef - surface), 0.3f, 1f);
-        return new Color(k, k, k);
+        // Measured from your feet (Miller, 2026-12-10, to tell heights apart): ground level with them is a
+        // little under full brightness, what stands higher is lighter, what lies lower is darker and bluer.
+        float d = surface - ShadeRef;
+        float k = d >= 0 ? MathF.Min(1f, FootShade + 0.06f * d) : MathF.Max(0.3f, FootShade + 0.11f * d);
+        float cool = Math.Clamp(-d * 0.05f, 0f, 0.2f);
+        return new Color(k * (1f - cool), k * (1f - cool * 0.5f), k);
     }
 
     static readonly Vector2 TorchOrigin = new(3.5f, 15f);
@@ -178,6 +239,9 @@ public sealed partial class WorldRenderer
         return (_art.RockSprites[v], _art.RockMasks[v], foot - new Vector2(_art.RockSprites[v].Width / 2, _art.RockSprites[v].Height - 2));
     }
 
+    /// <summary>A torch hung on one of the three sides of its block that face away from the camera.</summary>
+    static bool RearTorch(BlockKind kind) => kind.TorchFace() is 1 or 2 or 3;
+
     static Vector2 TorchTip(float lean) => TorchLayout.Tip(lean);
 
     (Vector2 Foot, float Lean) TorchPose(Vector2 c, int level, BlockKind kind, (int Q, int R)? cell = null) => TorchLayout.Pose(_world, c, level, kind, cell);
@@ -196,8 +260,26 @@ public sealed partial class WorldRenderer
         if (kind.IsTorch())
         {
             var (foot, lean) = TorchPose(c, level, kind);
-            sb.Draw(_art.TorchSprite, foot, null, color, lean, TorchOrigin, 1f, SpriteEffects.None, 0);
-            if (def!.Light == BlockLight.Lamp && color.A > 200) _lights.Add(WorldToView(foot + TorchTip(lean) * 0.8f));
+            // Under a floor one level up, its tip would stick out over the floor tile behind: cut it off at the floor's far edge.
+            int tq = (int)MathF.Round(c.X / Iso.ColW), tr = (int)MathF.Round((c.Y - Iso.HalfRow * tq) / Iso.HexH);
+            int cut = 0;
+            if (_world.Edits.FloorAt(tq, tr, level + 1) && !_under.DeckHidden((tq, tr, level + 1)))
+                cut = Math.Clamp((int)MathF.Ceiling(c.Y - (level + 1) * Art.LevelPx - Iso.HexH / 2 - (foot.Y + TorchTip(lean).Y)) + 2, 0, _art.TorchSprite.Height - 1);
+            // Left out by the indoor lens: not drawn, but it still gives its light.
+            if (color.A <= 200 || !_under.LensHidesTorch(tq, tr, level, kind))   // a see-through preview of one being placed still shows
+            sb.Draw(_art.TorchSprite, foot, new Rectangle(0, cut, _art.TorchSprite.Width, _art.TorchSprite.Height - cut), color, lean, TorchOrigin - new Vector2(0, cut), 1f, SpriteEffects.None, 0);
+            if (def!.Light == BlockLight.Lamp && color.A > 200) 
+            {
+                var w = Iso.ToWorld(c.X, c.Y);
+                // One hung on a block shines from just outside that block, not from inside it.
+                if (kind.TorchFace() is >= 0 and var face) { var (ox, oy) = Hex.Center(Hex.Neighbors[face].Dq, Hex.Neighbors[face].Dr); w += new Vector2(ox, oy) * 0.56f; }
+                _lights.Add(new LightSource(WorldToView(foot + TorchTip(lean) * 0.8f), foot.X * 0.37f + foot.Y * 0.11f, w.X, w.Y, level + LightHeight));
+            }
+            return;
+        }
+        if (kind.IsPlatform())
+        {
+            sb.Draw(_art.Platform, new Vector2(c.X - Iso.HexW / 2, c.Y - level * Art.LevelPx - Iso.HexH / 2), color);
             return;
         }
         // Solid blocks are all the same half-width hex block with their own sides and top.
@@ -214,20 +296,14 @@ public sealed partial class WorldRenderer
     /// </summary>
     bool Hides(Rectangle area, int surface, int row)
     {
-        foreach (var (ps, _, pz, slot) in _playerScreens)
-        {
-            if (slot >= row) continue;                              // drawn after this half row: in front
-            if (surface <= pz + 0.01f) continue;                    // not above their feet
-            if (area.Intersects(new Rectangle((int)ps.X - 5, (int)ps.Y - 22, 10, 22))) return true;
-        }
-        return false;
+        return false;   // nothing fades any more, above ground or below: the player shows through as a ghost
     }
 
     /// <summary>Outline on the selected face: the top or a front wall of a cell of ground or of a log.</summary>
     void DrawOutline(SpriteBatch sb, Pick p, Color color)
     {
         var c = Iso.HexCenter(p.Q, p.R) - new Vector2(0, (p.Level + 1) * Art.LevelPx);
-        var kind = _world.Edits.BlockAt(p.Q, p.R, p.Level);
+        var kind = ItemUse.Picked(_world, p);
         if (kind.LiesLoose())
         {
             var (sprite, mask, at) = LoosePose(Iso.HexCenter(p.Q, p.R), p.Level, kind);
@@ -242,6 +318,12 @@ public sealed partial class WorldRenderer
             foreach (var step in OutlineSteps)
                 sb.Draw(_art.TorchMask, foot + step, null, color, lean, TorchOrigin, 1f, SpriteEffects.None, 0);
             sb.Draw(_art.TorchSprite, foot, null, Color.White, lean, TorchOrigin, 1f, SpriteEffects.None, 0);
+            return;
+        }
+        if (kind.IsPlatform())
+        {
+            // A platform: the whole tile ringed, at the height it lies at.
+            sb.Draw(_art.TileOutline, new Vector2(c.X - Iso.HexW / 2, c.Y + Art.LevelPx - Iso.HexH / 2), color);
             return;
         }
         bool block = kind != BlockKind.None;
@@ -270,5 +352,47 @@ public sealed partial class WorldRenderer
             sb.Draw(_art.FaceOutlines[face], new Vector2(c.X - Iso.HexW / 2, c.Y), color);
         else
             sb.Draw(_art.TileOutline, new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2), color);
+    }
+
+    static Color DepthColor(int levels) => levels > 0 ? new Color(255, 214, 120) : new Color(130, 200, 255);
+
+    /// <summary>
+    /// Where the selected tile is against the local player: the middle of the surface pointed at,
+    /// the same spot brought to the height of their feet, and how many levels lie between.
+    /// </summary>
+    (Vector2 At, Vector2 Level, int Levels)? DepthOf(Pick p)
+    {
+        if (Viewer is not { } v) return null;
+        int feet = (int)MathF.Round(v.Z);
+        int h = p.IsFloor ? p.Level : p.Level + 1;
+        var c = Iso.HexCenter(p.Q, p.R);
+        return (c - new Vector2(0, h * Art.LevelPx), c - new Vector2(0, feet * Art.LevelPx), h - feet);
+    }
+
+    /// <summary>
+    /// Ties the selection to the player so its place in depth can be read (Miller, 2026-12-10):
+    /// a dotted line along the ground from their feet to the selected hex at the height of their
+    /// feet, that hex's outline there, and a plumb line from it up or down to the real tile.
+    /// </summary>
+    void DrawDepthMarker(SpriteBatch sb, Pick p)
+    {
+        if (Viewer is not { } v || DepthOf(p) is not { } d) return;
+        var color = d.Levels == 0 ? Color.White : DepthColor(d.Levels);
+        var feet = Iso.ToScreen(v.X, v.Y) - new Vector2(0, v.Z * Art.LevelPx);
+        var along = d.Level - feet;
+        float len = along.Length();
+        if (len > Iso.HexH)
+        {
+            along /= len;
+            for (float t = 8f; t < len - 6f; t += 4f)
+                sb.Draw(_art.Pixel, feet + along * t - new Vector2(0.5f), color * 0.55f);
+        }
+        if (d.Levels == 0) return;
+        sb.Draw(_art.TileOutline, d.Level - new Vector2(Iso.HexW / 2, Iso.HexH / 2), color * 0.45f);
+        float top = MathF.Min(d.At.Y, d.Level.Y), bottom = MathF.Max(d.At.Y, d.Level.Y);
+        sb.Draw(_art.Pixel, new Rectangle((int)MathF.Round(d.At.X), (int)top, 1, (int)(bottom - top)), color * 0.8f);
+        // A tick at each level along it, so the height can be counted.
+        for (int i = 1; i < Math.Abs(d.Levels); i++)
+            sb.Draw(_art.Pixel, new Rectangle((int)MathF.Round(d.At.X) - 1, (int)(top + i * Art.LevelPx), 3, 1), color * 0.8f);
     }
 }

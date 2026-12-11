@@ -51,7 +51,8 @@ public sealed partial class DriftGame
         ui.Update(session.MyInventory, k => Pressed(keys, k), IsActive ? mouse : _prevMouse, _prevMouse, m);
 
         _botJump = false;
-        var move = _options.Bot is "chop" or "build" ? ChopBotMove(ui)
+        _botAim = Vector2.Zero;
+        var move = _options.Bot == "fight" ? FightBotMove(ui) : _options.Bot is "chop" or "build" ? ChopBotMove(ui)
             : _options.Bot == "dig" ? DigBotMove(ui) : Iso.ScreenDirToWorld(ReadScreenMove(keys, pad));
         bool jump = keys.IsKeyDown(Keys.Space) || pad.IsButtonDown(Buttons.A) || _botJump;
         session.Update(dt, move, jump, fastTime: keys.IsKeyDown(Keys.T));
@@ -73,13 +74,14 @@ public sealed partial class DriftGame
 
         var input = ReadPlayInput(keys, mouse, overUi);
         if (_renderer != null) _renderer.PickWalls = ItemCatalog.ToolOf(item) == ToolKind.Axe;
+        if (_renderer != null) _renderer.GroundRoundBlocks = ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsPlatform();
         bool walling = item == ItemId.OakWall && session.MyInventory.Has(item);
-        UpdateWallPlacing(session, walling, input);
+        UpdateWallPlacing(session, walling, input, m);
 
         // Right click with torches in hand takes the torch under the mouse back.
         // A rock comes up with a right click whatever you hold.
         if (input.RightPressed && _placeTarget is { } torch && session.World is { } tw && session.MyState is { } ts
-            && (item == ItemId.Torch || tw.Edits.BlockAt(torch.Q, torch.R, torch.Level) == BlockKind.Rock)
+            && (item == ItemId.Torch || ItemUse.Picked(tw, torch) == BlockKind.Rock)
             && ItemUse.CanPickUpTorch(tw, ts, torch))
             session.TakeAt(torch);
 
@@ -87,13 +89,24 @@ public sealed partial class DriftGame
         // Blocks: one per press, so a held button doesn't build a tower by accident. Tools: keep going while held.
         bool act = walling ? false : placing ? input.UsePressed || input.ClickPressed || _botWantsUse
                            : input.UseHeld || input.ClickHeld || _botWantsUse;
-        if (act && item != ItemId.None)
+        bool weapon = item != ItemId.None && ItemCatalog.Get(item).Damage > 0;
+        bool food = item != ItemId.None && ItemCatalog.Get(item).IsConsumable;
+        if (food)
         {
-            if (_placeTarget is { } pt)
+            // Eating: one per press, like putting a block down.
+            if ((input.UsePressed || input.ClickPressed) && session.MyInventory.Has(item)) session.Consume(item);
+        }
+        else if (act && item != ItemId.None)
+        {
+            if (_placeTarget is { } pt && WouldActHere(item, pt)) session.UseItemAt(item, pt);
+            else if (weapon)
             {
-                if (WouldActHere(item, pt)) session.UseItemAt(item, pt);
+                // Nothing to chop or take under the mouse: the weapon swings through the air. A click
+                // swings toward the mouse, E (or a gamepad) the way you face. With nothing selected at
+                // all, the host still tries the tree you face first, as before.
+                session.Attack(item, input.ClickHeld && !_botWantsUse ? AimFromMouse(session, m) : _botAim, tryUse: _placeTarget == null && _options.Bot != "fight");
             }
-            else if (!placing) session.UseItem(item);
+            else if (_placeTarget == null && !placing) session.UseItem(item);
         }
 
         // Test aid: craft the first recipe in the book a few times.
@@ -109,7 +122,7 @@ public sealed partial class DriftGame
     }
 
     /// <summary>Walls take two picks: the tile one starts in, then a tile in line with it. Right click calls it off.</summary>
-    void UpdateWallPlacing(GameSession session, bool walling, PlayInput input)
+    void UpdateWallPlacing(GameSession session, bool walling, PlayInput input, Point mouseView)
     {
         _wallRun = null;
         if (!walling || session.World == null || session.MyState is not { Mode: PlayerMode.Walking }) { _wallStart = null; return; }
@@ -117,6 +130,13 @@ public sealed partial class DriftGame
         if (input.RightHeld) _wallStart = null;
         (int Q, int R, int Level)? hover = _placeTarget is { } hp ? ItemUse.WallCell(session.World, hp) : null;
         if (_wallStart is not { } ws) { if (press && hover != null) _wallStart = hover; return; }
+        // With the mouse over open air there is no face to point at: the tile under it at the wall's own height will do,
+        // so a wall can be run out past the edge of what holds it up.
+        if (hover == null && _renderer != null && !_ui!.MouseOverUi(mouseView) && (_options.Bot == null && IsActive || _options.FakeMouse != null))
+        {
+            var (aq, ar) = _renderer.HexAtLevel(mouseView.ToVector2(), ws.Level);
+            hover = (aq, ar, ws.Level);
+        }
         if (hover is not { } h) return;
         _wallRun = SnapLine(ws.Q, ws.R, h.Q, h.R);
         if (press && _wallRun is not { } run) _wallStart = null;   // the same tile again: never mind
@@ -127,6 +147,21 @@ public sealed partial class DriftGame
             _wallRun = null;
         }
     }
+
+    /// <summary>The world direction from the player to the mouse; zero when the mouse is right on them.</summary>
+    Vector2 AimFromMouse(GameSession session, Point mouseView)
+    {
+        if (_renderer == null || session.MyState is not { } s) return Vector2.Zero;
+        // Aim from about waist height, where the swing is drawn.
+        var body = _renderer.WorldToView(Iso.ToScreen(s.X, s.Y) - new Vector2(0, s.Z * Art.LevelPx + 9));
+        var screen = mouseView.ToVector2() - body;
+        if (screen.LengthSquared() < 9f) return Vector2.Zero;
+        var world = Iso.ScreenDirToWorld(screen);
+        return world.LengthSquared() > 0.0001f ? Vector2.Normalize(world) : Vector2.Zero;
+    }
+
+    /// <summary>Test aid: where the fight bot aims its swings.</summary>
+    Vector2 _botAim;
 
     Pick? _placeTarget;
     /// <summary>Building a wall: the cell picked first, and where the mouse would run it to.</summary>
@@ -164,7 +199,7 @@ public sealed partial class DriftGame
         // Underground you can only pick what you could see from where you stand: nothing through solid rock.
         bool sightOnly = _renderer.Underground;
         const float Eye = 1.2f;
-        bool Ok(Pick p) => ItemUse.InReach(world, s, p) && (!sightOnly || p.IsWall || world.CanSeeCell(s.X, s.Y, s.Z + Eye, p.Q, p.R, p.Level));
+        bool Ok(Pick p) => ItemUse.InReach(world, s, p) && (!sightOnly || p.IsWall || _renderer.IsRaisedWall(p.Q, p.R, p.Level) || world.CanSeeCell(s.X, s.Y, s.Z + Eye, p.Q, p.R, p.Level));
         var pick = _renderer.PickFace(mouseView.ToVector2(), Nearby(s), Ok, shift);
         _ghostUnderMouse = !shift && _renderer.PickFace(mouseView.ToVector2(), Nearby(s), Ok, true) is { IsWall: false } g
             && _renderer.IsGhost(g.Q, g.R, g.Level);

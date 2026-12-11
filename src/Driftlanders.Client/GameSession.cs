@@ -78,6 +78,8 @@ public sealed class GameSession : IDisposable
     public readonly Dictionary<(int, int, int), double> GroundHitUntil = new();
     public double Now => _now;
     public const double SwingSeconds = 0.25;
+    /// <summary>Weapon swings through the air: when each player's last one started, and which way (radians, world space).</summary>
+    public readonly Dictionary<int, (double At, float Angle)> SlashStart = new();
 
     GameSession(LaunchOptions options, NetLink? net)
     {
@@ -155,6 +157,33 @@ public sealed class GameSession : IDisposable
         host.AddPlayer(HostId);
         MyInventory = host.InventoryOf(HostId)!;
         _demo = DemoScenes.Start(host, _options);
+        // Test aid: stand just behind (north of) ground that is a set number of levels higher.
+        if (_options.DemoLedge > 0)
+        {
+            var (sq, sr) = World.SpawnTile;
+            bool found = false;
+            for (int ring = 1; ring < 40 && !found; ring++)
+                for (int q = sq - ring; q <= sq + ring && !found; q++)
+                    for (int r = sr - ring; r <= sr + ring && !found; r++)
+                    {
+                        int top = World.ColumnTop(q, r);
+                        if (top == IslandWorld.NoGround || World.TreeAt(q, r) != null || World.TreeAt(q, r + 1) != null) continue;
+                        if (World.ColumnTop(q, r + 1) != top + _options.DemoLedge || World.ColumnTop(q - 1, r + 1) != top + _options.DemoLedge) continue;
+                        var (cx, cy) = Hex.Center(q, r);
+                        var st = PlayerState.SpawnAt(cx - 2, cy + 5);
+                        st.Z = top;
+                        host.SetState(HostId, st);
+                        found = true;
+                    }
+        }
+        // Test aid: Sporks in a ring round the spawn point.
+        for (int i = 0; i < _options.StartSporks; i++)
+        {
+            var me = host.States[HostId];
+            float a = i * 2.4f + 0.6f, ring = 44f + 10f * (i % 3);
+            float x = me.X + MathF.Cos(a) * ring, y = me.Y + MathF.Sin(a) * ring;
+            if (World.ColumnTopAtPixel(x, y) is var top && top != IslandWorld.NoGround) World.Mobs.Add(MobKind.Spork, x, y, top);
+        }
         if (save != null) host.RestorePlayers(save);
         host.SetHostName(_myName);
     }
@@ -232,12 +261,35 @@ public sealed class GameSession : IDisposable
         return true;
     }
 
+    /// <summary>
+    /// Swing a weapon. <paramref name="dir"/> is where it is aimed in world space (zero: the way you face).
+    /// With <paramref name="tryUse"/> the host first tries the tool on what you face, and swings only if that does nothing.
+    /// </summary>
+    public bool Attack(ItemId item, Vector2 dir, bool tryUse)
+    {
+        if (World == null || item == ItemId.None || _now - _myLastUse < HostSim.CooldownFor(item)) return false;
+        if (MyState is not { Mode: PlayerMode.Walking }) return false;
+        _myLastUse = _now;
+        StartSwing(_myId, item);
+        if (_host != null) { _host.Now = _now; _host.Attack(HostId, item, dir.X, dir.Y, tryUse); }
+        else _net!.Send(new AttackMsg(item, dir.X, dir.Y, tryUse).Encode(), DeliveryMethod.ReliableOrdered);
+        return true;
+    }
+
+    /// <summary>Eat or drink one of an item. The host checks it and sends the new inventory and health.</summary>
+    public void Consume(ItemId item)
+    {
+        if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
+        if (_host != null) _host.Consume(HostId, item);
+        else _net!.Send(new ConsumeMsg(item).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
     /// <summary>Take the picked torch back into the inventory (right click with torches in hand).</summary>
     public void TakeAt(Pick pick)
     {
         if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
         if (_host != null) _host.TakeAt(HostId, pick);
-        else _net!.Send(new TakeAtMsg(pick.Q, pick.R, pick.Level).Encode(), DeliveryMethod.ReliableOrdered);
+        else _net!.Send(new TakeAtMsg(pick.Q, pick.R, pick.Level, pick.IsHung ? pick.Side : (sbyte)-1).Encode(), DeliveryMethod.ReliableOrdered);
     }
 
     /// <summary>Run a wall from cell (q, r, level) for length steps toward neighbour dir (0 to 5).</summary>
@@ -277,6 +329,12 @@ public sealed class GameSession : IDisposable
         else if (op.Kind == EditKind.DigHit)
         {
             GroundHitUntil[(op.Q, op.R, op.Level)] = _now + 0.1;
+            if (op.Peer != _myId) StartSwing(op.Peer, (ItemId)op.Data);
+        }
+        else if (op.Kind == EditKind.Swing)
+        {
+            // A swing through the air: the arc shows for everyone, the swinger included.
+            SlashStart[op.Peer] = (_now, op.Q * MathF.PI / 180f);
             if (op.Peer != _myId) StartSwing(op.Peer, (ItemId)op.Data);
         }
         else if (op.Kind == EditKind.RemoveTree) TreeShakeUntil.Remove((op.Q, op.R));
@@ -346,7 +404,15 @@ public sealed class GameSession : IDisposable
         _demo?.Tick(_now);
         host.Step(localMove.X, localMove.Y, jump, _options.Still ? 0f : fastTime ? FastTimeScale : 1f);
         if (HasPeers) _net!.Send(Wire.Packet(Msg.Snapshot, host.Snapshot().Encode()), DeliveryMethod.Sequenced, channel: 2);
+        // Creatures go out 15 times a second; once more when the last one is gone.
+        int mobs = World!.Mobs.All.Count;
+        if (HasPeers && host.Tick % 2 == 0 && (mobs > 0 || _mobsSent > 0))
+        {
+            _net!.Send(Wire.Packet(Msg.Mobs, World.Mobs.Encode()), DeliveryMethod.Sequenced, channel: 1);
+            _mobsSent = mobs;
+        }
     }
+    int _mobsSent;
 
     // ---------------------------------------------------------------- messages
 
@@ -372,8 +438,14 @@ public sealed class GameSession : IDisposable
             case Msg.UseAt:
                 if (UseAtMsg.Decode(payload) is { } useAt) host.UseAt(from, useAt.Item, useAt.Pick);
                 break;
+            case Msg.Attack:
+                if (AttackMsg.Decode(payload) is { } attack) host.Attack(from, attack.Item, attack.DirX, attack.DirY, attack.TryUse);
+                break;
+            case Msg.Consume:
+                if (ConsumeMsg.Decode(payload) is { } eat) host.Consume(from, eat.Item);
+                break;
             case Msg.TakeAt:
-                if (TakeAtMsg.Decode(payload) is { } take) host.TakeAt(from, new Pick(take.Q, take.R, take.Level));
+                if (TakeAtMsg.Decode(payload) is { } take) host.TakeAt(from, new Pick(take.Q, take.R, take.Level, take.Side));
                 break;
             case Msg.PlaceWall:
                 if (PlaceWallMsg.Decode(payload) is { } wall) host.PlaceWall(from, wall.Q, wall.R, wall.Level, wall.Dir, wall.Length);
@@ -414,6 +486,9 @@ public sealed class GameSession : IDisposable
                 break;
             case Msg.Inventory:
                 if (Inventory.Decode(payload) is { } inv) MyInventory.CopyFrom(inv);
+                break;
+            case Msg.Mobs:
+                World?.Mobs.Decode(payload);
                 break;
             case Msg.Drops:
                 World?.Drops.Decode(payload);
@@ -558,7 +633,7 @@ public sealed class GameSession : IDisposable
                 var prev = _host.PrevStates[id];
                 var pos = Smooth(prev, s, frac);
                 var shown = s with { Z = MathHelper.Lerp(prev.Z, s.Z, frac) };
-                _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id), Held.GetValueOrDefault(id)));
+                _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id), Held.GetValueOrDefault(id), WalkPhase(id, pos, shown), Slash(id), SlashAngle(id), HurtOf(id, shown)));
                 if (id == HostId && s.Mode == PlayerMode.Walking) { focus = pos; FocusZ = shown.Z; }
             }
         }
@@ -569,19 +644,66 @@ public sealed class GameSession : IDisposable
                 var s = _prediction.State;
                 var pos = Smooth(_localPrev, s, frac);
                 var shown = s with { Z = MathHelper.Lerp(_localPrev.Z, s.Z, frac) };
-                _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(_myId - 1), NameOf(_myId), Swing(_myId), SwingItem.GetValueOrDefault(_myId), Held.GetValueOrDefault(_myId)));
+                _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(_myId - 1), NameOf(_myId), Swing(_myId), SwingItem.GetValueOrDefault(_myId), Held.GetValueOrDefault(_myId), WalkPhase(_myId, pos, shown), Slash(_myId), SlashAngle(_myId), HurtOf(_myId, shown)));
                 if (s.Mode == PlayerMode.Walking) { focus = pos; FocusZ = shown.Z; }
             }
             foreach (var (id, history) in _remoteHistory)
             {
                 var s = Interpolate(history, _renderTick);
-                _visuals.Add(new PlayerVisual(new Vector2(s.X, s.Y), s, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id), Held.GetValueOrDefault(id)));
+                _visuals.Add(new PlayerVisual(new Vector2(s.X, s.Y), s, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id), Held.GetValueOrDefault(id), WalkPhase(id, new Vector2(s.X, s.Y), s), Slash(id), SlashAngle(id), HurtOf(id, s)));
             }
         }
         return _visuals;
     }
 
     /// <summary>Axe swing progress 0..1, or -1 when not swinging.</summary>
+    float Slash(int id) => SlashStart.TryGetValue(id, out var t) && _now - t.At < SwingSeconds ? (float)((_now - t.At) / SwingSeconds) : -1f;
+    float SlashAngle(int id) => SlashStart.TryGetValue(id, out var t) ? t.Angle : 0f;
+
+    readonly Dictionary<int, (Vector2 Pos, float Z, float Walked)> _mobShown = new();
+    readonly List<MobVisual> _mobVisuals = new();
+    readonly HashSet<int> _mobSeen = new();
+
+    /// <summary>
+    /// The creatures to draw this frame. The list itself moves in steps (30 a second on the host, 15 for
+    /// those who joined), so each one is eased toward where it really is.
+    /// </summary>
+    public IReadOnlyList<MobVisual> MobVisuals(double dt)
+    {
+        _mobVisuals.Clear();
+        if (World == null) return _mobVisuals;
+        _mobSeen.Clear();
+        float ease = MathF.Min(1f, (float)dt * 14f);
+        foreach (var m in World.Mobs.All)
+        {
+            _mobSeen.Add(m.Id);
+            var target = new Vector2(m.X, m.Y);
+            var (pos, z, walked) = _mobShown.TryGetValue(m.Id, out var shown) ? shown : (target, m.Z, 0f);
+            if (Vector2.Distance(pos, target) > 60f) pos = target;
+            var next = pos + (target - pos) * ease;
+            walked = m.Act is MobAct.Wander or MobAct.Flee or MobAct.Strike ? walked + Vector2.Distance(next, pos) : 0f;
+            z += (m.Z - z) * ease;
+            _mobShown[m.Id] = (next, z, walked);
+            _mobVisuals.Add(new MobVisual(next, z, m, walked));
+        }
+        if (_mobShown.Count > _mobSeen.Count)
+            foreach (var id in _mobShown.Keys.Where(id => !_mobSeen.Contains(id)).ToList()) _mobShown.Remove(id);
+        return _mobVisuals;
+    }
+
+    readonly Dictionary<int, (int Health, double At)> _hurt = new();
+    /// <summary>How long a player keeps flashing red after losing health.</summary>
+    public const float HurtSeconds = 0.3f;
+
+    /// <summary>0 to 1 through the red flash of a player who just lost health, else -1.</summary>
+    float HurtOf(int id, in PlayerState s)
+    {
+        var (health, at) = _hurt.TryGetValue(id, out var h) ? h : (s.Health, -10.0);
+        if (s.Health < health) at = _now;
+        _hurt[id] = (s.Health, at);
+        return _now - at < HurtSeconds ? (float)((_now - at) / HurtSeconds) : -1f;
+    }
+
     float Swing(int id) => SwingStart.TryGetValue(id, out var t) && _now - t < SwingSeconds ? (float)((_now - t) / SwingSeconds) : -1f;
 
     static Vector2 Smooth(PlayerState prev, PlayerState s, float frac) => prev.Mode == s.Mode
@@ -605,7 +727,28 @@ public sealed class GameSession : IDisposable
         if (_prediction != null) sb.Append($" corr={_prediction.LastCorrection:0.00}");
         sb.Append(" items:");
         foreach (var r in MyInventory.Rows) sb.Append($" {r.Id}x{r.Count}");
-        if (World != null) sb.Append($" saplings={World.Edits.Saplings.Count} drops={World.Drops.All.Count}");
+        if (World != null) sb.Append($" saplings={World.Edits.Saplings.Count} drops={World.Drops.All.Count} mobs={World.Mobs.All.Count} spam={MyInventory.Count(ItemId.RawSpam)}");
         return sb.ToString();
+    }
+
+    /// <summary>World pixels a player covers in one turn of the walk animation (two steps).</summary>
+    const float WalkStride = 36f;
+    readonly Dictionary<int, (Vector2 Last, float Walked, int Still)> _walks = new();
+
+    /// <summary>
+    /// How far through the walk animation a player is, 0 to 1, or -1 when they stand still or are in the air.
+    /// It follows the ground they cover rather than the clock, so the feet don't slide.
+    /// </summary>
+    float WalkPhase(int id, Vector2 pos, PlayerState state)
+    {
+        var (last, walked, still) = _walks.TryGetValue(id, out var w) ? w : (pos, 0f, 99);
+        float step = Vector2.Distance(pos, last);
+        if (step > 40f) step = 0f;   // a respawn, not a stride
+        if (step > 0.02f) { walked += step; still = 0; } else still++;
+        // A few drawn frames can show the same spot between two ticks; only then is it standing.
+        if (still > 4) walked = 0f;
+        _walks[id] = (pos, walked, still);
+        if (still > 4 || !state.OnGround || state.Mode != PlayerMode.Walking) return -1f;
+        return walked / WalkStride % 1f;
     }
 }

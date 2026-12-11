@@ -26,6 +26,8 @@ public sealed class DemoScenes
         if (options.DemoCave != null) demo.Cave(options.DemoCave, options.DemoGravel);
         if (options.DemoTorches) demo.Torches();
         if (options.DemoWalls) demo.Walls();
+        if (options.DemoPlatforms && options.DemoRoom) demo.Room();
+        else if (options.DemoPlatforms) demo.Platforms(options.DemoUnderDeck, options.DemoRoof);
         if (options.StartDrops > 0) demo.Drops(options.StartDrops);
         return demo;
     }
@@ -63,7 +65,7 @@ public sealed class DemoScenes
         _host.SetState(HostSim.HostId, spawn);
     }
 
-    /// <summary>Start at the bottom of a dug shaft: "tunnel" has one leading east, "shaft" is closed in. Gravel can hang overhead.</summary>
+    /// <summary>Start at the bottom of a dug shaft: "tunnel" has one leading east, "shaft" is closed in; "trench" and "pit" are open to the sky. Gravel can hang overhead.</summary>
     void Cave(string kind, int gravel)
     {
         var (sq, sr) = World.SpawnTile;
@@ -71,6 +73,35 @@ public sealed class DemoScenes
         void Cell(int q, int r, int level, TileKind fill = TileKind.Sky) => _host.ApplyEdit(fill == TileKind.Sky
             ? new EditOp(EditKind.DigGround, q, r, Level: level)
             : new EditOp(EditKind.FillGround, q, r, Data: (byte)fill, Level: level));
+        if (kind == "trench")
+        {
+            // An open trench two deep with a side branch, sky overhead: a hole, but not underground.
+            int top = World.NaturalHeight(sq, sr);
+            for (int i = -3; i <= 3; i++)
+                for (int down = 1; down <= 2; down++) Cell(sq + i, sr, top - down);
+            for (int i = 1; i <= 2; i++)
+                for (int down = 1; down <= 2; down++) Cell(sq + 1, sr - i, top - down);
+            spawn.Z = top - 2;
+            _host.SetState(HostSim.HostId, spawn);
+            return;
+        }
+        if (kind == "pit")
+        {
+            // A wide open pit, deeper toward the middle, with the player by its camera-side wall.
+            int top = World.NaturalHeight(sq, sr);
+            for (int q = sq - 4; q <= sq + 4; q++)
+                for (int r = sr - 4; r <= sr + 4; r++)
+                {
+                    int d = Hex.Distance(q, r, sq, sr);
+                    if (d > 3) continue;
+                    int h = World.NaturalHeight(q, r);   // read before digging: it follows the digging
+                    for (int down = 1; down <= (d <= 1 ? 4 : 3); down++) Cell(q, r, h - down);
+                }
+            (spawn.X, spawn.Y) = Hex.Center(sq, sr + 3);
+            spawn.Z = top - 3;
+            _host.SetState(HostSim.HostId, spawn);
+            return;
+        }
         const int floor = -5;
         for (int level = -1; level >= floor; level--) Cell(sq, sr, level);
         if (kind == "tunnel")
@@ -103,6 +134,108 @@ public sealed class DemoScenes
         Put(sq - 4, sr + 2, BlockKindExtensions.SideTorch(1), 1);
         Put(sq - 2, sr + 1, BlockKindExtensions.SideTorch(3), 1);
         Put(sq, sr + 2, BlockKind.Torch);
+    }
+
+    /// <summary>A room round the start: four walls two storeys high, a post with a sconce at each corner, a platform roof.</summary>
+    void Room()
+    {
+        var (sq, sr) = World.SpawnTile;
+        int lv = World.NaturalHeight(sq, sr);
+        void Put(int q, int r, BlockKind kind, int up = 0) => _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)kind, Level: lv + up));
+        void Wall(int q, int r, int dir, int up)
+        {
+            var (hq, hr, hd) = WorldEdits.WallHome(q, r, dir);
+            _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)hd, Level: lv + up));
+        }
+        const int w = 3, d = 2;
+        for (int up = 0; up < 2; up++)
+        {
+            foreach (int q in new[] { sq - w, sq + w })
+                foreach (int r in new[] { sr - d, sr + d }) Put(q, r, BlockKind.OakBeam, up);
+            for (int q = sq - w; q < sq + w; q++) { Wall(q, sr - d, 0, up); Wall(q, sr + d, 0, up); }
+            for (int r = sr - d; r < sr + d; r++) { Wall(sq - w, r, 5, up); Wall(sq + w, r, 5, up); }
+        }
+        for (int q = sq - w; q <= sq + w; q++)
+            for (int r = sr - d; r <= sr + d; r++) Put(q, r, BlockKind.OakPlatform, 2);
+        // Torches hung on the posts, in the posts' own cells: front sides, and rear ones that show only their flame.
+        Put(sq - w, sr + d, BlockKindExtensions.TorchOn(4), 1);
+        foreach (int face in new[] { 4, 2 }) Put(sq - w, sr - d, BlockKindExtensions.TorchOn(face), 1);
+        foreach (int face in new[] { 0, 4, 1 }) Put(sq + w, sr - d, BlockKindExtensions.TorchOn(face), 1);
+        Put(sq + w, sr - d, BlockKindExtensions.TorchOn(0));
+        Put(sq + 1, sr + 1, BlockKind.Torch);
+        Put(sq - 1, sr - 1, BlockKind.Torch);
+        // A beam standing on a platform outside, with torches on it: they light the platform under it.
+        Put(sq + w + 3, sr, BlockKind.OakPlatform); Put(sq + w + 3, sr, BlockKind.OakBeam); Put(sq + w + 3, sr, BlockKind.OakBeam, 1);
+        Put(sq + w + 4, sr, BlockKind.OakPlatform); Put(sq + w + 3, sr + 1, BlockKind.OakPlatform);
+        Put(sq + w + 3, sr, BlockKindExtensions.TorchOn(5)); Put(sq + w + 3, sr, BlockKindExtensions.TorchOn(0), 1);
+        // And one standing on bare ground, two high, with a torch only on the upper beam.
+        Put(sq + w + 5, sr - 1, BlockKind.OakBeam); Put(sq + w + 5, sr - 1, BlockKind.OakBeam, 1);
+        Put(sq + w + 5, sr - 1, BlockKindExtensions.TorchOn(4), 1);
+    }
+
+    /// <summary>Oak Platforms: two laid on the ground, a raised deck on a post, and some in the pack to place.</summary>
+    void Platforms(bool under, bool roof)
+    {
+        var (sq, sr) = World.SpawnTile;
+        int lv = World.NaturalHeight(sq, sr);
+        void Put(int q, int r, BlockKind kind, int up = 0) => _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)kind, Level: lv + up));
+        Put(sq + 2, sr, BlockKind.OakPlatform);
+        Put(sq + 3, sr, BlockKind.OakPlatform);
+        // A post two logs high with a deck across its top and out to three sides.
+        Put(sq - 2, sr + 1, BlockKind.OakLog);
+        Put(sq - 2, sr + 1, BlockKind.OakLog, 1);
+        Put(sq - 2, sr + 1, BlockKind.OakPlatform, 2);
+        Put(sq - 3, sr + 1, BlockKind.OakPlatform, 2);
+        Put(sq - 2, sr + 2, BlockKind.OakPlatform, 2);
+        Put(sq - 1, sr + 1, BlockKind.OakPlatform, 2);
+        if (under) { Put(sq, sr, BlockKind.OakPlatform, 2); Put(sq + 1, sr - 1, BlockKind.OakPlatform, 2); }
+        if (under)
+        {
+            // A two-storey wall between two posts right in front of where you stand: the indoor lens clears a view through it.
+            foreach (int dq in new[] { -1, 3 })
+                for (int up = 0; up < 2; up++) Put(sq + dq, sr + 2, BlockKind.OakBeam, up);
+            for (int i = 0; i < 4; i++)
+                for (int up = 0; up < 2; up++)
+                {
+                    var (hq, hr, hd) = WorldEdits.WallHome(sq - 1 + i, sr + 2, 0);
+                    _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)hd, Level: lv + up));
+                }
+            // Torches in front of you too: one standing, one hung on a post. The lens leaves them out with the rest.
+            Put(sq, sr + 1, BlockKind.Torch);
+            Put(sq + 1, sr + 1, BlockKind.OakBeam);
+            Put(sq + 1, sr, BlockKindExtensions.SideTorch(5));
+            // And one behind you, which stays.
+            Put(sq, sr - 1, BlockKind.Torch);
+        }
+        if (roof)
+        {
+            // A roofed room: posts two high with a sconce on each, a platform roof right across, a torch standing inside.
+            foreach (var (dq, dr) in new[] { (4, -3), (7, -3), (4, 0), (7, -5) })
+            {
+                Put(sq + dq, sr + dr, BlockKind.OakBeam); Put(sq + dq, sr + dr, BlockKind.OakBeam, 1);
+                Put(sq + dq, sr + dr + 1, BlockKindExtensions.SideTorch(2), 1);   // hung on the post to its north
+            }
+            for (int dq = 3; dq <= 8; dq++)
+                for (int dr = -6; dr <= 1; dr++)
+                    if (dq + dr >= 0 && dq + dr <= 5) Put(sq + dq, sr + dr, BlockKind.OakPlatform, 2);
+            Put(sq + 5, sr - 2, BlockKind.Torch);
+        }
+        // Walls under the deck, two storeys of them: the deck lies over their tops.
+        foreach (int dir in new[] { 0, 3, 5 })
+            for (int up = 0; up < 2; up++)
+            {
+                var (hq, hr, hd) = WorldEdits.WallHome(sq - 2, sr + 1, dir);
+                _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)hd, Level: lv + up));
+            }
+        // One beam with a platform level with its top beside it: a step.
+        Put(sq + 1, sr + 2, BlockKind.OakBeam);
+        Put(sq + 2, sr + 2, BlockKind.OakPlatform, 1);
+        // A log built on a platform, a torch on another, and a platform laid in round the beam's foot.
+        Put(sq + 2, sr, BlockKind.OakLog);
+        Put(sq + 3, sr, BlockKind.Torch);
+        Put(sq + 1, sr + 2, BlockKind.OakPlatform);
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakPlatform, 6);
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakPlanks, 14);
     }
 
     /// <summary>A few beams, logs and walls in every direction, some two storeys high.</summary>

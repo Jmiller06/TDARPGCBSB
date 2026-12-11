@@ -210,9 +210,10 @@ public class TerrainTests
         var players = new[] { s };
         var edits = new List<EditOp>();
         world.Edits.Apply(new EditOp(EditKind.PlaceBlock, q, r + 1, Data: (byte)BlockKind.OakLog));
-        // Against the log's north side: the torch is in the cell north of it, fixed to its southern neighbour.
+        // Against the log's north side: the torch is kept in the log's own cell, on that side (Miller, 2026-12-10), and the cell north stays empty.
         Assert.Equal(UseOutcome.Placed, ItemUse.UseAt(world, ItemId.Torch, s, inv, new Pick(q, r + 1, 0, 2), 0, 1, players, edits).Outcome);
-        Assert.Equal(BlockKindExtensions.SideTorch(Hex.South), world.Edits.BlockAt(q, r, 0));
+        Assert.True(world.Edits.Has(q, r + 1, 0, BlockKindExtensions.TorchOn(2)));
+        Assert.Equal(BlockKind.None, world.Edits.BlockAt(q, r, 0));
         Assert.Equal(1, inv.Count(ItemId.Torch));
         // On top of it: an ordinary standing torch.
         Assert.Equal(UseOutcome.Placed, ItemUse.UseAt(world, ItemId.Torch, s, inv, new Pick(q, r + 1, 0), 0, 1, players, edits).Outcome);
@@ -222,8 +223,9 @@ public class TerrainTests
         inv.Add(ItemId.Torch, 1);
         Assert.False(ItemUse.WouldActAt(world, ItemId.Torch, s, new Pick(q, r, 0, 2), players));
 
-        Assert.Equal(UseOutcome.TookBlock, ItemUse.PickUpTorch(world, s, inv, new Pick(q, r, 0), edits).Outcome);
-        Assert.Equal(BlockKind.None, world.Edits.BlockAt(q, r, 0));
+        Assert.Equal(UseOutcome.TookBlock, ItemUse.PickUpTorch(world, s, inv, new Pick(q, r + 1, 0, (sbyte)(Pick.HungTorch + 2)), edits).Outcome);
+        Assert.False(world.Edits.Has(q, r + 1, 0, BlockKindExtensions.TorchOn(2)));
+        Assert.Equal(BlockKind.OakLog, world.Edits.BlockAt(q, r + 1, 0));
         Assert.Equal(2, inv.Count(ItemId.Torch));
         Assert.Equal(0, world.Drops.All.Count);
         // Only torches come up that way.

@@ -69,6 +69,26 @@ public class WallTests
     }
 
     [Fact]
+    public void AWallOnlyNeedsSomethingToStartFrom()
+    {
+        var (world, s, q, r) = Flat();
+        var inv = TestKit.Starter();
+        inv.Add(ItemId.OakWall, 20);
+        var edits = new List<EditOp>();
+        // A post one block high: a wall from its top runs out over nothing.
+        world.Edits.Apply(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)BlockKind.OakBeam));
+        Assert.Null(ItemUse.WallProblem(world, s, inv, q, r, 1, 0, 2));
+        Assert.Equal(UseOutcome.Placed, ItemUse.PlaceWall(world, s, inv, q, r, 1, 0, 2, edits).Outcome);
+        // The far end can be the one that has the support.
+        Assert.Null(ItemUse.WallProblem(world, s, inv, q - 2, r, 1, 0, 2));
+        // And a wall carries on from the end of a wall, still in the air, or goes up on top of one.
+        Assert.Null(ItemUse.WallProblem(world, s, inv, q + 2, r, 1, 1, 1));
+        Assert.Null(ItemUse.WallProblem(world, s, inv, q + 1, r, 2, 0, 1));
+        // With nothing at either end it is still refused.
+        Assert.NotNull(ItemUse.WallProblem(world, s, inv, q, r - 2, 2, 0, 1));
+    }
+
+    [Fact]
     public void AWallJoinsABlockAtItsOwnLevelAndBlocksGoInWallTiles()
     {
         var (world, s, q, r) = Flat();
@@ -147,7 +167,7 @@ public class WallTests
     [Fact]
     public void WallsAndPlanksAreCrafted()
     {
-        var wall = RecipeCatalog.UsedIn(ItemId.OakPlanks).Single();
+        var wall = RecipeCatalog.UsedIn(ItemId.OakPlanks).Single(x => x.Output.Id == ItemId.OakWall);
         Assert.Equal(new ItemStack(ItemId.OakWall, 1), wall.Output);
         Assert.Equal(new ItemStack(ItemId.OakPlanks, 2), wall.Inputs.Single());
         Assert.Contains(RecipeCatalog.UsedIn(ItemId.OakLog), x => x.Output == new ItemStack(ItemId.OakPlanks, 4));

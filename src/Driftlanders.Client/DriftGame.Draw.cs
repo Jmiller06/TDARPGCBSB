@@ -20,6 +20,7 @@ public sealed partial class DriftGame
         double fdt = gameTime.ElapsedGameTime.TotalSeconds;
         if (fdt > 0) _fps += (1.0 / fdt - _fps) * 0.05;
         GraphicsDevice.SetRenderTarget(_scene);
+        _bigWorld = false;
         if (_session?.World is { } world)
         {
             DrawWorld(world, gameTime.TotalGameTime.TotalSeconds, gameTime.ElapsedGameTime.TotalSeconds);
@@ -30,9 +31,7 @@ public sealed partial class DriftGame
 
         GraphicsDevice.SetRenderTarget(null);
         GraphicsDevice.Clear(Color.Black);
-        _sb.Begin(samplerState: SamplerState.PointClamp);
-        _sb.Draw(_scene, ViewRect(), Color.White);
-        _sb.End();
+        Present(ViewRect());
 
         if (_screenshotPending)
         {
@@ -61,6 +60,17 @@ public sealed partial class DriftGame
             else _renderer.Camera = Vector2.Lerp(_renderer.Camera, target, 1f - MathF.Exp(-8f * (float)dt));
         }
         _renderer.Zoom = _zoom;
+        // Zoomed out, the world gets a bigger picture of its own, so the art keeps a pixel per pixel.
+        int big = WorldRenderer.RenderScaleFor(_zoom);
+        _renderer.RenderScale = big;
+        _bigWorld = big > 1;
+        if (_bigWorld && (_worldBig == null || _worldBig.Width != WorldRenderer.ViewW * big))
+        {
+            _worldBig?.Dispose();
+            _worldBig = new RenderTarget2D(GraphicsDevice, WorldRenderer.ViewW * big, WorldRenderer.ViewH * big, false, SurfaceFormat.Color, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
+        }
+        var worldTarget = _bigWorld ? _worldBig! : _scene;
+        GraphicsDevice.SetRenderTarget(worldTarget);
         _renderer.ShakeUntil = session.TreeShakeUntil;
         _renderer.GroundHitUntil = session.GroundHitUntil;
         _renderer.Now = session.Now;
@@ -82,8 +92,8 @@ public sealed partial class DriftGame
             _renderer.Target = null;
         }
         _renderer.Viewer = session.MyState is { Mode: PlayerMode.Walking } me ? (me.X, me.Y, me.Z) : null;
-        // Full brightness follows you down, so the ground around you keeps its steps of shade underground.
-        float shadeTarget = 2f + MathF.Min(0f, session.FocusZ);
+        // Shading is measured from your feet, up on a hill as much as down a mine.
+        float shadeTarget = session.FocusZ;
         _renderer.ShadeRef += (shadeTarget - _renderer.ShadeRef) * (1f - MathF.Exp(-5f * (float)dt));
         if (_ui?.Toolbar.SelectedItem is { } held && held != ItemId.None && ItemCatalog.Get(held).Places is var gk && gk != BlockKind.None)
             _renderer.GhostKind = gk.IsTorch() && _placeTarget is { } onFace && ItemUse.TorchSpot(world, onFace) is { } spot ? spot.Kind : gk;
@@ -119,39 +129,113 @@ public sealed partial class DriftGame
         float brightness = session.Clock.SkyBrightness;
         float darkness = 1f - brightness;
 
-        _renderer.DrawSky(_sb, brightness, time);
-        _renderer.DrawWorld(_sb, players, darkness);
+        _renderer.Mobs = session.MobVisuals(dt);
+        DrawWorldFaded(worldTarget, players, brightness, time, (float)dt);
 
         // Day and night: build a light map (ambient colour plus each lantern),
         // then multiply the scene by it. Nights are meant to be truly dark.
+        // Each lantern and torch is one small picture, pool and shadows together, painted only when
+        // the light moves or the world round it changes (WorldRenderer.LightTexture).
+        _lightPics.Clear();
+        if (darkness > 0.05f)
+        {
+            int carried = 0;
+            foreach (var l in _renderer.Lights)
+                _lightPics.Add(_renderer.LightTexture(_sb, l, l.Carried ? carried++ : 0, Multiply));
+        }
         GraphicsDevice.SetRenderTarget(_light);
         GraphicsDevice.Clear(Color.Lerp(new Color(18, 20, 38), Color.White, brightness));
-        _sb.Begin(blendState: BlendState.Additive);
-        var warm = new Color(255, 196, 120) * (darkness * 0.95f);
-        var core = new Color(255, 230, 180) * (darkness * 0.5f);
-        foreach (var l in _renderer.Lights)
+        _sb.Begin(blendState: BlendState.Additive, samplerState: SamplerState.LinearClamp);
+        for (int i = 0; i < _lightPics.Count; i++)
         {
-            float r = 78f * _zoom * (1f + 0.03f * MathF.Sin((float)time * 9f + l.X));  // a little flicker
-            // Squashed 2:1 so the pool of light lies flat on the ground.
-            _sb.Draw(_art.Light, new Rectangle((int)(l.X - r * 1.2f), (int)(l.Y - r * 0.5f), (int)(r * 2.4f), (int)(r * 1.2f)), warm);
-            float c = r * 0.4f;
-            _sb.Draw(_art.Light, new Rectangle((int)(l.X - c), (int)(l.Y - c), (int)(c * 2), (int)(c * 2)), core);
+            var l = _renderer.Lights[i];
+            // A slow, slight shimmer, paced by the light itself: where it is on screen must not come
+            // into it, or every light flickers as the camera moves. Drawn at exact positions and
+            // sizes, not whole pixels, so the pools glide instead of jumping a pixel at a time.
+            float size = 2f * _zoom * (1f + 0.015f * MathF.Sin((float)time * 3f + l.Seed));
+            _sb.Draw(_lightPics[i], l.View, null, Color.White * darkness, 0f, WorldRenderer.LightSpot, size, SpriteEffects.None, 0f);
         }
+        _sb.End();
+        _sb.Begin(blendState: BlendState.Additive);
         // Incendium showing in the rock glows on its own: a small orange pool, no flicker.
         var ember = new Color(255, 150, 60) * (darkness * 0.8f);
         foreach (var g in _renderer.Glows)
         {
             float r = 20f * _zoom;
-            _sb.Draw(_art.Light, new Rectangle((int)(g.X - r), (int)(g.Y - r), (int)(r * 2), (int)(r * 2)), ember);
+            _sb.Draw(_art.Light, g, null, ember, 0f, new Vector2(_art.Light.Width / 2f, _art.Light.Height / 2f), r * 2f / _art.Light.Width, SpriteEffects.None, 0f);
         }
         _sb.End();
 
-        GraphicsDevice.SetRenderTarget(_scene);
-        _sb.Begin(blendState: Multiply, samplerState: SamplerState.PointClamp);
-        _sb.Draw(_light, Vector2.Zero, Color.White);
+        GraphicsDevice.SetRenderTarget(worldTarget);
+        _sb.Begin(blendState: Multiply, samplerState: _bigWorld ? SamplerState.LinearClamp : SamplerState.PointClamp);
+        _sb.Draw(_light, worldTarget.Bounds, Color.White);
         _sb.End();
 
+        if (_bigWorld)
+        {
+            // The HUD and menus go on the view-sized picture, clear where the world shows through.
+            GraphicsDevice.SetRenderTarget(_scene);
+            GraphicsDevice.Clear(Color.Transparent);
+        }
+
         DrawHud(session);
+    }
+
+    RenderTarget2D? _surfacePic;
+    /// <summary>How much of the surface shows: 1 above ground, 0 underground, in between while it fades.</summary>
+    float _surface = -1f;
+    /// <summary>How long the surface takes to fade out or in when you go underground or come up, in seconds.</summary>
+    const float FadeTime = 0.45f;
+
+    /// <summary>
+    /// The sky and the world. Going underground or coming up, the surface does not snap away or
+    /// back (Miller, 2026-12-10: "an opacity fade", not two scenes changing over, and nothing may
+    /// hold up movement): while it fades, the underground view and the surface view are both drawn
+    /// live each frame and the surface is laid over the underground at its current opacity.
+    /// </summary>
+    void DrawWorldFaded(RenderTarget2D world, System.Collections.Generic.IReadOnlyList<PlayerVisual> players, float brightness, double time, float dt)
+    {
+        float darkness = 1f - brightness;
+        bool under = _renderer!.WillBeUnderground();
+        float want = under ? 0f : 1f;
+        _surface = _surface < 0f ? want : want > _surface ? MathF.Min(want, _surface + dt / FadeTime) : MathF.Max(want, _surface - dt / FadeTime);
+        if (_options.HoldFade is { } held) _surface = held;
+        if (_surface <= 0f || _surface >= 1f)
+        {
+            // Underground there is no sky to see: only darkness round the space you are in.
+            if (under) GraphicsDevice.Clear(Color.Black);
+            else _renderer.DrawSky(_sb, brightness, time);
+            _renderer.DrawWorld(_sb, players, darkness);
+            return;
+        }
+        if (_surfacePic == null || _surfacePic.Width != world.Width || _surfacePic.Height != world.Height)
+        {
+            _surfacePic?.Dispose();
+            _surfacePic = new RenderTarget2D(GraphicsDevice, world.Width, world.Height);
+        }
+        void Surface(UndergroundView.Forced how)
+        {
+            _renderer.ForceView = how;
+            GraphicsDevice.SetRenderTarget(_surfacePic);
+            _renderer.DrawSky(_sb, brightness, time);
+            _renderer.DrawWorld(_sb, players, darkness);
+        }
+        void Below(UndergroundView.Forced how)
+        {
+            _renderer.ForceView = how;
+            GraphicsDevice.SetRenderTarget(world);
+            GraphicsDevice.Clear(Color.Black);
+            _renderer.DrawWorld(_sb, players, darkness);
+        }
+        // The view that is really the case is drawn last, so the lights, picking and the rest go by it.
+        if (under) { Surface(UndergroundView.Forced.Surface); Below(UndergroundView.Forced.None); }
+        else { Below(UndergroundView.Forced.Underground); Surface(UndergroundView.Forced.None); }
+        _renderer.ForceView = UndergroundView.Forced.None;
+        GraphicsDevice.SetRenderTarget(world);
+        float k = _surface * _surface * (3f - 2f * _surface);
+        _sb.Begin(blendState: BlendState.NonPremultiplied, samplerState: SamplerState.PointClamp);
+        _sb.Draw(_surfacePic, Vector2.Zero, new Color(1f, 1f, 1f, k));
+        _sb.End();
     }
 
     /// <summary>
@@ -235,7 +319,7 @@ public sealed partial class DriftGame
         if (_wallNote.Length == 0 && session.World is { } hw && session.MyState is { } hs)
         {
             if (GravelFall.BuriedCell(hw, hs) != null) _wallNote = "Buried! Dig yourself out with a shovel.";
-            else if (_ghostUnderMouse && _placeTarget != null) _wallNote = _renderer?.Underground == true ? "Hold Shift to pick the hidden block in front." : "Hold Shift to pick the see-through block in front.";
+            else if (_ghostUnderMouse && _placeTarget != null) _wallNote = "Hold Shift to pick the hidden block in front.";
         }
         if (_wallNote.Length > 0 && _ui is not { Open: true })
         {
@@ -263,6 +347,26 @@ public sealed partial class DriftGame
         return new Rectangle((pp.BackBufferWidth - w) / 2, (pp.BackBufferHeight - h) / 2, w, h);
     }
 
+    /// <summary>
+    /// The finished frame into a rectangle of whatever is being drawn to: the world's bigger picture
+    /// first when it is zoomed out, then the view (all of it, or just the HUD over that world).
+    /// The bigger picture is smoothed when it does not land on whole pixels, which keeps thin
+    /// lines from dropping out.
+    /// </summary>
+    void Present(Rectangle dest)
+    {
+        if (_bigWorld && _worldBig != null)
+        {
+            bool whole = dest.Width >= _worldBig.Width && dest.Width % _worldBig.Width == 0;
+            _sb.Begin(samplerState: whole ? SamplerState.PointClamp : SamplerState.LinearClamp, blendState: BlendState.Opaque);
+            _sb.Draw(_worldBig, dest, Color.White);
+            _sb.End();
+        }
+        _sb.Begin(samplerState: SamplerState.PointClamp);
+        _sb.Draw(_scene, dest, Color.White);
+        _sb.End();
+    }
+
     Point WindowToView(Point p)
     {
         var r = ViewRect();
@@ -273,9 +377,8 @@ public sealed partial class DriftGame
     {
         using var big = new RenderTarget2D(GraphicsDevice, WorldRenderer.ViewW * 2, WorldRenderer.ViewH * 2);
         GraphicsDevice.SetRenderTarget(big);
-        _sb.Begin(samplerState: SamplerState.PointClamp);
-        _sb.Draw(_scene, new Rectangle(0, 0, big.Width, big.Height), Color.White);
-        _sb.End();
+        GraphicsDevice.Clear(Color.Black);
+        Present(new Rectangle(0, 0, big.Width, big.Height));
         GraphicsDevice.SetRenderTarget(null);
         var dir = Path.GetDirectoryName(Path.GetFullPath(path));
         if (dir != null) Directory.CreateDirectory(dir);

@@ -23,6 +23,11 @@ public sealed partial class DriftGame : Game
     Art _art = null!;
     PixelFont _font = null!;
     RenderTarget2D _scene = null!, _light = null!;
+    readonly System.Collections.Generic.List<Texture2D> _lightPics = new();
+    /// <summary>Zoomed out, the world is drawn here, bigger than the view, and the HUD goes on <see cref="_scene"/> over it.</summary>
+    RenderTarget2D? _worldBig;
+    /// <summary>This frame's world is in <see cref="_worldBig"/>.</summary>
+    bool _bigWorld;
 
     GameSession? _session;
     InventoryUi? _ui;
@@ -161,8 +166,8 @@ public sealed partial class DriftGame : Game
         {
             // Only restart into an update from the menu, never out from under a game.
             if (_updater.ReadyToRestart) _updater.ApplyAndRestart();
-            if (Pressed(keys, Keys.Escape)) Exit();
-            else if (Pressed(keys, Keys.F1)) ChooseWorld(false);
+            // Escape does nothing here: leaving the game is the Exit to Desktop button.
+            if (Pressed(keys, Keys.F1)) ChooseWorld(false);
             else if (Pressed(keys, Keys.F2)) ChooseWorld(true);
             else if (Pressed(keys, Keys.F3)) OpenJoin();
         }
@@ -204,5 +209,6 @@ public sealed partial class DriftGame : Game
         _art?.Dispose();
         _scene?.Dispose();
         _light?.Dispose();
+        _worldBig?.Dispose();
     }
 }

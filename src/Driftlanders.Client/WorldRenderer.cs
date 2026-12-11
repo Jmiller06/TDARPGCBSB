@@ -9,7 +9,10 @@ using Microsoft.Xna.Framework.Graphics;
 namespace Driftlanders.Client;
 
 /// <summary>One player as the renderer needs to see them this frame.</summary>
-public readonly record struct PlayerVisual(Vector2 WorldPos, PlayerState State, Color Tint, string Name, float Swing = -1f, ItemId SwingItem = ItemId.None, ItemId Held = ItemId.None);
+public readonly record struct PlayerVisual(Vector2 WorldPos, PlayerState State, Color Tint, string Name, float Swing = -1f, ItemId SwingItem = ItemId.None, ItemId Held = ItemId.None, float Walk = -1f, float Slash = -1f, float SlashAngle = 0f, float Hurt = -1f);
+
+/// <summary>A creature as drawn this frame: eased position, and how far it has walked since it last stood still (for its legs).</summary>
+public readonly record struct MobVisual(Vector2 WorldPos, float Z, Mob Mob, float Walked);
 
 /// <summary>
 /// Draws the Drift in a 3/4 hex view: a sky gradient, a cloud sea far below,
@@ -26,6 +29,7 @@ public sealed partial class WorldRenderer
 {
     public const int ViewW = 640, ViewH = 360;
     const int FaceMargin = 8;      // extra half rows above the view, for cliff faces hanging into it
+    const int LightMargin = 4;     // extra columns to each side at night, for torches whose light reaches into the view
     const int TallMargin = 12;     // extra half rows below the view, for trees reaching up into it
 
     readonly IslandWorld _world;
@@ -38,7 +42,13 @@ public sealed partial class WorldRenderer
     readonly List<Actor> _actors = new();
     readonly List<(Vector2 Screen, float Depth, float Z, int Slot)> _playerScreens = new();
 
-    readonly record struct Actor(int Slot, float Depth, PlayerVisual? Player, Tree? Tree, (int Q, int R)? Sapling = null, Drop? Drop = null, WallPiece? Wall = null);
+    /// <summary>How strongly a player shows through what stands in front of them.</summary>
+    public const float BodyGhostAlpha = 0.4f;
+
+    readonly record struct Actor(int Slot, float Depth, PlayerVisual? Player, Tree? Tree, (int Q, int R)? Sapling = null, Drop? Drop = null, WallPiece? Wall = null, MobVisual? Mob = null);
+
+    /// <summary>The creatures to draw, set before <see cref="DrawWorld"/>.</summary>
+    public IReadOnlyList<MobVisual> Mobs = Array.Empty<MobVisual>();
 
     /// <summary>A quarter of a wall section (0 is nearest its home hex), cut up so players sort in front of or behind each part.</summary>
     readonly record struct WallPiece(Vector2 Foot, int Dir, int Quarter, Color Color, float ClipTop = float.MinValue, bool Covered = false);
@@ -49,6 +59,8 @@ public sealed partial class WorldRenderer
     public (int Q, int R, int Level, Color Color)? Marker;
     /// <summary>Should PickFace offer wall sections? Only while holding something that acts on them.</summary>
     public bool PickWalls;
+    /// <summary>Holding a platform: point at the ground round a block, not the block's side (see FacePicker).</summary>
+    public bool GroundRoundBlocks { get => _picker.GroundRoundBlocks; set => _picker.GroundRoundBlocks = value; }
 
     /// <summary>Trees that were just hit, and until when they shake (in <see cref="Now"/> seconds).</summary>
     public IReadOnlyDictionary<(int, int), double>? ShakeUntil;
@@ -60,6 +72,10 @@ public sealed partial class WorldRenderer
     public bool TargetBlock;
     /// <summary>Is the local player underground this frame? (See UndergroundView.)</summary>
     public bool Underground => _under.IsUnderground;
+    /// <summary>Draw as if above ground, or as if underground, whatever is the case (for the fade between the two).</summary>
+    public UndergroundView.Forced ForceView { get => _under.Force; set => _under.Force = value; }
+    /// <summary>Will the local player (Viewer) count as underground when the world is next drawn?</summary>
+    public bool WillBeUnderground() => Viewer is { } v && _under.Check(v);
     /// <summary>A tree to outline (the one an axe would chop), by its hex, and in what colour.</summary>
     public (int Q, int R, Color Color)? TreeTarget;
     static readonly Color BlockYellow = new(255, 226, 60);
@@ -67,9 +83,11 @@ public sealed partial class WorldRenderer
     const float RimAlpha = 0.8f;
     /// <summary>How much shows of a see-through cell while it is the one selected.</summary>
     const float HotAlpha = 0.5f;
+    /// <summary>How solid a hidden wall, post or block of ground is drawn while the local player is pushed up against it.</summary>
+    const float TouchAlpha = 0.3f;
     /// <summary>Which block the ghost preview shows.</summary>
     public BlockKind GhostKind = BlockKind.OakLog;
-    readonly List<Vector2> _lights = new();
+    readonly List<LightSource> _lights = new();
     readonly List<Vector2> _glows = new();
     /// <summary>Cells of ground just hit with a tool, and until when they jolt (in <see cref="Now"/> seconds).</summary>
     public IReadOnlyDictionary<(int, int, int), double>? GroundHitUntil;
@@ -88,15 +106,22 @@ public sealed partial class WorldRenderer
     const float ShellAlpha = 0.28f, GhostAlpha = 0.10f;
     /// <summary>What shows where a ghosted cell is cut away from solid ground behind or under it.</summary>
     static readonly Color CutColor = new(9, 9, 13);
+    /// <summary>Round an open hole, how bright the cut through solid ground is drawn, against the ground's own colour.</summary>
+    const float HoleCutShade = 0.3f;
 
     /// <summary>
     /// The level that is drawn at full brightness; each level below it is 10%
     /// darker. It follows the local player down, so the ground around them
     /// keeps the same clear steps of shade however deep they are.
     /// </summary>
-    public float ShadeRef = 2f;
+    public float ShadeRef = 0f;
+    /// <summary>How bright ground level with your feet is drawn.</summary>
+    const float FootShade = 0.88f;
 
     /// <summary>Is this cell of ground drawn see-through this frame?</summary>
+    public bool IsRaisedWall(int q, int r, int level) => _under.RaisedWall((q, r, level)) || _under.Blocker((q, r, level));
+    /// <summary>How solid a hidden block is drawn when it is in the way of a step the player could take.</summary>
+    const float BlockerAlpha = 0.45f;
     public bool IsGhost(int q, int r, int level) => _under.Ghost.Contains((q, r, level));
 
     public Vector2 Camera;   // iso screen position at the centre of the view
@@ -118,17 +143,35 @@ public sealed partial class WorldRenderer
     }
 
     public TerrainCache Tiles => _tiles;
-    /// <summary>Lantern positions from the last Draw, in view pixels.</summary>
-    public IReadOnlyList<Vector2> Lights => _lights;
+    /// <summary>Lantern and torch positions from the last Draw, in view pixels. Z is a number of the light's own that stays the same wherever the camera is (it sets the pace of its shimmer).</summary>
+    public IReadOnlyList<LightSource> Lights => _lights;
     /// <summary>Small glows from the last Draw (Incendium showing in the rock), in view pixels.</summary>
     public IReadOnlyList<Vector2> Glows => _glows;
+
+    /// <summary>
+    /// How many pixels of the picture being drawn into there are per view pixel. Zoomed out, the
+    /// world is drawn into a bigger picture (2 at half zoom) so that every pixel of the art still
+    /// gets a pixel of its own: squeezed straight into the 640x360 view, one-pixel outlines fell
+    /// between its pixels and flickered in and out as the camera moved.
+    /// </summary>
+    public int RenderScale = 1;
+
+    /// <summary>The scale to draw the world's own picture at for a zoom level.</summary>
+    public static int RenderScaleFor(float zoom) => zoom >= 1f ? 1 : Math.Clamp((int)MathF.Ceiling(1f / zoom - 0.001f), 1, 4);
 
     Matrix CameraMatrix(float parallax = 1f)
     {
         var cam = Camera * parallax;
-        if (Zoom >= 1f) cam = new Vector2(MathF.Round(cam.X * Zoom) / Zoom, MathF.Round(cam.Y * Zoom) / Zoom); // keep pixels crisp
+        // Keep pixels crisp: the camera sits on a whole pixel of what is being drawn into.
+        float step = Zoom * RenderScale;
+        if (step >= 1f) cam = new Vector2(MathF.Round(cam.X * step) / step, MathF.Round(cam.Y * step) / step);
         return Matrix.CreateTranslation(-cam.X, -cam.Y, 0) * Matrix.CreateScale(Zoom, Zoom, 1) * Matrix.CreateTranslation(ViewW / 2f, ViewH / 2f, 0);
     }
+
+    /// <summary>View pixels to pixels of the picture being drawn into.</summary>
+    Matrix ToTarget => Matrix.CreateScale(RenderScale, RenderScale, 1);
+    /// <summary>World (screen-space) coordinates to pixels of the picture being drawn into.</summary>
+    Matrix DrawMatrix(float parallax = 1f) => CameraMatrix(parallax) * ToTarget;
 
     public Vector2 WorldToView(Vector2 screen) => Vector2.Transform(screen, CameraMatrix());
     public (int Q, int R) CameraTile
@@ -150,13 +193,21 @@ public sealed partial class WorldRenderer
     /// against the player's space can be pointed at like any other. Faces for which
     /// <paramref name="accept"/> says no are skipped.
     /// </summary>
+    /// <summary>The hex under a point of the view, taken at the height of the bottom of cells at this level.</summary>
+    public (int Q, int R) HexAtLevel(Vector2 viewPoint, int level)
+    {
+        var p = Vector2.Transform(viewPoint, Matrix.Invert(CameraMatrix())) + new Vector2(0, level * Art.LevelPx);
+        var w = Iso.ToWorld(p.X, p.Y);
+        return Hex.FromPixel(w.X, w.Y);
+    }
+
     public Pick? PickFace(Vector2 viewPoint, IEnumerable<(int Q, int R)> columns, Func<Pick, bool> accept, bool pickGhosts = false) =>
         _picker.PickFace(Vector2.Transform(viewPoint, Matrix.Invert(CameraMatrix())), columns, accept, pickGhosts, PickWalls);
 
     /// <summary>Draws islands and players. <paramref name="darkness"/> 0..1 decides whether lanterns show.</summary>
     public void DrawWorld(SpriteBatch sb, IReadOnlyList<PlayerVisual> players, float darkness)
     {
-        var m = CameraMatrix();
+        var m = DrawMatrix();
         float halfW = ViewW / 2f / Zoom, halfH = ViewH / 2f / Zoom;
         float left = Camera.X - halfW, right = Camera.X + halfW, top = Camera.Y - halfH, bottom = Camera.Y + halfH;
 
@@ -164,23 +215,37 @@ public sealed partial class WorldRenderer
         int dMin = (int)MathF.Floor(top / Iso.HalfRow) - 2 - FaceMargin;
         int dMax = (int)MathF.Ceiling(bottom / Iso.HalfRow) + 2 + TallMargin;
         int qMin = (int)MathF.Floor((left - Iso.HexW) / Iso.ColW), qMax = (int)MathF.Ceiling((right + Iso.HexW) / Iso.ColW);
+        // In the dark a torch just off the side of the view still lights ground inside it, so the
+        // columns out to a light's reach are drawn too: otherwise its pool would pop out at the edge.
+        if (darkness > 0.05f) { qMin -= LightMargin; qMax += LightMargin; }
 
         _under.Build(players, Viewer);
         _actors.Clear();
         _rearWalls.Clear();
+        _underDeck.Clear();
         _playerScreens.Clear();
         foreach (var p in players)
         {
+            // Underground, only those in the same space show (the local player always does).
+            bool me = Viewer is { } vw && MathF.Abs(vw.X - p.State.X) < 0.5f && MathF.Abs(vw.Y - p.State.Y) < 0.5f;
+            if (!me && p.State.Mode == PlayerMode.Walking && !_under.InSpaceAt(p.WorldPos.X, p.WorldPos.Y, p.State.Z)) continue;
+            if (!me && p.State.Mode != PlayerMode.Walking && _under.IsUnderground) continue;
             float depth = Iso.Depth(p.WorldPos.X, p.WorldPos.Y);
             int slot = Math.Clamp(SlotAt(p.WorldPos.X, p.WorldPos.Y, p.State.Mode == PlayerMode.Walking ? p.State.Z : null), dMin - 1, dMax + 1);
             _actors.Add(new Actor(slot, depth, p, null));
             if (p.State.Mode == PlayerMode.Walking)
                 _playerScreens.Add((Iso.ToScreen(p.WorldPos.X, p.WorldPos.Y) - new Vector2(0, p.State.Z * Art.LevelPx), depth, p.State.Z, slot));
         }
+        foreach (var mob in Mobs)
+        {
+            float depth = Iso.Depth(mob.WorldPos.X, mob.WorldPos.Y);
+            if (depth < dMin - 1 || depth > dMax + 1 || !_under.InSpaceAt(mob.WorldPos.X, mob.WorldPos.Y, mob.Z)) continue;
+            _actors.Add(new Actor(Math.Clamp(SlotAt(mob.WorldPos.X, mob.WorldPos.Y, mob.Z), dMin - 1, dMax + 1), depth, null, null, Mob: mob));
+        }
         foreach (var drop in _world.Drops.All)
         {
             float depth = Iso.Depth(drop.X, drop.Y);
-            if (depth < dMin - 1 || depth > dMax + 1) continue;
+            if (depth < dMin - 1 || depth > dMax + 1 || !_under.InSpaceAt(drop.X, drop.Y, drop.Z)) continue;
             _actors.Add(new Actor(Math.Clamp(SlotAt(drop.X, drop.Y, drop.Z), dMin - 1, dMax + 1), depth, null, null, null, drop));
         }
         for (int d = dMin; d <= dMax; d++)
@@ -189,7 +254,8 @@ public sealed partial class WorldRenderer
             {
                 if (((d - tx) & 1) != 0) continue;
                 int ty = (d - tx) >> 1;
-                if (_tiles.TreeAt(tx, ty) is { } tree)
+                if (_under.IsUnderground) { }   // no trees or saplings down there
+                else if (_tiles.TreeAt(tx, ty) is { } tree)
                     _actors.Add(new Actor(d, Iso.Depth(tree.X, tree.Y), null, tree));
                 else if (_world.Edits.HasSapling(tx, ty))
                     _actors.Add(new Actor(d, d, null, null, (tx, ty)));
@@ -211,8 +277,10 @@ public sealed partial class WorldRenderer
                 AddWall(hx, hy, hd, gw.Level, gw.Color * 0.55f, 0.01f, dMin, dMax);
             }
         }
+        SortUnderDeck();
         _actors.Sort((a, b) => a.Slot != b.Slot ? a.Slot.CompareTo(b.Slot) : a.Depth.CompareTo(b.Depth));
         _lights.Clear();
+        _bakesLeft = BakesPerFrame;
         _glows.Clear();
 
         sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: m);
@@ -237,7 +305,7 @@ public sealed partial class WorldRenderer
                 }
                 if (Target is { Pick.IsWall: false } tg)
                 {
-                    var (gq, gr, gl) = tg.Pick.PlaceCell;
+                    var (gq, gr, gl) = GhostKind.IsPlatform() && ItemUse.PlatformCell(_world, tg.Pick) is { } floor ? floor : GhostKind.TorchFace() >= 0 ? (tg.Pick.Q, tg.Pick.R, tg.Pick.Level) : ItemUse.BlockCell(_world, tg.Pick);
                     if (tg.Ghost && gq == tx && gr == ty) DrawLog(sb, Iso.HexCenter(tx, ty), gl, tg.Color * 0.55f, GhostKind);
                 }
             }
@@ -245,13 +313,14 @@ public sealed partial class WorldRenderer
         }
         while (next < _actors.Count) DrawActor(sb, _actors[next++], darkness);
         // The selection goes over everything, so it's never lost behind what stands in front.
-        if (Target is { Pick.IsWall: false } sel) DrawOutline(sb, sel.Pick, sel.Color);
+        if (Target is { Pick.IsWall: false } sel) { DrawDepthMarker(sb, sel.Pick); DrawOutline(sb, sel.Pick, sel.Color); }
         sb.End();
         // ...except a player standing on or in front of the selected cell: they go back over its outline.
         if (Target is { Pick: { IsWall: false } cut })
         {
             var cc = Iso.HexCenter(cut.Q, cut.R) - new Vector2(0, (cut.Level + 1) * Art.LevelPx);
             Vector2 a = WorldToView(cc - new Vector2(Iso.HexW / 2 + 2, Iso.HexH / 2 + 18)), b = WorldToView(cc + new Vector2(Iso.HexW / 2 + 2, Iso.HexH / 2 + Art.LevelPx + 2));
+            a *= RenderScale; b *= RenderScale;
             var clip = Rectangle.Intersect(new Rectangle((int)a.X, (int)a.Y, (int)MathF.Ceiling(b.X - a.X), (int)MathF.Ceiling(b.Y - a.Y)), sb.GraphicsDevice.Viewport.Bounds);
             int row = Iso.HalfRowOf(cut.Q, cut.R);
             bool any = false;
@@ -269,8 +338,20 @@ public sealed partial class WorldRenderer
             if (any) sb.End();
         }
 
+        // Whoever is partly hidden behind something shows through it as a faint ghost: everyone is drawn
+        // once more, see-through, over the finished world. Where a player was in plain view this lands on
+        // their own pixels and changes nothing; only the covered part of them appears.
+        bool anyGhost = false;
+        foreach (var actor in _actors)
+        {
+            if (actor.Player is not { State.Mode: PlayerMode.Walking } pl) continue;
+            if (!anyGhost) { anyGhost = true; sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: m); }
+            DrawPlayer(sb, pl, darkness, again: true, alpha: BodyGhostAlpha);
+        }
+        if (anyGhost) sb.End();
+
         // Names on top of everything, so they're readable behind cliffs and trees.
-        sb.Begin(samplerState: SamplerState.PointClamp);
+        sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: ToTarget);
         foreach (var a in _actors)
         {
             if (a.Player is not { } p || p.State.Mode == PlayerMode.Falling || p.Name.Length == 0) continue;

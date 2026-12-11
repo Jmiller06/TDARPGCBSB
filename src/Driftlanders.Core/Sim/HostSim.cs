@@ -225,6 +225,56 @@ public sealed class HostSim
         if (inv.Version != before) InventoryChanged?.Invoke(id);
     }
 
+    /// <summary>
+    /// One player swings a weapon. With <paramref name="tryUse"/> the tool is first tried on what they
+    /// face (a tree to chop); when that does nothing, or without it, the swing goes through the air
+    /// the way it is aimed and hurts the creatures in its arc. The player turns to face the swing.
+    /// </summary>
+    public void Attack(int id, ItemId item, float dirX, float dirY, bool tryUse)
+    {
+        if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
+        if (s.Mode != PlayerMode.Walking || !ItemCatalog.Exists(item) || !inv.Has(item) || ItemCatalog.Get(item).Damage <= 0) return;
+        if (Now - _lastUse.GetValueOrDefault(id, -10) < CooldownFor(item) * 0.8) return;
+        _lastUse[id] = Now;
+        if (tryUse)
+        {
+            int before = inv.Version, firstEdit = _pendingEdits.Count;
+            ItemUse.Use(World, item, s, inv, Clock.TotalDays, id, _pendingEdits);
+            StampHits(firstEdit, item);
+            if (inv.Version != before) InventoryChanged?.Invoke(id);
+            if (_pendingEdits.Count != firstEdit || inv.Version != before) return;
+        }
+        float len = MathF.Sqrt(dirX * dirX + dirY * dirY);
+        if (float.IsNaN(len) || len < 0.01f) { dirX = s.FaceX; dirY = s.FaceY; len = MathF.Sqrt(dirX * dirX + dirY * dirY); }
+        if (len < 0.01f) { dirX = 0; dirY = 1; len = 1; }
+        dirX /= len; dirY /= len;
+        s.FaceX = dirX; s.FaceY = dirY;
+        _states[id] = s;
+        World.Mobs.Attack(World, s, dirX, dirY, ItemCatalog.Get(item).Damage, out int counter, out float knockX, out float knockY);
+        if (counter > 0)
+        {
+            // Creatures that were facing the swing hit back, and the blow shoves the player a little.
+            s.Health -= counter;
+            if (s.Health <= 0) PlayerSim.Respawn(ref s, World);
+            else PlayerSim.Knockback(ref s, World, knockX, knockY, Mobs.CounterKnockback);
+            _states[id] = s;
+        }
+        int degrees = (int)MathF.Round(MathF.Atan2(dirY, dirX) * 180f / MathF.PI);
+        _pendingEdits.Add(new EditOp(EditKind.Swing, degrees, 0, Peer: id, Data: (byte)item));
+    }
+
+    /// <summary>One player eats or drinks one of an item. Nothing happens at full health, so none is wasted.</summary>
+    public void Consume(int id, ItemId item)
+    {
+        if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
+        if (s.Mode != PlayerMode.Walking || !ItemCatalog.Exists(item)) return;
+        var def = ItemCatalog.Get(item);
+        if (!def.IsConsumable || def.Heals <= 0 || s.Health >= SimConfig.MaxHealth || !inv.Remove(item)) return;
+        s.Health = Math.Min(SimConfig.MaxHealth, s.Health + def.Heals);
+        _states[id] = s;
+        InventoryChanged?.Invoke(id);
+    }
+
     /// <summary>One player takes the torch they picked back into their inventory.</summary>
     public void TakeAt(int id, Pick pick)
     {
@@ -286,6 +336,9 @@ public sealed class HostSim
 
         if (clockScale > 0f) Clock.Advance(SimConfig.TickSeconds * clockScale);
         Tick++;
+
+        // Creatures turn up by day, amble, root and run.
+        World.Mobs.Step(World, SimConfig.TickSeconds, _states, Mobs.IsDaylight(Clock));
 
         // Dropped items fall, slide to players near them, and get picked up.
         World.Drops.Step(World, SimConfig.TickSeconds, _states, (peer, item, count) =>

@@ -63,8 +63,20 @@ public sealed class LaunchOptions
     public int StartLogs;
     /// <summary>Test aid: this many items lying in a ring around the spawn point.</summary>
     public int StartDrops;
+    /// <summary>Test aid: this many Sporks stand near the spawn point at the start.</summary>
+    public int StartSporks;
+    /// <summary>Test aid: start standing right behind ground this many levels higher (1 or 2).</summary>
+    public int DemoLedge;
     /// <summary>Test aid: start with a few beams, logs and walls standing by the spawn point.</summary>
     public bool DemoWalls;
+    /// <summary>Test aid: Oak Platforms near the start (flooring, a raised deck, a step) and some in the pack.</summary>
+    public bool DemoPlatforms;
+    /// <summary>Test aid, --demo-platforms=under: the raised deck reaches over where you start, so you stand under it.</summary>
+    public bool DemoUnderDeck;
+    /// <summary>Test aid, --demo-platforms=roof: a torch-lit room of posts with a platform roof.</summary>
+    public bool DemoRoof;
+    /// <summary>Test aid: with --demo-platforms=room, start inside a walled, roofed room (for the indoor lens).</summary>
+    public bool DemoRoom;
     /// <summary>Test aid: start with torches standing and hung on every side of a log by the spawn point.</summary>
     public bool DemoTorches;
     /// <summary>When hosting, don't ask the router to open the port (UPnP).</summary>
@@ -75,6 +87,8 @@ public sealed class LaunchOptions
     public float TakeAt;
     /// <summary>Test aid: start at the bottom of a dug shaft, "tunnel" (with a tunnel leading east) or "shaft" (closed in).</summary>
     public string? DemoCave;
+    /// <summary>Test aid: hold the surface at this opacity (0 to 1) as if part way through the fade between surface and underground view.</summary>
+    public float? HoldFade;
     /// <summary>Test aid, with DemoCave: this many cells of gravel are held over your head, and let go after 3 seconds.</summary>
     public int DemoGravel;
     /// <summary>Test aid: open this item's description panel (an ItemId name); craft the first recipe this many times.</summary>
@@ -150,11 +164,15 @@ public sealed class LaunchOptions
                 case "craft": int.TryParse(val, out o.CraftTimes); break;
                 case "craft-mod": o.CraftMod = val; break;
                 case "drops": int.TryParse(val, out o.StartDrops); break;
+                case "sporks": int.TryParse(val, out o.StartSporks); break;
+                case "demo-ledge": if (!int.TryParse(val, out o.DemoLedge)) o.DemoLedge = 1; break;
                 case "demo-walls": o.DemoWalls = true; break;
+                case "demo-platforms": o.DemoPlatforms = true; o.DemoUnderDeck = val == "under"; o.DemoRoof = val == "roof"; o.DemoRoom = val == "room"; break;
                 case "demo-torches": o.DemoTorches = true; break;
                 case "no-upnp": o.NoUpnp = true; break;
                 case "demo-coast": if (!int.TryParse(val, out o.DemoCoast)) o.DemoCoast = 1; break;
                 case "take-at": float.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.TakeAt); break;
+                case "hold-fade": o.HoldFade = float.TryParse(val, System.Globalization.CultureInfo.InvariantCulture, out var hf) ? hf : 0.5f; break;
                 case "demo-cave": o.DemoCave = string.IsNullOrEmpty(val) ? "tunnel" : val; break;
                 case "demo-gravel": int.TryParse(val, out o.DemoGravel); break;
                 case "no-update": o.NoUpdate = true; break;

@@ -35,6 +35,28 @@ public sealed class Toolbar
 
     public int SlotOf(ItemId item) => Array.IndexOf(_slots, item);
 
+    /// <summary>The slots and which is selected, packed for the world save: one byte per slot, then the selected slot.</summary>
+    public byte[] Encode()
+    {
+        var data = new byte[Slots + 1];
+        for (int i = 0; i < Slots; i++) data[i] = (byte)_slots[i];
+        data[Slots] = (byte)Selected;
+        return data;
+    }
+
+    /// <summary>Sets the slots from <see cref="Encode"/>'s bytes. Anything it cannot make sense of leaves that slot empty; false if the bytes are not a toolbar at all.</summary>
+    public bool Restore(byte[] data)
+    {
+        if (data.Length != Slots + 1) return false;
+        for (int i = 0; i < Slots; i++)
+        {
+            var item = (ItemId)data[i];
+            _slots[i] = Enum.IsDefined(item) && Array.IndexOf(_slots, item, 0, i) < 0 ? item : ItemId.None;
+        }
+        Selected = Math.Clamp((int)data[Slots], 0, Slots - 1);
+        return true;
+    }
+
     /// <summary>Slot number as printed: 1..9, then 0.</summary>
     public static string Label(int slot) => slot == 9 ? "0" : (slot + 1).ToString();
 
@@ -74,6 +96,27 @@ public sealed class InventoryUi
     readonly List<(string Text, double Until)> _toasts = new();
     readonly Dictionary<ItemId, int> _lastCounts = new();
     int _lastVersion = -1;
+    /// <summary>The bar came from a save: what is in the pack on arrival is not new, so nothing is put on the bar for it.</summary>
+    bool _barRestored;
+
+    /// <summary>Puts back the quick slots a world was saved with.</summary>
+    public void RestoreToolbar(byte[] data) => _barRestored = Toolbar.Restore(data) || _barRestored;
+
+    // The list's scrollbar, down its right side.
+    const int BarW = 5, BarX = PanelX + PanelW - 4 - BarW, BarH = ListRows * RowH - 1;
+    static Rectangle BarTrack => new(BarX, ListTop, BarW, BarH);
+    int MaxScroll => Math.Max(0, _visible.Count - ListRows);
+    Rectangle BarThumb
+    {
+        get
+        {
+            int h = Math.Max(12, BarH * ListRows / Math.Max(ListRows, _visible.Count));
+            int y = MaxScroll == 0 ? 0 : (int)MathF.Round((BarH - h) * (_scroll / (float)MaxScroll));
+            return new Rectangle(BarX, ListTop + y, BarW, h);
+        }
+    }
+    bool _barDrag;
+    int _barGrab;   // where on the thumb it was taken hold of
     double _now;
     double _selectedShownUntil;
 
@@ -177,6 +220,7 @@ public sealed class InventoryUi
             if (row.Count > before && !first)
                 _toasts.Add(($"+{row.Count - before} {ItemCatalog.Get(row.Id).Name}", now + 2.5));
             // A tool upgraded by a recipe takes over the slot of the tool it was made from.
+            if (first && _barRestored) continue;
             if (before == 0 && Toolbar.SlotOf(row.Id) < 0 && ItemCatalog.ToolOf(row.Id) != ToolKind.None)
                 foreach (var recipe in RecipeCatalog.All)
                 {
@@ -217,7 +261,7 @@ public sealed class InventoryUi
         if (Open)
         {
             int row = (m.Y - ListTop) / RowH;
-            if (m.X >= PanelX + 4 && m.X < PanelX + PanelW - 4 && m.Y >= ListTop && row >= 0 && row < ListRows && row + _scroll < _visible.Count)
+            if (!_barDrag && m.X >= PanelX + 4 && m.X < BarX - 1 && m.Y >= ListTop && row >= 0 && row < ListRows && row + _scroll < _visible.Count)
                 _hoverRow = row + _scroll;
         }
 
@@ -257,6 +301,20 @@ public sealed class InventoryUi
                 if (!wasDown) { CraftRequested?.Invoke(recipe, CraftBatch(inv, recipe)); _nextCraftRepeat = _now + 0.4; }
                 else if (_craftMode == 0 && _now >= _nextCraftRepeat) { CraftRequested?.Invoke(recipe, 1); _nextCraftRepeat = _now + 0.1; }
             }
+        }
+
+        // The scrollbar: drag the thumb, or click the track to bring it there.
+        if (!down || !Open) _barDrag = false;
+        if (Open && down && !wasDown && MaxScroll > 0 && new Rectangle(BarX - 2, ListTop, BarW + 4, BarH).Contains(m))
+        {
+            var thumb = BarThumb;
+            _barDrag = true;
+            _barGrab = thumb.Contains(new Point(thumb.X, m.Y)) ? m.Y - thumb.Y : thumb.Height / 2;
+        }
+        if (_barDrag && MaxScroll > 0)
+        {
+            int room = BarH - BarThumb.Height;
+            _scroll = room <= 0 ? 0 : Math.Clamp((int)MathF.Round((m.Y - _barGrab - ListTop) / (float)room * MaxScroll), 0, MaxScroll);
         }
 
         if (down && !wasDown)
@@ -468,7 +526,7 @@ public sealed class InventoryUi
         {
             var stack = _visible[row + _scroll];
             var def = ItemCatalog.Get(stack.Id);
-            var r = new Rectangle(p.X + 4, ListTop + row * RowH, p.Width - 8, RowH - 1);
+            var r = new Rectangle(p.X + 4, ListTop + row * RowH, p.Width - 8 - BarW - 2, RowH - 1);
             if (stack.Id == Inspected) sb.Draw(_art.Pixel, r, new Color(84, 104, 150) * 0.9f);
             else if (row + _scroll == _hoverRow) sb.Draw(_art.Pixel, r, new Color(60, 80, 120) * 0.9f);
             sb.Draw(_art.Icons[stack.Id], new Vector2(r.X + 2, r.Y + 1), Color.White);
@@ -479,6 +537,11 @@ public sealed class InventoryUi
             if (slot >= 0)
                 _font.Draw(sb, $"[{Toolbar.Label(slot)}]", new Vector2(r.Right - _font.Measure(count) - 30, r.Y + 5), new Color(255, 230, 150) * 0.8f);
         }
+
+        // The scrollbar: a track the height of the list, and a thumb as tall as the share of the list that shows.
+        sb.Draw(_art.Pixel, BarTrack, new Color(20, 26, 40) * 0.9f);
+        if (_visible.Count > 0)
+            sb.Draw(_art.Pixel, BarThumb, MaxScroll == 0 ? line * 0.5f : _barDrag || BarThumb.Contains(_mouse) ? new Color(150, 175, 225) : new Color(104, 126, 176));
 
         // Footer: description of the hovered item, then a hint.
         int fy = p.Bottom - 40;

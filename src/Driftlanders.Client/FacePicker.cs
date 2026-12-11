@@ -37,6 +37,9 @@ public sealed class FacePicker
     /// against the player's space can be pointed at like any other. Faces for which
     /// <paramref name="accept"/> says no are skipped.
     /// </summary>
+    /// <summary>Holding a platform: the ground showing round a log or beam is picked as that ground, so the floor goes in round the block.</summary>
+    public bool GroundRoundBlocks;
+
     public Pick? PickFace(Vector2 p, IEnumerable<(int Q, int R)> columns, Func<Pick, bool> accept, bool pickGhosts = false, bool pickWalls = false)
     {
         Pick? best = null;
@@ -50,7 +53,7 @@ public sealed class FacePicker
         }
         // Ground as the mouse sees it: see-through cells aren't there.
         bool Has(TerrainCache.ColInfo col, int q, int r, int level) =>
-            _tiles.GroundAt(col, q, r, level) && (pickGhosts || !_under.Ghost.Contains((q, r, level)) || !_under.IsUnderground && _under.Shell.Contains((q, r, level)));
+            _tiles.GroundAt(col, q, r, level) && _under.Shows((q, r, level)) && (pickGhosts || _under.Blocker((q, r, level)) || !_under.Ghost.Contains((q, r, level)) && !_under.Ceiling((q, r, level)));
 
         foreach (var (q, r) in columns)
         {
@@ -76,7 +79,7 @@ public sealed class FacePicker
                     if (MathF.Abs(p.Y - topY) <= edge && !Has(col, q, r, level + 1))
                     {
                         // Ground showing around a log that stands on it means the side of that log.
-                        if (_world.Edits.BlockAt(q, r, level + 1).IsSolid())
+                        if (!GroundRoundBlocks && _world.Edits.BlockAt(q, r, level + 1).IsSolid())
                             Consider(new Pick(q, r, level + 1, SideToward(dx, p.Y - topY)), (h, q, level + 1, 3));
                         else
                             Consider(new Pick(q, r, level), (h, q, level, 1));
@@ -95,13 +98,26 @@ public sealed class FacePicker
                 }
                 if (blockKind.IsTorch())
                 {
+                    if (_under.LensHidesTorch(q, r, level, blockKind)) continue;   // left out by the indoor lens
                     // A torch is picked by its own small shape, foot to flame.
                     var (foot, lean) = TorchLayout.Pose(_world, c, level, blockKind, (q, r));
                     var tip = foot + TorchLayout.Tip(lean);
                     if (p.X >= MathF.Min(foot.X, tip.X) - 4 && p.X <= MathF.Max(foot.X, tip.X) + 4 && p.Y >= tip.Y - 2 && p.Y <= foot.Y + 1)
-                        Consider(new Pick(q, r, level), (h, q, level, 5));
+                        Consider(blockKind.TorchFace() is >= 0 and var face ? new Pick(q, r, level, (sbyte)(Pick.HungTorch + face)) : new Pick(q, r, level), (h, q, level, 5));
                     continue;
                 }
+                if (blockKind.IsPlatform())
+                {
+                    if (_under.DeckHidden((q, r, level))) continue;   // a deck left out over your head: point at what is under it
+                    // A platform: the whole hex, at the height it lies at. Its middle is its top; the
+                    // six pieces round the middle are its sides, for carrying on in that direction.
+                    float py = p.Y - (c.Y - level * L);
+                    if (MathF.Abs(dx) > Iso.HexW / 2f || MathF.Abs(py) > MathF.Min(Iso.HexH / 2f, Iso.HexW / 2f - MathF.Abs(dx))) continue;
+                    bool middle = MathF.Abs(dx) <= Art.LogW / 2f && MathF.Abs(py) <= MathF.Min(Art.LogH / 2f, Art.LogW / 2f - MathF.Abs(dx));
+                    Consider(middle ? new Pick(q, r, level, Pick.Floor) : new Pick(q, r, level, SideToward(dx, py)), (h, q, level, middle ? 4 : 3));
+                    continue;
+                }
+                if (_under.LensHidesBlock(q, r, level)) continue;   // left out by the indoor lens: point at what is behind it
                 float cy = c.Y - (level + 1) * L;   // centre of the log's top
                 float dy = p.Y - cy;
                 float hw = Art.LogW / 2f;
@@ -121,6 +137,7 @@ public sealed class FacePicker
             if (!pickWalls) continue;
             foreach (var (dir, level) in _world.Edits.WallsFrom(q, r))
             {
+                if (_under.LensHidesWall(q, r, dir, level)) continue;   // left out indoors
                 // A wall's face: one level tall over the line from this hex's centre to the neighbour's.
                 float footY = c.Y - level * L;
                 if (dir == 2)

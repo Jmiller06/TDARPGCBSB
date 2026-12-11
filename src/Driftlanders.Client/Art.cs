@@ -20,6 +20,8 @@ public sealed partial class Art : IDisposable
     /// <summary>[kind, variant] hex tops, 32x16 (flat top and bottom, corners left and right).</summary>
     public readonly Texture2D[,] Tops;
     public readonly Texture2D Player;
+    /// <summary>The player as a layered doll, when art/player/ has a body; otherwise <see cref="Player"/> is drawn.</summary>
+    public readonly PlayerDoll Doll;
     public readonly Texture2D Shadow;
     public readonly Texture2D Light;
     public readonly Texture2D Cloud;
@@ -44,6 +46,24 @@ public sealed partial class Art : IDisposable
     public readonly Texture2D LogWalls;
     /// <summary>A placed oak beam: the same hex block as a log, of planed wood.</summary>
     public readonly Texture2D BeamTop, BeamWalls;
+    /// <summary>An Oak Platform seen from above: a hex of planks, with its front edge under it. 32 x (16 + PlatformThick).</summary>
+    public readonly Texture2D Platform;
+    /// <summary>How thick a platform's front edge is drawn, in pixels.</summary>
+    public const int PlatformThick = 2;
+
+    readonly System.Collections.Generic.Dictionary<Texture2D, Texture2D> _shapes = new();
+
+    /// <summary>The shape of a picture, all white: for the light map, where only what is lit matters.</summary>
+    public Texture2D ShapeOf(Texture2D picture)
+    {
+        if (_shapes.TryGetValue(picture, out var shape)) return shape;
+        var data = new Color[picture.Width * picture.Height];
+        picture.GetData(data);
+        for (int i = 0; i < data.Length; i++) data[i] = new Color(data[i].A, data[i].A, data[i].A, data[i].A);
+        shape = new Texture2D(picture.GraphicsDevice, picture.Width, picture.Height);
+        shape.SetData(data);
+        return _shapes[picture] = shape;
+    }
 
     /// <summary>The sides and the top of a solid block. A new solid block gets its line here.</summary>
     public (Texture2D Walls, Texture2D Top) SolidBlockLook(Driftlanders.Core.World.BlockKind kind) => kind switch
@@ -100,6 +120,7 @@ public sealed partial class Art : IDisposable
                 Tops[k, v] = MakeTop(gd, (TileKind)k, v);
 
         Player = MakePlayer(gd);
+        Doll = new PlayerDoll(gd, ArtFolder, TryLoad);
         Shadow = Make(gd, 14, 6, (x, y) =>
         {
             float dx = (x + 0.5f - 7f) / 7f, dy = (y + 0.5f - 3f) / 3f;
@@ -143,6 +164,8 @@ public sealed partial class Art : IDisposable
         BeamTop = TryLoad("block_oak_beam_top.png") ?? MakeBeamTop(gd);
         BeamWalls = MakeLogWall(gd, planed: true);
         Icons[ItemId.OakBeam] = TryLoad("icon_oak_beam.png") ?? MakeLogIcon(gd, planed: true);
+        Platform = TryLoad("block_oak_platform.png") ?? MakePlatform(gd, Iso.HexW, PlatformThick, 0);
+        Icons[ItemId.OakPlatform] = TryLoad("icon_oak_platform.png") ?? MakePlatform(gd, 16, 1, 4);
         WallSouthEast = MakeSlopedWall(gd, rising: false);
         WallNorthEast = MakeSlopedWall(gd, rising: true);
         WallNorth = Make(gd, WallNorthW, WallNorthStep + WallTexH, (x, y) =>
@@ -456,6 +479,60 @@ public sealed partial class Art : IDisposable
         });
     }
 
+    /// <summary>
+    /// An Oak Platform: a flat-top hex <paramref name="w"/> wide made of a middle hex half that
+    /// width (a log's or beam's footprint) with six trapezoids of planks round it, each with its
+    /// grain running along its outer edge, and dark seams between the seven pieces. Under the
+    /// front edges a strip <paramref name="thick"/> pixels deep shows its thickness.
+    /// <paramref name="pad"/> empty rows go above and below (for a square icon).
+    /// </summary>
+    static Texture2D MakePlatform(GraphicsDevice gd, int w, int thick, int pad)
+    {
+        int h = w / 2;
+        // Which of the seven pieces a pixel of the top is in: 0 the middle, 1 to 6 the trapezoids, -1 outside.
+        int Piece(int x, int y)
+        {
+            if (!InFlatHex(x, y, w)) return -1;
+            if (InFlatHex(x - w / 4, y - h / 4, w / 2)) return 0;
+            // Unsquashed (the hex is drawn half as tall as it is wide), the corners are every 60 degrees from due east.
+            float dx = x + 0.5f - w / 2f, dy = (y + 0.5f - h / 2f) * 2f;
+            float a = MathF.Atan2(dy, dx);
+            if (a < 0) a += MathF.Tau;
+            return 1 + Math.Min(5, (int)(a / (MathF.Tau / 6f)));
+        }
+        return Make(gd, w, h + thick + pad * 2, (x, py) =>
+        {
+            int y = py - pad;
+            int piece = Piece(x, y);
+            if (piece < 0)
+            {
+                // The front edge: under the lowest pixel of the top in this column.
+                for (int up = 1; up <= thick; up++)
+                    if (Piece(x, y - up) >= 0) return Shade(new Color(120, 86, 52), up == thick ? 0.8f : 1f);
+                return Color.Transparent;
+            }
+            // Seams: where the piece changes to the right or below, and round the rim.
+            int right = Piece(x + 1, y), below = Piece(x, y + 1);
+            if (right >= 0 && right != piece || below >= 0 && below != piece) return new Color(132, 96, 58);
+            if (right < 0 || below < 0 || Piece(x - 1, y) < 0 || Piece(x, y - 1) < 0) return new Color(176, 134, 84);
+            Color wood;
+            if (piece == 0) wood = y % 3 == 1 ? new Color(214, 174, 114) : new Color(236, 200, 142);   // like a beam's top: grain across
+            else
+            {
+                // Planks lie along the trapezoid's outer edge: bands by how far out toward that edge.
+                float dx = x + 0.5f - w / 2f, dy = (y + 0.5f - h / 2f) * 2f;
+                float mid = (piece - 0.5f) * (MathF.Tau / 6f);
+                float outward = dx * MathF.Cos(mid) + dy * MathF.Sin(mid);
+                int band = (int)MathF.Floor(outward / (w / 13f));
+                wood = (band & 1) == 0 ? new Color(226, 188, 128) : new Color(204, 164, 106);
+                // The sides facing away from the light a touch darker, as on blocks.
+                if (piece is 1 or 6) wood = Shade(wood, 0.93f);
+            }
+            if (Hash.Unit(9, x, y, 37) < 0.12f) wood = Shade(wood, 0.94f);
+            return wood;
+        });
+    }
+
     /// <summary>Planed oak seen from above: pale wood, straight grain, a slightly darker cut edge. 16x10.</summary>
     static Texture2D MakeBeamTop(GraphicsDevice gd) => Make(gd, LogW, LogH, (x, y) =>
     {
@@ -673,9 +750,10 @@ public sealed partial class Art : IDisposable
         foreach (var t in Oaks) t.Dispose();
         foreach (var t in Icons.Values) t.Dispose();
         DisposeTerrainArt();
-        Sapling.Dispose(); TileOutline.Dispose(); LogOutline.Dispose(); foreach (var t in FaceOutlines) t.Dispose(); foreach (var t in LogFaceOutlines) t.Dispose(); LogShadow.Dispose(); foreach (var t in BlockOutlines) t?.Dispose(); foreach (var t in OakMasks) t.Dispose(); LogBlockOutline.Dispose(); foreach (var t in TopEdges) t.Dispose(); LogTop.Dispose(); BeamTop.Dispose(); BeamWalls.Dispose(); WallSouthEast.Dispose(); WallNorthEast.Dispose(); WallNorth.Dispose(); LogWalls.Dispose();
+        Sapling.Dispose(); TileOutline.Dispose(); LogOutline.Dispose(); foreach (var t in FaceOutlines) t.Dispose(); foreach (var t in LogFaceOutlines) t.Dispose(); LogShadow.Dispose(); foreach (var t in BlockOutlines) t?.Dispose(); foreach (var t in OakMasks) t.Dispose(); LogBlockOutline.Dispose(); foreach (var t in TopEdges) t.Dispose(); LogTop.Dispose(); BeamTop.Dispose(); BeamWalls.Dispose(); Platform.Dispose(); WallSouthEast.Dispose(); WallNorthEast.Dispose(); WallNorth.Dispose(); LogWalls.Dispose();
         TreeShadow.Dispose();
-        Pixel.Dispose(); Player.Dispose(); Shadow.Dispose(); Light.Dispose(); Cloud.Dispose(); Lantern.Dispose();
+        foreach (var t in _shapes.Values) t.Dispose();
+        Pixel.Dispose(); Player.Dispose(); Doll.Dispose(); Shadow.Dispose(); Light.Dispose(); Cloud.Dispose(); Lantern.Dispose();
         foreach (var t in Tops) t?.Dispose();
     }
 }

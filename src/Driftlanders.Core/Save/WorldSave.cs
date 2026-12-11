@@ -26,6 +26,12 @@ public sealed class WorldSave
     public List<EditOp> Edits { get; init; } = new();
     public byte[] Drops { get; init; } = Array.Empty<byte>();
     public List<PlayerSave> Players { get; init; } = new();
+    /// <summary>
+    /// The quick slots of whoever saved, as the front end packs them (empty: none saved). It is
+    /// written after everything else, so saves from before it existed still load, without it,
+    /// and builds from before it existed load these saves and skip it.
+    /// </summary>
+    public byte[] Toolbar { get; set; } = Array.Empty<byte>();
 
     /// <summary>Captures a running world. Players are added by the caller, who knows their names.</summary>
     public static WorldSave Capture(IslandWorld world, DayNightClock clock) => new()
@@ -71,6 +77,7 @@ public sealed class WorldSave
             w.Write(s.FaceX); w.Write(s.FaceY);
             Blob(w, p.Inventory.Encode());
         }
+        if (Toolbar.Length > 0) Blob(w, Toolbar);   // only when there is one: a save without it is byte for byte what it always was
         w.Flush();
         return ms.ToArray();
     }
@@ -106,7 +113,14 @@ public sealed class WorldSave
                 if (inv == null) return null;
                 players.Add(new PlayerSave(name, host, s, inv));
             }
-            return new WorldSave { Seed = seed, TimeOfDay = tod, TotalDays = days, Edits = edits, Drops = drops, Players = players };
+            // What newer builds add comes after the players; an older save simply ends here.
+            byte[] toolbar = Array.Empty<byte>();
+            if (r.BaseStream.Position < r.BaseStream.Length)
+            {
+                try { toolbar = Blob(r); }
+                catch (Exception e) when (e is EndOfStreamException or FormatException) { }
+            }
+            return new WorldSave { Seed = seed, TimeOfDay = tod, TotalDays = days, Edits = edits, Drops = drops, Players = players, Toolbar = toolbar };
         }
         catch (Exception e) when (e is EndOfStreamException or IOException or ArgumentException or FormatException)
         {

@@ -15,9 +15,10 @@ public static partial class ItemUse
     /// A tool knocks a block loose: it drops where it stood, as an item to pick
     /// up. An ore node takes a few hits, then breaks into ore and rocks.
     /// </summary>
-    static UseResult TakeBlock(IslandWorld world, int q, int r, int level, Inventory inv, List<EditOp> edits, int peer = 0)
+    static UseResult TakeBlock(IslandWorld world, int q, int r, int level, Inventory inv, List<EditOp> edits, int peer = 0, BlockKind which = BlockKind.None)
     {
-        var kind = world.Edits.BlockAt(q, r, level);
+        // which: that very thing where the cell holds more than one (the platform from under what stands on it, a torch off a beam).
+        var kind = which != BlockKind.None ? which : world.Edits.BlockAt(q, r, level);
         if (kind == BlockKind.None) return default;
         var def = BlockCatalog.Find(kind);
         if (def is { Hits: > 1 })
@@ -31,7 +32,7 @@ public static partial class ItemUse
             }
             world.Edits.DigHits.Remove((q, r, level));
         }
-        var op = new EditOp(EditKind.RemoveBlock, q, r, Level: level);
+        var op = new EditOp(EditKind.RemoveBlock, q, r, Data: (byte)which, Level: level);
         world.Edits.Apply(op);
         edits.Add(op);
         SpillBlock(world, kind, q, r, level);
@@ -80,7 +81,7 @@ public static partial class ItemUse
     /// would go in (on top of the ground, or beside the face).
     /// </summary>
     public static (int Q, int R, int Level) WallCell(IslandWorld world, Pick p) =>
-        !p.IsWall && world.Edits.BlockAt(p.Q, p.R, p.Level).IsSolid() ? (p.Q, p.R, p.Level) : p.PlaceCell;
+        !p.IsWall && world.Edits.BlockAt(p.Q, p.R, p.Level).IsSolid() ? (p.Q, p.R, p.Level) : BlockCell(world, p);
 
     /// <summary>Longest wall one placement can make: both ends have to be within reach.</summary>
     public const int MaxWallLength = SimConfig.PlaceRange * 2;
@@ -89,8 +90,8 @@ public static partial class ItemUse
     /// Why a wall can't run from cell (q, r, level) for <paramref name="length"/>
     /// steps toward neighbour <paramref name="dir"/> (0 to 5), or null if it can.
     /// It must be a straight run with both ends in reach, through tiles whose
-    /// ground is no higher than the wall's foot and clear of trees; each end
-    /// stands on something, or joins a block; and you need a Wall per new section.
+    /// ground is no higher than the wall's foot and clear of trees; one end
+    /// starts from something (the rest may hang in the air); and you need a Wall per new section.
     /// </summary>
     public static string? WallProblem(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int dir, int length)
     {
@@ -110,8 +111,16 @@ public static partial class ItemUse
             if (ground != IslandWorld.NoGround && ground > level) return "The ground is in the way.";
             if (ground != IslandWorld.NoGround && world.TreeAt(hq, hr) != null && level < ground + IslandWorld.TreeSpan) return "A tree is in the way.";
         }
-        bool Held(int hq, int hr) => world.IsSolid(hq, hr, level - 1) || world.Edits.BlockAt(hq, hr, level).IsSolid();
-        if (!Held(q, r) || !Held(eq, er)) return "Each end needs something to stand on.";
+        // One end has to start from something: ground, a block or a platform under it, a block in its
+        // tile, or a wall already there or under it. From there it may run out over nothing (Miller, 2026-12-10).
+        bool WallAt(int hq, int hr, int lv)
+        {
+            for (int d = 0; d < 6; d++) if (world.Edits.HasWall(hq, hr, d, lv)) return true;
+            return false;
+        }
+        bool Held(int hq, int hr) => world.IsSolid(hq, hr, level - 1) || world.Edits.BlockAt(hq, hr, level).IsSolid() || world.Edits.FloorAt(hq, hr, level)
+            || WallAt(hq, hr, level) || WallAt(hq, hr, level - 1);
+        if (!Held(q, r) && !Held(eq, er)) return "A wall needs something to start from.";
 
         int cost = WallCost(world, q, r, level, dir, length);
         if (cost == 0) return "There's already a wall there.";
@@ -158,12 +167,13 @@ public static partial class ItemUse
     {
         if (s.Mode != PlayerMode.Walking) return false;
         if (level < IslandWorld.MinLevel || level >= IslandWorld.MaxLevel || world.IsSolid(q, r, level)) return false;
-        if (world.Edits.BlockAt(q, r, level) != BlockKind.None) return false;   // a torch is there
+        var there = world.Edits.BlockAt(q, r, level);
+        if (there != BlockKind.None && !there.IsPlatform()) return false;   // a torch is there
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
         if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange) return false;
         if (MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return false;
 
-        bool against = world.IsSolid(q, r, level - 1) || world.IsSolid(q, r, level + 1);
+        bool against = world.IsSolid(q, r, level - 1) || world.IsSolid(q, r, level + 1) || there.IsPlatform();   // a platform is something to stand on
         foreach (var (dq, dr) in Hex.Neighbors)
             if (!against && world.IsSolid(q + dq, r + dr, level)) against = true;
         if (!against) return false;
@@ -178,13 +188,84 @@ public static partial class ItemUse
         return true;
     }
 
+    /// <summary>
+    /// Where a block, torch or wall goes when you pick a face: as <see cref="Pick.PlaceCell"/>, but
+    /// on the top of a platform it is the platform's own cell, since a platform is that cell's floor.
+    /// </summary>
+    public static (int Q, int R, int Level) BlockCell(IslandWorld world, Pick p) =>
+        OnPlatformTop(world, p) ? (p.Q, p.R, p.Level) : p.PlaceCell;
+
+    /// <summary>Is this pick the top of a platform (and not of something standing on it)?</summary>
+    public static bool OnPlatformTop(IslandWorld world, Pick p) =>
+        !p.IsWall && p.IsTop && world.Edits.FloorAt(p.Q, p.R, p.Level) && !world.IsSolid(p.Q, p.R, p.Level);
+
+    /// <summary>
+    /// The cell a platform goes in when you pick a face with one in hand. On a top: the cell above,
+    /// so it lies on that block. On a side: beside it and level with its top, so it carries on
+    /// from there over whatever is, or isn't, below. On the side of another platform: next to it
+    /// at the same height.
+    /// </summary>
+    public static (int Q, int R, int Level)? PlatformCell(IslandWorld world, Pick p)
+    {
+        if (p.IsWall || p.IsHung) return null;
+        if (p.IsTop) return (p.Q, p.R, p.Level + 1);
+        var (dq, dr) = Hex.Neighbors[p.Side];
+        bool onPlatform = PicksFloor(world, p);
+        return (p.Q + dq, p.R + dr, onPlatform ? p.Level : p.Level + 1);
+    }
+
+    /// <summary>
+    /// Is a platform in cell (q, r, level) held up? It is on top of something solid, beside the top
+    /// of something solid, against the side of something solid, or next to another platform at
+    /// the same height.
+    /// </summary>
+    public static bool PlatformHeld(IslandWorld world, int q, int r, int level)
+    {
+        if (world.IsSolid(q, r, level - 1)) return true;
+        foreach (var (dq, dr) in Hex.Neighbors)
+        {
+            int nq = q + dq, nr = r + dr;
+            if (world.IsSolid(nq, nr, level - 1) || world.IsSolid(nq, nr, level) || world.Edits.FloorAt(nq, nr, level)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Whether a platform can go in cell (q, r, level): empty, in reach, inside the build limits,
+    /// held up (see <see cref="PlatformHeld"/>), clear of trees and saplings, and not through anyone.
+    /// </summary>
+    public static bool CanPlacePlatformAt(IslandWorld world, in PlayerState s, int q, int r, int level, IEnumerable<PlayerState> players)
+    {
+        if (s.Mode != PlayerMode.Walking) return false;
+        // Ground fills its cell; a log, beam, torch or rock does not, and a floor can go in round it.
+        if (level < IslandWorld.MinLevel || level >= IslandWorld.MaxLevel || world.GroundAt(q, r, level)) return false;
+        if (world.Edits.FloorAt(q, r, level)) return false;
+        var (pq, pr) = Hex.FromPixel(s.X, s.Y);
+        if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange || MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return false;
+        if (!PlatformHeld(world, q, r, level)) return false;
+
+        int ground = world.NaturalHeight(q, r);
+        bool inTreeSpace = ground != IslandWorld.NoGround && level >= ground && level < ground + IslandWorld.TreeSpan;
+        if (inTreeSpace && (world.TreeAt(q, r) != null || world.Edits.HasSapling(q, r))) return false;
+
+        // Not through a body: someone in that hex with the floor between their feet and their head.
+        foreach (var p in players)
+        {
+            if (p.Mode != PlayerMode.Walking) continue;
+            var (bq, br) = Hex.FromPixel(p.X, p.Y);
+            if (bq == q && br == r && level > p.Z + 0.01f && level < p.Z + SimConfig.BodyHeight) return false;
+        }
+        return true;
+    }
+
     /// <summary>Host: puts the item's block in cell (q, r, level), if allowed.</summary>
     public static UseResult Place(IslandWorld world, ItemId item, in PlayerState s, Inventory inv, int q, int r, int level,
         IEnumerable<PlayerState> players, List<EditOp> edits)
     {
         if (!ItemCatalog.Exists(item)) return default;
         var block = ItemCatalog.Get(item).Places;
-        if (block == BlockKind.None || !inv.Has(item) || !CanPlaceAt(world, s, q, r, level, players)) return default;
+        if (block == BlockKind.None || !inv.Has(item)) return default;
+        if (!(block.IsPlatform() ? CanPlacePlatformAt(world, s, q, r, level, players) : CanPlaceAt(world, s, q, r, level, players))) return default;
         inv.Remove(item);
         var op = new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)block, Level: level);
         world.Edits.Apply(op);

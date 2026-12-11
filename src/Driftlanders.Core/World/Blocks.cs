@@ -15,6 +15,13 @@ public enum BlockKind : byte
     Rock = 10,
     /// <summary>A lump of stone on the surface with Incendium in it. Only the seed grows these.</summary>
     IncendiumNode = 11,
+    /// <summary>A flat floor of planks across the bottom of its cell: level with the top of whatever is under or beside it.</summary>
+    OakPlatform = 12,
+    /// <summary>
+    /// A torch hung on a log or beam, kept in that block's own cell: on its side toward
+    /// Hex.Neighbors[0] to [5]. (On the side of the ground a hung torch is a TorchSide in the cell next door.)
+    /// </summary>
+    TorchOn0 = 13, TorchOn1 = 14, TorchOn2 = 15, TorchOn3 = 16, TorchOn4 = 17, TorchOn5 = 18,
 }
 
 /// <summary>How a block sits in its cell.</summary>
@@ -26,6 +33,11 @@ public enum BlockForm : byte
     Loose,
     /// <summary>Loose, and either standing on what is under it or hung on the side of the cell next door.</summary>
     Torch,
+    /// <summary>
+    /// A thin floor a whole hex wide, lying across the bottom of its cell. You stand on it and
+    /// can't pass up or down through it, but it takes up no room: you walk under it where there is height to.
+    /// </summary>
+    Platform,
 }
 
 /// <summary>What a block gives off in the dark.</summary>
@@ -65,7 +77,14 @@ public static class BlockCatalog
         new(BlockKind.TorchSide4, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
         new(BlockKind.TorchSide5, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
         new(BlockKind.Rock, "Rock", BlockForm.Loose, ItemId.Rock),
-        new(BlockKind.IncendiumNode, "Incendium Node", BlockForm.Loose, Hits: 3, BreaksInto: ItemId.Incendium, Light: BlockLight.Glow));
+        new(BlockKind.IncendiumNode, "Incendium Node", BlockForm.Loose, Hits: 3, BreaksInto: ItemId.Incendium, Light: BlockLight.Glow),
+        new(BlockKind.OakPlatform, "Oak Platform", BlockForm.Platform, ItemId.OakPlatform),
+        new(BlockKind.TorchOn0, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
+        new(BlockKind.TorchOn1, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
+        new(BlockKind.TorchOn2, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
+        new(BlockKind.TorchOn3, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
+        new(BlockKind.TorchOn4, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
+        new(BlockKind.TorchOn5, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp));
 
     static Dictionary<BlockKind, BlockDef> Build(params BlockDef[] defs)
     {
@@ -87,7 +106,10 @@ public static class BlockKindExtensions
     public static bool IsSolid(this BlockKind kind) => BlockCatalog.Find(kind)?.Form == BlockForm.Solid;
 
     /// <summary>Small things that lie or hang on something else and come away when it goes: torches, rocks, ore nodes.</summary>
-    public static bool IsLoose(this BlockKind kind) => BlockCatalog.Find(kind) is { Form: not BlockForm.Solid };
+    public static bool IsLoose(this BlockKind kind) => BlockCatalog.Find(kind) is { Form: BlockForm.Loose or BlockForm.Torch };
+
+    /// <summary>A thin floor across the bottom of its cell (see <see cref="BlockForm.Platform"/>).</summary>
+    public static bool IsPlatform(this BlockKind kind) => BlockCatalog.Find(kind)?.Form == BlockForm.Platform;
 
     /// <summary>A loose thing that just lies there (a rock, an ore node), not a torch.</summary>
     public static bool LiesLoose(this BlockKind kind) => BlockCatalog.Find(kind)?.Form == BlockForm.Loose;
@@ -96,6 +118,12 @@ public static class BlockKindExtensions
 
     /// <summary>What a torch hangs on: -1 for the cell under it, else the neighbour (0 to 5) whose side it is fixed to.</summary>
     public static int TorchMount(this BlockKind kind) => kind is >= BlockKind.TorchSide0 and <= BlockKind.TorchSide5 ? kind - BlockKind.TorchSide0 : -1;
+
+    /// <summary>For a torch hung on the block in its own cell: which of that block's sides (0 to 5) it is on. Else -1.</summary>
+    public static int TorchFace(this BlockKind kind) => kind is >= BlockKind.TorchOn0 and <= BlockKind.TorchOn5 ? kind - BlockKind.TorchOn0 : -1;
+
+    /// <summary>The torch hung on side <paramref name="face"/> (0 to 5) of the block in its own cell.</summary>
+    public static BlockKind TorchOn(int face) => (BlockKind)((int)BlockKind.TorchOn0 + face);
 
     /// <summary>The torch fixed to the side of the neighbour in direction <paramref name="dir"/> (0 to 5).</summary>
     public static BlockKind SideTorch(int dir) => (BlockKind)((int)BlockKind.TorchSide0 + dir);

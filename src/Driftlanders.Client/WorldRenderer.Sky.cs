@@ -17,7 +17,7 @@ public sealed partial class WorldRenderer
         var top = Color.Lerp(nightTop, dayTop, brightness);
         var bottom = Color.Lerp(nightBottom, dayBottom, brightness);
 
-        sb.Begin(samplerState: SamplerState.PointClamp);
+        sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: ToTarget);
         for (int y = 0; y < ViewH; y += 4)
             sb.Draw(_art.Pixel, new Rectangle(0, y, ViewW, 4), Color.Lerp(top, bottom, y / (float)ViewH));
         sb.End();
@@ -30,7 +30,7 @@ public sealed partial class WorldRenderer
 
     void DrawCloudLayer(SpriteBatch sb, float parallax, Vector2 cell, float drift, double time, Color color, int salt, float scale)
     {
-        var m = CameraMatrix(parallax);
+        var m = DrawMatrix(parallax);
         sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: m);
         float shift = (float)(time * drift % 100000);
         float halfW = ViewW / 2f / Zoom + 200, halfH = ViewH / 2f / Zoom + 100;

@@ -69,4 +69,23 @@ public class SaveTests
         Assert.NotNull(WorldSave.Decode(good));
         Assert.Null(WorldSave.Decode(good.Take(good.Length - 3).ToArray()));
     }
+
+    [Fact]
+    public void TheToolbarIsSavedAndAnOlderSaveWithoutOneStillLoads()
+    {
+        var save = WorldSave.Capture(new IslandWorld(5), new DayNightClock());
+        save.Players.Add(WorldSave.PlayerOf("Miller", true, PlayerState.SpawnAt(1, 2), TestKit.Starter()));
+        byte[] old = save.Encode();   // no toolbar: nothing after the players
+        save.Toolbar = new byte[] { 1, 0, 3, 0, 0, 0, 0, 0, 0, 22, 2 };
+        var back = WorldSave.Decode(save.Encode());
+        Assert.NotNull(back);
+        Assert.Equal(save.Toolbar, back!.Toolbar);
+        Assert.Single(back.Players);
+
+        // As written before the toolbar existed: the file stops after the players.
+        var before = WorldSave.Decode(old);
+        Assert.NotNull(before);
+        Assert.Empty(before!.Toolbar);
+        Assert.Single(before.Players);
+    }
 }

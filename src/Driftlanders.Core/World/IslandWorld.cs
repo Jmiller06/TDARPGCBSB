@@ -37,9 +37,13 @@ public sealed partial class IslandWorld
     /// <summary>Items lying in the world. The host owns them; clients hold its latest copy.</summary>
     public Sim.Drops Drops { get; } = new();
 
+    /// <summary>The creatures in the world. The host runs them; they are not saved.</summary>
+    public Sim.Mobs Mobs { get; }
+
     public IslandWorld(int seed)
     {
         Seed = seed;
+        Mobs = new Sim.Mobs(seed);
         Edits.Natural = NaturalFeature;
     }
 

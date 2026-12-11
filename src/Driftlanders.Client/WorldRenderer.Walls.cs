@@ -19,6 +19,9 @@ public sealed partial class WorldRenderer
     void AddWall(int q, int r, int dir, int level, Color color, float bias, int dMin, int dMax)
     {
         var (dq, dr) = Hex.Neighbors[dir];
+        if (!_under.Shows((q, r, level)) && !_under.Shows((q + dq, r + dr, level))) return;   // underground, walls up on the surface are not drawn
+        bool faint = _under.TouchedWall(q, r, dir, level);   // hidden, but you are pushed up against it: it shows faintly
+        if (_under.LensHidesWall(q, r, dir, level) && !faint) return;   // indoors: in the lens in front of you, or joined to a wall or beam that is
         bool blockA = _world.Edits.BlockAt(q, r, level).IsSolid(), blockB = _world.Edits.BlockAt(q + dq, r + dr, level).IsSolid();
         var foot = Iso.HexCenter(q, r) - new Vector2(0, level * Art.LevelPx);
         // A wall coming up from the south stands in front of the block it meets; nothing is cut.
@@ -26,7 +29,8 @@ public sealed partial class WorldRenderer
         // Stacked walls: the higher one is drawn over the lower one, whose top edge it stands on.
         bool covered = _world.Edits.HasWall(q, r, dir, level + 1);
         bias += level * 0.0005f;
-        if (WallHides(foot, dir, level)) color *= SeeThrough;
+        if (faint) color *= TouchAlpha;
+        else if (WallHides(foot, dir, level)) color *= SeeThrough;
         for (int i = 0; i < 4; i++)
         {
             if ((i == 0 && blockA) || (i == 3 && blockB)) continue;
@@ -35,6 +39,20 @@ public sealed partial class WorldRenderer
             if (i == 1 && blockA && dir != 0) { _rearWalls.Add((q, r, level, new WallPiece(foot, dir, i, color, clip, covered))); continue; }
             // Likewise at the far end: a wall reaching a block from its north-west is behind it.
             if (i == 2 && blockB && dir == 0) { _rearWalls.Add((q + dq, r + dr, level, new WallPiece(foot, dir, i, color, clip, covered))); continue; }
+            // Under a platform (any height over it, in the hex this quarter stands in): drawn with that
+            // tile, just before the platform, which then lies over it.
+            {
+                int hq = i < 2 ? q : q + dq, hr = i < 2 ? r : r + dr, over = int.MaxValue;
+                foreach (var b in _world.Edits.BlocksIn(hq, hr))
+                    if (b.Key > level && b.Key < over && b.Value.IsPlatform()) over = b.Key;
+                // (Not when that platform is left out because you stand under it: then walls sort as they always do.)
+                if (over != int.MaxValue && !_under.DeckHidden((hq, hr, over)))
+                {
+                    int rh = Iso.HalfRowOf(q, r), rdh = Iso.HalfRowOf(dq, dr);
+                    _underDeck.Add((hq, hr, over, rh + rdh * (i + 0.5f) / 4f + bias, new WallPiece(foot, dir, i, color, clip, covered)));
+                    continue;
+                }
+            }
             // Half rows: the first two quarters stand in this hex, the other two in the neighbour.
             int h = Iso.HalfRowOf(q, r), dh = Iso.HalfRowOf(dq, dr);
             float depth = h + dh * (i + 0.5f) / 4f + bias;
@@ -67,25 +85,36 @@ public sealed partial class WorldRenderer
     /// <summary>Wall quarters to draw just before the block at (q, r, level), which stands in front of them.</summary>
     readonly List<(int Q, int R, int Level, WallPiece Piece)> _rearWalls = new();
 
-    void DrawWallPiece(SpriteBatch sb, WallPiece w)
+    /// <summary>One quarter of a wall section; with <paramref name="shape"/>, only its shape in its colour (for the light map).</summary>
+    /// <summary>
+    /// Wall quarters standing under the platform at (q, r, level), drawn just before it so it lies over
+    /// them. Kept in the order walls are always drawn in (see SortUnderDeck): further back first, and a
+    /// wall over the one it stands on.
+    /// </summary>
+    readonly List<(int Q, int R, int Level, float Depth, WallPiece Piece)> _underDeck = new();
+
+    void SortUnderDeck() => _underDeck.Sort((a, b) => a.Depth.CompareTo(b.Depth));
+
+    void DrawWallPiece(SpriteBatch sb, WallPiece w, bool shape = false)
     {
+        Texture2D Look(Texture2D t) => shape ? _art.ShapeOf(t) : t;
         // The face's bottom row sits a pixel below the line between the two centres.
         float top = w.Foot.Y + 1 - Art.WallTexH;
         const int Q = Art.WallRun / 4;
         switch (w.Dir)
         {
             case 0:   // down to the south-east
-                sb.Draw(_art.WallSouthEast, new Vector2(w.Foot.X + w.Quarter * Q, top), new Rectangle(w.Quarter * Q, 0, Q, Art.WallRise + Art.WallTexH), w.Color);
+                sb.Draw(Look(_art.WallSouthEast), new Vector2(w.Foot.X + w.Quarter * Q, top), new Rectangle(w.Quarter * Q, 0, Q, Art.WallRise + Art.WallTexH), w.Color);
                 break;
             case 1:   // up to the north-east
-                sb.Draw(_art.WallNorthEast, new Vector2(w.Foot.X + w.Quarter * Q, top - (Art.WallRise - 1)), new Rectangle(w.Quarter * Q, 0, Q, Art.WallRise + Art.WallTexH), w.Color);
+                sb.Draw(Look(_art.WallNorthEast), new Vector2(w.Foot.X + w.Quarter * Q, top - (Art.WallRise - 1)), new Rectangle(w.Quarter * Q, 0, Q, Art.WallRise + Art.WallTexH), w.Color);
                 break;
             default:  // north: end on, each quarter a step further up the screen
                 float y = top - Art.WallNorthStep - w.Quarter * Art.WallNorthStep;
                 int skip = Math.Clamp((int)MathF.Ceiling(w.ClipTop - y), 0, _art.WallNorth.Height);
                 // With a wall standing on it, its top doesn't show: only the end, below the cap.
                 if (w.Covered) skip = Math.Max(skip, Art.WallNorthStep + Art.WallCap);
-                sb.Draw(_art.WallNorth, new Vector2(w.Foot.X - Art.WallNorthW / 2, y + skip), new Rectangle(0, skip, Art.WallNorthW, _art.WallNorth.Height - skip), w.Color);
+                sb.Draw(Look(_art.WallNorth), new Vector2(w.Foot.X - Art.WallNorthW / 2, y + skip), new Rectangle(0, skip, Art.WallNorthW, _art.WallNorth.Height - skip), w.Color);
                 break;
         }
     }

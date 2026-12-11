@@ -45,11 +45,56 @@ public sealed partial class WorldRenderer
         if (a.Player is { } p) DrawPlayer(sb, p, darkness);
         else if (a.Tree is { } t) DrawTree(sb, t, a.Depth);
         else if (a.Drop is { } drop) DrawDrop(sb, drop);
+        else if (a.Mob is { } mob) DrawMob(sb, mob);
         else if (a.Wall is { } wall) DrawWallPiece(sb, wall);
         else if (a.Sapling is { } sp)
         {
             var b = Iso.HexCenter(sp.Q, sp.R) - new Vector2(0, _tiles.NaturalHeight(sp.Q, sp.R) * Art.LevelPx);
             sb.Draw(_art.Sapling, new Vector2(MathF.Round(b.X) - _art.Sapling.Width / 2, MathF.Round(b.Y) - _art.Sapling.Height + 1), Color.White);
+        }
+    }
+
+    /// <summary>A creature: its shadow, then the frame for what it is doing and which way it faces. It flashes white when hit.</summary>
+    void DrawMob(SpriteBatch sb, MobVisual v)
+    {
+        var m = v.Mob;
+        var ground = Iso.ToScreen(v.WorldPos.X, v.WorldPos.Y);
+        var feet = new Vector2(MathF.Round(ground.X), MathF.Round(ground.Y - v.Z * Art.LevelPx));
+        sb.Draw(_art.Shadow, feet, null, Color.White * 0.9f, 0, new Vector2(7, 3), 1f, SpriteEffects.None, 0);
+        var facing = PlayerDoll.FacingOf(Iso.ToScreen(m.FaceX, m.FaceY));
+        var sprites = _art.Spork;
+        // Legs follow the ground covered; rooting runs on the clock (offset per creature so a clump is not in step).
+        float phase = m.Act == MobAct.Root ? (float)((Now * 1.6 + m.Id * 0.37) % 1.0)
+            : m.Act is MobAct.Wander or MobAct.Flee or MobAct.Strike ? v.Walked / MobSprites.Stride % 1f : -1f;
+        sprites.Draw(sb, feet, facing, m.Act == MobAct.Root ? MobPose.Root : phase >= 0 ? MobPose.Walk : MobPose.Stand, MathF.Max(phase, 0f), Color.White);
+        if (m.Hurt < 0.12f) sprites.DrawFlash(sb, feet, facing, Color.White * 0.8f);
+    }
+
+    /// <summary>
+    /// A weapon's swing through the air: a short bright streak sweeping round in front of the player,
+    /// from one side of where they aim to the other. It lies flat on the ground plane at about waist height.
+    /// </summary>
+    void DrawSlash(SpriteBatch sb, Vector2 feet, float t, float angle)
+    {
+        const int Steps = 26;
+        const float Reach = 18f, Half = 1.15f;
+        // The streak's head runs ahead; a tail most of the arc long fades out behind it. It is a
+        // crescent: thick and bright at the head, thinning to nothing.
+        float head = MathHelper.Lerp(-Half, Half, MathF.Min(1f, t * 1.5f));
+        float fade = 1f - MathF.Max(0f, t - 0.55f) / 0.45f;
+        for (int i = 0; i < Steps; i++)
+        {
+            float back = i / (float)(Steps - 1);
+            float a = head - back * Half * 1.6f;
+            if (a < -Half) break;
+            int size = back < 0.25f ? 3 : back < 0.6f ? 2 : 1;
+            for (int ring = 0; ring < 2; ring++)
+            {
+                var world = new Vector2(MathF.Cos(angle + a), MathF.Sin(angle + a)) * (Reach - ring * 3f * (1f - back));
+                var at = feet + Iso.ToScreen(world.X, world.Y) + new Vector2(0, -9);
+                var color = ring == 0 ? new Color(255, 252, 235) : new Color(190, 215, 235);
+                sb.Draw(_art.Pixel, new Rectangle((int)MathF.Round(at.X) - size / 2, (int)MathF.Round(at.Y) - size / 2, size, size), color * ((1f - back * 0.8f) * fade));
+            }
         }
     }
 
@@ -111,7 +156,7 @@ public sealed partial class WorldRenderer
         float alpha = 1f;
         // Standing on ground that's been cut away to show what's under it: fade with it.
         int under = _tiles.NaturalHeight(t.Q, t.R) - 1;
-        if (_under.Ghost.Contains((t.Q, t.R, under))) alpha = _under.IsUnderground ? 0f : _under.Shell.Contains((t.Q, t.R, under)) ? ShellAlpha : GhostAlpha;
+        if (_under.Ghost.Contains((t.Q, t.R, under))) alpha = 0f;
         else foreach (var (ps, pd, _, _) in _playerScreens)
         {
             if (pd >= depth) continue; // they're in front
@@ -133,11 +178,10 @@ public sealed partial class WorldRenderer
     static readonly RasterizerState ClipState = new() { ScissorTestEnable = true, CullMode = CullMode.None };
 
     /// <param name="again">Drawn a second time over the selection outline: no shadow, no light.</param>
-    void DrawPlayer(SpriteBatch sb, PlayerVisual p, float darkness, bool again = false)
+    void DrawPlayer(SpriteBatch sb, PlayerVisual p, float darkness, bool again = false, float alpha = 1f)
     {
         var ground = Iso.ToScreen(p.WorldPos.X, p.WorldPos.Y);
         var feet = ground - new Vector2(0, p.State.Z * Art.LevelPx);
-        float alpha = 1f;
         if (p.State.Mode == PlayerMode.Falling)
         {
             float t = p.State.FallTime;
@@ -159,7 +203,16 @@ public sealed partial class WorldRenderer
         var faceScreen = Iso.ToScreen(p.State.FaceX, p.State.FaceY);
         var fx = faceScreen.X < -0.001f ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
         var pos = new Vector2(MathF.Round(feet.X), MathF.Round(feet.Y));
-        sb.Draw(_art.Player, pos, null, p.Tint * alpha, 0, new Vector2(8, 23), 1f, fx, 0);
+        if (_art.Doll.Ready)
+        {
+            // The doll has art for each way it can face, and its own colours: nothing is mirrored or tinted.
+            var facing = PlayerDoll.FacingOf(faceScreen);
+            fx = facing == DollFacing.West ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
+            // Just lost health: a red flash that fades back.
+            var skin = p.Hurt >= 0f && !again ? Color.Lerp(new Color(255, 70, 70), Color.White, p.Hurt) : Color.White;
+            _art.Doll.Draw(sb, pos, facing, null, skin * alpha, p.Walk);
+        }
+        else sb.Draw(_art.Player, pos, null, p.Tint * alpha, 0, new Vector2(8, 23), 1f, fx, 0);
 
         if (p.State.Mode == PlayerMode.Walking)
         {
@@ -175,17 +228,19 @@ public sealed partial class WorldRenderer
                 {
                     // A tool is held by its handle, resting on the shoulder; a swing arcs it down in front.
                     float angle = side * (swinging ? MathHelper.Lerp(-1.4f, 1.1f, p.Swing) : -0.35f);
-                    sb.Draw(icon, hand, null, Color.White, angle, new Vector2(side < 0 ? 14 : 2, 13), 0.8f, flip, 0);
+                    sb.Draw(icon, hand, null, Color.White * alpha, angle, new Vector2(side < 0 ? 14 : 2, 13), 0.8f, flip, 0);
                 }
                 else
                 {
                     // Anything else sits in the hand in miniature; using it pushes it forward a little.
                     float reach = swinging ? MathF.Sin(p.Swing * MathF.PI) * 3f : 0f;
                     var at = pos + new Vector2(side * (6 + reach), -7);
-                    sb.Draw(icon, at, null, Color.White, 0f, new Vector2(icon.Width / 2f, icon.Height), 0.4f, flip, 0);
+                    sb.Draw(icon, at, null, Color.White * alpha, 0f, new Vector2(icon.Width / 2f, icon.Height), 0.4f, flip, 0);
                 }
             }
         }
+
+        if (p.Slash >= 0f && p.State.Mode == PlayerMode.Walking && !again) DrawSlash(sb, pos, p.Slash, p.SlashAngle);
 
         if (darkness > 0.05f)
         {
@@ -193,7 +248,7 @@ public sealed partial class WorldRenderer
             float side = fx == SpriteEffects.FlipHorizontally ? -1 : 1;
             var lantern = pos + new Vector2(side * 6 - 2, -12);
             sb.Draw(_art.Lantern, lantern, Color.White * alpha);
-            if (alpha > 0.05f && !again) _lights.Add(WorldToView(lantern + new Vector2(2, 2)));
+            if (alpha > 0.05f && !again) _lights.Add(new LightSource(WorldToView(lantern + new Vector2(2, 2)), 0f, p.WorldPos.X, p.WorldPos.Y, p.State.Z + LightHeight, Carried: true));
         }
     }
 }
