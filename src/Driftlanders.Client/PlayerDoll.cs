@@ -17,7 +17,7 @@ public enum DollFacing { South, East, North, West }
 public enum DollLayer { Back, Body, Bottoms, Shoes, Top, Waist, Arms, Hands, Shoulders, Hair, Head }
 
 /// <summary>What the doll is doing, each its own strip of frames: &lt;piece&gt;_&lt;move&gt;_&lt;direction&gt;.png (standing has no move name).</summary>
-public enum DollMove { Stand, Walk, Run, Crouch, CrouchWalk }
+public enum DollMove { Stand, Walk, Run, Crouch, CrouchWalk, Swing }
 
 /// <summary>
 /// The player drawn as a paper doll: a base body with pieces of equipment
@@ -35,13 +35,15 @@ public sealed class PlayerDoll : IDisposable
     static readonly string[] DirNames = { "south", "east", "north", "west" };
 
     /// <summary>File names of the moves, as in &lt;piece&gt;_&lt;name&gt;_&lt;direction&gt;.png.</summary>
-    static readonly string[] MoveNames = { "", "walk", "run", "crouch", "crouch_walk" };
+    static readonly string[] MoveNames = { "", "walk", "run", "crouch", "crouch_walk", "swing" };
 
     /// <summary>One piece facing one way: standing, and a strip of frames for each move it has art for.</summary>
     sealed record Sheet(Texture2D Stand, Texture2D?[] Moves)
     {
         public int Frame => Stand.Height;
         public Texture2D? Strip(DollMove m) => m == DollMove.Stand ? Stand : Moves[(int)m];
+        /// <summary>Top row of the figure in each frame of each move (index 0 standing), for moving what is held with the body.</summary>
+        public int[]?[] Tops = new int[]?[MoveNames.Length];
     }
 
     readonly Dictionary<(DollLayer Layer, string Piece), Sheet?[]> _pieces = new();
@@ -77,7 +79,11 @@ public sealed class PlayerDoll : IDisposable
                     var moves = new Texture2D?[MoveNames.Length];
                     for (int m = 1; m < MoveNames.Length; m++)
                         if ((moves[m] = load(Path.Combine(rel, $"{piece}_{MoveNames[m]}_{DirNames[d]}.png"))) is { } strip) _owned.Add(strip);
-                    sheets[d] = new Sheet(stand, moves);
+                    var sheet = new Sheet(stand, moves);
+                    if (layer == DollLayer.Body)
+                        for (int m = 0; m < MoveNames.Length; m++)
+                            if (sheet.Strip((DollMove)m) is { } t) sheet.Tops[m] = TopRows(t, stand.Height);
+                    sheets[d] = sheet;
                 }
                 _pieces[(layer, piece)] = sheets;
             }
@@ -128,6 +134,7 @@ public sealed class PlayerDoll : IDisposable
         var scale = Vector2.One;
         var strip = sheet.Strip(move);
         if (strip == null && move == DollMove.Run) strip = sheet.Strip(DollMove.Walk);
+        if (strip == null && move == DollMove.Swing) strip = sheet.Stand;
         if (strip == null && move == DollMove.CrouchWalk) { move = DollMove.Crouch; strip = sheet.Strip(move); }
         if (strip == null && move == DollMove.Crouch) { strip = sheet.Stand; scale.Y = SquashCrouch; }
         strip ??= sheet.Stand;
@@ -135,6 +142,68 @@ public sealed class PlayerDoll : IDisposable
         // Crouching still: the strip goes from standing down to crouched, so it holds on the last frame.
         int frame = move == DollMove.Crouch ? frames - 1 : Math.Clamp((int)(phase * frames), 0, frames - 1);
         sb.Draw(strip, feet, new Rectangle(frame * sheet.Frame, 0, sheet.Frame, sheet.Frame), color, 0, Feet, scale, SpriteEffects.None, 0);
+    }
+
+    /// <summary>
+    /// Where the hand holding a tool is, against where it is standing still, for a move
+    /// <paramref name="phase"/> of the way through. The body's own rise and fall comes from the
+    /// art (how far its top moves from frame to frame); on top of that the arm swings with the
+    /// stride, wider running, and is drawn up and through by a tool swing. X is toward the side
+    /// the player faces on screen.
+    /// </summary>
+    public Vector2 HandShift(DollFacing facing, DollMove move, float phase)
+    {
+        if (!_pieces.TryGetValue((DollLayer.Body, BodyPiece), out var body) || body[(int)facing] is not { } sheet) return Vector2.Zero;
+        // Same fallbacks as drawing.
+        if (sheet.Strip(move) == null && move == DollMove.Run) move = DollMove.Walk;
+        if (sheet.Strip(move) == null && move == DollMove.CrouchWalk) move = DollMove.Crouch;
+        float drop = 0f;
+        if (sheet.Tops[(int)move] is { } tops && sheet.Tops[0] is { } stand)
+        {
+            int frames = tops.Length;
+            int frame = move == DollMove.Crouch ? frames - 1 : Math.Clamp((int)(phase * frames), 0, frames - 1);
+            drop = tops[frame] - stand[0];
+            // Crouching the hands come down less than the head does: about two thirds.
+            if (move is DollMove.Crouch or DollMove.CrouchWalk) drop *= 0.65f;
+        }
+        else if (move is DollMove.Crouch or DollMove.CrouchWalk) drop = sheet.Frame * (1f - SquashCrouch) * 0.5f;
+        bool side = facing is DollFacing.East or DollFacing.West;
+        float wave = MathF.Sin(phase * MathF.Tau);
+        var sway = move switch
+        {
+            // Side on, the arm swings fore and back; seen from the front or back it bobs a little.
+            DollMove.Walk => side ? new Vector2(2.5f * wave, -MathF.Abs(wave)) : new Vector2(0, wave),
+            DollMove.Run => side ? new Vector2(4f * wave, -2f - 1.5f * MathF.Abs(wave)) : new Vector2(0.5f * wave, -2f + 1.5f * wave),
+            DollMove.CrouchWalk => side ? new Vector2(1.5f * wave, 0) : new Vector2(0, 0.5f * wave),
+            // A swing: back and up, then down and through in front.
+            DollMove.Swing => SwingPath(phase),
+            _ => Vector2.Zero,
+        };
+        return new Vector2(sway.X, sway.Y + drop);
+    }
+
+    static Vector2 SwingPath(float t)
+    {
+        // Wind up over the first third, strike through the rest.
+        if (t < 0.33f) { float u = t / 0.33f; return new Vector2(-2f * u, -7f * u); }
+        float v = (t - 0.33f) / 0.67f;
+        return new Vector2(MathHelper.Lerp(-2f, 4f, v), MathHelper.Lerp(-7f, 3f, v));
+    }
+
+    static int[] TopRows(Texture2D tex, int frame)
+    {
+        var data = new Color[tex.Width * tex.Height];
+        tex.GetData(data);
+        int n = Math.Max(1, tex.Width / frame);
+        var tops = new int[n];
+        for (int f = 0; f < n; f++)
+        {
+            tops[f] = frame - 1;
+            for (int y = 0; y < frame && tops[f] == frame - 1; y++)
+                for (int x = f * frame; x < (f + 1) * frame; x++)
+                    if (data[y * tex.Width + x].A > 40) { tops[f] = y; break; }
+        }
+        return tops;
     }
 
     static int LowestRow(Texture2D tex, int frame)

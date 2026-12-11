@@ -58,6 +58,8 @@ public sealed class LaunchOptions
     public bool Still;
     /// <summary>Test aids, --sprint and --crouch: hold Shift or Ctrl the whole time.</summary>
     public bool Sprint, Crouch;
+    /// <summary>Test aid, --doll-sheet: draw every player move, facing and frame in a grid instead of the world.</summary>
+    public bool DollSheet;
     /// <summary>Test aid: pretend the mouse is at these points of the 640x360 view (the next one after each fake click).</summary>
     public System.Collections.Generic.List<(int X, int Y)>? FakeMouse;
     /// <summary>Test aid: click at the (fake) mouse this often, in seconds.</summary>
@@ -182,6 +184,7 @@ public sealed class LaunchOptions
                 case "still": o.Still = true; break;
                 case "sprint": o.Sprint = true; break;
                 case "crouch": o.Crouch = true; break;
+                case "doll-sheet": o.DollSheet = true; break;
                 case "windowed":
                     var wh = (val ?? "").Split('x');
                     if (wh.Length == 2 && int.TryParse(wh[0], out var w) && int.TryParse(wh[1], out var h)) { o.WindowW = w; o.WindowH = h; }

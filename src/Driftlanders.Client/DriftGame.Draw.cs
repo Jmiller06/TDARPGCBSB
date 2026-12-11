@@ -25,6 +25,14 @@ public sealed partial class DriftGame
         {
             DrawWorld(world, gameTime.TotalGameTime.TotalSeconds, gameTime.ElapsedGameTime.TotalSeconds);
             DrawGameMenus();
+            if (_options.DollSheet && _renderer != null)
+            {
+                // Test aid: every move of the player doll, holding a hatchet.
+                GraphicsDevice.Clear(new Color(70, 120, 60));
+                _sb.Begin(samplerState: SamplerState.PointClamp);
+                _renderer.DrawDollSheet(_sb, Vector2.Zero, Driftlanders.Core.Items.ItemId.SimpleAxe);
+                _sb.End();
+            }
         }
         else DrawMenu();
         _clicked = false;
