@@ -402,7 +402,7 @@ public sealed class GameSession : IDisposable
         var host = _host!;
         host.Now = _now;
         _demo?.Tick(_now);
-        host.Step(localMove.X, localMove.Y, jump, _options.Still ? 0f : fastTime ? FastTimeScale : 1f);
+        host.Step(localMove.X, localMove.Y, jump, _options.Still ? 0f : fastTime ? FastTimeScale : 1f, _sprint, _crouch);
         if (HasPeers) _net!.Send(Wire.Packet(Msg.Snapshot, host.Snapshot().Encode()), DeliveryMethod.Sequenced, channel: 2);
         // Creatures go out 15 times a second; once more when the last one is gone.
         int mobs = World!.Mobs.All.Count;
@@ -543,7 +543,7 @@ public sealed class GameSession : IDisposable
     {
         if (_prediction == null) return;
         _localPrev = _prediction.State;
-        var input = new InputFrame(++_inputSeq, localMove.X, localMove.Y, jump);
+        var input = new InputFrame(++_inputSeq, localMove.X, localMove.Y, jump, _sprint, _crouch);
         _prediction.ApplyLocalInput(input);
 
         // Animate dropped items the way the host does; only the host hands them out.
@@ -586,8 +586,13 @@ public sealed class GameSession : IDisposable
     /// </summary>
     bool _jumpLatch;
 
-    public void Update(double dt, Vector2 worldMove, bool jump, bool fastTime)
+    /// <summary>Shift (sprint) and Ctrl (crouch) as held this frame.</summary>
+    bool _sprint, _crouch;
+
+    public void Update(double dt, Vector2 worldMove, bool jump, bool fastTime, bool sprint = false, bool crouch = false)
     {
+        _sprint = sprint;
+        _crouch = crouch;
         // Remember a jump press until the next tick, so a quick tap between ticks isn't lost.
         _jumpLatch |= jump;
         _now += dt;
@@ -732,7 +737,7 @@ public sealed class GameSession : IDisposable
     }
 
     /// <summary>World pixels a player covers in one turn of the walk animation (two steps).</summary>
-    const float WalkStride = 36f;
+    const float WalkStride = 36f, RunStrideScale = 1.3f, CrouchStrideScale = 0.7f;
     readonly Dictionary<int, (Vector2 Last, float Walked, int Still)> _walks = new();
 
     /// <summary>
@@ -749,6 +754,8 @@ public sealed class GameSession : IDisposable
         if (still > 4) walked = 0f;
         _walks[id] = (pos, walked, still);
         if (still > 4 || !state.OnGround || state.Mode != PlayerMode.Walking) return -1f;
-        return walked / WalkStride % 1f;
+        // Strides by pace, so the feet keep up: longer running, shorter crouched.
+        float stride = state.Sprinting ? WalkStride * RunStrideScale : state.Crouched ? WalkStride * CrouchStrideScale : WalkStride;
+        return walked / stride % 1f;
     }
 }

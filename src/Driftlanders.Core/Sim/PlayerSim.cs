@@ -33,6 +33,15 @@ public static class PlayerSim
         float len = MathF.Sqrt(mx * mx + my * my);
         if (len > 1f) { mx /= len; my /= len; }
 
+        // Crouch while Ctrl is held, and stay down after letting go until there's room to stand.
+        s.Crouched = input.Crouch || world.BodyBlockedAtPixel(s.X, s.Y, s.Z, SimConfig.BodyRadius, SimConfig.BodyHeight, 0f)
+            && !world.BodyBlockedAtPixel(s.X, s.Y, s.Z, SimConfig.BodyRadius, SimConfig.CrouchHeight, 0f);
+        // Sprint is decided on your feet and carried through a jump, so a running jump goes further.
+        if (s.OnGround) s.Sprinting = input.Sprint && !s.Crouched && len > 0.01f;
+        else if (s.Crouched) s.Sprinting = false;
+        float speed = SimConfig.WalkSpeed * (s.Sprinting ? SimConfig.SprintFactor : s.Crouched ? SimConfig.CrouchFactor : 1f);
+        float height = s.Height;
+
         if (len > 0.01f)
         {
             float inv = 1f / MathF.Max(len, 1f);
@@ -46,16 +55,16 @@ public static class PlayerSim
         float step = s.OnGround ? SimConfig.WalkStepUp : SimConfig.StepUp;
         float fromX = s.X, fromY = s.Y;
         bool wallStopped = false;
-        float nx = s.X + mx * SimConfig.WalkSpeed * dt;
-        if (CanEnter(world, nx, s.Y, s.Z, step))
+        float nx = s.X + mx * speed * dt;
+        if (CanEnter(world, nx, s.Y, s.Z, step, height))
         {
-            if (!world.WallBlocksMove(s.X, s.Y, nx, s.Y, s.Z, SimConfig.BodyRadius, SimConfig.BodyHeight)) s.X = nx;
+            if (!world.WallBlocksMove(s.X, s.Y, nx, s.Y, s.Z, SimConfig.BodyRadius, height)) s.X = nx;
             else wallStopped = true;
         }
-        float ny = s.Y + my * SimConfig.WalkSpeed * dt;
-        if (CanEnter(world, s.X, ny, s.Z, step))
+        float ny = s.Y + my * speed * dt;
+        if (CanEnter(world, s.X, ny, s.Z, step, height))
         {
-            if (!world.WallBlocksMove(s.X, s.Y, s.X, ny, s.Z, SimConfig.BodyRadius, SimConfig.BodyHeight)) s.Y = ny;
+            if (!world.WallBlocksMove(s.X, s.Y, s.X, ny, s.Z, SimConfig.BodyRadius, height)) s.Y = ny;
             else wallStopped = true;
         }
         // Walls are a little slippery. They run at a slant, so one axis at a time doesn't slide
@@ -63,11 +72,11 @@ public static class PlayerSim
         // that points that way.
         if (wallStopped)
         {
-            world.WallDistance(fromX, fromY, s.Z, SimConfig.BodyHeight, out float ax, out float ay);
-            float along = (mx * ax + my * ay) * SimConfig.WalkSpeed * dt;
+            world.WallDistance(fromX, fromY, s.Z, height, out float ax, out float ay);
+            float along = (mx * ax + my * ay) * speed * dt;
             float tx = fromX + ax * along, ty = fromY + ay * along;
-            if (MathF.Abs(along) > 0.0001f && CanEnter(world, tx, ty, s.Z, step)
-                && !world.WallBlocksMove(fromX, fromY, tx, ty, s.Z, SimConfig.BodyRadius, SimConfig.BodyHeight))
+            if (MathF.Abs(along) > 0.0001f && CanEnter(world, tx, ty, s.Z, step, height)
+                && !world.WallBlocksMove(fromX, fromY, tx, ty, s.Z, SimConfig.BodyRadius, height))
             { s.X = tx; s.Y = ty; }
         }
 
@@ -75,7 +84,7 @@ public static class PlayerSim
         int floor = world.FloorBelowAtPixel(s.X, s.Y, s.Z, step);
         // Walked onto something higher (at most a block): you're standing on it.
         if (s.OnGround && floor != IslandWorld.NoGround && floor > s.Z) s.Z = floor;
-        if (s.OnGround && input.Jump)
+        if (s.OnGround && input.Jump && !s.Crouched)
         {
             s.VZ = SimConfig.JumpVelocity;
             s.OnGround = false;
@@ -87,10 +96,10 @@ public static class PlayerSim
             s.Z += s.VZ * dt;
             if (s.VZ > 0)
             {
-                int head = (int)MathF.Floor(s.Z + SimConfig.BodyHeight);
+                int head = (int)MathF.Floor(s.Z + height);
                 if (world.SolidOverAtPixel(s.X, s.Y, head, SimConfig.BodyRadius) && head >= floor)
                 {
-                    s.Z = head - SimConfig.BodyHeight;
+                    s.Z = head - height;
                     s.VZ = 0;
                 }
             }
@@ -122,15 +131,15 @@ public static class PlayerSim
     /// step above your feet and below the top of your head (a wall: jump onto
     /// it, or a ceiling), or a tree trunk is in the way.
     /// </summary>
-    public static bool CanEnter(IslandWorld world, float x, float y, float z, float stepUp = SimConfig.StepUp)
+    public static bool CanEnter(IslandWorld world, float x, float y, float z, float stepUp = SimConfig.StepUp, float height = SimConfig.BodyHeight)
     {
-        if (world.BodyBlockedAtPixel(x, y, z, SimConfig.BodyRadius, SimConfig.BodyHeight, stepUp)) return false;
+        if (world.BodyBlockedAtPixel(x, y, z, SimConfig.BodyRadius, height, stepUp)) return false;
         // Stepping up needs headroom above the new footing.
         if (stepUp > SimConfig.StepUp)
         {
             int floor = world.FloorBelowAtPixel(x, y, z, stepUp);
             if (floor != IslandWorld.NoGround && floor > z + SimConfig.StepUp
-                && world.BodyBlockedAtPixel(x, y, floor, SimConfig.BodyRadius, SimConfig.BodyHeight, 0f)) return false;
+                && world.BodyBlockedAtPixel(x, y, floor, SimConfig.BodyRadius, height, 0f)) return false;
         }
         return !world.HitsTree(x, y, SimConfig.BodyRadius, z);
     }
@@ -167,7 +176,7 @@ public static class PlayerSim
             float nx = s.X + dirX * step, ny = s.Y + dirY * step;
             int floor = world.FloorBelowAtPixel(nx, ny, s.Z, SimConfig.StepUp);
             if (floor == IslandWorld.NoGround || floor < s.Z - 0.5f) return;
-            if (!CanEnter(world, nx, ny, s.Z) || world.WallBlocksMove(s.X, s.Y, nx, ny, s.Z, SimConfig.BodyRadius, SimConfig.BodyHeight)) return;
+            if (!CanEnter(world, nx, ny, s.Z, SimConfig.StepUp, s.Height) || world.WallBlocksMove(s.X, s.Y, nx, ny, s.Z, SimConfig.BodyRadius, s.Height)) return;
             s.X = nx; s.Y = ny;
         }
     }

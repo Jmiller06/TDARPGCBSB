@@ -177,6 +177,9 @@ public sealed partial class WorldRenderer
 
     static readonly RasterizerState ClipState = new() { ScissorTestEnable = true, CullMode = CullMode.None };
 
+    /// <summary>How far down the hands (held tool, lantern) go when crouched, in pixels.</summary>
+    const float CrouchDrop = 6f;
+
     /// <param name="again">Drawn a second time over the selection outline: no shadow, no light.</param>
     void DrawPlayer(SpriteBatch sb, PlayerVisual p, float darkness, bool again = false, float alpha = 1f)
     {
@@ -210,9 +213,14 @@ public sealed partial class WorldRenderer
             fx = facing == DollFacing.West ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
             // Just lost health: a red flash that fades back.
             var skin = p.Hurt >= 0f && !again ? Color.Lerp(new Color(255, 70, 70), Color.White, p.Hurt) : Color.White;
-            _art.Doll.Draw(sb, pos, facing, null, skin * alpha, p.Walk);
+            var st = p.State;
+            var move = st.Crouched ? (p.Walk >= 0f ? DollMove.CrouchWalk : DollMove.Crouch)
+                : p.Walk < 0f ? DollMove.Stand : st.Sprinting ? DollMove.Run : DollMove.Walk;
+            _art.Doll.Draw(sb, pos, facing, null, skin * alpha, move, MathF.Max(p.Walk, 0f));
         }
-        else sb.Draw(_art.Player, pos, null, p.Tint * alpha, 0, new Vector2(8, 23), 1f, fx, 0);
+        else sb.Draw(_art.Player, pos, null, p.Tint * alpha, 0, new Vector2(8, 23), new Vector2(1f, p.State.Crouched ? 0.6f : 1f), fx, 0);
+        // Crouched, what is held comes down with the hands.
+        if (p.State.Crouched) pos.Y += CrouchDrop;
 
         if (p.State.Mode == PlayerMode.Walking)
         {

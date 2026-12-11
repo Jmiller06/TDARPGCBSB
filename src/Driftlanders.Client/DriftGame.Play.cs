@@ -55,7 +55,10 @@ public sealed partial class DriftGame
         var move = _options.Bot == "fight" ? FightBotMove(ui) : _options.Bot is "chop" or "build" ? ChopBotMove(ui)
             : _options.Bot == "dig" ? DigBotMove(ui) : Iso.ScreenDirToWorld(ReadScreenMove(keys, pad));
         bool jump = keys.IsKeyDown(Keys.Space) || pad.IsButtonDown(Buttons.A) || _botJump;
-        session.Update(dt, move, jump, fastTime: keys.IsKeyDown(Keys.T));
+        // Shift sprints, Ctrl crouches (Miller, 0.2.2). Shift also picks see-through ground, which matters only standing still.
+        bool sprint = keys.IsKeyDown(Keys.LeftShift) || keys.IsKeyDown(Keys.RightShift) || pad.IsButtonDown(Buttons.LeftStick) || _options.Sprint;
+        bool crouch = keys.IsKeyDown(Keys.LeftControl) || keys.IsKeyDown(Keys.RightControl) || pad.IsButtonDown(Buttons.B) || _options.Crouch;
+        session.Update(dt, move, jump, fastTime: keys.IsKeyDown(Keys.T), sprint, crouch);
 
         // Test aid: with --logs, hold the logs (or the --select item) once there are some.
         var hold = Enum.TryParse<ItemId>(_options.Select, true, out var sel) ? sel : ItemId.OakLog;

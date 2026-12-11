@@ -25,6 +25,13 @@ public struct PlayerState
     public float Z, VZ;
     /// <summary>Standing on something (can jump).</summary>
     public bool OnGround;
+    /// <summary>Crouched down: shorter and slower. Stays so while there is no room to stand up.</summary>
+    public bool Crouched;
+    /// <summary>Sprinting: set on the ground while Shift is held and you move; kept through a jump.</summary>
+    public bool Sprinting;
+
+    /// <summary>How tall the player is right now, in levels.</summary>
+    public readonly float Height => Crouched ? SimConfig.CrouchHeight : SimConfig.BodyHeight;
 
     public static PlayerState SpawnAt(float x, float y) => new()
     {
@@ -38,4 +45,4 @@ public struct PlayerState
 }
 
 /// <summary>One tick of player intent. Seq lets the host acknowledge inputs for prediction.</summary>
-public readonly record struct InputFrame(int Seq, float MoveX, float MoveY, bool Jump = false);
+public readonly record struct InputFrame(int Seq, float MoveX, float MoveY, bool Jump = false, bool Sprint = false, bool Crouch = false);

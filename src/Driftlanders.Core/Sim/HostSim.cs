@@ -321,14 +321,14 @@ public sealed class HostSim
     /// by what they sent), the clock runs on by <paramref name="clockScale"/>
     /// ticks' worth of time, and the world settles.
     /// </summary>
-    public void Step(float moveX, float moveY, bool jump, float clockScale = 1f)
+    public void Step(float moveX, float moveY, bool jump, float clockScale = 1f, bool sprint = false, bool crouch = false)
     {
         foreach (var id in _states.Keys.ToList())
         {
             var s = _states[id];
             _prevStates[id] = s;
             var input = id == HostId
-                ? new InputFrame(++_hostInputSeq, moveX, moveY, jump)
+                ? new InputFrame(++_hostInputSeq, moveX, moveY, jump, sprint, crouch)
                 : _queues[id].Next();
             PlayerSim.Step(ref s, input, World);
             _states[id] = s;

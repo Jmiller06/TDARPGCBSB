@@ -16,6 +16,9 @@ public enum DollFacing { South, East, North, West }
 /// </summary>
 public enum DollLayer { Back, Body, Bottoms, Shoes, Top, Waist, Arms, Hands, Shoulders, Hair, Head }
 
+/// <summary>What the doll is doing, each its own strip of frames: &lt;piece&gt;_&lt;move&gt;_&lt;direction&gt;.png (standing has no move name).</summary>
+public enum DollMove { Stand, Walk, Run, Crouch, CrouchWalk }
+
 /// <summary>
 /// The player drawn as a paper doll: a base body with pieces of equipment
 /// layered over it. Every piece is drawn on the same canvas as the body, so a
@@ -31,11 +34,14 @@ public sealed class PlayerDoll : IDisposable
     public const string BodyPiece = "base";
     static readonly string[] DirNames = { "south", "east", "north", "west" };
 
-    /// <summary>One piece facing one way: standing, and walking if it has frames for it.</summary>
-    sealed record Sheet(Texture2D Stand, Texture2D? Walk)
+    /// <summary>File names of the moves, as in &lt;piece&gt;_&lt;name&gt;_&lt;direction&gt;.png.</summary>
+    static readonly string[] MoveNames = { "", "walk", "run", "crouch", "crouch_walk" };
+
+    /// <summary>One piece facing one way: standing, and a strip of frames for each move it has art for.</summary>
+    sealed record Sheet(Texture2D Stand, Texture2D?[] Moves)
     {
         public int Frame => Stand.Height;
-        public int WalkFrames => Walk == null ? 0 : Walk.Width / Walk.Height;
+        public Texture2D? Strip(DollMove m) => m == DollMove.Stand ? Stand : Moves[(int)m];
     }
 
     readonly Dictionary<(DollLayer Layer, string Piece), Sheet?[]> _pieces = new();
@@ -59,18 +65,19 @@ public sealed class PlayerDoll : IDisposable
             foreach (var file in Directory.GetFiles(dir, "*_south.png"))
             {
                 string name = Path.GetFileName(file);
-                if (name.EndsWith("_walk_south.png", StringComparison.Ordinal)) continue;
                 string piece = name[..^"_south.png".Length];
+                if (Array.Exists(MoveNames, m => m.Length > 0 && piece.EndsWith("_" + m, StringComparison.Ordinal))) continue;   // a move's strip, not a piece
                 var sheets = new Sheet?[4];
                 for (int d = 0; d < 4; d++)
                 {
                     string rel = Path.Combine("player", layer.ToString().ToLowerInvariant());
                     var stand = load(Path.Combine(rel, $"{piece}_{DirNames[d]}.png"));
                     if (stand == null) continue;
-                    var walk = load(Path.Combine(rel, $"{piece}_walk_{DirNames[d]}.png"));
                     _owned.Add(stand);
-                    if (walk != null) _owned.Add(walk);
-                    sheets[d] = new Sheet(stand, walk);
+                    var moves = new Texture2D?[MoveNames.Length];
+                    for (int m = 1; m < MoveNames.Length; m++)
+                        if ((moves[m] = load(Path.Combine(rel, $"{piece}_{MoveNames[m]}_{DirNames[d]}.png"))) is { } strip) _owned.Add(strip);
+                    sheets[d] = new Sheet(stand, moves);
                 }
                 _pieces[(layer, piece)] = sheets;
             }
@@ -92,29 +99,42 @@ public sealed class PlayerDoll : IDisposable
 
     public bool Has(DollLayer layer, string piece) => _pieces.ContainsKey((layer, piece));
 
+    /// <summary>Does the body have its own art for this move (facing south)? Without it a stand-in is drawn.</summary>
+    public bool HasMove(DollMove move) =>
+        _pieces.TryGetValue((DollLayer.Body, BodyPiece), out var body) && body[0] is { } s && s.Strip(move) != null;
+
     /// <summary>
-    /// Draws the body and what is worn over it with the feet at <paramref name="feet"/>.
-    /// <paramref name="walk"/> is how far through a walk cycle the player is (0 to 1), or negative when standing.
+    /// Draws the body and what is worn over it with the feet at <paramref name="feet"/>, doing
+    /// <paramref name="move"/>, <paramref name="phase"/> of the way through its frames (0 to 1).
+    /// A piece with no art for the move falls back: running to walking, crouch-walking to
+    /// crouching, crouching to standing squashed down; walking to standing.
     /// </summary>
-    public void Draw(SpriteBatch sb, Vector2 feet, DollFacing facing, IReadOnlyDictionary<DollLayer, string>? worn, Color color, float walk = -1f)
+    public void Draw(SpriteBatch sb, Vector2 feet, DollFacing facing, IReadOnlyDictionary<DollLayer, string>? worn, Color color, DollMove move = DollMove.Stand, float phase = 0f)
     {
         int d = (int)facing;
         // Seen from behind, what hangs on the back is in front of everything else.
-        if (facing != DollFacing.North) DrawLayer(sb, feet, d, DollLayer.Back, worn, color, walk);
-        for (var layer = DollLayer.Body; layer <= DollLayer.Head; layer++) DrawLayer(sb, feet, d, layer, worn, color, walk);
-        if (facing == DollFacing.North) DrawLayer(sb, feet, d, DollLayer.Back, worn, color, walk);
+        if (facing != DollFacing.North) DrawLayer(sb, feet, d, DollLayer.Back, worn, color, move, phase);
+        for (var layer = DollLayer.Body; layer <= DollLayer.Head; layer++) DrawLayer(sb, feet, d, layer, worn, color, move, phase);
+        if (facing == DollFacing.North) DrawLayer(sb, feet, d, DollLayer.Back, worn, color, move, phase);
     }
 
-    void DrawLayer(SpriteBatch sb, Vector2 feet, int d, DollLayer layer, IReadOnlyDictionary<DollLayer, string>? worn, Color color, float walk)
+    /// <summary>How far down a crouch squashes a doll with no crouch art (its height times this).</summary>
+    const float SquashCrouch = 0.62f;
+
+    void DrawLayer(SpriteBatch sb, Vector2 feet, int d, DollLayer layer, IReadOnlyDictionary<DollLayer, string>? worn, Color color, DollMove move, float phase)
     {
         string? piece = layer == DollLayer.Body ? BodyPiece : worn != null && worn.TryGetValue(layer, out var w) ? w : null;
         if (piece == null || !_pieces.TryGetValue((layer, piece), out var sheets) || sheets[d] is not { } sheet) return;
-        if (walk >= 0f && sheet.Walk is { } strip)
-        {
-            int frame = Math.Min((int)(walk * sheet.WalkFrames), sheet.WalkFrames - 1);
-            sb.Draw(strip, feet, new Rectangle(frame * sheet.Frame, 0, sheet.Frame, sheet.Frame), color, 0, Feet, 1f, SpriteEffects.None, 0);
-        }
-        else sb.Draw(sheet.Stand, feet, new Rectangle(0, 0, sheet.Frame, sheet.Frame), color, 0, Feet, 1f, SpriteEffects.None, 0);
+        var scale = Vector2.One;
+        var strip = sheet.Strip(move);
+        if (strip == null && move == DollMove.Run) strip = sheet.Strip(DollMove.Walk);
+        if (strip == null && move == DollMove.CrouchWalk) { move = DollMove.Crouch; strip = sheet.Strip(move); }
+        if (strip == null && move == DollMove.Crouch) { strip = sheet.Stand; scale.Y = SquashCrouch; }
+        strip ??= sheet.Stand;
+        int frames = Math.Max(1, strip.Width / sheet.Frame);
+        // Crouching still: the strip goes from standing down to crouched, so it holds on the last frame.
+        int frame = move == DollMove.Crouch ? frames - 1 : Math.Clamp((int)(phase * frames), 0, frames - 1);
+        sb.Draw(strip, feet, new Rectangle(frame * sheet.Frame, 0, sheet.Frame, sheet.Frame), color, 0, Feet, scale, SpriteEffects.None, 0);
     }
 
     static int LowestRow(Texture2D tex, int frame)

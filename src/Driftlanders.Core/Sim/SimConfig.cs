@@ -42,6 +42,12 @@ public static class SimConfig
     public const int ViewRadius = 5;
     /// <summary>How tall a player is, in levels: fits under a two-block gap, not a one-block one.</summary>
     public const float BodyHeight = 1.6f;
+    /// <summary>Crouched (Ctrl held), how tall a player is: fits through a one-block gap (Miller, 0.2.2).</summary>
+    public const float CrouchHeight = 0.9f;
+    /// <summary>Sprinting (Shift held) is this much faster than walking, so jumps carry further too (Miller: about 50%).</summary>
+    public const float SprintFactor = 1.5f;
+    /// <summary>Crouched, you move at this fraction of walking speed (Miller: 50% slower).</summary>
+    public const float CrouchFactor = 0.5f;
 
     /// <summary>Shortest time between two swings or plantings.</summary>
     public const float UseCooldown = 0.35f;

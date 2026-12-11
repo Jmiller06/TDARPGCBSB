@@ -53,7 +53,7 @@ public sealed class Drops
     }
 
     /// <summary>Can this player reach a drop at this height? From a block below their feet to just over their head.</summary>
-    static bool HeightInReach(in PlayerState s, float z) => z >= s.Z - 1.2f && z <= s.Z + SimConfig.BodyHeight + 0.5f;
+    static bool HeightInReach(in PlayerState s, float z) => z >= s.Z - 1.2f && z <= s.Z + s.Height + 0.5f;
 
     /// <summary>
     /// One tick: drops fall to the floor under them (or hang in the air where
