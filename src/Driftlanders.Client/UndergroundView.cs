@@ -208,7 +208,15 @@ public sealed class UndergroundView
         _lensKey = key;
         _lensBlocks.Clear(); _lensWalls.Clear(); _lensQueue.Clear();
         bool Above(int level) => level + 1 > z + 0.01f;   // nothing at or under the feet is ever left out
-        bool Solid(int q, int r, int level) => Above(level) && _world.Edits.BlockAt(q, r, level).IsSolid();
+        // Nor anything behind the player: only what stands nearer the camera than they do (Miller, 2026-12-10).
+        float mine = _lens.Value.Depth + 0.01f;
+        bool Solid(int q, int r, int level) => Above(level) && Iso.HalfRowOf(q, r) > mine && _world.Edits.BlockAt(q, r, level).IsSolid();
+        bool WallInFront(int q, int r, int dir)
+        {
+            var (ax, ay) = Hex.Center(q, r);
+            var (bx, by) = Hex.Center(q + Hex.Neighbors[dir].Dq, r + Hex.Neighbors[dir].Dr);
+            return Iso.Depth((ax + bx) / 2f, (ay + by) / 2f) > mine;
+        }
         // A block and those stacked straight on and under it.
         void Post(int q, int r, int level)
         {
@@ -218,7 +226,7 @@ public sealed class UndergroundView
         }
         void Wall(int q, int r, int dir, int level)
         {
-            if (Above(level) && _lensBlocks.Count + _lensWalls.Count < 4000 && _world.Edits.HasWall(q, r, dir, level) && _lensWalls.Add((q, r, dir, level)))
+            if (Above(level) && _lensBlocks.Count + _lensWalls.Count < 4000 && WallInFront(q, r, dir) && _world.Edits.HasWall(q, r, dir, level) && _lensWalls.Add((q, r, dir, level)))
                 _lensQueue.Enqueue((q, r, dir, level));
         }
 
