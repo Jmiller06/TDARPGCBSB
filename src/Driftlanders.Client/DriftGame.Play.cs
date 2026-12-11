@@ -76,7 +76,7 @@ public sealed partial class DriftGame
         if (_renderer != null) _renderer.PickWalls = ItemCatalog.ToolOf(item) == ToolKind.Axe;
         if (_renderer != null) _renderer.GroundRoundBlocks = ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsPlatform();
         bool walling = item == ItemId.OakWall && session.MyInventory.Has(item);
-        UpdateWallPlacing(session, walling, input);
+        UpdateWallPlacing(session, walling, input, m);
 
         // Right click with torches in hand takes the torch under the mouse back.
         // A rock comes up with a right click whatever you hold.
@@ -122,7 +122,7 @@ public sealed partial class DriftGame
     }
 
     /// <summary>Walls take two picks: the tile one starts in, then a tile in line with it. Right click calls it off.</summary>
-    void UpdateWallPlacing(GameSession session, bool walling, PlayInput input)
+    void UpdateWallPlacing(GameSession session, bool walling, PlayInput input, Point mouseView)
     {
         _wallRun = null;
         if (!walling || session.World == null || session.MyState is not { Mode: PlayerMode.Walking }) { _wallStart = null; return; }
@@ -130,6 +130,13 @@ public sealed partial class DriftGame
         if (input.RightHeld) _wallStart = null;
         (int Q, int R, int Level)? hover = _placeTarget is { } hp ? ItemUse.WallCell(session.World, hp) : null;
         if (_wallStart is not { } ws) { if (press && hover != null) _wallStart = hover; return; }
+        // With the mouse over open air there is no face to point at: the tile under it at the wall's own height will do,
+        // so a wall can be run out past the edge of what holds it up.
+        if (hover == null && _renderer != null && !_ui!.MouseOverUi(mouseView) && (_options.Bot == null && IsActive || _options.FakeMouse != null))
+        {
+            var (aq, ar) = _renderer.HexAtLevel(mouseView.ToVector2(), ws.Level);
+            hover = (aq, ar, ws.Level);
+        }
         if (hover is not { } h) return;
         _wallRun = SnapLine(ws.Q, ws.R, h.Q, h.R);
         if (press && _wallRun is not { } run) _wallStart = null;   // the same tile again: never mind

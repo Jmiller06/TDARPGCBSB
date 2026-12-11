@@ -180,6 +180,14 @@ public sealed partial class WorldRenderer
     /// against the player's space can be pointed at like any other. Faces for which
     /// <paramref name="accept"/> says no are skipped.
     /// </summary>
+    /// <summary>The hex under a point of the view, taken at the height of the bottom of cells at this level.</summary>
+    public (int Q, int R) HexAtLevel(Vector2 viewPoint, int level)
+    {
+        var p = Vector2.Transform(viewPoint, Matrix.Invert(CameraMatrix())) + new Vector2(0, level * Art.LevelPx);
+        var w = Iso.ToWorld(p.X, p.Y);
+        return Hex.FromPixel(w.X, w.Y);
+    }
+
     public Pick? PickFace(Vector2 viewPoint, IEnumerable<(int Q, int R)> columns, Func<Pick, bool> accept, bool pickGhosts = false) =>
         _picker.PickFace(Vector2.Transform(viewPoint, Matrix.Invert(CameraMatrix())), columns, accept, pickGhosts, PickWalls);
 

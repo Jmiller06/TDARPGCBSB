@@ -90,8 +90,8 @@ public static partial class ItemUse
     /// Why a wall can't run from cell (q, r, level) for <paramref name="length"/>
     /// steps toward neighbour <paramref name="dir"/> (0 to 5), or null if it can.
     /// It must be a straight run with both ends in reach, through tiles whose
-    /// ground is no higher than the wall's foot and clear of trees; each end
-    /// stands on something, or joins a block; and you need a Wall per new section.
+    /// ground is no higher than the wall's foot and clear of trees; one end
+    /// starts from something (the rest may hang in the air); and you need a Wall per new section.
     /// </summary>
     public static string? WallProblem(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int dir, int length)
     {
@@ -111,8 +111,16 @@ public static partial class ItemUse
             if (ground != IslandWorld.NoGround && ground > level) return "The ground is in the way.";
             if (ground != IslandWorld.NoGround && world.TreeAt(hq, hr) != null && level < ground + IslandWorld.TreeSpan) return "A tree is in the way.";
         }
-        bool Held(int hq, int hr) => world.IsSolid(hq, hr, level - 1) || world.Edits.BlockAt(hq, hr, level).IsSolid() || world.Edits.FloorAt(hq, hr, level);
-        if (!Held(q, r) || !Held(eq, er)) return "Each end needs something to stand on.";
+        // One end has to start from something: ground, a block or a platform under it, a block in its
+        // tile, or a wall already there or under it. From there it may run out over nothing (Miller, 2026-12-10).
+        bool WallAt(int hq, int hr, int lv)
+        {
+            for (int d = 0; d < 6; d++) if (world.Edits.HasWall(hq, hr, d, lv)) return true;
+            return false;
+        }
+        bool Held(int hq, int hr) => world.IsSolid(hq, hr, level - 1) || world.Edits.BlockAt(hq, hr, level).IsSolid() || world.Edits.FloorAt(hq, hr, level)
+            || WallAt(hq, hr, level) || WallAt(hq, hr, level - 1);
+        if (!Held(q, r) && !Held(eq, er)) return "A wall needs something to start from.";
 
         int cost = WallCost(world, q, r, level, dir, length);
         if (cost == 0) return "There's already a wall there.";
