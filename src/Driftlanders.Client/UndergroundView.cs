@@ -258,14 +258,22 @@ public sealed class UndergroundView
         _lensKey = key;
         _lensBlocks.Clear(); _lensWalls.Clear(); _lensQueue.Clear();
         bool Above(int level) => level + 1 > z + 0.01f;   // nothing at or under the feet is ever left out
-        // Nor anything behind the player: only what stands nearer the camera than they do (Miller, 2026-12-10).
-        float mine = _lens.Value.Depth + 0.01f;
-        bool Solid(int q, int r, int level) => Above(level) && Iso.HalfRowOf(q, r) > mine && _world.Edits.BlockAt(q, r, level).IsSolid();
+        // Only what is in front of the player, or part of the same flat face as something that is
+        // (Miller, 2026-12-10). "In front" for a wall that runs across the screen: the player stands
+        // on the far side of its line from the camera, anywhere along it. For a wall seen end on, and
+        // for a post: it stands a clear row nearer the camera than they do, not merely beside them.
+        float mine = _lens.Value.Depth;
+        var me = Iso.ToScreen(x, y);
+        bool Solid(int q, int r, int level) => Above(level) && _world.Edits.BlockAt(q, r, level).IsSolid();
+        bool BlockInFront(int q, int r) => Iso.HalfRowOf(q, r) > mine + 1f;
         bool WallInFront(int q, int r, int dir)
         {
             var (ax, ay) = Hex.Center(q, r);
             var (bx, by) = Hex.Center(q + Hex.Neighbors[dir].Dq, r + Hex.Neighbors[dir].Dr);
-            return Iso.Depth((ax + bx) / 2f, (ay + by) / 2f) > mine;
+            var a = Iso.ToScreen(ax, ay);
+            var b = Iso.ToScreen(bx, by);
+            if (MathF.Abs(b.X - a.X) < 0.5f) return Iso.Depth((ax + bx) / 2f, (ay + by) / 2f) > mine + 1f;
+            return a.Y + (me.X - a.X) * (b.Y - a.Y) / (b.X - a.X) > me.Y + 1f;
         }
         // A block and those stacked straight on and under it.
         void Post(int q, int r, int level)
@@ -287,13 +295,13 @@ public sealed class UndergroundView
             {
                 foreach (var (level, kind) in _world.Edits.BlocksIn(q, r))
                 {
-                    if (!kind.IsSolid() || !LensAt(q, r, level) || _lensBlocks.Contains((q, r, level))) continue;
+                    if (!kind.IsSolid() || !BlockInFront(q, r) || !LensAt(q, r, level) || _lensBlocks.Contains((q, r, level))) continue;
                     Post(q, r, level);
                     // A straight row of blocks, side by side, is a wall too: all of it, each with its stack.
                     for (int dir = 0; dir < 6; dir++)
                     {
                         var (dq, dr) = Hex.Neighbors[dir];
-                        for (int k = 1; k < 200 && Solid(q + dq * k, r + dr * k, level); k++) Post(q + dq * k, r + dr * k, level);
+                        for (int k = 1; k < 200 && Solid(q + dq * k, r + dr * k, level) && BlockInFront(q + dq * k, r + dr * k); k++) Post(q + dq * k, r + dr * k, level);
                     }
                 }
                 foreach (var (dir, level) in _world.Edits.WallsFrom(q, r))
@@ -304,7 +312,7 @@ public sealed class UndergroundView
                     for (int i = 0; i < 4; i++)
                     {
                         float t = (i + 0.5f) / 4f, mx = ax + (bx - ax) * t, my = ay + (by - ay) * t;
-                        if (!LensHides(Iso.ToScreen(mx, my) - new Vector2(0, (level + 0.5f) * Art.LevelPx), Iso.Depth(mx, my), level + 1)) continue;
+                        if (Vector2.DistanceSquared(Iso.ToScreen(mx, my) - new Vector2(0, (level + 0.5f) * Art.LevelPx), _lens.Value.Centre) > LensRadius * LensRadius) continue;
                         Wall(q, r, dir, level);
                         break;
                     }
