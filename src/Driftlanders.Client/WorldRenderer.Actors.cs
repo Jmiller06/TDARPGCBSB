@@ -82,6 +82,8 @@ public sealed partial class WorldRenderer
         // crescent: thick and bright at the head, thinning to nothing.
         float head = MathHelper.Lerp(-Half, Half, MathF.Min(1f, t * 1.5f));
         float fade = 1f - MathF.Max(0f, t - 0.55f) / 0.45f;
+        // It sweeps top to bottom on screen, like the chop: aimed to the left (west), that is the other way round.
+        float turn = Iso.ToScreen(MathF.Cos(angle), MathF.Sin(angle)).X < 0f ? -1f : 1f;
         for (int i = 0; i < Steps; i++)
         {
             float back = i / (float)(Steps - 1);
@@ -90,7 +92,7 @@ public sealed partial class WorldRenderer
             int size = back < 0.25f ? 3 : back < 0.6f ? 2 : 1;
             for (int ring = 0; ring < 2; ring++)
             {
-                var world = new Vector2(MathF.Cos(angle + a), MathF.Sin(angle + a)) * (Reach - ring * 3f * (1f - back));
+                var world = new Vector2(MathF.Cos(angle + a * turn), MathF.Sin(angle + a * turn)) * (Reach - ring * 3f * (1f - back));
                 var at = feet + Iso.ToScreen(world.X, world.Y) + new Vector2(0, -9);
                 var color = ring == 0 ? new Color(255, 252, 235) : new Color(190, 215, 235);
                 sb.Draw(_art.Pixel, new Rectangle((int)MathF.Round(at.X) - size / 2, (int)MathF.Round(at.Y) - size / 2, size, size), color * ((1f - back * 0.8f) * fade));
