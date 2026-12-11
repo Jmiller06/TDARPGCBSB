@@ -111,9 +111,20 @@ public sealed class UndergroundView
                 FindCave(pq, pr, zi);
                 if (!_shown.SetEquals(_was)) Stamp++;   // only when what is shown really changed: lights are repainted on it
             }
-            // Nothing down here is cut away or made see-through any more: with the surface left out,
-            // only the faces that look into the space are drawn, and those are all wanted. A player
-            // behind something shows through it as a ghost, as above ground.
+            // With the surface left out, only the faces that look into the space are drawn. Of those,
+            // the ground standing between the player and the camera, over their body on screen, is
+            // left out too (Miller, 2026-12-10): what is behind it shows as it is, with no black cuts.
+            var at = ((int)MathF.Round(v.X / 2f), (int)MathF.Round(v.Y / 2f), (int)MathF.Round(v.Z * 5f), _world.Edits.Version + Stamp * 7919);
+            if (at != _coverKey)
+            {
+                _coverKey = at;
+                _was.Clear(); _was.UnionWith(_cover);
+                FindCover(v.X, v.Y, v.Z);
+                if (!_cover.SetEquals(_was)) Stamp++;
+                _coverKey = (at.Item1, at.Item2, at.Item3, _world.Edits.Version + Stamp * 7919);
+            }
+            foreach (var (q, r, level) in _cover) Add(q, r, level);
+            if (_cover.Count > 0) SolidBefore = int.MaxValue;
         }
         else if (Sunk(pq, pr, zi, HoleDepth))
         {
@@ -131,6 +142,41 @@ public sealed class UndergroundView
             foreach (var cell in _hole) _shell.Add(cell);
             SolidBefore = int.MaxValue;   // no black cuts: what stands behind a see-through cell shows as it is
         }
+    }
+
+    readonly HashSet<(int, int, int)> _cover = new();
+    (int, int, int, int) _coverKey = (int.MinValue, 0, 0, 0);
+    /// <summary>Underground, the patch of screen kept clear in front of the player: this far to each side of them, and from their feet up to this far above.</summary>
+    const float CoverHalfWidth = 11f, CoverHeight = 30f;
+
+    /// <summary>
+    /// Underground: the cells of ground that are drawn, stand nearer the camera than the player,
+    /// rise above their feet, and lie over their body on screen.
+    /// </summary>
+    void FindCover(float x, float y, float z)
+    {
+        _cover.Clear();
+        var feet = Iso.ToScreen(x, y) - new Vector2(0, z * Art.LevelPx);
+        float left = feet.X - CoverHalfWidth, right = feet.X + CoverHalfWidth, top = feet.Y - CoverHeight, bottom = feet.Y - 2f;
+        float mine = Iso.Depth(x, y) + 0.01f;
+        var (pq, pr) = Hex.FromPixel(x, y);
+        int z0 = (int)MathF.Floor(z + 0.01f);
+        for (int q = pq - 2; q <= pq + 2; q++)
+            for (int r = pr - 2; r <= pr + 14; r++)
+            {
+                int h = Iso.HalfRowOf(q, r);
+                if (h <= mine) continue;
+                var c = Iso.HexCenter(q, r);
+                if (c.X + Iso.HexW / 2f <= left || c.X - Iso.HexW / 2f >= right) continue;
+                for (int level = z0; level <= z0 + 16; level++)
+                {
+                    // What a cell covers on screen: its top, and its front sides below that.
+                    float cellTop = c.Y - (level + 1) * Art.LevelPx - Iso.HexH / 2f, cellBottom = c.Y - level * Art.LevelPx + Iso.HexH / 2f;
+                    if (cellBottom <= top) break;        // higher ones are higher still on screen
+                    if (cellTop >= bottom) continue;
+                    if (_shown.Contains((q, r, level)) && _world.GroundAt(q, r, level)) _cover.Add((q, r, level));
+                }
+            }
     }
 
     /// <summary>Radius of the indoor lens, in screen pixels before zoom: about two hexes.</summary>
