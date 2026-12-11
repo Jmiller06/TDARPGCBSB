@@ -193,17 +193,23 @@ public sealed partial class WorldRenderer
         var fx = faceScreen.X < -0.001f ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
         var handShift = Vector2.Zero;   // where the hands are against standing still: held things follow
         bool crouched = move is DollMove.Crouch or DollMove.CrouchWalk;
+        bool swinging = swing >= 0f;
+        Vector2? fist = null;   // with swing art: the tool goes in the fist drawn in that frame
+        bool behind = false;
+        var feet = pos;
         if (_art.Doll.Ready)
         {
             // The doll has art for each way it can face, and its own colours: nothing is mirrored or tinted.
             var facing = PlayerDoll.FacingOf(faceScreen);
             fx = facing == DollFacing.West ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
             // A tool swing plays its own arm animation, where there is art for it, standing up.
-            bool swingArt = swing >= 0f && !crouched && _art.Doll.HasMove(DollMove.Swing);
+            bool swingArt = swinging && !crouched && _art.Doll.HasMove(DollMove.Swing);
+            if (swingArt && _art.Doll.SwingFist(facing, swing, out var at, out behind)) fist = new Vector2(MathF.Round(pos.X + at.X), MathF.Round(pos.Y + at.Y));
+            if (fist is { } f0 && behind) DrawHeld(sb, f0, fx, item, swing, alpha, feet);
             _art.Doll.Draw(sb, pos, facing, null, skin * alpha, swingArt ? DollMove.Swing : move, swingArt ? swing : phase);
             // What is held moves with the hand: up and down with the body, swaying with the stride.
             var shift = _art.Doll.HandShift(facing, move, phase);
-            if (swing >= 0f && !crouched) shift += _art.Doll.HandShift(facing, DollMove.Swing, swing);
+            if (swinging && !crouched && fist == null) shift += _art.Doll.HandShift(facing, DollMove.Swing, swing);
             handShift = new Vector2(facing == DollFacing.West ? -shift.X : shift.X, shift.Y);
         }
         else
@@ -213,28 +219,33 @@ public sealed partial class WorldRenderer
         }
         pos += new Vector2(MathF.Round(handShift.X), MathF.Round(handShift.Y));
         hands = pos;
-
         float side = fx == SpriteEffects.FlipHorizontally ? -1 : 1;
-        var flip = side < 0 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
-        var hand = pos + new Vector2(side * 4, -10);
-        bool swinging = swing >= 0f;
-        if (item != ItemId.None && _art.Icons.TryGetValue(item, out var icon))
-        {
-            if (ItemCatalog.ToolOf(item) != ToolKind.None)
-            {
-                // A tool is held by its handle, resting on the shoulder; a swing arcs it down in front.
-                float angle = side * (swinging ? MathHelper.Lerp(-1.4f, 1.1f, swing) : -0.35f);
-                sb.Draw(icon, hand, null, Color.White * alpha, angle, new Vector2(side < 0 ? 14 : 2, 13), 0.8f, flip, 0);
-            }
-            else
-            {
-                // Anything else sits in the hand in miniature; using it pushes it forward a little.
-                float reach = swinging ? MathF.Sin(swing * MathF.PI) * 3f : 0f;
-                var at = pos + new Vector2(side * (6 + reach), -7);
-                sb.Draw(icon, at, null, Color.White * alpha, 0f, new Vector2(icon.Width / 2f, icon.Height), 0.4f, flip, 0);
-            }
-        }
+        if (fist is { } f1) { if (!behind) DrawHeld(sb, f1, fx, item, swing, alpha, feet); }
+        else DrawHeld(sb, pos + new Vector2(side * 4, -10), fx, item, swing, alpha, pos);
         return fx;
+    }
+
+    /// <summary>
+    /// What a player holds, with its grip at <paramref name="hand"/>: a tool by the end of its handle,
+    /// angled over the shoulder or, swinging, along the arc; anything else small in the hand.
+    /// </summary>
+    void DrawHeld(SpriteBatch sb, Vector2 hand, SpriteEffects fx, ItemId item, float swing, float alpha, Vector2 body)
+    {
+        if (item == ItemId.None || !_art.Icons.TryGetValue(item, out var icon)) return;
+        float side = fx == SpriteEffects.FlipHorizontally ? -1 : 1;
+        bool swinging = swing >= 0f;
+        if (ItemCatalog.ToolOf(item) != ToolKind.None)
+        {
+            float angle = side * (swinging ? MathHelper.Lerp(-1.4f, 1.1f, swing) : -0.35f);
+            sb.Draw(icon, hand, null, Color.White * alpha, angle, new Vector2(side < 0 ? 14 : 2, 13), 0.8f, fx, 0);
+        }
+        else
+        {
+            // Anything else sits in the hand in miniature; using it pushes it forward a little.
+            float reach = swinging ? MathF.Sin(swing * MathF.PI) * 3f : 0f;
+            var at = body + new Vector2(side * (6 + reach), -7);
+            sb.Draw(icon, at, null, Color.White * alpha, 0f, new Vector2(icon.Width / 2f, icon.Height), 0.4f, fx, 0);
+        }
     }
 
     /// <summary>

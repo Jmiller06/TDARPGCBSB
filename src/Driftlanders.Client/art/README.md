@@ -28,7 +28,10 @@ Files go in `player/<layer>/` as `<piece>_<direction>.png`, with direction
 `south`, `east`, `north` or `west` (west is its own art, not east mirrored).
 `<piece>_walk_<direction>.png` holds the walk frames side by side, each one
 canvas wide; `_run_`, `_crouch_` and `_crouch_walk_` likewise hold sprinting,
-crouching (standing down to crouched; the last frame is held) and crouch-walking. Layers, in drawing order: `back`, `body`, `bottoms`, `shoes`,
+crouching (standing down to crouched; the last frame is held) and crouch-walking.
+`_swing_` is the arm swinging a tool; `<piece>_swing_hands.txt` lists the fist
+in each of its frames (see `player/body/base_swing_hands.txt`), where the tool's
+handle is drawn. Layers, in drawing order: `back`, `body`, `bottoms`, `shoes`,
 `top`, `waist`, `arms`, `hands`, `shoulders`, `hair`, `head` (the back layer
 goes on top when the player faces north). The body piece is `base`. Without
 `player/body/base_south.png` the old built-in placeholder is drawn.

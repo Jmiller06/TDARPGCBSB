@@ -91,6 +91,7 @@ public sealed class PlayerDoll : IDisposable
 
         if (!_pieces.TryGetValue((DollLayer.Body, BodyPiece), out var body) || body[0] is not { } south) return;
         Ready = true;
+        LoadSwingHands(Path.Combine(root, "body", BodyPiece + "_swing_hands.txt"));
         Feet = new Vector2(south.Frame / 2f, LowestRow(south.Stand, south.Frame) + 1);
         for (int d = 0; d < 4; d++)
             if (body[d] is { } s) _owned.Add(Masks[d] = MakeMask(gd, s.Stand, s.Frame));
@@ -180,6 +181,46 @@ public sealed class PlayerDoll : IDisposable
             _ => Vector2.Zero,
         };
         return new Vector2(sway.X, sway.Y + drop);
+    }
+
+    /// <summary>The fist in each frame of the swing strip, each way the doll faces, and whether it is behind the body there.</summary>
+    readonly (Vector2 At, bool Behind)[]?[] _swingFists = new (Vector2, bool)[]?[4];
+
+    void LoadSwingHands(string path)
+    {
+        if (!File.Exists(path)) return;
+        foreach (var raw in File.ReadAllLines(path))
+        {
+            var line = raw.Trim();
+            int colon = line.IndexOf(':');
+            if (line.StartsWith('#') || colon < 0) continue;
+            int d = Array.IndexOf(DirNames, line[..colon].Trim().ToLowerInvariant());
+            if (d < 0) continue;
+            var pts = new List<(Vector2, bool)>();
+            foreach (var tok in line[(colon + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                bool behind = tok.EndsWith('*');
+                var xy = tok.TrimEnd('*').Split(',');
+                if (xy.Length == 2 && float.TryParse(xy[0], System.Globalization.CultureInfo.InvariantCulture, out var x)
+                    && float.TryParse(xy[1], System.Globalization.CultureInfo.InvariantCulture, out var y))
+                    pts.Add((new Vector2(x, y), behind));
+            }
+            if (pts.Count > 0) _swingFists[d] = pts.ToArray();
+        }
+    }
+
+    /// <summary>
+    /// Swinging with swing art: where the fist is against the feet, <paramref name="t"/> of the way
+    /// through, and whether it is behind the body then. False when there is no swing art or no fist list.
+    /// </summary>
+    public bool SwingFist(DollFacing facing, float t, out Vector2 fromFeet, out bool behind)
+    {
+        fromFeet = Vector2.Zero; behind = false;
+        if (!HasMove(DollMove.Swing) || _swingFists[(int)facing] is not { } fists) return false;
+        int frame = Math.Clamp((int)(t * fists.Length), 0, fists.Length - 1);
+        fromFeet = fists[frame].At + new Vector2(0.5f, 0.5f) - Feet;
+        behind = fists[frame].Behind;
+        return true;
     }
 
     static Vector2 SwingPath(float t)

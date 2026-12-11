@@ -1,0 +1,6 @@
+# Where the fist is in each frame of base_swing_<direction>.png (x,y on the 36x36 frame).
+# A * after a point: the fist is behind the head or body there, so the tool is drawn behind the body.
+south: 24,15 22,6 22,9 23,17 21,24 22,22
+north: 24,11 23,8 22,7 21,17* 22,24 22,23
+east: 19,17* 16,11* 22,10 26,18 23,23 21,23
+west: 17,16* 19,11* 13,10 9,17 11,23 15,23
