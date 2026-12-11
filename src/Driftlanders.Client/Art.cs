@@ -104,6 +104,11 @@ public sealed partial class Art : IDisposable
     public readonly bool[][] OakSolid;
     /// <summary>16x8 shadow a floating log casts straight down (black; tint for strength).</summary>
     public readonly Texture2D LogShadow;
+    /// <summary>
+    /// Contact shade on a hex top where walls stand on it, one picture per set of directions
+    /// (bit k: a wall runs from the centre toward neighbour k). Black, strength in the alpha.
+    /// </summary>
+    public readonly Texture2D[] WallFootShade = new Texture2D[64];
 
     /// <summary>Sizes of the built-in oaks. Replacement PNGs can be any size; the base is assumed bottom centre.</summary>
     public static readonly (int W, int H)[] OakSizes = { (32, 40), (42, 52), (52, 66) };
@@ -218,6 +223,7 @@ public sealed partial class Art : IDisposable
             OakMasks[i] = Make(gd, w, Oaks[i].Height, (x, y) => solid[y * w + x] ? Color.White : Color.Transparent);
         }
         LogShadow = Make(gd, LogW, LogH, (x, y) => InLogHex(x, y) ? Color.Black : Color.Transparent);
+        for (int mask = 1; mask < 64; mask++) WallFootShade[mask] = MakeWallFootShade(gd, mask);
         Lantern = Make(gd, 4, 5, (x, y) =>
         {
             if (y == 0) return x is 1 or 2 ? new Color(60, 50, 40) : Color.Transparent;
@@ -733,6 +739,35 @@ public sealed partial class Art : IDisposable
 
     static Color Shade(Color c, float f) =>
         new((byte)Math.Clamp(c.R * f, 0, 255), (byte)Math.Clamp(c.G * f, 0, 255), (byte)Math.Clamp(c.B * f, 0, 255), c.A);
+
+    /// <summary>How dark the ground gets right at a wall's foot, and how far out (world px from its middle line) the shade reaches.</summary>
+    public const float WallFootDark = 0.42f, WallFootReach = 7.5f;
+    /// <summary>
+    /// The shade for walls leaving a hex's centre in the directions of <paramref name="mask"/>: darkest
+    /// under the wall itself and fading out over a few pixels to either side, measured on the ground
+    /// (not on screen), in a few flat steps so it stays pixel art. Where walls meet it is the darkest
+    /// of them, not their sum, so corners aren't blotched.
+    /// </summary>
+    static Texture2D MakeWallFootShade(GraphicsDevice gd, int mask) => Make(gd, Iso.HexW, Iso.HexH, (x, y) =>
+    {
+        if (!InHex(x, y)) return Color.Transparent;
+        const float sx = Iso.ColW / Hex.ColStep, sy = Iso.HexH / Hex.Width;   // screen px per world px
+        float px = (x + 0.5f - Iso.HexW / 2f) / sx, py = (y + 0.5f - Iso.HexH / 2f) / sy;
+        float best = float.MaxValue;
+        for (int k = 0; k < 6; k++)
+        {
+            if ((mask & (1 << k)) == 0) continue;
+            var (ex, ey) = Hex.Center(Hex.Neighbors[k].Dq, Hex.Neighbors[k].Dr);
+            ex /= 2; ey /= 2;   // to the edge, where the neighbour's own half takes over
+            float t = Math.Clamp((px * ex + py * ey) / (ex * ex + ey * ey), 0f, 1f);
+            float dx = px - ex * t, dy = py - ey * t;
+            best = MathF.Min(best, MathF.Sqrt(dx * dx + dy * dy));
+        }
+        const float inner = 2f;   // about half the wall's thickness: under it, full strength
+        float f = Math.Clamp(1f - (best - inner) / (WallFootReach - inner), 0f, 1f);
+        f = MathF.Ceiling(f * f * 4f) / 4f;   // four flat steps
+        return f <= 0 ? Color.Transparent : Color.Black * (WallFootDark * f);
+    });
 
     static Texture2D Make(GraphicsDevice gd, int w, int h, Func<int, int, Color> pixel)
     {

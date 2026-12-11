@@ -50,6 +50,7 @@ public sealed partial class WorldRenderer
                     if (rw.Q == q && rw.R == r && rw.Level == level) DrawWallPiece(sb, rw.Piece);
                 if (_under.DeckHidden((q, r, level))) return;   // you are under this deck: it is left out
                 DrawLog(sb, c, level, Tint(level), blocks[i].Value);
+                DrawWallFootShade(sb, q, r, level, new Vector2(c.X - Iso.HexW / 2, c.Y - level * Art.LevelPx - Iso.HexH / 2));
                 return;
             }
             // A torch hung on one of the rear sides of the block in this cell was drawn before that block, behind it.
@@ -183,6 +184,7 @@ public sealed partial class WorldRenderer
                             if (_tiles.GroundAt(n, nq, nr, level) && !_tiles.GroundAt(n, nq, nr, level + 1)) continue;
                             sb.Draw(_art.TopEdges[side], topAt, Color.Black * (RimAlpha * fade));
                         }
+                    if (ft == 1 && !ghost) DrawWallFootShade(sb, q, r, level + 1, topAt, fade);
                 }
                 if (kind == TileKind.IncendiumOre && !ghost && (fl == 1 || fm == 1 || fr == 1 || ft == 1))
                     _glows.Add(WorldToView(new Vector2(c.X, c.Y - (level + 0.5f) * Art.LevelPx)));
@@ -190,6 +192,29 @@ public sealed partial class WorldRenderer
         }
         while (bi < blocks.Count) Block(bi++);
         return true;
+    }
+
+    /// <summary>
+    /// Contact shade where walls stand on this hex top (at <paramref name="surface"/>), so a wall
+    /// reads as standing on the ground and not floating over it. Drawn with the top, so everything
+    /// standing on or in front of it goes over it. Walls not drawn (up on the surface while you are
+    /// underground) leave none, and neither do walls the indoor lens leaves out.
+    /// </summary>
+    void DrawWallFootShade(SpriteBatch sb, int q, int r, int surface, Vector2 topAt, float alpha = 1f)
+    {
+        if (_world.Edits.WallCount == 0) return;
+        int mask = 0;
+        for (int k = 0; k < 6; k++)
+        {
+            if (!_world.Edits.HasWall(q, r, k, surface)) continue;
+            var (dq, dr) = Hex.Neighbors[k];
+            if (!_under.Shows((q, r, surface)) && !_under.Shows((q + dq, r + dr, surface))) continue;
+            // Indoors, a wall the lens leaves out leaves no shade either (unless you are pushed up against it).
+            var (hq, hr, hd) = WorldEdits.WallHome(q, r, k);
+            if (_under.LensHidesWall(hq, hr, hd, surface) && !_under.TouchedWall(hq, hr, hd, surface)) continue;
+            mask |= 1 << k;
+        }
+        if (mask != 0) sb.Draw(_art.WallFootShade[mask], topAt, Color.White * alpha);
     }
 
     /// <summary>
