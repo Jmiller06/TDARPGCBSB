@@ -55,14 +55,20 @@ public static class PlayerSim
         float step = s.OnGround ? SimConfig.WalkStepUp : SimConfig.StepUp;
         float fromX = s.X, fromY = s.Y;
         bool wallStopped = false;
+        // Crouched on your feet you keep to the level you are on: no stepping up or down, and no
+        // walking off an edge (Miller, 0.2.2). Your feet stop where the floor under them would change.
+        bool keepLevel = s.Crouched && s.OnGround;
+        float level = s.Z;
+        bool Ok(float x, float y) => CanEnter(world, x, y, level, step, height)
+            && (!keepLevel || world.FloorBelowAtPixel(x, y, level, step) is var f && f != IslandWorld.NoGround && MathF.Abs(f - level) < 0.01f);
         float nx = s.X + mx * speed * dt;
-        if (CanEnter(world, nx, s.Y, s.Z, step, height))
+        if (Ok(nx, s.Y))
         {
             if (!world.WallBlocksMove(s.X, s.Y, nx, s.Y, s.Z, SimConfig.BodyRadius, height)) s.X = nx;
             else wallStopped = true;
         }
         float ny = s.Y + my * speed * dt;
-        if (CanEnter(world, s.X, ny, s.Z, step, height))
+        if (Ok(s.X, ny))
         {
             if (!world.WallBlocksMove(s.X, s.Y, s.X, ny, s.Z, SimConfig.BodyRadius, height)) s.Y = ny;
             else wallStopped = true;
@@ -75,7 +81,7 @@ public static class PlayerSim
             world.WallDistance(fromX, fromY, s.Z, height, out float ax, out float ay);
             float along = (mx * ax + my * ay) * speed * dt;
             float tx = fromX + ax * along, ty = fromY + ay * along;
-            if (MathF.Abs(along) > 0.0001f && CanEnter(world, tx, ty, s.Z, step, height)
+            if (MathF.Abs(along) > 0.0001f && Ok(tx, ty)
                 && !world.WallBlocksMove(fromX, fromY, tx, ty, s.Z, SimConfig.BodyRadius, height))
             { s.X = tx; s.Y = ty; }
         }

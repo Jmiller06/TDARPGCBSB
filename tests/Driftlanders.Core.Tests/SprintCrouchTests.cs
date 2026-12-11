@@ -89,6 +89,40 @@ public class SprintCrouchTests
     }
 
     [Fact]
+    public void CrouchedYouKeepToYourLevel()
+    {
+        var (world, start) = AtSpawn();
+        var (q, r) = world.SpawnTile;
+        // A block to the south, a dug pit (one level down) to the north.
+        world.Edits.Apply(new EditOp(EditKind.PlaceBlock, q, r + 1, Data: (byte)BlockKind.OakLog));
+        world.Edits.Apply(new EditOp(EditKind.DigGround, q, r - 1, Level: -1));
+
+        // Standing, you step up onto the block and drop into the pit.
+        var up = start; Run(ref up, world, 60, 0, 1);
+        Assert.Equal(1f, up.Z);
+        var down = start;
+        float lowest = 0;
+        for (int i = 0; i < 60; i++) { PlayerSim.Step(ref down, new InputFrame(i + 1, 0, -1), world); lowest = MathF.Min(lowest, down.Z); }
+        Assert.Equal(-1f, lowest);
+
+        // Crouched, you stop at both edges and stay at level 0.
+        var (_, cy) = Hex.Center(q, r);
+        var low = start; Run(ref low, world, 60, 0, 1, crouch: true);
+        Assert.Equal(0f, low.Z);
+        Assert.True(low.OnGround);
+        Assert.True(low.Y > cy + 2f, "should still walk up to the block");
+        low = start; Run(ref low, world, 60, 0, -1, crouch: true);
+        Assert.Equal(0f, low.Z);
+        Assert.True(low.OnGround);
+        Assert.True(low.Y < cy - 2f, "should still walk up to the pit's edge");
+
+        // At the pit's edge, letting go of Ctrl and walking on drops you in.
+        lowest = 0;
+        for (int i = 0; i < 20; i++) { PlayerSim.Step(ref low, new InputFrame(i + 1, 0, -1), world); lowest = MathF.Min(lowest, low.Z); }
+        Assert.True(lowest < -0.5f);
+    }
+
+    [Fact]
     public void SprintAndCrouchGoOverTheWire()
     {
         var frames = new[] { new InputFrame(5, 0.5f, -1f, true, true, false), new InputFrame(6, 0f, 1f, false, false, true) };
