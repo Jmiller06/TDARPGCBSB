@@ -278,7 +278,8 @@ public sealed class UndergroundView
         // A block and those stacked straight on and under it.
         void Post(int q, int r, int level)
         {
-            if (!Solid(q, r, level)) return;
+            // Also one that a hidden wall runs into: it goes only if it is itself in front, not when it stands behind or beside the player.
+            if (!Solid(q, r, level) || !BlockInFront(q, r)) return;
             for (int l = level; Solid(q, r, l) && _lensBlocks.Add((q, r, l)); l++) { }
             for (int l = level - 1; Solid(q, r, l) && _lensBlocks.Add((q, r, l)); l--) { }
         }
