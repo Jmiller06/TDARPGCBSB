@@ -112,10 +112,11 @@ public sealed partial class WorldRenderer
                 if (!_under.Shows((q, r, level))) continue;   // underground, only the space you are in and what bounds it
                 if (_under.Ceiling((q, r, level)) && level != hotLevel) continue;   // ...and of that, not the ceiling
                 bool ghost = ghosts && _under.Ghost.Contains((q, r, level));
-                bool raised = _under.RaisedWall((q, r, level));
+                bool blocker = _under.Blocker((q, r, level));   // in the way of a step you could take: shown, faintly if it stands in front of you
+                bool raised = blocker || _under.RaisedWall((q, r, level));
                 bool shell = ghost && _under.Shell.Contains((q, r, level));
                 bool touched = ghost && _under.Touched((q, r, level));   // pushed up against it: it shows faintly
-                bool hot = ghost && (level == hotLevel || touched);
+                bool hot = ghost && (level == hotLevel || touched || blocker);
                 // What shows of each face: 0 nothing, 1 the face itself, 2 a black cut where a see-through cell was against it.
                 // A cell against the player's space shows its faces even where fainter see-through cells are in front of it.
                 int Face(TerrainCache.ColInfo n, int nq, int nr, int nl)
@@ -140,7 +141,7 @@ public sealed partial class WorldRenderer
 
                 var kind = _world.CellKind(q, r, level);
                 var tint = Tint(level + 1);
-                float fade = !ghost ? 1f : level == hotLevel ? HotAlpha : touched ? TouchAlpha : 0f;   // what is left out is left out clean, underground and round an open hole alike (Miller, 2026-12-10)
+                float fade = !ghost ? 1f : level == hotLevel ? HotAlpha : blocker ? BlockerAlpha : touched ? TouchAlpha : 0f;   // what is left out is left out clean, underground and round an open hole alike (Miller, 2026-12-10)
                 tint *= fade;
                 // Where ground left out stood against this cell. Round an open hole it is the cell's own stuff in deep shade,
                 // so it reads as solid ground cut through and not as a black pit or a lit step.

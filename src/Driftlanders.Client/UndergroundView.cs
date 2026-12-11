@@ -60,7 +60,7 @@ public sealed class UndergroundView
     /// Underground only the underground is drawn: does this cell belong to it, as part of the
     /// space the local player is in or as its floor, a wall or its roof? Above ground everything does.
     /// </summary>
-    public bool Shows((int Q, int R, int Level) cell) => !IsUnderground || _shown.Contains(cell);
+    public bool Shows((int Q, int R, int Level) cell) => !IsUnderground || _shown.Contains(cell) || _blockers.Contains(cell);
 
     /// <summary>
     /// Underground, a torch is drawn even outside the space the player is in, as long as it is itself
@@ -86,7 +86,7 @@ public sealed class UndergroundView
     /// the back wall that rises higher than him is to show, blocks in the ceiling are not). Ground
     /// that stands on solid ground all the way up from the floor is wall, and stays.
     /// </summary>
-    public bool Ceiling((int Q, int R, int Level) cell) => IsUnderground && _spaceFloor.TryGetValue((cell.Q, cell.R), out int low) && cell.Level > low;
+    public bool Ceiling((int Q, int R, int Level) cell) => IsUnderground && _spaceFloor.TryGetValue((cell.Q, cell.R), out int low) && cell.Level > low && !_blockers.Contains(cell);
 
     /// <summary>Is something at this spot (feet in world pixels, height in levels) inside that space?</summary>
     public bool InSpaceAt(float x, float y, float z)
@@ -129,6 +129,7 @@ public sealed class UndergroundView
         InHole = false;
         SolidBefore = int.MinValue;
         _touched.Clear();
+        _blockers.Clear();
         _touchedWalls.Clear();
         // Above ground nothing is ever cut or faded, whatever stands in front of anyone: a player
         // behind something shows through it as a ghost instead (WorldRenderer.BodyGhostAlpha).
@@ -191,7 +192,34 @@ public sealed class UndergroundView
             InHole = _cover.Count > 0;
         }
         else if (_cover.Count > 0) { _cover.Clear(); _coverKey = (int.MinValue, 0, 0, 0); Stamp++; }
+        if (IsUnderground || InHole) FindBlockers(pq, pr, zi);
         FindTouched(v.X, v.Y, v.Z);
+    }
+
+    readonly HashSet<(int, int, int)> _blockers = new();
+
+    /// <summary>
+    /// Is this cell of ground, otherwise left out, shown because it stops the local player moving
+    /// onto the tile next to them (Miller, 2026-12-10: a block over the step he wanted to climb could
+    /// be neither seen nor picked)? It is drawn half see-through where it stands in front of them, and
+    /// can be picked like any block, so the way can be cleared.
+    /// </summary>
+    public bool Blocker((int Q, int R, int Level) cell) => _blockers.Contains(cell);
+
+    /// <summary>
+    /// The hidden ground in the headroom over each of the six tiles round the player: over a step one
+    /// level up, the two levels above its top; over a tile level with their feet, the level at their head.
+    /// </summary>
+    void FindBlockers(int pq, int pr, int zi)
+    {
+        foreach (var (dq, dr) in Hex.Neighbors)
+        {
+            int q = pq + dq, r = pr + dr;
+            bool step = _world.GroundAt(q, r, zi);
+            for (int level = zi + 1; level <= zi + (step ? 2 : 1); level++)
+                if (_world.GroundAt(q, r, level) && (_ghost.Contains((q, r, level)) || IsUnderground && (!_shown.Contains((q, r, level)) || _spaceFloor.TryGetValue((q, r), out int low) && level > low)))
+                    _blockers.Add((q, r, level));
+        }
     }
 
     readonly HashSet<(int, int, int)> _touched = new();

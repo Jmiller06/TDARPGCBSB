@@ -53,7 +53,7 @@ public sealed class FacePicker
         }
         // Ground as the mouse sees it: see-through cells aren't there.
         bool Has(TerrainCache.ColInfo col, int q, int r, int level) =>
-            _tiles.GroundAt(col, q, r, level) && _under.Shows((q, r, level)) && (pickGhosts || !_under.Ghost.Contains((q, r, level)) && !_under.Ceiling((q, r, level)));
+            _tiles.GroundAt(col, q, r, level) && _under.Shows((q, r, level)) && (pickGhosts || _under.Blocker((q, r, level)) || !_under.Ghost.Contains((q, r, level)) && !_under.Ceiling((q, r, level)));
 
         foreach (var (q, r) in columns)
         {
