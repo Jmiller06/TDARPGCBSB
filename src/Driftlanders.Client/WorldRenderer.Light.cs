@@ -313,7 +313,22 @@ public sealed partial class WorldRenderer
                             if (under.Q == q && under.R == r && under.Level == level) _rec.Add(new ReachDraw(null, default, null, default, under.Piece));
                         // A platform: lit across its top, by whatever reaches it from above.
                         if (!_under.DeckHidden((q, r, level)))
-                            Put(_art.ShapeOf(_art.Platform), new Vector2(c.X - Iso.HexW / 2, c.Y - level * Art.LevelPx - Iso.HexH / 2), null, Share(l, wx, wy, level + 0.2f, none));
+                        {
+                            var lit = Share(l, wx, wy, level + 0.2f, none);
+                            if (_world.Edits.BlockAt(q, r, level).IsSolid())
+                            {
+                                // A log or beam stands on it: what shows of the platform is the ring round the block,
+                                // lit from whichever side light reaches (a torch on the beam itself, most of all).
+                                float ring = lit.R;
+                                for (int side = 0; side < 6; side++)
+                                {
+                                    var (nx, ny) = Hex.Center(q + Hex.Neighbors[side].Dq, r + Hex.Neighbors[side].Dr);
+                                    ring = MathF.Max(ring, Share(l, wx + (nx - wx) * 0.45f, wy + (ny - wy) * 0.45f, level + 0.2f, (q, r, level)).R);
+                                }
+                                lit = new Color((int)ring, (int)ring, (int)ring, 255);
+                            }
+                            Put(_art.ShapeOf(_art.Platform), new Vector2(c.X - Iso.HexW / 2, c.Y - level * Art.LevelPx - Iso.HexH / 2), null, lit);
+                        }
                         return;
                     }
                     if (!blocks[i].Value.IsSolid() || _under.LensHidesBlock(q, r, level)) return;   // one left out indoors is not there to be lit

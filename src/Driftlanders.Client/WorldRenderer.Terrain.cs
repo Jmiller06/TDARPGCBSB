@@ -53,6 +53,9 @@ public sealed partial class WorldRenderer
             }
             // A torch hung on one of the rear sides of the block in this cell was drawn before that block, behind it.
             if (RearTorch(blocks[i].Value) && _world.Edits.BlockAt(q, r, level).IsSolid()) return;
+            // One hung on a front side, with another block stacked on this one: its flame reaches up over
+            // that block's foot, so it is drawn after that block (below), not now.
+            if (blocks[i].Value.TorchFace() >= 0 && _world.Edits.BlockAt(q, r, level + 1).IsSolid() && !_under.LensHidesBlock(q, r, level + 1) && _under.Shows((q, r, level + 1))) return;
             // Indoors, beams and logs in front of you inside the lens are left out.
             if (blocks[i].Value.IsSolid() && _under.LensHidesBlock(q, r, level))
             {
@@ -73,6 +76,11 @@ public sealed partial class WorldRenderer
                     if (RearTorch(blocks[j].Value)) DrawLog(sb, c, level, tint, blocks[j].Value);
             }
             DrawLog(sb, c, level, tint, blocks[i].Value);
+            // Torches on the front sides of the block under this one, held back until now.
+            if (blocks[i].Value.IsSolid())
+                for (int j = i - 1; j >= 0 && blocks[j].Key >= level - 1; j--)
+                    if (blocks[j].Key == level - 1 && blocks[j].Value.TorchFace() >= 0 && !RearTorch(blocks[j].Value) && _world.Edits.BlockAt(q, r, level - 1).IsSolid())
+                        DrawLog(sb, c, level - 1, Tint(level), blocks[j].Value);
             // ...and a log hanging over another log shades that one's top.
             if (i + 1 < blocks.Count && blocks[i + 1].Key > level + 1)
                 DrawDropShadow(sb, c, level + 1, blocks[i + 1].Key, faded ? SeeThrough : 1f);
