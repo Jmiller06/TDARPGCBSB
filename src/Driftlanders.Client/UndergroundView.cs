@@ -62,6 +62,14 @@ public sealed class UndergroundView
     /// </summary>
     public bool Shows((int Q, int R, int Level) cell) => !IsUnderground || _shown.Contains(cell);
 
+    /// <summary>
+    /// Underground, a torch is drawn even outside the space the player is in, as long as it is itself
+    /// down in the ground (below where the seed put the surface, or with ground over it): torches mark
+    /// the way back. Torches up on the surface stay left out with the rest of the surface.
+    /// </summary>
+    public bool ShowsTorch(int q, int r, int level) => !IsUnderground || _shown.Contains((q, r, level))
+        || _world.Gen(q, r) is { Ground: true } gen && level < gen.Height || Roofed(q, r, level);
+
     /// <summary>Is something at this spot (feet in world pixels, height in levels) inside that space?</summary>
     public bool InSpaceAt(float x, float y, float z)
     {

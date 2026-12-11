@@ -92,8 +92,8 @@ public sealed partial class DriftGame
             _renderer.Target = null;
         }
         _renderer.Viewer = session.MyState is { Mode: PlayerMode.Walking } me ? (me.X, me.Y, me.Z) : null;
-        // Full brightness follows you down, so the ground around you keeps its steps of shade underground.
-        float shadeTarget = 2f + MathF.Min(0f, session.FocusZ);
+        // Shading is measured from your feet, up on a hill as much as down a mine.
+        float shadeTarget = session.FocusZ;
         _renderer.ShadeRef += (shadeTarget - _renderer.ShadeRef) * (1f - MathF.Exp(-5f * (float)dt));
         if (_ui?.Toolbar.SelectedItem is { } held && held != ItemId.None && ItemCatalog.Get(held).Places is var gk && gk != BlockKind.None)
             _renderer.GhostKind = gk.IsTorch() && _placeTarget is { } onFace && ItemUse.TorchSpot(world, onFace) is { } spot ? spot.Kind : gk;

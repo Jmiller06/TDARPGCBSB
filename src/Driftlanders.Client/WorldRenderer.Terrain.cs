@@ -30,7 +30,8 @@ public sealed partial class WorldRenderer
         void Block(int i)
         {
             int level = blocks[i].Key;
-            if (!_under.Shows((q, r, level))) return;   // underground, what is up on the surface is not drawn
+            // Underground, what is up on the surface is not drawn. Torches down in the ground are, wherever they stand: they mark the way (Miller, 2026-12-10).
+            if (!_under.Shows((q, r, level)) && !(blocks[i].Value.IsTorch() && _under.ShowsTorch(q, r, level))) return;
             // A log hanging over the ground shades it, straight down.
             if (i == 0 && col.Any && level > col.Hi && blocks[i].Value.IsSolid()) DrawDropShadow(sb, c, col.Hi, level);
             if (blocks[i].Value.IsPlatform())
@@ -201,13 +202,17 @@ public sealed partial class WorldRenderer
     const float SeeThrough = 0.4f;
 
     /// <summary>
-    /// Brightness by a surface's height: each level below <see cref="ShadeRef"/>
-    /// is 10% darker, down to a floor that still shows what things are made of.
+    /// Brightness by a surface's height against <see cref="ShadeRef"/> (the height of your feet),
+    /// down to a floor that still shows what things are made of.
     /// </summary>
     public Color Tint(int surface)
     {
-        float k = Math.Clamp(1f - 0.10f * (ShadeRef - surface), 0.3f, 1f);
-        return new Color(k, k, k);
+        // Measured from your feet (Miller, 2026-12-10, to tell heights apart): ground level with them is a
+        // little under full brightness, what stands higher is lighter, what lies lower is darker and bluer.
+        float d = surface - ShadeRef;
+        float k = d >= 0 ? MathF.Min(1f, FootShade + 0.06f * d) : MathF.Max(0.3f, FootShade + 0.11f * d);
+        float cool = Math.Clamp(-d * 0.05f, 0f, 0.2f);
+        return new Color(k * (1f - cool), k * (1f - cool * 0.5f), k);
     }
 
     static readonly Vector2 TorchOrigin = new(3.5f, 15f);
@@ -342,5 +347,47 @@ public sealed partial class WorldRenderer
             sb.Draw(_art.FaceOutlines[face], new Vector2(c.X - Iso.HexW / 2, c.Y), color);
         else
             sb.Draw(_art.TileOutline, new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2), color);
+    }
+
+    static Color DepthColor(int levels) => levels > 0 ? new Color(255, 214, 120) : new Color(130, 200, 255);
+
+    /// <summary>
+    /// Where the selected tile is against the local player: the middle of the surface pointed at,
+    /// the same spot brought to the height of their feet, and how many levels lie between.
+    /// </summary>
+    (Vector2 At, Vector2 Level, int Levels)? DepthOf(Pick p)
+    {
+        if (Viewer is not { } v) return null;
+        int feet = (int)MathF.Round(v.Z);
+        int h = p.IsFloor ? p.Level : p.Level + 1;
+        var c = Iso.HexCenter(p.Q, p.R);
+        return (c - new Vector2(0, h * Art.LevelPx), c - new Vector2(0, feet * Art.LevelPx), h - feet);
+    }
+
+    /// <summary>
+    /// Ties the selection to the player so its place in depth can be read (Miller, 2026-12-10):
+    /// a dotted line along the ground from their feet to the selected hex at the height of their
+    /// feet, that hex's outline there, and a plumb line from it up or down to the real tile.
+    /// </summary>
+    void DrawDepthMarker(SpriteBatch sb, Pick p)
+    {
+        if (Viewer is not { } v || DepthOf(p) is not { } d) return;
+        var color = d.Levels == 0 ? Color.White : DepthColor(d.Levels);
+        var feet = Iso.ToScreen(v.X, v.Y) - new Vector2(0, v.Z * Art.LevelPx);
+        var along = d.Level - feet;
+        float len = along.Length();
+        if (len > Iso.HexH)
+        {
+            along /= len;
+            for (float t = 8f; t < len - 6f; t += 4f)
+                sb.Draw(_art.Pixel, feet + along * t - new Vector2(0.5f), color * 0.55f);
+        }
+        if (d.Levels == 0) return;
+        sb.Draw(_art.TileOutline, d.Level - new Vector2(Iso.HexW / 2, Iso.HexH / 2), color * 0.45f);
+        float top = MathF.Min(d.At.Y, d.Level.Y), bottom = MathF.Max(d.At.Y, d.Level.Y);
+        sb.Draw(_art.Pixel, new Rectangle((int)MathF.Round(d.At.X), (int)top, 1, (int)(bottom - top)), color * 0.8f);
+        // A tick at each level along it, so the height can be counted.
+        for (int i = 1; i < Math.Abs(d.Levels); i++)
+            sb.Draw(_art.Pixel, new Rectangle((int)MathF.Round(d.At.X) - 1, (int)(top + i * Art.LevelPx), 3, 1), color * 0.8f);
     }
 }

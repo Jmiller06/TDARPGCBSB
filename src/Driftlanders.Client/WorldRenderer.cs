@@ -110,7 +110,9 @@ public sealed partial class WorldRenderer
     /// darker. It follows the local player down, so the ground around them
     /// keeps the same clear steps of shade however deep they are.
     /// </summary>
-    public float ShadeRef = 2f;
+    public float ShadeRef = 0f;
+    /// <summary>How bright ground level with your feet is drawn.</summary>
+    const float FootShade = 0.88f;
 
     /// <summary>Is this cell of ground drawn see-through this frame?</summary>
     public bool IsGhost(int q, int r, int level) => _under.Ghost.Contains((q, r, level));
@@ -304,7 +306,7 @@ public sealed partial class WorldRenderer
         }
         while (next < _actors.Count) DrawActor(sb, _actors[next++], darkness);
         // The selection goes over everything, so it's never lost behind what stands in front.
-        if (Target is { Pick.IsWall: false } sel) DrawOutline(sb, sel.Pick, sel.Color);
+        if (Target is { Pick.IsWall: false } sel) { DrawDepthMarker(sb, sel.Pick); DrawOutline(sb, sel.Pick, sel.Color); }
         sb.End();
         // ...except a player standing on or in front of the selected cell: they go back over its outline.
         if (Target is { Pick: { IsWall: false } cut })
@@ -349,6 +351,15 @@ public sealed partial class WorldRenderer
             var v = WorldToView(Iso.ToScreen(p.WorldPos.X, p.WorldPos.Y) - new Vector2(0, p.State.Z * Art.LevelPx));
             int w = _font.Measure(p.Name);
             _font.Draw(sb, p.Name, new Vector2(MathF.Round(v.X - w / 2f), MathF.Round(v.Y - 34 * Zoom - 8)), Color.White * 0.9f);
+        }
+        // How many levels above or below your feet the selected tile is, beside it.
+        if (Target is { Pick.IsWall: false } dm && DepthOf(dm.Pick) is { } gap && gap.Levels != 0)
+        {
+            string label = (gap.Levels > 0 ? "+" : "-") + Math.Abs(gap.Levels);
+            var v = WorldToView(gap.At + new Vector2(Iso.HexW / 2 + 2, -4));
+            var at = new Vector2(MathF.Round(v.X), MathF.Round(v.Y));
+            foreach (var step in OutlineSteps) _font.Draw(sb, label, at + step * 2, Color.Black * 0.8f, 2);
+            _font.Draw(sb, label, at, DepthColor(gap.Levels), 2);
         }
         sb.End();
 
