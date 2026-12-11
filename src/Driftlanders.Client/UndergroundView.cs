@@ -146,34 +146,38 @@ public sealed class UndergroundView
 
     readonly HashSet<(int, int, int)> _cover = new();
     (int, int, int, int) _coverKey = (int.MinValue, 0, 0, 0);
-    /// <summary>Underground, the patch of screen kept clear in front of the player: this far to each side of them, and from their feet up to this far above.</summary>
-    const float CoverHalfWidth = 11f, CoverHeight = 30f;
+    /// <summary>Underground, the circle of screen round the player kept clear of higher ground in front of them (pixels before zoom).</summary>
+    const float CoverRadius = 60f;
+    /// <summary>Ground with its top up to this many levels above the feet is never left out: it is what you walk and jump on.</summary>
+    const int CoverKeeps = 1;
 
     /// <summary>
     /// Underground: the cells of ground that are drawn, stand nearer the camera than the player,
-    /// rise above their feet, and lie over their body on screen.
+    /// rise more than a step above their feet, and lie over the circle round them on screen.
+    /// The floor they walk on and the one-level steps they could jump onto always stay.
     /// </summary>
     void FindCover(float x, float y, float z)
     {
         _cover.Clear();
-        var feet = Iso.ToScreen(x, y) - new Vector2(0, z * Art.LevelPx);
-        float left = feet.X - CoverHalfWidth, right = feet.X + CoverHalfWidth, top = feet.Y - CoverHeight, bottom = feet.Y - 2f;
+        var mid = Iso.ToScreen(x, y) - new Vector2(0, z * Art.LevelPx + LensLift);
         float mine = Iso.Depth(x, y) + 0.01f;
         var (pq, pr) = Hex.FromPixel(x, y);
-        int z0 = (int)MathF.Floor(z + 0.01f);
-        for (int q = pq - 2; q <= pq + 2; q++)
-            for (int r = pr - 2; r <= pr + 14; r++)
+        int z0 = (int)MathF.Floor(z + 0.01f) + CoverKeeps;   // the first level whose top is more than a step up
+        for (int q = pq - 4; q <= pq + 4; q++)
+            for (int r = pr - 4; r <= pr + 20; r++)
             {
                 int h = Iso.HalfRowOf(q, r);
                 if (h <= mine) continue;
                 var c = Iso.HexCenter(q, r);
-                if (c.X + Iso.HexW / 2f <= left || c.X - Iso.HexW / 2f >= right) continue;
-                for (int level = z0; level <= z0 + 16; level++)
+                float dx = MathF.Max(0f, MathF.Abs(c.X - mid.X) - Iso.HexW / 2f);
+                if (dx >= CoverRadius) continue;
+                for (int level = z0; level <= z0 + 20; level++)
                 {
                     // What a cell covers on screen: its top, and its front sides below that.
                     float cellTop = c.Y - (level + 1) * Art.LevelPx - Iso.HexH / 2f, cellBottom = c.Y - level * Art.LevelPx + Iso.HexH / 2f;
-                    if (cellBottom <= top) break;        // higher ones are higher still on screen
-                    if (cellTop >= bottom) continue;
+                    if (cellBottom <= mid.Y - CoverRadius) break;        // higher ones are higher still on screen
+                    float dy = cellTop > mid.Y ? cellTop - mid.Y : cellBottom < mid.Y ? mid.Y - cellBottom : 0f;
+                    if (dx * dx + dy * dy >= CoverRadius * CoverRadius) continue;
                     if (_shown.Contains((q, r, level)) && _world.GroundAt(q, r, level)) _cover.Add((q, r, level));
                 }
             }
