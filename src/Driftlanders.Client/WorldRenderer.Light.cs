@@ -263,6 +263,20 @@ public sealed partial class WorldRenderer
         return new Color((int)best, (int)best, (int)best, 255);
     }
 
+    /// <summary>
+    /// Does an Oak Wall stand on this tile (in the cell at <paramref name="level"/>)? Walls run through
+    /// the middle of a tile, so one divides its top in two. A wall only keeps light from crossing it
+    /// (Miller, 2026-12-10): the top is then as lit as its better lit side, by RingShare, and is never
+    /// judged at its middle, which lies on the wall's own line.
+    /// </summary>
+    bool WallOn(int q, int r, int level)
+    {
+        if (_world.Edits.WallCount == 0) return false;
+        for (int dir = 0; dir < 6; dir++)
+            if (_world.Edits.HasWall(q, r, dir, level)) return true;
+        return false;
+    }
+
     /// <summary>Works out a light's reach picture into the list being recorded.</summary>
     void WorkOutReach(LightSource l)
     {
@@ -332,7 +346,7 @@ public sealed partial class WorldRenderer
                         if (!_under.DeckHidden((q, r, level)))
                         {
                             // With a log or beam standing on it, what shows of the platform is the ring round that block.
-                            var lit = _world.Edits.BlockAt(q, r, level).IsSolid() ? RingShare(l, q, r, level + 0.2f, (q, r, level)) : Share(l, wx, wy, level + 0.2f, none);
+                            var lit = _world.Edits.BlockAt(q, r, level).IsSolid() ? RingShare(l, q, r, level + 0.2f, (q, r, level)) : WallOn(q, r, level) ? RingShare(l, q, r, level + 0.2f, none) : Share(l, wx, wy, level + 0.2f, none);
                             Put(_art.ShapeOf(_art.Platform), new Vector2(c.X - Iso.HexW / 2, c.Y - level * Art.LevelPx - Iso.HexH / 2), null, lit);
                         }
                         return;
@@ -375,7 +389,7 @@ public sealed partial class WorldRenderer
                         }
                         if (_tiles.GroundAt(col, q, r, level + 1) || !_under.InSpace((q, r, level + 1))) continue;
                         Put(_art.ShapeOf(_art.Tops[(int)kind, variant]), new Vector2(c.X - W / 2, c.Y - Iso.HexH / 2 - (level + 1) * Art.LevelPx), null,
-                            _world.Edits.BlockAt(q, r, level + 1).IsSolid() ? RingShare(l, q, r, level + 1.1f, (q, r, level + 1)) : Share(l, wx, wy, level + 1.1f, (q, r, level + 1)));
+                            _world.Edits.BlockAt(q, r, level + 1).IsSolid() || WallOn(q, r, level + 1) ? RingShare(l, q, r, level + 1.1f, (q, r, level + 1)) : Share(l, wx, wy, level + 1.1f, (q, r, level + 1)));
                     }
                 }
                 while (bi < blocks.Count) Block(bi++);
