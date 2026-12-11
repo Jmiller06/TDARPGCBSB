@@ -21,7 +21,7 @@ namespace Driftlanders.Client;
 /// past. This class only wires those to the network, the frame timing and
 /// the things the renderer needs (swings, shakes, who to draw where).
 /// </summary>
-public sealed class GameSession : IDisposable
+public sealed partial class GameSession : IDisposable
 {
     const int HostId = HostSim.HostId;
     const float InterpDelayTicks = 3f;   // draw remote players ~100 ms in the past
@@ -32,7 +32,12 @@ public sealed class GameSession : IDisposable
     readonly NetLink? _net;
     public bool IsHost => _net?.IsHost ?? true;
     public bool IsOffline => _net == null;
-    public IslandWorld? World { get; private set; }
+    public IslandWorld? World
+    {
+        get => _world;
+        private set { _world = value; if (value != null) value.Edits.BeforeApply = BeforeEdit; }
+    }
+    IslandWorld? _world;
     public readonly DayNightClock Clock = new();
     public string Status { get; private set; } = "Connecting...";
     /// <summary>Set when the session should end, with the reason shown in the menu.</summary>
@@ -321,6 +326,7 @@ public sealed class GameSession : IDisposable
     /// <summary>Effects of an edit, on every machine.</summary>
     void OnEditEffect(EditOp op)
     {
+        EditSound(op);
         if (op.Kind == EditKind.ChopHit)
         {
             TreeShakeUntil[(op.Q, op.R)] = _now + 0.3;
@@ -482,7 +488,13 @@ public sealed class GameSession : IDisposable
                 break;
             case Msg.Edits:
                 if (World != null && EditOp.DecodeList(payload) is { } ops)
+                {
+                    // The first list is everything changed before we came: no need to hear it all at once.
+                    _quietEdits = !_gotEdits || ops.Count > QuietEditCount;
+                    _gotEdits = true;
                     foreach (var op in ops) { World.Edits.Apply(op); OnEditEffect(op); }
+                    _quietEdits = false;
+                }
                 break;
             case Msg.Inventory:
                 if (Inventory.Decode(payload) is { } inv) MyInventory.CopyFrom(inv);
@@ -596,6 +608,7 @@ public sealed class GameSession : IDisposable
         // Remember a jump press until the next tick, so a quick tap between ticks isn't lost.
         _jumpLatch |= jump;
         _now += dt;
+        Sfx.Advance(dt);
         _net?.Poll();
         if (World == null) return;
 
@@ -639,6 +652,7 @@ public sealed class GameSession : IDisposable
                 var pos = Smooth(prev, s, frac);
                 var shown = s with { Z = MathHelper.Lerp(prev.Z, s.Z, frac) };
                 _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id), Held.GetValueOrDefault(id), WalkPhase(id, pos, shown), Slash(id), SlashAngle(id), HurtOf(id, shown)));
+                MoveSounds(id, _visuals[^1]);
                 if (id == HostId && s.Mode == PlayerMode.Walking) { focus = pos; FocusZ = shown.Z; }
             }
         }
@@ -650,14 +664,17 @@ public sealed class GameSession : IDisposable
                 var pos = Smooth(_localPrev, s, frac);
                 var shown = s with { Z = MathHelper.Lerp(_localPrev.Z, s.Z, frac) };
                 _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(_myId - 1), NameOf(_myId), Swing(_myId), SwingItem.GetValueOrDefault(_myId), Held.GetValueOrDefault(_myId), WalkPhase(_myId, pos, shown), Slash(_myId), SlashAngle(_myId), HurtOf(_myId, shown)));
+                MoveSounds(_myId, _visuals[^1]);
                 if (s.Mode == PlayerMode.Walking) { focus = pos; FocusZ = shown.Z; }
             }
             foreach (var (id, history) in _remoteHistory)
             {
                 var s = Interpolate(history, _renderTick);
                 _visuals.Add(new PlayerVisual(new Vector2(s.X, s.Y), s, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id), Held.GetValueOrDefault(id), WalkPhase(id, new Vector2(s.X, s.Y), s), Slash(id), SlashAngle(id), HurtOf(id, s)));
+                MoveSounds(id, _visuals[^1]);
             }
         }
+        Sfx.Listener = focus ?? Sfx.Listener;
         return _visuals;
     }
 
@@ -690,9 +707,10 @@ public sealed class GameSession : IDisposable
             z += (m.Z - z) * ease;
             _mobShown[m.Id] = (next, z, walked);
             _mobVisuals.Add(new MobVisual(next, z, m, walked));
+            MobSounds(m, next);
         }
         if (_mobShown.Count > _mobSeen.Count)
-            foreach (var id in _mobShown.Keys.Where(id => !_mobSeen.Contains(id)).ToList()) _mobShown.Remove(id);
+            foreach (var id in _mobShown.Keys.Where(id => !_mobSeen.Contains(id)).ToList()) { MobGone(id, _mobShown[id].Pos); _mobShown.Remove(id); }
         return _mobVisuals;
     }
 

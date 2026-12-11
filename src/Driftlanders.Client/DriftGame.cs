@@ -74,6 +74,8 @@ public sealed partial class DriftGame : Game
         _sb = new SpriteBatch(GraphicsDevice);
         _art = new Art(GraphicsDevice);
         _font = new PixelFont(_art.Pixel);
+        Sfx.Log = _options.SoundLog;
+        if (!_options.Mute) Sfx.Load(System.IO.Path.Combine(AppContext.BaseDirectory, "sounds"));
         // Preserve: we hop to the light map mid-frame and come back to the scene.
         _scene = new RenderTarget2D(GraphicsDevice, WorldRenderer.ViewW, WorldRenderer.ViewH, false, SurfaceFormat.Color, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
         _light = new RenderTarget2D(GraphicsDevice, WorldRenderer.ViewW, WorldRenderer.ViewH);
