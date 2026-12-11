@@ -110,6 +110,7 @@ public sealed partial class WorldRenderer
                 while (bi < blocks.Count && blocks[bi].Key < level) Block(bi++);
                 if (!_tiles.GroundAt(col, q, r, level)) continue;
                 if (!_under.Shows((q, r, level))) continue;   // underground, only the space you are in and what bounds it
+                if (_under.Ceiling((q, r, level)) && level != hotLevel) continue;   // ...and of that, not the ceiling
                 bool ghost = ghosts && _under.Ghost.Contains((q, r, level));
                 bool shell = ghost && _under.Shell.Contains((q, r, level));
                 bool touched = ghost && _under.Touched((q, r, level));   // pushed up against it: it shows faintly

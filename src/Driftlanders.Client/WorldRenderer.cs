@@ -352,15 +352,6 @@ public sealed partial class WorldRenderer
             int w = _font.Measure(p.Name);
             _font.Draw(sb, p.Name, new Vector2(MathF.Round(v.X - w / 2f), MathF.Round(v.Y - 34 * Zoom - 8)), Color.White * 0.9f);
         }
-        // How many levels above or below your feet the selected tile is, beside it.
-        if (Target is { Pick.IsWall: false } dm && DepthOf(dm.Pick) is { } gap && gap.Levels != 0)
-        {
-            string label = (gap.Levels > 0 ? "+" : "-") + Math.Abs(gap.Levels);
-            var v = WorldToView(gap.At + new Vector2(Iso.HexW / 2 + 2, -4));
-            var at = new Vector2(MathF.Round(v.X), MathF.Round(v.Y));
-            foreach (var step in OutlineSteps) _font.Draw(sb, label, at + step * 2, Color.Black * 0.8f, 2);
-            _font.Draw(sb, label, at, DepthColor(gap.Levels), 2);
-        }
         sb.End();
 
         TilesDrawn = drawn;

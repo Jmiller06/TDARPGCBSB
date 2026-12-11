@@ -70,6 +70,16 @@ public sealed class UndergroundView
     public bool ShowsTorch(int q, int r, int level) => !IsUnderground || _shown.Contains((q, r, level))
         || _world.Gen(q, r) is { Ground: true } gen && level < gen.Height || Roofed(q, r, level);
 
+    readonly Dictionary<(int, int), int> _spaceFloor = new();
+
+    /// <summary>
+    /// Underground, is this cell of ground part of the ceiling: hanging over open space of the
+    /// cave that is level with the player's feet or higher? Ceiling is not drawn (Miller, 2026-12-10:
+    /// the back wall that rises higher than him is to show, blocks in the ceiling are not). Ground
+    /// that stands on solid ground all the way up from the floor is wall, and stays.
+    /// </summary>
+    public bool Ceiling((int Q, int R, int Level) cell) => IsUnderground && _spaceFloor.TryGetValue((cell.Q, cell.R), out int low) && cell.Level > low;
+
     /// <summary>Is something at this spot (feet in world pixels, height in levels) inside that space?</summary>
     public bool InSpaceAt(float x, float y, float z)
     {
@@ -523,6 +533,10 @@ public sealed class UndergroundView
             _shown.Add((q, r, level + 1));
             foreach (var (dq, dr) in Hex.Neighbors) _shown.Add((q + dq, r + dr, level));
         }
+        // The lowest open cell of the space in each column, from the player's feet up: ground over it is ceiling.
+        _spaceFloor.Clear();
+        foreach (var (q, r, level) in _caveSeen)
+            if (level >= zi && (!_spaceFloor.TryGetValue((q, r), out int low) || level < low)) _spaceFloor[(q, r)] = level;
         _roofOnly.Clear();
         foreach (var (q, r, level) in _caveShell)
         {

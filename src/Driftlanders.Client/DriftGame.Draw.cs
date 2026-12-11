@@ -174,6 +174,8 @@ public sealed partial class DriftGame
         _sb.Draw(_light, worldTarget.Bounds, Color.White);
         _sb.End();
 
+        CrossFade(worldTarget, (float)dt);
+
         if (_bigWorld)
         {
             // The HUD and menus go on the view-sized picture, clear where the world shows through.
@@ -182,6 +184,47 @@ public sealed partial class DriftGame
         }
 
         DrawHud(session);
+    }
+
+    RenderTarget2D? _lastWorld, _fadeFrom;
+    bool _wasUnderground;
+    float _fade;
+    /// <summary>How long the surface takes to fade out or in when you go underground or come up, in seconds.</summary>
+    const float FadeTime = 0.45f;
+
+    /// <summary>
+    /// Going underground or coming back up, the view does not snap (Miller, 2026-12-10): the last
+    /// picture from before the change is kept and fades away over the new one. Runs on the finished
+    /// world picture (lit, before the HUD), which is copied every frame so there is one to fade from.
+    /// </summary>
+    void CrossFade(RenderTarget2D world, float dt)
+    {
+        if (_lastWorld == null || _lastWorld.Width != world.Width || _lastWorld.Height != world.Height)
+        {
+            _lastWorld?.Dispose(); _fadeFrom?.Dispose();
+            _lastWorld = new RenderTarget2D(GraphicsDevice, world.Width, world.Height);
+            _fadeFrom = new RenderTarget2D(GraphicsDevice, world.Width, world.Height);
+            _fade = 0f;
+            _wasUnderground = _renderer!.Underground;
+        }
+        if (_renderer!.Underground != _wasUnderground)
+        {
+            _wasUnderground = _renderer.Underground;
+            (_lastWorld, _fadeFrom) = (_fadeFrom!, _lastWorld);
+            _fade = 1f;
+        }
+        // This frame as it is, for a change next frame to fade from.
+        GraphicsDevice.SetRenderTarget(_lastWorld);
+        _sb.Begin(blendState: BlendState.Opaque, samplerState: SamplerState.PointClamp);
+        _sb.Draw(world, Vector2.Zero, Color.White);
+        _sb.End();
+        GraphicsDevice.SetRenderTarget(world);
+        if (_fade <= 0f) return;
+        float k = _fade * _fade * (3f - 2f * _fade);
+        _sb.Begin(blendState: BlendState.NonPremultiplied, samplerState: SamplerState.PointClamp);
+        _sb.Draw(_fadeFrom, Vector2.Zero, new Color(1f, 1f, 1f, k));
+        _sb.End();
+        _fade = MathF.Max(0f, _fade - dt / FadeTime);
     }
 
     /// <summary>
