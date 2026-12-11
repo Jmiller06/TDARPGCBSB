@@ -129,11 +129,8 @@ public sealed partial class DriftGame
         float brightness = session.Clock.SkyBrightness;
         float darkness = 1f - brightness;
 
-        // Underground there is no sky to see: only darkness round the space you are in.
-        if (_renderer.Underground) GraphicsDevice.Clear(Color.Black);
-        else _renderer.DrawSky(_sb, brightness, time);
         _renderer.Mobs = session.MobVisuals(dt);
-        _renderer.DrawWorld(_sb, players, darkness);
+        DrawWorldFaded(worldTarget, players, brightness, time, (float)dt);
 
         // Day and night: build a light map (ambient colour plus each lantern),
         // then multiply the scene by it. Nights are meant to be truly dark.
@@ -174,8 +171,6 @@ public sealed partial class DriftGame
         _sb.Draw(_light, worldTarget.Bounds, Color.White);
         _sb.End();
 
-        CrossFade(worldTarget, (float)dt);
-
         if (_bigWorld)
         {
             // The HUD and menus go on the view-sized picture, clear where the world shows through.
@@ -186,45 +181,61 @@ public sealed partial class DriftGame
         DrawHud(session);
     }
 
-    RenderTarget2D? _lastWorld, _fadeFrom;
-    bool _wasUnderground;
-    float _fade;
+    RenderTarget2D? _surfacePic;
+    /// <summary>How much of the surface shows: 1 above ground, 0 underground, in between while it fades.</summary>
+    float _surface = -1f;
     /// <summary>How long the surface takes to fade out or in when you go underground or come up, in seconds.</summary>
     const float FadeTime = 0.45f;
 
     /// <summary>
-    /// Going underground or coming back up, the view does not snap (Miller, 2026-12-10): the last
-    /// picture from before the change is kept and fades away over the new one. Runs on the finished
-    /// world picture (lit, before the HUD), which is copied every frame so there is one to fade from.
+    /// The sky and the world. Going underground or coming up, the surface does not snap away or
+    /// back (Miller, 2026-12-10: "an opacity fade", not two scenes changing over, and nothing may
+    /// hold up movement): while it fades, the underground view and the surface view are both drawn
+    /// live each frame and the surface is laid over the underground at its current opacity.
     /// </summary>
-    void CrossFade(RenderTarget2D world, float dt)
+    void DrawWorldFaded(RenderTarget2D world, System.Collections.Generic.IReadOnlyList<PlayerVisual> players, float brightness, double time, float dt)
     {
-        if (_lastWorld == null || _lastWorld.Width != world.Width || _lastWorld.Height != world.Height)
+        float darkness = 1f - brightness;
+        bool under = _renderer!.WillBeUnderground();
+        float want = under ? 0f : 1f;
+        _surface = _surface < 0f ? want : want > _surface ? MathF.Min(want, _surface + dt / FadeTime) : MathF.Max(want, _surface - dt / FadeTime);
+        if (_options.HoldFade is { } held) _surface = held;
+        if (_surface <= 0f || _surface >= 1f)
         {
-            _lastWorld?.Dispose(); _fadeFrom?.Dispose();
-            _lastWorld = new RenderTarget2D(GraphicsDevice, world.Width, world.Height);
-            _fadeFrom = new RenderTarget2D(GraphicsDevice, world.Width, world.Height);
-            _fade = 0f;
-            _wasUnderground = _renderer!.Underground;
+            // Underground there is no sky to see: only darkness round the space you are in.
+            if (under) GraphicsDevice.Clear(Color.Black);
+            else _renderer.DrawSky(_sb, brightness, time);
+            _renderer.DrawWorld(_sb, players, darkness);
+            return;
         }
-        if (_renderer!.Underground != _wasUnderground)
+        if (_surfacePic == null || _surfacePic.Width != world.Width || _surfacePic.Height != world.Height)
         {
-            _wasUnderground = _renderer.Underground;
-            (_lastWorld, _fadeFrom) = (_fadeFrom!, _lastWorld);
-            _fade = 1f;
+            _surfacePic?.Dispose();
+            _surfacePic = new RenderTarget2D(GraphicsDevice, world.Width, world.Height);
         }
-        // This frame as it is, for a change next frame to fade from.
-        GraphicsDevice.SetRenderTarget(_lastWorld);
-        _sb.Begin(blendState: BlendState.Opaque, samplerState: SamplerState.PointClamp);
-        _sb.Draw(world, Vector2.Zero, Color.White);
-        _sb.End();
+        void Surface(UndergroundView.Forced how)
+        {
+            _renderer.ForceView = how;
+            GraphicsDevice.SetRenderTarget(_surfacePic);
+            _renderer.DrawSky(_sb, brightness, time);
+            _renderer.DrawWorld(_sb, players, darkness);
+        }
+        void Below(UndergroundView.Forced how)
+        {
+            _renderer.ForceView = how;
+            GraphicsDevice.SetRenderTarget(world);
+            GraphicsDevice.Clear(Color.Black);
+            _renderer.DrawWorld(_sb, players, darkness);
+        }
+        // The view that is really the case is drawn last, so the lights, picking and the rest go by it.
+        if (under) { Surface(UndergroundView.Forced.Surface); Below(UndergroundView.Forced.None); }
+        else { Below(UndergroundView.Forced.Underground); Surface(UndergroundView.Forced.None); }
+        _renderer.ForceView = UndergroundView.Forced.None;
         GraphicsDevice.SetRenderTarget(world);
-        if (_fade <= 0f) return;
-        float k = _fade * _fade * (3f - 2f * _fade);
+        float k = _surface * _surface * (3f - 2f * _surface);
         _sb.Begin(blendState: BlendState.NonPremultiplied, samplerState: SamplerState.PointClamp);
-        _sb.Draw(_fadeFrom, Vector2.Zero, new Color(1f, 1f, 1f, k));
+        _sb.Draw(_surfacePic, Vector2.Zero, new Color(1f, 1f, 1f, k));
         _sb.End();
-        _fade = MathF.Max(0f, _fade - dt / FadeTime);
     }
 
     /// <summary>

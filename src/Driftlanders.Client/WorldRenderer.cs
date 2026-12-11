@@ -72,6 +72,10 @@ public sealed partial class WorldRenderer
     public bool TargetBlock;
     /// <summary>Is the local player underground this frame? (See UndergroundView.)</summary>
     public bool Underground => _under.IsUnderground;
+    /// <summary>Draw as if above ground, or as if underground, whatever is the case (for the fade between the two).</summary>
+    public UndergroundView.Forced ForceView { get => _under.Force; set => _under.Force = value; }
+    /// <summary>Will the local player (Viewer) count as underground when the world is next drawn?</summary>
+    public bool WillBeUnderground() => Viewer is { } v && _under.Check(v);
     /// <summary>A tree to outline (the one an axe would chop), by its hex, and in what colour.</summary>
     public (int Q, int R, Color Color)? TreeTarget;
     static readonly Color BlockYellow = new(255, 226, 60);

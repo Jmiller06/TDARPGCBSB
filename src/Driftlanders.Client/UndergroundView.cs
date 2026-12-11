@@ -95,6 +95,22 @@ public sealed class UndergroundView
     /// </summary>
     public bool IsUnderground { get; private set; }
 
+    public enum Forced { None, Surface, Underground }
+    /// <summary>Draw the view as if above ground, or as if underground, whatever is the case: the two are mixed while one fades into the other.</summary>
+    public Forced Force;
+
+    /// <summary>Is someone here underground: under a roof of ground, or walled in two levels high on at least five sides?</summary>
+    public bool Check((float X, float Y, float Z) v)
+    {
+        var (pq, pr) = Hex.FromPixel(v.X, v.Y);
+        int floor = _world.FloorBelowAtPixel(v.X, v.Y, v.Z + 0.01f);
+        int zi = floor == IslandWorld.NoGround ? (int)MathF.Floor(v.Z) : floor;
+        int walls = 0;
+        foreach (var (dq, dr) in Hex.Neighbors)
+            if (_world.GroundAt(pq + dq, pr + dr, zi) && _world.GroundAt(pq + dq, pr + dr, zi + 1)) walls++;
+        return Roofed(pq, pr, zi) || walls >= 5;
+    }
+
     /// <summary>Works out this frame's see-through cells: for every player, and more for the local one (viewer) underground.</summary>
     public void Build(IReadOnlyList<PlayerVisual> players, (float X, float Y, float Z)? viewer)
     {
@@ -120,7 +136,8 @@ public sealed class UndergroundView
         int walls = 0;
         foreach (var (dq, dr) in Hex.Neighbors)
             if (_world.GroundAt(pq + dq, pr + dr, zi) && _world.GroundAt(pq + dq, pr + dr, zi + 1)) walls++;
-        IsUnderground = Roofed(pq, pr, zi) || walls >= 5;
+        IsUnderground = Force == Forced.Underground || Force != Forced.Surface && (Roofed(pq, pr, zi) || walls >= 5);
+        if (Force == Forced.Surface) { FindTouched(v.X, v.Y, v.Z); return; }   // the plain surface, nothing left out
         if (IsUnderground)
         {
             // The space they're in, worked out again only when they change cell or the world changes.

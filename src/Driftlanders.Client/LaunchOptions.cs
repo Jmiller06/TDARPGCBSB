@@ -87,6 +87,8 @@ public sealed class LaunchOptions
     public float TakeAt;
     /// <summary>Test aid: start at the bottom of a dug shaft, "tunnel" (with a tunnel leading east) or "shaft" (closed in).</summary>
     public string? DemoCave;
+    /// <summary>Test aid: hold the surface at this opacity (0 to 1) as if part way through the fade between surface and underground view.</summary>
+    public float? HoldFade;
     /// <summary>Test aid, with DemoCave: this many cells of gravel are held over your head, and let go after 3 seconds.</summary>
     public int DemoGravel;
     /// <summary>Test aid: open this item's description panel (an ItemId name); craft the first recipe this many times.</summary>
@@ -170,6 +172,7 @@ public sealed class LaunchOptions
                 case "no-upnp": o.NoUpnp = true; break;
                 case "demo-coast": if (!int.TryParse(val, out o.DemoCoast)) o.DemoCoast = 1; break;
                 case "take-at": float.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.TakeAt); break;
+                case "hold-fade": o.HoldFade = float.TryParse(val, System.Globalization.CultureInfo.InvariantCulture, out var hf) ? hf : 0.5f; break;
                 case "demo-cave": o.DemoCave = string.IsNullOrEmpty(val) ? "tunnel" : val; break;
                 case "demo-gravel": int.TryParse(val, out o.DemoGravel); break;
                 case "no-update": o.NoUpdate = true; break;
