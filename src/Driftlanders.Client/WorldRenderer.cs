@@ -116,7 +116,7 @@ public sealed partial class WorldRenderer
     /// </summary>
     public float ShadeRef = 0f;
     /// <summary>How bright ground level with your feet is drawn.</summary>
-    const float FootShade = 0.88f;
+    const float FootShade = 0.92f;
 
     /// <summary>Is this cell of ground drawn see-through this frame?</summary>
     public bool IsRaisedWall(int q, int r, int level) => _under.RaisedWall((q, r, level)) || _under.Blocker((q, r, level));

@@ -240,8 +240,10 @@ public sealed partial class WorldRenderer
         // Measured from your feet (Miller, 2026-12-10, to tell heights apart): ground level with them is a
         // little under full brightness, what stands higher is lighter, what lies lower is darker and bluer.
         float d = surface - ShadeRef;
-        float k = d >= 0 ? MathF.Min(1f, FootShade + 0.06f * d) : MathF.Max(0.3f, FootShade + 0.11f * d);
-        float cool = Math.Clamp(-d * 0.05f, 0f, 0.2f);
+        // Softened in 0.2.2 (Miller: "feels like the world is going dark when I climb up"): was -0.11 a level
+        // down to 0.3 with up to 20% blue; now -0.05 a level down to 0.6, with up to 10% blue.
+        float k = d >= 0 ? MathF.Min(1f, FootShade + 0.04f * d) : MathF.Max(0.6f, FootShade + 0.05f * d);
+        float cool = Math.Clamp(-d * 0.025f, 0f, 0.1f);
         return new Color(k * (1f - cool), k * (1f - cool * 0.5f), k);
     }
 
