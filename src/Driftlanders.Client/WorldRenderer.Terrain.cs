@@ -135,7 +135,7 @@ public sealed partial class WorldRenderer
 
                 var kind = _world.CellKind(q, r, level);
                 var tint = Tint(level + 1);
-                float fade = !ghost ? 1f : level == hotLevel ? HotAlpha : touched ? TouchAlpha : _under.IsUnderground ? 0f : shell ? ShellAlpha : GhostAlpha;   // underground the cut is clean: nothing left of it
+                float fade = !ghost ? 1f : level == hotLevel ? HotAlpha : touched ? TouchAlpha : 0f;   // what is left out is left out clean, underground and round an open hole alike (Miller, 2026-12-10)
                 tint *= fade;
                 // A tool just hit it: it jolts down a pixel.
                 float jolt = GroundHitUntil != null && GroundHitUntil.TryGetValue((q, r, level), out var until) && Now < until ? 1f : 0f;

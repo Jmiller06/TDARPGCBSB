@@ -265,7 +265,7 @@ public sealed partial class DriftGame
         if (_wallNote.Length == 0 && session.World is { } hw && session.MyState is { } hs)
         {
             if (GravelFall.BuriedCell(hw, hs) != null) _wallNote = "Buried! Dig yourself out with a shovel.";
-            else if (_ghostUnderMouse && _placeTarget != null) _wallNote = _renderer?.Underground == true ? "Hold Shift to pick the hidden block in front." : "Hold Shift to pick the see-through block in front.";
+            else if (_ghostUnderMouse && _placeTarget != null) _wallNote = "Hold Shift to pick the hidden block in front.";
         }
         if (_wallNote.Length > 0 && _ui is not { Open: true })
         {

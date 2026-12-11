@@ -156,7 +156,7 @@ public sealed partial class WorldRenderer
         float alpha = 1f;
         // Standing on ground that's been cut away to show what's under it: fade with it.
         int under = _tiles.NaturalHeight(t.Q, t.R) - 1;
-        if (_under.Ghost.Contains((t.Q, t.R, under))) alpha = _under.IsUnderground ? 0f : _under.Shell.Contains((t.Q, t.R, under)) ? ShellAlpha : GhostAlpha;
+        if (_under.Ghost.Contains((t.Q, t.R, under))) alpha = 0f;
         else foreach (var (ps, pd, _, _) in _playerScreens)
         {
             if (pd >= depth) continue; // they're in front
