@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using Driftlanders.Core.Items;
@@ -156,7 +157,28 @@ public sealed class InventoryUi
     public void Inspect(ItemId item)
     {
         Inspected = item;
+        if (item != ItemId.None && item != _detailShown) _recipeScroll = 0;
         if (item != ItemId.None) _detailShown = item;
+    }
+
+    // The recipe list scrolls a row at a time when an item has more recipes than fit (Miller, 0.2.3).
+    /// <summary>How many recipes are scrolled off the top. Settable as a test aid.</summary>
+    public int RecipeScroll { get => _recipeScroll; set => _recipeScroll = Math.Clamp(value, 0, RecipeMaxScroll); }
+    int _recipeScroll, _recipeGrab;
+    bool _recipeDrag;
+    const int RecipeFit = (PanelY + PanelH - 14 - RecipeTop) / RecipeRowH, RecipeBarH = RecipeFit * RecipeRowH - 2;
+    int RecipeCount => _detailShown == ItemId.None ? 0 : RecipeCatalog.ForItem(_detailShown).Count();
+    int RecipeMaxScroll => Math.Max(0, RecipeCount - RecipeFit);
+    Rectangle RecipeTrack => new(DetailRect.Right - 4 - BarW - 1, RecipeTop, BarW, RecipeBarH);
+    Rectangle RecipeThumb
+    {
+        get
+        {
+            var t = RecipeTrack;
+            int h = Math.Max(12, t.Height * RecipeFit / Math.Max(RecipeFit, RecipeCount));
+            int max = RecipeMaxScroll;
+            return new Rectangle(t.X, t.Y + (max == 0 ? 0 : (int)MathF.Round((t.Height - h) * (Math.Min(_recipeScroll, max) / (float)max))), t.Width, h);
+        }
     }
 
     Rectangle DetailRect
@@ -174,10 +196,11 @@ public sealed class InventoryUi
         if (_detailShown == ItemId.None) yield break;
         var d = DetailRect;
         int y = RecipeTop;
-        foreach (var recipe in RecipeCatalog.ForItem(_detailShown))
+        int max = RecipeMaxScroll, bar = max > 0 ? BarW + 3 : 0;
+        foreach (var recipe in RecipeCatalog.ForItem(_detailShown).Skip(Math.Min(_recipeScroll, max)))
         {
             if (y + RecipeRowH > d.Bottom - 14) yield break;
-            var row = new Rectangle(d.X + 4, y, d.Width - 8, RecipeRowH - 2);
+            var row = new Rectangle(d.X + 4, y, d.Width - 8 - bar, RecipeRowH - 2);
             yield return (recipe, row, new Rectangle(row.Right - 40, row.Bottom - 15, 37, 13));   // beside the name, clear of a three-part recipe
             y += RecipeRowH;
         }
@@ -279,7 +302,8 @@ public sealed class InventoryUi
         if (wheel != 0)
         {
             int dir = wheel > 0 ? -1 : 1;
-            if (Open && PanelRect.Contains(m)) _scroll = Math.Clamp(_scroll + dir, 0, Math.Max(0, _visible.Count - ListRows));
+            if (Open && _slide > 0f && Inspected != ItemId.None && DetailRect.Contains(m) && m.X < PanelX) RecipeScroll += dir;
+            else if (Open && PanelRect.Contains(m)) _scroll = Math.Clamp(_scroll + dir, 0, Math.Max(0, _visible.Count - ListRows));
             else SelectSlot((Toolbar.Selected + dir + Toolbar.Slots) % Toolbar.Slots);
         }
 
@@ -293,7 +317,20 @@ public sealed class InventoryUi
         _craftMode = ForceCraftMode != 0 ? ForceCraftMode : shift && ctrl ? 2 : shift ? 1 : 0;
 
         // CRAFT: once per click, then (with no modifier) repeating while the button is held.
-        if (Open && Inspected != ItemId.None && down && m.X < PanelX)
+        if (!down || !Open || Inspected == ItemId.None) _recipeDrag = false;
+        if (Open && Inspected != ItemId.None && down && !wasDown && RecipeMaxScroll > 0 && m.X < PanelX
+            && new Rectangle(RecipeTrack.X - 2, RecipeTop, BarW + 4, RecipeBarH).Contains(m))
+        {
+            var thumb = RecipeThumb;
+            _recipeDrag = true;
+            _recipeGrab = thumb.Contains(new Point(thumb.X, m.Y)) ? m.Y - thumb.Y : thumb.Height / 2;
+        }
+        if (_recipeDrag && RecipeMaxScroll > 0)
+        {
+            int room = RecipeBarH - RecipeThumb.Height;
+            RecipeScroll = room <= 0 ? 0 : (int)MathF.Round((m.Y - _recipeGrab - RecipeTop) / (float)room * RecipeMaxScroll);
+        }
+        if (Open && Inspected != ItemId.None && down && m.X < PanelX && !_recipeDrag)
         {
             foreach (var (recipe, _, button) in RecipeRows())
             {
@@ -500,6 +537,13 @@ public sealed class InventoryUi
                     _font.Draw(sb, count, new Vector2(tag.X + 2, tag.Y + 2), new Color(255, 225, 120));
                 }
             }
+        }
+        if (RecipeMaxScroll > 0)
+        {
+            sb.Draw(_art.Pixel, RecipeTrack, new Color(20, 26, 40) * 0.8f);
+            sb.Draw(_art.Pixel, RecipeThumb, _recipeDrag || RecipeThumb.Contains(_mouse) ? new Color(150, 175, 225) : new Color(104, 126, 176));
+            string count = $"{RecipeCount} recipes";
+            _font.Draw(sb, count, new Vector2(d.Right - _font.Measure(count) - 8, RecipeTop - 12), Color.White * 0.45f);
         }
         if (!any)
             _font.Draw(sb, "Nothing yet.", new Vector2(d.X + 8, RecipeTop + 4), Color.White * 0.45f);

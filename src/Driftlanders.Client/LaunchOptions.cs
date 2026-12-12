@@ -124,6 +124,8 @@ public sealed class LaunchOptions
     /// <summary>Test aid: extra items every player starts with.</summary>
     public readonly System.Collections.Generic.List<(Driftlanders.Core.Items.ItemId Item, int Count)> Give = new();
     public string? Inspect;
+    /// <summary>Test aid: how many recipes the --inspect panel is scrolled down.</summary>
+    public int RecipeScroll;
     /// <summary>Test aid, with --logs: hold this item (an ItemId name) instead of logs once you have it.</summary>
     public string? Select;
     public int CraftTimes;
@@ -182,6 +184,7 @@ public sealed class LaunchOptions
                     }
                     break;
                 case "inspect": o.Inspect = val; break;
+                case "recipe-scroll": o.RecipeScroll = int.TryParse(val, out int rs) ? rs : 0; break;
                 case "craft": int.TryParse(val, out o.CraftTimes); break;
                 case "craft-mod": o.CraftMod = val; break;
                 case "drops": int.TryParse(val, out o.StartDrops); break;

@@ -120,7 +120,7 @@ public sealed partial class DriftGame : Game
         _ui = new InventoryUi(_art, _font) { Open = _options.OpenInventory };
         _ui.CraftRequested = (recipe, times) => _session?.Craft(recipe, times);
         _ui.ForceCraftMode = _options.CraftMod == "shift" ? 1 : _options.CraftMod == "all" ? 2 : 0;
-        if (_options.Inspect is { } inspect && Enum.TryParse<ItemId>(inspect, true, out var inspected)) _ui.Inspect(inspected);
+        if (_options.Inspect is { } inspect && Enum.TryParse<ItemId>(inspect, true, out var inspected)) { _ui.Inspect(inspected); _ui.RecipeScroll = _options.RecipeScroll; }
         _renderer = null;
         _cameraPlaced = false;
         Window.Title = session.IsOffline ? "Driftlanders - single player"
