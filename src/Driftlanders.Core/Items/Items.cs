@@ -33,6 +33,7 @@ public enum ItemId : byte
     Fiber = 24,
     OakFence = 25,
     OakPost = 26,
+    LushGrassBlock = 27,
 }
 
 /// <summary>Inventory filter groups.</summary>
@@ -93,6 +94,7 @@ public static class ItemCatalog
         new(ItemId.Stick, "Stick", Material, "A straight bit of branch. Handy for handles and torches."),
         new(ItemId.Torch, "Torch", Material, "Burns with Incendium. Place it to light the dark.", BlockKind.Torch, P),
         new(ItemId.GrassBlock, "Grass Block", Material, "A sod of earth with grass on top. Put it back on the ground.", Supertypes: P, Fills: TileKind.Grass),
+        new(ItemId.LushGrassBlock, "Lush Grass", Material, "A sod of rich, dark grass. Put it back on the ground and tall grass grows on it again and again.", Supertypes: P, Fills: TileKind.GrassDark),
         new(ItemId.DirtBlock, "Dirt Block", Material, "A block of earth. Put it back on the ground.", Supertypes: P, Fills: TileKind.Dirt),
         new(ItemId.Gravel, "Gravel", Material, "Loose stones. Put it back on the ground.", Supertypes: P, Fills: TileKind.Gravel),
         new(ItemId.StoneBlock, "Stone Block", Material, "A block of solid stone. Put it back on the ground.", Supertypes: P, Fills: TileKind.Stone),
@@ -120,7 +122,8 @@ public static class ItemCatalog
     /// <summary>The block you get when a cell of ground is dug out. Ore gives stone (the chunks come on top).</summary>
     public static ItemId ItemFor(TileKind ground) => ground switch
     {
-        TileKind.Grass or TileKind.GrassDark or TileKind.Flowers => ItemId.GrassBlock,
+        TileKind.Grass or TileKind.Flowers => ItemId.GrassBlock,
+        TileKind.GrassDark => ItemId.LushGrassBlock,
         TileKind.Dirt => ItemId.DirtBlock,
         TileKind.Gravel => ItemId.Gravel,
         TileKind.Stone or TileKind.IncendiumOre or TileKind.FeroOre => ItemId.StoneBlock,

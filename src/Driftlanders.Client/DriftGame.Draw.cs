@@ -105,6 +105,7 @@ public sealed partial class DriftGame
         _renderer.ShadeRef += (shadeTarget - _renderer.ShadeRef) * (1f - MathF.Exp(-5f * (float)dt));
         if (_ui?.Toolbar.SelectedItem is { } held && held != ItemId.None && ItemCatalog.Get(held).Places is var gk && gk != BlockKind.None)
             _renderer.GhostKind = gk.IsTorch() && _placeTarget is { } onFace && ItemUse.TorchSpot(world, onFace) is { } spot ? spot.Kind : gk;
+        _renderer.GhostFill = _ui?.Toolbar.SelectedItem is { } fillItem && fillItem != ItemId.None ? ItemCatalog.Get(fillItem).Fills : TileKind.Sky;
         _renderer.GhostWall = null;
         _renderer.GhostDoor = null;
         _renderer.DoorTarget = _doorTarget is { } aimDoor ? (aimDoor, new Color(255, 230, 120)) : null;
@@ -288,7 +289,7 @@ public sealed partial class DriftGame
     {
         if (_ui == null || session.MyState is not { Mode: PlayerMode.Walking } s) return null;
         var item = _ui.Toolbar.SelectedItem;
-        bool placing = item != ItemId.None && ItemCatalog.Get(item).Places != BlockKind.None;
+        bool placing = item != ItemId.None && (ItemCatalog.Get(item).Places != BlockKind.None || ItemCatalog.Get(item).Fills != TileKind.Sky);
         if (item is ItemId.OakWall or ItemId.OakDoor or ItemId.OakFence && session.MyInventory.Has(item)) return null;   // walls and doors show their own marker and ghost
         // Buried: a digging tool goes for the ground around your feet, wherever you point.
         if (ItemCatalog.ToolOf(item) is ToolKind.Shovel or ToolKind.Pickaxe && GravelFall.BuriedCell(world, s) is { } feet)

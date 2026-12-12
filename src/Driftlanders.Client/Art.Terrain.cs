@@ -54,6 +54,7 @@ public sealed partial class Art
         Icons[ItemId.FeroPickaxe] = TryLoad("icon_fero_pickaxe.png") ?? FromRows(gd, PickaxeRows, fero);
 
         Icons[ItemId.GrassBlock] = TryLoad("icon_grass_block.png") ?? MakeBlockIcon(gd, TileKind.Grass);
+        Icons[ItemId.LushGrassBlock] = TryLoad("icon_lush_grass_block.png") ?? MakeBlockIcon(gd, TileKind.GrassDark);
         Icons[ItemId.DirtBlock] = TryLoad("icon_dirt_block.png") ?? MakeBlockIcon(gd, TileKind.Dirt);
         Icons[ItemId.Gravel] = TryLoad("icon_gravel.png") ?? MakeBlockIcon(gd, TileKind.Gravel);
         Icons[ItemId.StoneBlock] = TryLoad("icon_stone_block.png") ?? MakeBlockIcon(gd, TileKind.Stone);

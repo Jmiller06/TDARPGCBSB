@@ -56,7 +56,10 @@ public class BlockCatalogTests
         Assert.Equal(new[] { 24, 25, 26 }, new[] { (int)ItemId.Fiber, (int)ItemId.OakFence, (int)ItemId.OakPost });
         Assert.Equal(new[] { 19, 20 }, new[] { (int)BlockKind.TallGrass, (int)BlockKind.OakPost });
         Assert.Equal(1, (int)WallKind.OakFence);
-        Assert.Equal(Enumerable.Range(0, 27).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
+        // 0.2.3 Lush Grass block and grass sprouts.
+        Assert.Equal(27, (int)ItemId.LushGrassBlock);
+        Assert.Equal(16, (int)EditKind.SproutGrass);
+        Assert.Equal(Enumerable.Range(0, 28).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
     }
 
     [Fact]

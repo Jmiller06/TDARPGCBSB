@@ -36,6 +36,8 @@ public enum EditKind : byte
     RemoveDoor = 14,
     /// <summary>That door (Data &amp; 3 = direction) swung: Data &gt;&gt; 3 is 1 for shut, 0 or 2 for open to one side or the other.</summary>
     SetDoor = 15,
+    /// <summary>Tall grass will sprout in cell (Q, R, Level), on Lush Grass, once it is day Day (0.2.3). Host bookkeeping, kept in saves.</summary>
+    SproutGrass = 16,
 }
 
 /// <summary>One change to the world, as the host sends it.</summary>
@@ -162,6 +164,12 @@ public sealed partial class WorldEdits
     /// </summary>
     public Func<int, int, (int Level, BlockKind Kind)?>? Natural;
 
+    /// <summary>Cells where tall grass will sprout, and the day it is due.</summary>
+    readonly Dictionary<(int, int, int), double> _sprouts = new();
+    public IReadOnlyDictionary<(int, int, int), double> Sprouts => _sprouts;
+    /// <summary>Host: forgets a sprout that can't grow (the cell is taken, or no longer on Lush Grass).</summary>
+    public void DropSprout(int q, int r, int level) => _sprouts.Remove((q, r, level));
+
     /// <summary>Hexes whose natural rock or node has been taken, with the level it lay at.</summary>
     readonly Dictionary<(int, int), int> _taken = new();
     /// <summary>Columns holding both a natural thing and placed blocks: the two together, by level.</summary>
@@ -256,7 +264,12 @@ public sealed partial class WorldEdits
                 break;
             case EditKind.PlaceBlock:
             {
+                _sprouts.Remove((op.Q, op.R, op.Level));
+                // Tall grass put down by regrowth is trampled too (a new tuft just takes its place).
+                if (_blocks.TryGetValue(key, out var had) && (BlockKind)op.Data != BlockKind.TallGrass)
+                    had.RemoveAll(e => e.Key == op.Level && e.Value == BlockKind.TallGrass);
                 // Tall grass is trampled flat by whatever is put in its cell, and never grows back.
+                // (On Lush Grass it sprouts again once the cell is clear: see ItemUse.SproutGrass.)
                 if (NaturalAt(op.Q, op.R) is { Kind: BlockKind.TallGrass } grass && grass.Level == op.Level)
                 {
                     _taken[key] = grass.Level;
@@ -310,6 +323,9 @@ public sealed partial class WorldEdits
                 WallCount--;
                 break;
             }
+            case EditKind.SproutGrass:
+                _sprouts[(op.Q, op.R, op.Level)] = op.Day;
+                break;
             case EditKind.PlaceDoor:
             case EditKind.RemoveDoor:
             case EditKind.SetDoor:
@@ -357,6 +373,7 @@ public sealed partial class WorldEdits
         foreach (var ((x, y), col) in _blocks)
             foreach (var (level, b) in col) ops.Add(new EditOp(EditKind.PlaceBlock, x, y, Data: (byte)b, Level: level));
         DoorOps(ops);
+        foreach (var ((x, y, level), day) in _sprouts) ops.Add(new EditOp(EditKind.SproutGrass, x, y, day, Level: level));
         return ops;
     }
 }

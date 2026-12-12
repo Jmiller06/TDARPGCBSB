@@ -310,7 +310,13 @@ public sealed partial class WorldRenderer
                 if (Target is { Pick.IsWall: false } tg)
                 {
                     var (gq, gr, gl) = GhostKind.IsPlatform() && ItemUse.PlatformCell(_world, tg.Pick) is { } floor ? floor : GhostKind.TorchFace() >= 0 ? (tg.Pick.Q, tg.Pick.R, tg.Pick.Level) : ItemUse.BlockCell(_world, tg.Pick);
-                    if (tg.Ghost && gq == tx && gr == ty) DrawLog(sb, Iso.HexCenter(tx, ty), gl, tg.Color * 0.55f, GhostKind);
+                    if (GhostFill != TileKind.Sky)
+                    {
+                        // A ground block in hand: a see-through cell of that ground where it would go (Miller, 0.2.3).
+                        var (fq, fr, fl) = tg.Pick.PlaceCell;
+                        if (tg.Ghost && fq == tx && fr == ty) DrawGhostCell(sb, Iso.HexCenter(tx, ty), fl, GhostFill, Color.White * 0.6f);   // in its own colours, so you see which ground it is
+                    }
+                    else if (tg.Ghost && gq == tx && gr == ty) DrawLog(sb, Iso.HexCenter(tx, ty), gl, tg.Color * 0.55f, GhostKind);
                 }
             }
             while (next < _actors.Count && _actors[next].Slot <= d) DrawActor(sb, _actors[next++], darkness);

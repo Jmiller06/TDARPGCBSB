@@ -391,6 +391,8 @@ public sealed class HostSim
             _buriedFor[id] = air;
         }
 
+        ItemUse.SproutGrass(World, Clock.TotalDays, _states.Values, _pendingEdits);
+
         if (_pendingEdits.Count > 0)
         {
             EditsApplied?.Invoke(_pendingEdits);

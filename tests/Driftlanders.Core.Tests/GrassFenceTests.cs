@@ -142,4 +142,81 @@ public class GrassFenceTests
         world.Edits.Apply(new EditOp(EditKind.PlaceBlock, bq, r, Data: (byte)BlockKind.OakLog, Level: level));
         Assert.True(world.BodyBlockedAtPixel(cx + near, cy, level, SimConfig.BodyRadius, 1.6f, 0.4f));
     }
+
+    /// <summary>A clear cell on Lush Grass near the spawn point.</summary>
+    static (int Q, int R, int Level) LushNear(IslandWorld world, int q, int r)
+    {
+        for (int d = 1; d < 30; d++)
+            for (int a = q - d; a <= q + d; a++)
+                for (int b = r - d; b <= r + d; b++)
+                {
+                    if (Hex.Distance(a, b, q, r) != d) continue;
+                    int top = world.NaturalHeight(a, b);
+                    if (top == IslandWorld.NoGround || world.CellKind(a, b, top - 1) != TileKind.GrassDark || world.TreeAt(a, b) != null) continue;
+                    return (a, b, top);
+                }
+        throw new System.Exception("no lush grass");
+    }
+
+    [Fact]
+    public void DiggingDarkGrassGivesLushGrass()
+    {
+        Assert.Equal(ItemId.LushGrassBlock, ItemCatalog.ItemFor(TileKind.GrassDark));
+        Assert.Equal(TileKind.GrassDark, ItemCatalog.Get(ItemId.LushGrassBlock).Fills);
+        Assert.Equal("Lush Grass", ItemCatalog.Get(ItemId.LushGrassBlock).Name);
+        Assert.Equal(ItemId.GrassBlock, ItemCatalog.ItemFor(TileKind.Grass));
+    }
+
+    [Fact]
+    public void TallGrassGrowsBackOnLushGrass()
+    {
+        var world = new IslandWorld(7);
+        var (sq, sr) = world.SpawnTile;
+        var (q, r, level) = LushNear(world, sq, sr);
+        var edits = new List<EditOp>();
+        // Whatever stood there is cut (or nothing was): once clear, it sprouts.
+        if (world.Edits.BlockAt(q, r, level) != BlockKind.None) world.Edits.Apply(new EditOp(EditKind.RemoveBlock, q, r, Level: level));
+        edits.Add(new EditOp(EditKind.RemoveBlock, q, r, Level: level));
+        ItemUse.SproutGrass(world, 1.0, new PlayerState[0], edits);
+        Assert.Equal(1.0 + SimConfig.LushRegrowDays, world.Edits.Sprouts[(q, r, level)]);
+        Assert.Contains(edits, e => e.Kind == EditKind.SproutGrass);
+
+        // Not yet...
+        edits.Clear();
+        ItemUse.SproutGrass(world, 1.2, new PlayerState[0], edits);
+        Assert.Equal(BlockKind.None, world.Edits.BlockAt(q, r, level));
+        // ...then it is back, and can be cut again.
+        ItemUse.SproutGrass(world, 1.0 + SimConfig.LushRegrowDays, new PlayerState[0], edits);
+        Assert.Equal(BlockKind.TallGrass, world.Edits.BlockAt(q, r, level));
+        Assert.Empty(world.Edits.Sprouts);
+        world.Edits.Apply(new EditOp(EditKind.RemoveBlock, q, r, Level: level));
+        Assert.Equal(BlockKind.None, world.Edits.BlockAt(q, r, level));
+
+        // A sprout is saved with the world.
+        var sprout = new EditOp(EditKind.SproutGrass, q, r, 3.0, Level: level);
+        world.Edits.Apply(sprout);
+        var copy = new IslandWorld(7);
+        foreach (var op in EditOp.DecodeList(EditOp.EncodeList(world.Edits.ToOps()))!) copy.Edits.Apply(op);
+        Assert.Equal(3.0, copy.Edits.Sprouts[(q, r, level)]);
+    }
+
+    [Fact]
+    public void ItDoesNotGrowOnOrdinaryGrassOrUnderABlock()
+    {
+        var world = new IslandWorld(7);
+        var (sq, sr) = world.SpawnTile;
+        var (q, r, level) = LushNear(world, sq, sr);
+        if (world.Edits.BlockAt(q, r, level) != BlockKind.None) world.Edits.Apply(new EditOp(EditKind.RemoveBlock, q, r, Level: level));
+        world.Edits.Apply(new EditOp(EditKind.SproutGrass, q, r, 1.0, Level: level));
+        world.Edits.Apply(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)BlockKind.OakLog, Level: level));
+        var edits = new List<EditOp>();
+        ItemUse.SproutGrass(world, 5.0, new PlayerState[0], edits);
+        Assert.Equal(BlockKind.OakLog, world.Edits.BlockAt(q, r, level));
+        // Ordinary grass at the spawn point never gets a sprout.
+        int top = world.NaturalHeight(sq, sr);
+        Assert.NotEqual(TileKind.GrassDark, world.CellKind(sq, sr, top - 1));
+        edits.Add(new EditOp(EditKind.RemoveBlock, sq, sr, Level: top));
+        ItemUse.SproutGrass(world, 5.0, new PlayerState[0], edits);
+        Assert.False(world.Edits.Sprouts.ContainsKey((sq, sr, top)));
+    }
 }

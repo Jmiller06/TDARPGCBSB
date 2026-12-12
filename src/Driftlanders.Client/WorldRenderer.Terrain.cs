@@ -275,6 +275,23 @@ public sealed partial class WorldRenderer
 
     (Vector2 Foot, float Lean) TorchPose(Vector2 c, int level, BlockKind kind, (int Q, int R)? cell = null) => TorchLayout.Pose(_world, c, level, kind, cell);
 
+    /// <summary>What ground block is in hand, for its ghost (Sky for none).</summary>
+    public TileKind GhostFill;
+
+    /// <summary>A see-through cell of ground filling <paramref name="level"/> to level + 1 in the hex centred at c: its three front sides and its top.</summary>
+    void DrawGhostCell(SpriteBatch sb, Vector2 c, int level, TileKind kind, Color color)
+    {
+        const int W = Iso.HexW, WallH = Iso.HexW / 4 + Art.LevelPx;
+        var wallAt = new Vector2(c.X - W / 2, c.Y - (level + 1) * Art.LevelPx);
+        var walls = _art.CellWalls[(int)kind];
+        for (int f = 0; f < 3; f++)
+        {
+            var part = Art.FaceRect(f, W, WallH);
+            sb.Draw(walls, wallAt + new Vector2(part.X, 0), part, color);
+        }
+        sb.Draw(_art.Tops[(int)kind, 0], new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - (level + 1) * Art.LevelPx), color);
+    }
+
     /// <summary>One log block filling <paramref name="level"/> to level + 1 in the hex centred at c.</summary>
     void DrawLog(SpriteBatch sb, Vector2 c, int level, Color color, BlockKind kind = BlockKind.OakLog)
     {

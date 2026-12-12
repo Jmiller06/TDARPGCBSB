@@ -4,6 +4,7 @@ public enum TileKind : byte
 {
     Sky = 0,
     Grass,
+    /// <summary>Lush Grass (0.2.3; was just a darker look of grass): tall grass grows back on it.</summary>
     GrassDark,
     Flowers,
     Dirt,

@@ -57,6 +57,8 @@ public static class SimConfig
     public const int SoilHits = 3, RockHits = 5, OreHits = 6;
     /// <summary>Days from planting an acorn to a full tree.</summary>
     public const double AcornGrowDays = 1.0;
+    /// <summary>How long tall grass takes to grow back on Lush Grass once its cell is clear.</summary>
+    public const double LushRegrowDays = 0.5;
 
     /// <summary>Length of one full day and night cycle.</summary>
     public const float DayLengthSeconds = 24f * 60f;
