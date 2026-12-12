@@ -98,7 +98,14 @@ public sealed partial class WorldRenderer
                 float t = (i + 0.5f) / n, mx = hx + (fx - hx) * t, my = hy + (fy - hy) * t;
                 var (mq, mr) = Hex.FromPixel(mx, my);
                 int slot = Math.Clamp(Iso.HalfRowOf(mq, mr), dMin - 1, dMax + 1);
-                _actors.Add(new Actor(slot, Iso.Depth(mx, my) + bias, null, null, Wall: new WallPiece(leaf.Hinge, 0, i, color, Door: leaf)));
+                var piece = new WallPiece(leaf.Hinge, 0, i, color, Door: leaf);
+                // Under a platform, walls are drawn with that tile, before the platform. A leaf there goes the same way,
+                // in depth order with them, or an open door would be drawn over the walls and windows it swung behind (Miller, 0.2.3).
+                int over = int.MaxValue;
+                foreach (var b in _world.Edits.BlocksIn(mq, mr))
+                    if (b.Key > d.Level && b.Key < over && b.Value.IsPlatform()) over = b.Key;
+                if (over != int.MaxValue && !_under.DeckHidden((mq, mr, over))) { _underDeck.Add((mq, mr, over, Iso.Depth(mx, my) + bias, piece)); continue; }
+                _actors.Add(new Actor(slot, Iso.Depth(mx, my) + bias, null, null, Wall: piece));
             }
         }
     }

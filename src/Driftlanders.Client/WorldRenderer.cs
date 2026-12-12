@@ -63,6 +63,7 @@ public sealed partial class WorldRenderer
     public WallKind GhostWallKind;
     /// <summary>A cell to mark (where a wall starts, or would): outlined in this colour.</summary>
     public (int Q, int R, int Level, Color Color)? Marker;
+    bool MarkerOnWallTop => Marker is { } m && !_world.Edits.BlockAt(m.Q, m.R, m.Level).IsSolid() && !_world.IsSolid(m.Q, m.R, m.Level - 1) && IsWallTop(m.Q, m.R, m.Level - 1);
     /// <summary>Should PickFace offer wall sections? Only while holding something that acts on them.</summary>
     public bool PickWalls;
     /// <summary>Holding a platform: point at the ground round a block, not the block's side (see FacePicker).</summary>
@@ -316,7 +317,7 @@ public sealed partial class WorldRenderer
                 if (((d - tx) & 1) != 0) continue;
                 int ty = (d - tx) >> 1;
                 if (DrawTile(sb, tx, ty)) drawn++;
-                if (Marker is { } mk && mk.Q == tx && mk.R == ty)
+                if (Marker is { } mk && mk.Q == tx && mk.R == ty && !MarkerOnWallTop)
                 {
                     bool onBlock = _world.Edits.BlockAt(mk.Q, mk.R, mk.Level).IsSolid();
                     var mc = Iso.HexCenter(tx, ty) - new Vector2(0, (mk.Level + (onBlock ? 1 : 0)) * Art.LevelPx);
@@ -340,6 +341,8 @@ public sealed partial class WorldRenderer
         while (next < _actors.Count) DrawActor(sb, _actors[next++], darkness);
         // The selection goes over everything, so it's never lost behind what stands in front.
         if (Target is { Pick.IsWall: false } sel) { DrawDepthMarker(sb, sel.Pick); DrawOutline(sb, sel.Pick, sel.Color); }
+        // A wall or door being started on top of a wall: that wall's top edge is marked, like any other selection of it.
+        if (Marker is { } onWallTop && MarkerOnWallTop) DrawWallTopBorder(sb, onWallTop.Q, onWallTop.R, onWallTop.Level - 1, onWallTop.Color);
         sb.End();
         // ...except a player standing on or in front of the selected cell: they go back over its outline.
         if (Target is { Pick: { IsWall: false } cut })

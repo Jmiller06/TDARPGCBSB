@@ -206,6 +206,64 @@ public sealed class InventoryUi
         }
     }
 
+    /// <summary>The recipe a Shift click on a toolbar item uses: the first that makes it which you can craft now, else the first that makes it.</summary>
+    static Recipe? ToolbarRecipe(Inventory inv, ItemId item)
+    {
+        Recipe? first = null;
+        foreach (var r in RecipeCatalog.Making(item))
+        {
+            if (Crafting.CanCraft(inv, r)) return r;
+            first ??= r;
+        }
+        return first;
+    }
+
+    /// <summary>Holding Shift over a toolbar item: a small card over the slot with the recipe a click would craft.</summary>
+    void DrawToolbarRecipe(SpriteBatch sb, Inventory inv, Color bg, Color line)
+    {
+        if (_craftMode == 0 || _dragging) return;
+        for (int i = 0; i < Toolbar.Slots; i++)
+        {
+            var slot = SlotRect(i);
+            if (!slot.Contains(_mouse) || Toolbar[i] == ItemId.None) continue;
+            string name = ItemCatalog.Get(Toolbar[i]).Name;
+            if (ToolbarRecipe(inv, Toolbar[i]) is not { } recipe)
+            {
+                string none = name + ": no recipe";
+                var nb = new Rectangle(Math.Clamp(slot.Center.X - (_font.Measure(none) + 8) / 2, 2, WorldRenderer.ViewW - _font.Measure(none) - 10), slot.Y - 16, _font.Measure(none) + 8, 12);
+                sb.Draw(_art.Pixel, nb, bg); Outline(sb, nb, line);
+                _font.Draw(sb, none, new Vector2(nb.X + 4, nb.Y + 3), Color.White * 0.7f);
+                return;
+            }
+            bool can = Crafting.CanCraft(inv, recipe);
+            int times = !can ? 0 : _craftMode == 2 ? Crafting.MaxCrafts(inv, recipe) : 1;
+            string hint = can ? $"Click: make {times * recipe.Output.Count}" : "Missing materials";
+            int w = 8;
+            foreach (var input in recipe.Inputs) w += 20 + _font.Measure($"x{input.Count}") + 4;
+            w += 10 + 20 + _font.Measure($"x{recipe.Output.Count}") + 4;
+            w = Math.Max(w, Math.Max(_font.Measure(name), _font.Measure(hint)) + 8);
+            var box = new Rectangle(Math.Clamp(slot.Center.X - w / 2, 2, WorldRenderer.ViewW - w - 2), slot.Y - 46, w, 42);
+            sb.Draw(_art.Pixel, box, bg);
+            Outline(sb, box, can ? new Color(140, 200, 130) : line);
+            _font.Draw(sb, name, new Vector2(box.X + 4, box.Y + 3), Color.White);
+            int x = box.X + 4, y = box.Y + 12;
+            foreach (var input in recipe.Inputs)
+            {
+                bool enough = inv.Count(input.Id) >= input.Count;
+                sb.Draw(_art.Icons[input.Id], new Vector2(x, y), Color.White * (enough ? 1f : 0.45f));
+                string n = $"x{input.Count}";
+                _font.Draw(sb, n, new Vector2(x + 18, y + 5), enough ? Color.White : new Color(255, 130, 130));
+                x += 20 + _font.Measure(n) + 4;
+            }
+            _font.Draw(sb, ">", new Vector2(x, y + 5), Color.White * 0.6f);
+            x += 10;
+            sb.Draw(_art.Icons[recipe.Output.Id], new Vector2(x, y), Color.White);
+            _font.Draw(sb, $"x{recipe.Output.Count}", new Vector2(x + 18, y + 5), Color.White);
+            _font.Draw(sb, hint, new Vector2(box.X + 4, box.Y + 32), can ? new Color(190, 240, 180) : new Color(255, 150, 150));
+            return;
+        }
+    }
+
     public InventoryUi(Art art, PixelFont font)
     {
         _art = art;
@@ -365,6 +423,14 @@ public sealed class InventoryUi
             for (int i = 0; i < Toolbar.Slots; i++)
             {
                 if (!SlotRect(i).Contains(m)) continue;
+                // Shift click makes one of what the slot holds, Ctrl+Shift click as many as the materials allow (Miller, 0.2.3):
+                // a quick refill for a block that has run out. It doesn't select the slot or start a drag.
+                if (_craftMode != 0 && Toolbar[i] != ItemId.None)
+                {
+                    if (ToolbarRecipe(inv, Toolbar[i]) is { } quick && Crafting.CanCraft(inv, quick))
+                        CraftRequested?.Invoke(quick, _craftMode == 2 ? Crafting.MaxCrafts(inv, quick) : 1);
+                    continue;
+                }
                 SelectSlot(i);
                 if (Toolbar[i] != ItemId.None) { _dragItem = Toolbar[i]; _dragFromSlot = i; _dragStart = m; }
             }
@@ -442,6 +508,8 @@ public sealed class InventoryUi
             string name = ItemCatalog.Get(Toolbar.SelectedItem).Name;
             _font.Draw(sb, name, new Vector2((WorldRenderer.ViewW - _font.Measure(name)) / 2, SlotRect(0).Y - 12), Color.White);
         }
+
+        DrawToolbarRecipe(sb, inv, panelBg, line);
 
         // Pickup toasts, newest at the bottom.
         int ty = SlotRect(0).Y - 26;

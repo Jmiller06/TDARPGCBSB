@@ -30,7 +30,7 @@ public sealed class DemoScenes
         if (options.DemoFloor) demo.Floor();
         if (options.DemoStairs && options.DemoStairsMode is { } wm && wm.StartsWith("wall")) demo.WallStairs(wm == "wall-on");
         else if (options.DemoStairs) demo.Stairs(options.DemoStairsMode == "on");
-        if (options.DemoDoors != null) demo.Doors(options.DemoDoors == "open");
+        if (options.DemoDoors != null) { demo.FarHinges = options.DemoDoors.Contains("-far"); demo.DoorsRoofed = options.DemoDoors.Contains("-roof"); string dm = options.DemoDoors.Replace("-far", "").Replace("-roof", ""); demo.Doors(dm is "open" or "back", dm == "back"); }
         if (options.DemoPlatforms && options.DemoRoom) demo.Room();
         else if (options.DemoPlatforms) demo.Platforms(options.DemoUnderDeck, options.DemoRoof);
         if (options.StartDrops > 0) demo.Drops(options.StartDrops);
@@ -283,7 +283,11 @@ public sealed class DemoScenes
     /// Oak Doors in two-high walls, one along each of the three wall directions; with open, the
     /// second and third stand open, one to each side. Three more doors and planks in the bag.
     /// </summary>
-    void Doors(bool open)
+    /// <summary>Test aid (--demo-doors=back-far, open-far): hinge the demo doors at their far end.</summary>
+    bool FarHinges;
+    /// <summary>Test aid (--demo-doors=...-roof): a deck over the first run of walls, so they sort as walls under a platform do.</summary>
+    bool DoorsRoofed;
+    void Doors(bool open, bool back = false)
     {
         var (sq, sr) = World.SpawnTile;
         int lv = World.NaturalHeight(sq, sr);
@@ -303,14 +307,19 @@ public sealed class DemoScenes
                     }
                     continue;
                 }
-                var door = new Door(hq, hr, (byte)hd, lv, false, (sbyte)swing);
+                var door = new Door(hq, hr, (byte)hd, lv, FarHinges, (sbyte)swing);
                 _host.ApplyEdit(new EditOp(EditKind.PlaceDoor, hq, hr, Data: door.PlaceData, Level: lv));
                 if (swing != 0) _host.ApplyEdit(new EditOp(EditKind.SetDoor, hq, hr, Data: door.SwingData, Level: lv));
             }
         }
-        Run(sq - 3, sr - 2, 0, 5, 2, 0);                       // behind you, running south-east
-        Run(sq + 2, sr + 1, 1, 4, 1, open ? 1 : 0);            // to the right, running north-east
-        Run(sq - 3, sr + 3, 2, 4, 1, open ? -1 : 0);           // to the left, running north (seen end on)
+        if (DoorsRoofed)
+            for (int i = 0; i <= 5; i++)
+                for (int back2 = 0; back2 < 2; back2++)
+                    _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, sq - 3 + i, sr - 2 - back2, Data: (byte)BlockKind.OakPlatform, Level: lv + 2));
+        int way = back ? -1 : 1;                               // --demo-doors=back: every door open the other way, away from the camera
+        Run(sq - 3, sr - 2, 0, 5, 2, back ? -1 : FarHinges && open ? 1 : 0);           // behind you, running south-east
+        Run(sq + 2, sr + 1, 1, 4, 1, open ? way : 0);          // to the right, running north-east
+        Run(sq - 3, sr + 3, 2, 4, 1, open ? -way : 0);         // to the left, running north (seen end on)
         // A door, then an Oak Post, then a one-storey wall on from it, in front of you: how the three meet.
         {
             int q = sq - 1, r = sr + 2;
