@@ -186,33 +186,46 @@ public sealed partial class DriftGame
         }
     }
 
-    /// <summary>Oak Floor takes two picks: the tile at one corner, then the tile at the opposite corner. Right click calls it off.</summary>
+    /// <summary>
+    /// Oak Floor (Miller, 0.2.3): a click boards the one piece of a tile under the mouse; press, hold and drag
+    /// to another tile and the whole area between the two goes down on release. Right click calls a drag off.
+    /// </summary>
     void UpdateFloorPlacing(GameSession session, bool flooring, PlayInput input, Point mouseView)
     {
         _floorEnd = null;
-        if (!flooring || session.World == null || session.MyState is not { Mode: PlayerMode.Walking }) { _floorStart = null; return; }
+        _floorHover = null;
+        if (!flooring || session.World == null || _renderer == null || session.MyState is not { Mode: PlayerMode.Walking }) { _floorStart = null; return; }
+        bool mouseOn = !_ui!.MouseOverUi(mouseView) && (_options.Bot == null && IsActive || _options.FakeMouse != null);
         if (input.RightHeld) _floorStart = null;
-        (int Q, int R, int Level)? hover = _placeTarget is { } hp ? ItemUse.BlockCell(session.World, hp) : null;
-        if (_floorStart is not { } fs) { if (input.ClickPressed && hover != null) _floorStart = hover; return; }
-        // The far corner is a tile at the first corner's height, whatever the mouse is over there.
-        if (_renderer != null && !_ui!.MouseOverUi(mouseView) && (_options.Bot == null && IsActive || _options.FakeMouse != null) && (hover == null || hover.Value.Level != fs.Level))
+        if (_floorStart is not { } fs)
         {
-            var (aq, ar) = _renderer.HexAtLevel(mouseView.ToVector2(), fs.Level);
-            hover = (aq, ar, fs.Level);
+            // The piece under the mouse, on the surface it points at.
+            if (!mouseOn || _placeTarget is not { } hp) return;
+            int level = ItemUse.BlockCell(session.World, hp).Level;
+            _floorHover = (_renderer.FloorPieceAtLevel(mouseView.ToVector2(), level) is var at ? (at.Q, at.R, level, at.Piece) : default);
+            if (input.ClickPressed) _floorStart = _floorHover;
+            return;
         }
-        if (hover is not { } h) return;
-        _floorEnd = (h.Q, h.R);
-        if (!input.ClickPressed) return;
-        if (h.Q == fs.Q && h.R == fs.R) { _floorStart = null; _floorEnd = null; return; }   // the same tile again: never mind
-        if (ItemUse.FloorProblem(session.World, session.MyState.Value, session.MyInventory, fs.Q, fs.R, fs.Level, h.Q, h.R) != null) return;
-        session.PlaceFloor(fs.Q, fs.R, fs.Level, h.Q, h.R);
+        // Held: the far corner is the tile under the mouse at the first one's height.
+        var end = mouseOn ? _renderer.HexAtLevel(mouseView.ToVector2(), fs.Level) : (fs.Q, fs.R);
+        bool dragged = end.Q != fs.Q || end.R != fs.R;
+        if (input.ClickHeld) { if (dragged) _floorEnd = end; else _floorHover = fs; return; }
+        // Let go: the area if it was dragged out to another tile, else the one piece that was clicked.
         _floorStart = null;
-        _floorEnd = null;
+        var me = session.MyState.Value;
+        if (!dragged)
+        {
+            if (ItemUse.FloorPieceProblem(session.World, me, session.MyInventory, fs.Q, fs.R, fs.Level, fs.Piece) == null)
+                session.PlaceFloor(fs.Q, fs.R, fs.Level, fs.Q, fs.R, fs.Piece);
+        }
+        else if (ItemUse.FloorProblem(session.World, me, session.MyInventory, fs.Q, fs.R, fs.Level, end.Q, end.R) == null)
+            session.PlaceFloor(fs.Q, fs.R, fs.Level, end.Q, end.R);
     }
 
-    /// <summary>Laying a floor: the cell picked for the first corner, and the tile the mouse would put the far corner in.</summary>
-    (int Q, int R, int Level)? _floorStart;
+    /// <summary>Laying a floor: the piece the button went down on (while it is held), the tile dragged out to, and the piece under the mouse.</summary>
+    (int Q, int R, int Level, int Piece)? _floorStart;
     (int Q, int R)? _floorEnd;
+    (int Q, int R, int Level, int Piece)? _floorHover;
 
     /// <summary>The world direction from the player to the mouse; zero when the mouse is right on them.</summary>
     Vector2 AimFromMouse(GameSession session, Point mouseView)

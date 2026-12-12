@@ -93,6 +93,38 @@ public class FloorTests
     }
 
     [Fact]
+    public void OnePieceOfATileCanBeLaidAndOnlyTheFirstOnATileCosts()
+    {
+        var (world, s, inv, q, r, top) = Start();
+        var edits = new List<EditOp>();
+        Assert.Null(ItemUse.FloorPieceProblem(world, s, inv, q + 1, r, top, 2));
+        Assert.Equal(UseOutcome.Placed, ItemUse.PlaceFloorPiece(world, s, inv, q + 1, r, top, 2, edits).Outcome);
+        Assert.Equal(1 << 2, world.Edits.BoardsAt(q + 1, r, top));
+        Assert.Equal(29, inv.Count(ItemId.OakFloor));
+        Assert.Equal("Floor is already there.", ItemUse.FloorPieceProblem(world, s, inv, q + 1, r, top, 2));
+        // The rest of the same tile is free, a piece at a time or as part of an area.
+        for (int k = 0; k < 6; k++) ItemUse.PlaceFloorPiece(world, s, inv, q + 1, r, top, k, edits);
+        Assert.Equal(WorldEdits.WholeFloor, world.Edits.BoardsAt(q + 1, r, top));
+        Assert.Equal(29, inv.Count(ItemId.OakFloor));
+        Assert.Equal(3, ItemUse.FloorCost(world, q, r, q + 2, r - 1, top));   // four tiles, one of them boarded already
+        // With none in the bag a bare tile can't be started, but one already started can be carried on.
+        var none = new Inventory();
+        Assert.Equal("Needs 1 Oak Floor.", ItemUse.FloorPieceProblem(world, s, none, q, r - 1, top, 0));
+        ItemUse.PlaceFloorPiece(world, s, inv, q, r - 1, top, 0, edits);
+        Assert.Null(ItemUse.FloorPieceProblem(world, s, none, q, r - 1, top, 1));
+        Assert.NotNull(ItemUse.FloorPieceProblem(world, s, inv, q, r - 1, top + 3, 1));   // nothing to lie on up there
+        // Which piece a point is in: piece k is between neighbours k and k + 1.
+        for (int k = 0; k < 6; k++)
+        {
+            var (ax, ay) = Hex.Center(Hex.Neighbors[k].Dq, Hex.Neighbors[k].Dr);
+            var (bx, by) = Hex.Center(Hex.Neighbors[(k + 1) % 6].Dq, Hex.Neighbors[(k + 1) % 6].Dr);
+            Assert.Equal(k, ItemUse.FloorPiece((ax + bx) * 0.2f, (ay + by) * 0.2f, i => Hex.Center(Hex.Neighbors[i].Dq, Hex.Neighbors[i].Dr)));
+        }
+        var m = new PlaceFloorMsg(1, -2, 3, 1, -2, 4);
+        Assert.Equal(m, PlaceFloorMsg.Decode(m.Encode()[1..]));
+    }
+
+    [Fact]
     public void AHatchetTakesATileOfItBackAndItComesUpWhenTheGroundGoes()
     {
         var (world, s, inv, q, r, top) = Start();

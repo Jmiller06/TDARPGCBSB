@@ -303,11 +303,12 @@ public sealed class HostSim
     }
 
     /// <summary>One player lays Oak Floor over the area between two tiles.</summary>
-    public void PlaceFloor(int id, int aq, int ar, int level, int bq, int br)
+    public void PlaceFloor(int id, int aq, int ar, int level, int bq, int br, int piece = 255)
     {
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
         int before = inv.Version;
-        ItemUse.PlaceFloor(World, s, inv, aq, ar, level, bq, br, _pendingEdits);
+        if (piece < 6) ItemUse.PlaceFloorPiece(World, s, inv, aq, ar, level, piece, _pendingEdits);
+        else ItemUse.PlaceFloor(World, s, inv, aq, ar, level, bq, br, _pendingEdits);
         if (inv.Version != before) InventoryChanged?.Invoke(id);
     }
 

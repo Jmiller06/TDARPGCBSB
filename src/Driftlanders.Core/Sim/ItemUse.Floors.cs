@@ -64,7 +64,59 @@ public static partial class ItemUse
         return fresh;
     }
 
-    /// <summary>Why a floor can't be laid from cell a to tile b at a's level, or null if it can. One Oak Floor per tile it newly covers.</summary>
+    /// <summary>What laying a floor from a to b costs: one Oak Floor for each tile that had no boards at all. More of a tile that has some is free.</summary>
+    public static int FloorCost(IslandWorld world, int aq, int ar, int bq, int br, int level)
+    {
+        int cost = 0;
+        foreach (var (q, r, _) in NewFloor(world, aq, ar, bq, br, level))
+            if (world.Edits.BoardsAt(q, r, level) == 0) cost++;
+        return cost;
+    }
+
+    /// <summary>
+    /// Which of a tile's six pieces a point is in, from its offset from the tile's centre (in world or screen
+    /// pixels alike, given the neighbours' offsets in the same units): piece k lies between neighbours k and k + 1.
+    /// </summary>
+    public static int FloorPiece(float dx, float dy, Func<int, (float X, float Y)> neighbour)
+    {
+        for (int k = 0; k < 6; k++)
+        {
+            var a = neighbour(k);
+            var b = neighbour((k + 1) % 6);
+            float det = a.X * b.Y - a.Y * b.X;
+            float s = (dx * b.Y - dy * b.X) / det, t = (a.X * dy - a.Y * dx) / det;
+            if (s >= 0 && t >= 0) return k;
+        }
+        return 0;
+    }
+
+    /// <summary>Why one piece (0 to 5) of the floor of cell (q, r, level) can't be boarded, or null if it can. It costs an Oak Floor only if the tile has no boards yet.</summary>
+    public static string? FloorPieceProblem(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int piece)
+    {
+        if (s.Mode != PlayerMode.Walking) return "You can't build right now.";
+        if (piece < 0 || piece > 5) return "Pick a part of a tile.";
+        var (pq, pr) = Hex.FromPixel(s.X, s.Y);
+        if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange || MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return "Out of reach.";
+        if (!FloorHeld(world, q, r, level)) return "A floor needs a surface to lie on.";
+        byte had = world.Edits.BoardsAt(q, r, level);
+        if ((had & 1 << piece) != 0) return "Floor is already there.";
+        if (had == 0 && !inv.Has(ItemId.OakFloor)) return "Needs 1 Oak Floor.";
+        return null;
+    }
+
+    /// <summary>Host: boards one piece of a tile, if allowed.</summary>
+    public static UseResult PlaceFloorPiece(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int piece, List<EditOp> edits)
+    {
+        if (FloorPieceProblem(world, s, inv, q, r, level, piece) != null) return default;
+        bool first = world.Edits.BoardsAt(q, r, level) == 0;
+        var op = new EditOp(EditKind.PlaceFloor, q, r, Data: (byte)(1 << piece), Level: level);
+        world.Edits.Apply(op);
+        edits.Add(op);
+        if (first) inv.Remove(ItemId.OakFloor);
+        return new UseResult(UseOutcome.Placed, q, r);
+    }
+
+    /// <summary>Why a floor can't be laid from cell a to tile b at a's level, or null if it can. One Oak Floor per tile it is the first boards on.</summary>
     public static string? FloorProblem(IslandWorld world, in PlayerState s, Inventory inv, int aq, int ar, int level, int bq, int br)
     {
         if (s.Mode != PlayerMode.Walking) return "You can't build right now.";
@@ -73,8 +125,8 @@ public static partial class ItemUse
             || MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return "Out of reach.";
         var area = FloorArea(aq, ar, bq, br);
         if (area.Count == 0) return "Pick a corner that is not in line with the first.";
-        int cost = NewFloor(world, aq, ar, bq, br, level).Count;
-        if (cost == 0)
+        int cost = FloorCost(world, aq, ar, bq, br, level);
+        if (NewFloor(world, aq, ar, bq, br, level).Count == 0)
         {
             foreach (var (q, r, _) in area) if (FloorHeld(world, q, r, level)) return "Floor is already there.";
             return "A floor needs a surface to lie on.";
@@ -88,13 +140,14 @@ public static partial class ItemUse
     {
         if (FloorProblem(world, s, inv, aq, ar, level, bq, br) != null) return default;
         var fresh = NewFloor(world, aq, ar, bq, br, level);
+        int cost = FloorCost(world, aq, ar, bq, br, level);
         foreach (var (q, r, mask) in fresh)
         {
             var op = new EditOp(EditKind.PlaceFloor, q, r, Data: mask, Level: level);
             world.Edits.Apply(op);
             edits.Add(op);
         }
-        inv.Remove(ItemId.OakFloor, fresh.Count);
+        if (cost > 0) inv.Remove(ItemId.OakFloor, cost);
         return new UseResult(UseOutcome.Placed, aq, ar);
     }
 

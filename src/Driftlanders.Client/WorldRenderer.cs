@@ -204,6 +204,17 @@ public sealed partial class WorldRenderer
         return Hex.FromPixel(w.X, w.Y);
     }
 
+    /// <summary>The hex under a point of the view at the bottom of cells at this level, and which of its six floor pieces the point is in.</summary>
+    public (int Q, int R, int Piece) FloorPieceAtLevel(Vector2 viewPoint, int level)
+    {
+        var p = Vector2.Transform(viewPoint, Matrix.Invert(CameraMatrix())) + new Vector2(0, level * Art.LevelPx);
+        var w = Iso.ToWorld(p.X, p.Y);
+        var (q, r) = Hex.FromPixel(w.X, w.Y);
+        var c = Iso.HexCenter(q, r);
+        int piece = ItemUse.FloorPiece(p.X - c.X, p.Y - c.Y, k => { var n = Iso.HexCenter(Hex.Neighbors[k].Dq, Hex.Neighbors[k].Dr); return (n.X, n.Y); });
+        return (q, r, piece);
+    }
+
     public Pick? PickFace(Vector2 viewPoint, IEnumerable<(int Q, int R)> columns, Func<Pick, bool> accept, bool pickGhosts = false) =>
         _picker.PickFace(Vector2.Transform(viewPoint, Matrix.Invert(CameraMatrix())), columns, accept, pickGhosts, PickWalls);
 

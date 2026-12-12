@@ -243,11 +243,13 @@ public readonly record struct PlaceDoorMsg(int Q, int R, int Level, byte Dir, by
 }
 
 /// <summary>Oak Floor over the area with cell (Q, R, Level) at one corner and tile (Q2, R2) at the opposite one.</summary>
-public readonly record struct PlaceFloorMsg(int Q, int R, int Level, int Q2, int R2)
+/// <param name="Piece">0 to 5: just that piece of the tile at (Q, R), and Q2, R2 mean nothing. 255: the whole area.</param>
+public readonly record struct PlaceFloorMsg(int Q, int R, int Level, int Q2, int R2, byte Piece = 255)
 {
-    public byte[] Encode() { var m = this; return Wire.Packet(Msg.PlaceFloor, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Q2); w.Write(m.R2); }); }
+    public byte[] Encode() { var m = this; return Wire.Packet(Msg.PlaceFloor, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Q2); w.Write(m.R2); w.Write(m.Piece); }); }
     public static PlaceFloorMsg? Decode(byte[] payload) =>
-        Wire.Read<PlaceFloorMsg>(payload, r => new PlaceFloorMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32()));
+        Wire.Read<PlaceFloorMsg>(payload, r => new PlaceFloorMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(),
+            r.BaseStream.Position < r.BaseStream.Length ? r.ReadByte() : (byte)255));
 }
 
 /// <summary>A door named by its home hex, direction and foot level. Take: bring it down (hatchet) instead of opening or shutting it.</summary>

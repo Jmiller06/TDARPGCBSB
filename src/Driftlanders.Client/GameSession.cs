@@ -314,11 +314,11 @@ public sealed partial class GameSession : IDisposable
     }
 
     /// <summary>Lay Oak Floor over the area from cell (aq, ar, level) to tile (bq, br).</summary>
-    public void PlaceFloor(int aq, int ar, int level, int bq, int br)
+    public void PlaceFloor(int aq, int ar, int level, int bq, int br, int piece = 255)
     {
         if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
-        if (_host != null) _host.PlaceFloor(HostId, aq, ar, level, bq, br);
-        else _net!.Send(new PlaceFloorMsg(aq, ar, level, bq, br).Encode(), DeliveryMethod.ReliableOrdered);
+        if (_host != null) _host.PlaceFloor(HostId, aq, ar, level, bq, br, piece);
+        else _net!.Send(new PlaceFloorMsg(aq, ar, level, bq, br, (byte)piece).Encode(), DeliveryMethod.ReliableOrdered);
     }
 
     /// <summary>Open or shut a door (or with take, chop it down), named by its home hex, direction and foot.</summary>
@@ -483,7 +483,7 @@ public sealed partial class GameSession : IDisposable
                 if (PlaceWallMsg.Decode(payload) is { } wall) host.PlaceWall(from, wall.Q, wall.R, wall.Level, wall.Dir, wall.Length, (WallKind)Math.Min(wall.Kind, (byte)WallKind.OakFence));
                 break;
             case Msg.PlaceFloor:
-                if (PlaceFloorMsg.Decode(payload) is { } fl) host.PlaceFloor(from, fl.Q, fl.R, fl.Level, fl.Q2, fl.R2);
+                if (PlaceFloorMsg.Decode(payload) is { } fl) host.PlaceFloor(from, fl.Q, fl.R, fl.Level, fl.Q2, fl.R2, fl.Piece);
                 break;
             case Msg.PlaceDoor:
                 if (PlaceDoorMsg.Decode(payload) is { } door) host.PlaceDoor(from, door.Q, door.R, door.Level, door.Dir, (DoorKind)Math.Min(door.Kind, (byte)DoorKind.OakFenceGate));

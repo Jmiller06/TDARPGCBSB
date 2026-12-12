@@ -84,7 +84,7 @@ public sealed partial class DriftGame
         _renderer.GroundHitUntil = session.GroundHitUntil;
         _renderer.Now = session.Now;
         // With the mouse on a door, the door is the selection: no face or tree is marked as well.
-        _renderer.Target = _doorUnderMouse ? null : AimTarget(session, world);
+        _renderer.Target = _doorUnderMouse || _floorHover != null || _floorStart != null ? null : AimTarget(session, world);   // (nor with a floor in hand: its own preview shows where it goes)
         // A face under the mouse: its border in green, the block it belongs to in yellow.
         _renderer.TargetBlock = _placeTarget != null && _renderer.Target is { } shown && shown.Pick == _placeTarget;
         // A tree picked with the axe: the tree itself is outlined, not the ground under it.
@@ -171,29 +171,23 @@ public sealed partial class DriftGame
         else if (_ui?.Toolbar.SelectedItem == ItemId.OakFloor && session.MyInventory.Has(ItemId.OakFloor) && session.MyState is { Mode: PlayerMode.Walking } fst)
         {
             Color good = new(140, 255, 140), bad = new(255, 110, 110);
-            if (_floorStart is { } from)
+            _wallNote = "Oak Floor: click a piece, or drag out an area.";
+            if (_floorStart is { } from && _floorEnd is { } to)
             {
-                _renderer.Marker = (from.Q, from.R, from.Level, Color.White);
-                _wallNote = "Pick the tile at the opposite corner. Right click cancels.";
-                if (_floorEnd is { } to && (to.Q != from.Q || to.R != from.R))
-                {
-                    string? problem = ItemUse.FloorProblem(world, fst, session.MyInventory, from.Q, from.R, from.Level, to.Q, to.R);
-                    var tiles = new Dictionary<(int Q, int R), byte>();
-                    foreach (var (q, r, mask) in ItemUse.FloorArea(from.Q, from.R, to.Q, to.R))
-                        if (ItemUse.FloorHeld(world, q, r, from.Level)) tiles[(q, r)] = mask;
-                    if (tiles.Count > 0) _renderer.GhostFloor = (from.Level, tiles, problem == null ? good : bad);
-                    int cost = ItemUse.NewFloor(world, from.Q, from.R, to.Q, to.R, from.Level).Count;
-                    _wallNote = problem ?? $"Click to lay it: uses {cost} Oak Floor. Right click cancels.";
-                }
+                string? problem = ItemUse.FloorProblem(world, fst, session.MyInventory, from.Q, from.R, from.Level, to.Q, to.R);
+                var tiles = new Dictionary<(int Q, int R), byte>();
+                foreach (var (q, r, mask) in ItemUse.FloorArea(from.Q, from.R, to.Q, to.R))
+                    if (ItemUse.FloorHeld(world, q, r, from.Level)) tiles[(q, r)] = mask;
+                if (tiles.Count > 0) _renderer.GhostFloor = (from.Level, tiles, problem == null ? good : bad);
+                int cost = ItemUse.FloorCost(world, from.Q, from.R, to.Q, to.R, from.Level);
+                _wallNote = problem ?? $"Let go to lay it: uses {cost} Oak Floor. Right click cancels.";
             }
-            else
+            else if (_floorHover is { } at)
             {
-                _wallNote = "Oak Floor: pick the tile at one corner.";
-                if (_placeTarget is { } hp)
-                {
-                    var cell = ItemUse.BlockCell(world, hp);
-                    _renderer.Marker = (cell.Q, cell.R, cell.Level, good);
-                }
+                string? problem = ItemUse.FloorPieceProblem(world, fst, session.MyInventory, at.Q, at.R, at.Level, at.Piece);
+                if (ItemUse.FloorHeld(world, at.Q, at.R, at.Level) && problem != "Floor is already there.")   // nothing to show over boards that are down
+                    _renderer.GhostFloor = (at.Level, new Dictionary<(int Q, int R), byte> { [(at.Q, at.R)] = (byte)(1 << at.Piece) }, problem == null ? good : bad);
+                if (problem != null && problem != "Floor is already there.") _wallNote = problem;
             }
         }
         else if (_doorTarget is { } nd && _wallNote.Length == 0)
