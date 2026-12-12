@@ -58,7 +58,11 @@ public static partial class ItemUse
 
     /// <summary>Something a floor can start from in this tile: a surface under it, or boards already there.</summary>
     public static bool FloorStart(IslandWorld world, int q, int r, int level) =>
-        FloorHeld(world, q, r, level) || world.Edits.BoardsAt(q, r, level) != 0;
+        FloorHeld(world, q, r, level) || world.Edits.BoardsAt(q, r, level) != 0 || FloorOnWall(world, q, r, level);
+
+    /// <summary>Does the top of a wall, fence or window frame end in this tile, just under the floor (Miller, 0.2.3: floors start from wall tops)?</summary>
+    public static bool FloorOnWall(IslandWorld world, int q, int r, int level) =>
+        !world.GroundAt(q, r, level) && world.Edits.WallTouches(q, r, level - 1);
 
     /// <summary>
     /// Can a single piece be boarded in this tile: on a surface, or out over nothing next to a tile that
@@ -185,6 +189,36 @@ public static partial class ItemUse
         return world.Edits.BoardsAt(cell.Q, cell.R, cell.Level) != 0 ? cell : null;
     }
 
+    /// <summary>Why a hatchet can't take up one piece of a tile's boards, or null if it can (Miller, 0.2.3: single pieces come up).</summary>
+    public static string? TakeFloorPieceProblem(IslandWorld world, in PlayerState s, Inventory inv, ItemId tool, int q, int r, int level, int piece)
+    {
+        if (s.Mode != PlayerMode.Walking) return "You can't do that right now.";
+        if (ItemCatalog.ToolOf(tool) != ToolKind.Axe || !inv.Has(tool)) return "Needs a hatchet.";
+        if (piece < 0 || piece > 5 || (world.Edits.BoardsAt(q, r, level) & 1 << piece) == 0) return "No floor there.";
+        var (pq, pr) = Hex.FromPixel(s.X, s.Y);
+        if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange || MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return "Out of reach.";
+        return null;
+    }
+
+    /// <summary>Host: a hatchet takes up one piece of a tile's boards, which drops as one Oak Floor.</summary>
+    public static UseResult TakeFloorPiece(IslandWorld world, in PlayerState s, Inventory inv, ItemId tool, int q, int r, int level, int piece, List<EditOp> edits)
+    {
+        if (TakeFloorPieceProblem(world, s, inv, tool, q, r, level, piece) != null) return default;
+        byte left = (byte)(world.Edits.BoardsAt(q, r, level) & ~(1 << piece));
+        var off = new EditOp(EditKind.RemoveFloor, q, r, Level: level);
+        world.Edits.Apply(off); edits.Add(off);
+        if (left != 0)
+        {
+            var on = new EditOp(EditKind.PlaceFloor, q, r, Data: left, Level: level);
+            world.Edits.Apply(on); edits.Add(on);
+        }
+        var (x, y) = Hex.Center(q, r);
+        var (ax, ay) = Hex.Center(Hex.Neighbors[piece].Dq, Hex.Neighbors[piece].Dr);
+        var (bx, by) = Hex.Center(Hex.Neighbors[(piece + 1) % 6].Dq, Hex.Neighbors[(piece + 1) % 6].Dr);
+        world.Drops.Spawn(ItemId.OakFloor, 1, x + (ax + bx) * 0.2f, y + (ay + by) * 0.2f, level + 0.3f, 3f);
+        return new UseResult(UseOutcome.TookBlock, q, r);
+    }
+
     /// <summary>Host: takes up the boards of one tile, which drop as an Oak Floor for each piece that was down.</summary>
     static UseResult TakeFloor(IslandWorld world, int q, int r, int level, List<EditOp> edits)
     {
@@ -211,9 +245,9 @@ public static partial class ItemUse
         // On a surface, or right next to a tile that has one (a single piece can be laid there: see FloorReach).
         bool Anchored(int q, int r, int level)
         {
-            if (FloorHeld(world, q, r, level)) return true;
+            if (FloorHeld(world, q, r, level) || FloorOnWall(world, q, r, level)) return true;
             foreach (var (dq, dr) in Hex.Neighbors)
-                if (FloorHeld(world, q + dq, r + dr, level)) return true;
+                if (FloorHeld(world, q + dq, r + dr, level) || FloorOnWall(world, q + dq, r + dr, level)) return true;
             return false;
         }
         var held = new HashSet<(int Q, int R, int Level)>();

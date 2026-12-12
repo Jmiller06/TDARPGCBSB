@@ -293,6 +293,22 @@ public sealed class HostSim
         if (inv.Version != before) InventoryChanged?.Invoke(id);
     }
 
+    /// <summary>One player takes up one piece of a tile's Oak Floor with a hatchet.</summary>
+    public void TakeFloorPiece(int id, ItemId tool, int q, int r, int level, int piece)
+    {
+        if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
+        ItemUse.TakeFloorPiece(World, s, inv, tool, q, r, level, piece, _pendingEdits);
+    }
+
+    /// <summary>One player swaps the wall sections of a run for another kind.</summary>
+    public void SwapWalls(int id, int q, int r, int level, int dir, int length, WallKind kind)
+    {
+        if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
+        int before = inv.Version;
+        ItemUse.SwapWalls(World, s, inv, q, r, level, dir, length, kind, _pendingEdits);
+        if (inv.Version != before) InventoryChanged?.Invoke(id);
+    }
+
     /// <summary>One player hangs a door on the section from a cell toward a neighbour.</summary>
     public void PlaceDoor(int id, int q, int r, int level, int dir, DoorKind kind = DoorKind.OakDoor)
     {

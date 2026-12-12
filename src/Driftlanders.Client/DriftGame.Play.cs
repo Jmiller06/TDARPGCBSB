@@ -4,6 +4,7 @@ using System.Text;
 using Driftlanders.Core.Items;
 using Driftlanders.Core.Sim;
 using Driftlanders.Core.World;
+using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
@@ -125,7 +126,22 @@ public sealed partial class DriftGame
         // Blocks: one per press, so a held button doesn't build a tower by accident. Tools: keep going while held.
         if (_wallStairsAim is { } build && input.ClickPressed && !doorUsed)
             session.PlaceWallStairs(build.Q, build.R, build.Dir, build.Level, build.Up, build.Left);
-        bool act = walling || dooring || flooring || wallStairs || doorUsed ? false : placing ? input.ClickPressed || _botWantsUse
+        // A hatchet over a floor points at the one piece under the mouse, and a click takes just that piece up (Miller, 0.2.3).
+        _floorTake = null;
+        bool overFloor = false;
+        if (ItemCatalog.ToolOf(item) == ToolKind.Axe && session.MyInventory.Has(item) && !doorUsed && _renderer != null && _placeTarget is { } fp
+            && session.World is { } fw && session.MyState is { Mode: PlayerMode.Walking } fst
+            && ItemUse.FloorPicked(fw, fp) is { } boarded && ItemUse.Picked(fw, fp) == BlockKind.None)
+        {
+            overFloor = true;
+            var at = _renderer.FloorPieceAtLevel(m.ToVector2(), boarded.Level);
+            if (at.Q == boarded.Q && at.R == boarded.R && ItemUse.TakeFloorPieceProblem(fw, fst, session.MyInventory, item, at.Q, at.R, boarded.Level, at.Piece) == null)
+            {
+                _floorTake = (at.Q, at.R, boarded.Level, at.Piece);
+                if (input.ClickPressed) session.TakeFloorPiece(item, at.Q, at.R, boarded.Level, at.Piece);
+            }
+        }
+        bool act = walling || dooring || flooring || wallStairs || doorUsed || overFloor ? false : placing ? input.ClickPressed || _botWantsUse
                            : input.ClickHeld || _botWantsUse;
         bool weapon = item != ItemId.None && ItemCatalog.Get(item).Damage > 0;
         bool food = item != ItemId.None && ItemCatalog.Get(item).IsConsumable;
@@ -168,9 +184,10 @@ public sealed partial class DriftGame
     void UpdateWallPlacing(GameSession session, bool walling, PlayInput input, Point mouseView, bool door = false)
     {
         _wallRun = null;
-        if (!walling || session.World == null || session.MyState is not { Mode: PlayerMode.Walking }) { _wallStart = null; return; }
+        if (!walling || session.World == null || session.MyState is not { Mode: PlayerMode.Walking }) { _wallStart = null; _swapStart = null; _swap = null; return; }
         bool press = input.ClickPressed;
         if (input.RightHeld) _wallStart = null;
+        if (!door && UpdateWallSwap(session, input, mouseView)) return;
         (int Q, int R, int Level)? hover = _placeTarget is { } hp ? ItemUse.WallCell(session.World, hp) : null;
         if (_wallStart is not { } ws) { if (press && hover != null) _wallStart = hover; return; }
         // With the mouse over open air there is no face to point at: the tile under it at the wall's own height will do,
@@ -225,7 +242,7 @@ public sealed partial class DriftGame
             // at the height of your feet, if that is next to something a floor can start from.
             // The same goes for a surface two or more levels down from your feet: that is a drop to bridge, not a floor to board.
             int feet = (int)MathF.Round(session.MyState.Value.Z);
-            if (_floorHover is not { } on || on.Level <= feet - 2 || !ItemUse.FloorHeld(session.World, on.Q, on.R, on.Level) && session.World.Edits.BoardsAt(on.Q, on.R, on.Level) == 0)
+            if (_floorHover is not { } on || on.Level <= feet - 2 || !ItemUse.FloorStart(session.World, on.Q, on.R, on.Level))
             {
                 var air = _renderer.FloorPieceAtLevel(mouseView.ToVector2(), feet);
                 if (!ItemUse.FloorHeld(session.World, air.Q, air.R, feet) && ItemUse.FloorReach(session.World, air.Q, air.R, feet))
@@ -319,10 +336,68 @@ public sealed partial class DriftGame
         }
         return best;
     }
+    /// <summary>
+    /// Swapping walls for another kind (Miller, 0.2.3: walls for windows and back): with a wall item in hand, a click
+    /// on the face of a standing section of another kind replaces it; press, drag along the row and let go to replace
+    /// every such section between. The top edge of a wall still starts a new wall up there. Returns whether the
+    /// mouse is busy with a swap, so the ordinary two-pick placing leaves it alone.
+    /// </summary>
+    bool UpdateWallSwap(GameSession session, PlayInput input, Point mouseView)
+    {
+        _swap = null;
+        if (_renderer == null || session.World is not { } world || session.MyState is not { Mode: PlayerMode.Walking } st || _wallStart != null) { _swapStart = null; return false; }
+        bool mouseOn = !_ui!.MouseOverUi(mouseView) && (_options.Bot == null && IsActive || _options.FakeMouse != null);
+        var kind = HeldWallKind;
+        Pick? Section(Func<Pick, bool> ok)
+        {
+            if (!mouseOn) return null;
+            bool was = _renderer.PickWalls;
+            _renderer.PickWalls = true;
+            var found = _renderer.PickFace(mouseView.ToVector2(), Nearby(st), ok);
+            _renderer.PickWalls = was;
+            return found;
+        }
+        if (_swapStart is { } ss)
+        {
+            if (input.RightHeld) { _swapStart = null; return true; }
+            // The far end: a section of the same row under the mouse. Off the row, the last one pointed at stays.
+            var (dq, dr) = Hex.Neighbors[ss.Dir];
+            int Along(Pick p) => dq != 0 ? (p.Q - ss.Q) / dq : (p.R - ss.R) / dr;
+            bool InRow(Pick p) => p.IsWall && p.WallDir == ss.Dir && p.Level == ss.Level && p.Q - ss.Q == Along(p) * dq && p.R - ss.R == Along(p) * dr
+                && Math.Abs(Along(p)) < ItemUse.MaxWallLength;
+            if (Section(InRow) is { } end) _swapReach = Along(end);
+            int lo = Math.Min(0, _swapReach), hi = Math.Max(0, _swapReach);
+            _swap = (ss.Q + dq * lo, ss.R + dr * lo, ss.Level, ss.Dir, hi - lo + 1);
+            if (input.ClickHeld) return true;
+            var run = _swap.Value;
+            if (ItemUse.WallSwapProblem(world, st, session.MyInventory, run.Q, run.R, run.Level, run.Dir, run.Length, kind) == null)
+                session.SwapWalls(run.Q, run.R, run.Level, run.Dir, run.Length, kind);
+            _swapStart = null;
+            _swap = null;
+            return true;
+        }
+        // Pointing at a wall's top edge is for building on top of it, not for swapping it.
+        if (_placeTarget is { IsTop: true, IsWall: false } t && !world.IsSolid(t.Q, t.R, t.Level) && world.Edits.BlockAt(t.Q, t.R, t.Level) == BlockKind.None
+            && world.Edits.WallTouches(t.Q, t.R, t.Level)) return false;
+        if (Section(p => p.IsWall && ItemUse.InReach(world, st, p) && ItemUse.WallSwappable(world, p.Q, p.R, p.Level, p.WallDir, kind)) is not { } sec) return false;
+        _swap = (sec.Q, sec.R, sec.Level, sec.WallDir, 1);
+        if (input.ClickPressed) { _swapStart = (sec.Q, sec.R, sec.WallDir, sec.Level); _swapReach = 0; }
+        return true;
+    }
+
+    /// <summary>The floor piece a hatchet would take up.</summary>
+    (int Q, int R, int Level, int Piece)? _floorTake;
+
+    /// <summary>Swapping walls: the section the button went down on, how many sections along the row the mouse has gone, and the run it would swap.</summary>
+    (int Q, int R, int Dir, int Level)? _swapStart;
+    int _swapReach;
+    (int Q, int R, int Level, int Dir, int Length)? _swap;
+
     /// <summary>Building a wall: the cell picked first, and where the mouse would run it to.</summary>
     (int Q, int R, int Level)? _wallStart;
     (int Dir, int Length)? _wallRun;
     string _wallNote = "";
+    (int Level, Dictionary<(int Q, int R), byte> Tiles, Color Color)? _floorTakeGhost;
 
     /// <summary>
     /// The straight run from hex a that best matches pointing at hex b: the

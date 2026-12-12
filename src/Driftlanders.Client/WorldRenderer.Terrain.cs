@@ -321,7 +321,12 @@ public sealed partial class WorldRenderer
         bool any = false;
         void One(int level)
         {
-            if (level < lo || level > hi || ItemUse.FloorHeld(_world, q, r, level) || !_under.Shows((q, r, level))) return;
+            if (level < lo || level > hi || ItemUse.FloorHeld(_world, q, r, level)) return;
+            // Walls and door leaves under these boards are drawn first, so the floor lies over them.
+            if (_world.Edits.BoardsAt(q, r, level) != 0)
+                foreach (var rw in _underDeck)
+                    if (rw.Q == q && rw.R == r && rw.Level == level) DrawWallPiece(sb, rw.Piece);
+            if (!_under.Shows((q, r, level))) return;
             DrawBoards(sb, c, level, _world.Edits.BoardsAt(q, r, level), Tint(level));
             if (level == ghostLevel) DrawBoards(sb, c, level, ghost, GhostFloor!.Value.Color * 0.6f);
             any = true;

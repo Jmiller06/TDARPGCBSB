@@ -54,6 +54,10 @@ public enum Msg : byte
     PlaceStairs = 21,
     /// <summary>Player to host: build Oak Wall Stairs into a wall section.</summary>
     PlaceWallStairs = 22,
+    /// <summary>Player to host: swap the wall sections of a run for another kind.</summary>
+    SwapWalls = 23,
+    /// <summary>Player to host: take up one piece of a tile's Oak Floor with this hatchet.</summary>
+    TakeFloorPiece = 24,
 }
 
 /// <summary>
@@ -237,6 +241,14 @@ public readonly record struct PlaceWallMsg(int Q, int R, int Level, byte Dir, by
             r.BaseStream.Position < r.BaseStream.Length ? r.ReadByte() : (byte)0));
 }
 
+/// <summary>Swap the sections from a cell toward Dir, Length of them, for sections of Kind (a <see cref="Driftlanders.Core.World.WallKind"/>).</summary>
+public readonly record struct SwapWallsMsg(int Q, int R, int Level, byte Dir, byte Length, byte Kind)
+{
+    public byte[] Encode() { var m = this; return Wire.Packet(Msg.SwapWalls, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Dir); w.Write(m.Length); w.Write(m.Kind); }); }
+    public static SwapWallsMsg? Decode(byte[] payload) =>
+        Wire.Read<SwapWallsMsg>(payload, r => new SwapWallsMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadByte(), r.ReadByte(), r.ReadByte()));
+}
+
 /// <param name="Kind">A <see cref="Driftlanders.Core.World.DoorKind"/>: an Oak Door or an Oak Fence Gate.</param>
 public readonly record struct PlaceDoorMsg(int Q, int R, int Level, byte Dir, byte Kind = 0)
 {
@@ -254,6 +266,14 @@ public readonly record struct PlaceFloorMsg(int Q, int R, int Level, int Q2, int
     public static PlaceFloorMsg? Decode(byte[] payload) =>
         Wire.Read<PlaceFloorMsg>(payload, r => new PlaceFloorMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(),
             r.BaseStream.Position < r.BaseStream.Length ? r.ReadByte() : (byte)255));
+}
+
+/// <summary>Take up piece Piece (0 to 5) of the Oak Floor in cell (Q, R, Level) with the hatchet Tool (an ItemId).</summary>
+public readonly record struct TakeFloorPieceMsg(int Q, int R, int Level, byte Piece, ushort Tool)
+{
+    public byte[] Encode() { var m = this; return Wire.Packet(Msg.TakeFloorPiece, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Piece); w.Write(m.Tool); }); }
+    public static TakeFloorPieceMsg? Decode(byte[] payload) =>
+        Wire.Read<TakeFloorPieceMsg>(payload, r => new TakeFloorPieceMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadByte(), r.ReadUInt16()));
 }
 
 /// <summary>Oak Stairs in cell (Q, R, Level), climbing toward neighbour Dir (0 to 5).</summary>

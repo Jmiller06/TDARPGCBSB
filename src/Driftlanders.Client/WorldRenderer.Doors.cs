@@ -104,6 +104,8 @@ public sealed partial class WorldRenderer
                 int over = int.MaxValue;
                 foreach (var b in _world.Edits.BlocksIn(mq, mr))
                     if (b.Key > d.Level && b.Key < over && b.Value.IsPlatform()) over = b.Key;
+                foreach (int lv in _world.Edits.BoardLevels(mq, mr))
+                    if (lv > d.Level && lv < over && !ItemUse.FloorHeld(_world, mq, mr, lv)) over = lv;
                 if (over != int.MaxValue && !_under.DeckHidden((mq, mr, over))) { _underDeck.Add((mq, mr, over, Iso.Depth(mx, my) + bias, piece)); continue; }
                 _actors.Add(new Actor(slot, Iso.Depth(mx, my) + bias, null, null, Wall: piece));
             }

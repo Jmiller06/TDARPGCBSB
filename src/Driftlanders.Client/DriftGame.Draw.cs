@@ -84,8 +84,15 @@ public sealed partial class DriftGame
         _renderer.GroundHitUntil = session.GroundHitUntil;
         _renderer.Now = session.Now;
         // With the mouse on a door, the door is the selection: no face or tree is marked as well.
-        _renderer.Target = _doorUnderMouse || _floorHover != null || _floorStart != null || _wallStairsAim != null ? null : AimTarget(session, world);   // (nor with a floor in hand: its own preview shows where it goes)
+        _renderer.Target = _doorUnderMouse || _floorHover != null || _floorStart != null || _wallStairsAim != null || _swap != null ? null : AimTarget(session, world);   // (nor with a floor in hand: its own preview shows where it goes)
         // A face under the mouse: its border in green, the block it belongs to in yellow.
+        if (_floorTake is { } take)
+        {
+            // The one floor piece the hatchet is on, in place of the whole tile's highlight.
+            _renderer.Target = null;
+            _floorTakeGhost = (take.Level, new Dictionary<(int Q, int R), byte> { [(take.Q, take.R)] = (byte)(1 << take.Piece) }, new Color(255, 225, 90));
+        }
+        else _floorTakeGhost = null;
         _renderer.TargetBlock = _placeTarget != null && _renderer.Target is { } shown && shown.Pick == _placeTarget;
         // A tree picked with the axe: the tree itself is outlined, not the ground under it.
         _renderer.TreeTarget = null;
@@ -113,6 +120,7 @@ public sealed partial class DriftGame
         _renderer.GhostWallStairs = null;
         _renderer.GhostDoor = null;
         _renderer.GhostFloor = null;
+        if (_floorTakeGhost is { } takeGhost) _renderer.GhostFloor = takeGhost;
         _renderer.DoorTarget = _doorTarget is { } aimDoor ? (aimDoor, new Color(255, 230, 120)) : null;
         _renderer.Marker = null;
         _wallNote = "";
@@ -121,7 +129,16 @@ public sealed partial class DriftGame
             string wallName = ItemCatalog.Get(wallItem).Name;
             _renderer.GhostWallKind = wallKind;
             Color good = new(140, 255, 140), bad = new(255, 110, 110);
-            if (_wallStart is { } from)
+            if (_swap is { } swap)
+            {
+                // Over a standing section of another kind: what it would be swapped for (Miller, 0.2.3).
+                string? problem = ItemUse.WallSwapProblem(world, ws, session.MyInventory, swap.Q, swap.R, swap.Level, swap.Dir, swap.Length, wallKind);
+                int n = ItemUse.WallSwapCount(world, swap.Q, swap.R, swap.Level, swap.Dir, swap.Length, wallKind);
+                _renderer.GhostWall = (swap.Q, swap.R, swap.Level, swap.Dir, swap.Length, problem == null ? good : bad);
+                _wallNote = problem ?? (_swapStart != null ? $"Let go to replace: uses {n} {wallName}{(n == 1 ? "" : "s")}. Right click cancels."
+                    : $"Click to replace with {wallName}, or drag along the row.");
+            }
+            else             if (_wallStart is { } from)
             {
                 _renderer.Marker = (from.Q, from.R, from.Level, Color.White);
                 _wallNote = "Pick a second tile in line with the first. Right click cancels.";

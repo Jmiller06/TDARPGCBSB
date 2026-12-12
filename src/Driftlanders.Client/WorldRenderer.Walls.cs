@@ -62,6 +62,9 @@ public sealed partial class WorldRenderer
                 int hq = i < 2 ? q : q + dq, hr = i < 2 ? r : r + dr, over = int.MaxValue;
                 foreach (var b in _world.Edits.BlocksIn(hq, hr))
                     if (b.Key > level && b.Key < over && b.Value.IsPlatform()) over = b.Key;
+                // Oak Floor laid over the wall with nothing else under it goes the same way: the boards lie over the wall (Miller, 0.2.3).
+                foreach (int lv in _world.Edits.BoardLevels(hq, hr))
+                    if (lv > level && lv < over && !ItemUse.FloorHeld(_world, hq, hr, lv)) over = lv;
                 // (Not when that platform is left out because you stand under it: then walls sort as they always do.)
                 if (over != int.MaxValue && !_under.DeckHidden((hq, hr, over)))
                 {

@@ -305,6 +305,22 @@ public sealed partial class GameSession : IDisposable
         else _net!.Send(new PlaceWallMsg(q, r, level, (byte)dir, (byte)length, (byte)kind).Encode(), DeliveryMethod.ReliableOrdered);
     }
 
+    /// <summary>Take up one piece of the Oak Floor in a cell with the hatchet in hand.</summary>
+    public void TakeFloorPiece(ItemId tool, int q, int r, int level, int piece)
+    {
+        if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
+        if (_host != null) _host.TakeFloorPiece(HostId, tool, q, r, level, piece);
+        else _net!.Send(new TakeFloorPieceMsg(q, r, level, (byte)piece, (ushort)tool).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>Swap the wall sections from cell (q, r, level) toward dir, length of them, for sections of this kind.</summary>
+    public void SwapWalls(int q, int r, int level, int dir, int length, WallKind kind)
+    {
+        if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
+        if (_host != null) _host.SwapWalls(HostId, q, r, level, dir, length, kind);
+        else _net!.Send(new SwapWallsMsg(q, r, level, (byte)dir, (byte)length, (byte)kind).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
     /// <summary>Hang a door on the section from cell (q, r, level) toward neighbour dir (0 to 5).</summary>
     public void PlaceDoor(int q, int r, int level, int dir, DoorKind kind = DoorKind.OakDoor)
     {
@@ -497,6 +513,12 @@ public sealed partial class GameSession : IDisposable
                 break;
             case Msg.PlaceWall:
                 if (PlaceWallMsg.Decode(payload) is { } wall) host.PlaceWall(from, wall.Q, wall.R, wall.Level, wall.Dir, wall.Length, (WallKind)Math.Min(wall.Kind, (byte)WallKind.WoodWindowFrame));
+                break;
+            case Msg.TakeFloorPiece:
+                if (TakeFloorPieceMsg.Decode(payload) is { } tf) host.TakeFloorPiece(from, (ItemId)tf.Tool, tf.Q, tf.R, tf.Level, tf.Piece);
+                break;
+            case Msg.SwapWalls:
+                if (SwapWallsMsg.Decode(payload) is { } swap) host.SwapWalls(from, swap.Q, swap.R, swap.Level, swap.Dir, swap.Length, (WallKind)Math.Min(swap.Kind, (byte)WallKind.WoodWindowFrame));
                 break;
             case Msg.PlaceWallStairs:
                 if (PlaceWallStairsMsg.Decode(payload) is { } ws) host.PlaceWallStairs(from, ws.Q, ws.R, ws.Dir, ws.Level, (ws.Flags & 1) != 0, (ws.Flags & 2) != 0);

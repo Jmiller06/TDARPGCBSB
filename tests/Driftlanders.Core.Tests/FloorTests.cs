@@ -207,6 +207,50 @@ public class FloorTests
     }
 
     [Fact]
+    public void AHatchetTakesOnePieceAtATime()
+    {
+        var (world, s, inv, q, r, top) = Start();
+        var edits = new List<EditOp>();
+        for (int k = 0; k < 6; k++) ItemUse.PlaceFloorPiece(world, s, inv, q + 1, r, top, k, edits);
+        Assert.Equal("Needs a hatchet.", ItemUse.TakeFloorPieceProblem(world, s, inv, ItemId.SimpleAxe, q + 1, r, top, 2));
+        inv.Add(ItemId.SimpleAxe);
+        Assert.Equal(UseOutcome.TookBlock, ItemUse.TakeFloorPiece(world, s, inv, ItemId.SimpleAxe, q + 1, r, top, 2, edits).Outcome);
+        Assert.Equal(WorldEdits.WholeFloor & ~(1 << 2), world.Edits.BoardsAt(q + 1, r, top));
+        Assert.Equal(1, world.Drops.All.Where(d => d.Item == ItemId.OakFloor).Sum(d => d.Count));
+        Assert.Equal("No floor there.", ItemUse.TakeFloorPieceProblem(world, s, inv, ItemId.SimpleAxe, q + 1, r, top, 2));
+        // Another world following the edits ends up with the same boards; the last piece clears the tile.
+        var copy = new IslandWorld(7);
+        foreach (var op in edits) copy.Edits.Apply(op);
+        Assert.Equal(world.Edits.BoardsAt(q + 1, r, top), copy.Edits.BoardsAt(q + 1, r, top));
+        foreach (int k in new[] { 0, 1, 3, 4, 5 }) ItemUse.TakeFloorPiece(world, s, inv, ItemId.SimpleAxe, q + 1, r, top, k, edits);
+        Assert.Empty(world.Edits.Boards);
+        var m = new TakeFloorPieceMsg(4, -2, 1, 3, (ushort)ItemId.SimpleAxe);
+        Assert.Equal(m, TakeFloorPieceMsg.Decode(m.Encode()[1..]));
+        Assert.Equal(24, (int)Msg.TakeFloorPiece);
+    }
+
+    [Fact]
+    public void AFloorStartsFromTheTopOfAWall()
+    {
+        var (world, s, inv, q, r, top) = Start();
+        var edits = new List<EditOp>();
+        // Up at wall-top height there is nothing to start from until a wall stands under it.
+        Assert.NotNull(ItemUse.FloorPieceProblem(world, s, inv, q + 1, r, top + 1, 0));
+        world.Edits.Apply(new EditOp(EditKind.PlaceWall, q + 1, r, Data: 0, Level: top));
+        Assert.True(ItemUse.FloorStart(world, q + 1, r, top + 1));
+        Assert.True(ItemUse.FloorStart(world, q + 2, r, top + 1));   // the wall's other end
+        Assert.Equal(UseOutcome.Placed, ItemUse.PlaceFloorPiece(world, s, inv, q + 1, r, top + 1, 0, edits).Outcome);
+        Assert.Null(ItemUse.FloorProblem(world, s, inv, q + 1, r, top + 1, q + 3, r - 1));
+        Assert.Equal(UseOutcome.Placed, ItemUse.PlaceFloor(world, s, inv, q + 1, r, top + 1, q + 3, r - 1, edits).Outcome);
+        ItemUse.SettleFloors(world, edits);
+        Assert.NotEqual(0, world.Edits.BoardsAt(q + 2, r - 1, top + 1));
+        // Take the wall away and the boards it held come down.
+        world.Edits.Apply(new EditOp(EditKind.RemoveWall, q + 1, r, Data: 0, Level: top));
+        ItemUse.SettleFloors(world, edits);
+        Assert.Empty(world.Edits.Boards);
+    }
+
+    [Fact]
     public void BoardsOverAVoidHoldYouUpPieceByPiece()
     {
         var (world, s, inv, q, r, up) = OnAPillar();

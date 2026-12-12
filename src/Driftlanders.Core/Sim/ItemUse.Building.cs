@@ -143,6 +143,69 @@ public static partial class ItemUse
         return cost;
     }
 
+    /// <summary>
+    /// Can the section from cell (q, r, level) toward dir be swapped for a section of <paramref name="kind"/>
+    /// (Miller, 0.2.3: a wall for a window and back)? It has to be a standing section of another kind, with
+    /// no Oak Wall Stairs built into it.
+    /// </summary>
+    public static bool WallSwappable(IslandWorld world, int q, int r, int level, int dir, WallKind kind)
+    {
+        if (dir < 0 || dir > 5 || !world.Edits.HasWall(q, r, dir, level)) return false;
+        var (hq, hr, hd) = WorldEdits.WallHome(q, r, dir);
+        return world.Edits.WallKindAt(hq, hr, hd, level) != kind && world.Edits.WallStairAt(hq, hr, hd, level) == null;
+    }
+
+    /// <summary>How many sections of a run would be swapped for <paramref name="kind"/>: one of that item each.</summary>
+    public static int WallSwapCount(IslandWorld world, int q, int r, int level, int dir, int length, WallKind kind)
+    {
+        if (dir < 0 || dir > 5) return 0;
+        var (dq, dr) = Hex.Neighbors[dir];
+        int n = 0;
+        for (int i = 0; i < length; i++)
+            if (WallSwappable(world, q + dq * i, r + dr * i, level, dir, kind)) n++;
+        return n;
+    }
+
+    /// <summary>Why the sections of a run can't be swapped for another kind, or null if they can.</summary>
+    public static string? WallSwapProblem(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int dir, int length, WallKind kind)
+    {
+        if (s.Mode != PlayerMode.Walking) return "You can't build right now.";
+        if (dir < 0 || dir > 5 || length < 1 || length > MaxWallLength) return "Pick sections in a straight line.";
+        var (dq, dr) = Hex.Neighbors[dir];
+        var (pq, pr) = Hex.FromPixel(s.X, s.Y);
+        if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange || Hex.Distance(pq, pr, q + dq * length, r + dr * length) > SimConfig.PlaceRange
+            || MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return "Out of reach.";
+        int n = WallSwapCount(world, q, r, level, dir, length, kind);
+        if (n == 0) return "Nothing to replace there.";
+        if (inv.Count(WallItem(kind)) < n) return $"Needs {n} {ItemCatalog.Get(WallItem(kind)).Name}{(n == 1 ? "" : "s")}.";
+        return null;
+    }
+
+    /// <summary>
+    /// Host: swaps the sections of a run that are of another kind for <paramref name="kind"/>. Each takes one
+    /// of the new item and the old piece goes back into the bag. Sections already of that kind, gaps and
+    /// sections with stairs built in are left as they are.
+    /// </summary>
+    public static UseResult SwapWalls(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int dir, int length, WallKind kind, List<EditOp> edits)
+    {
+        if (WallSwapProblem(world, s, inv, q, r, level, dir, length, kind) != null) return default;
+        var (dq, dr) = Hex.Neighbors[dir];
+        for (int i = 0; i < length; i++)
+        {
+            int cq = q + dq * i, cr = r + dr * i;
+            if (!WallSwappable(world, cq, cr, level, dir, kind)) continue;
+            var (hq, hr, hd) = WorldEdits.WallHome(cq, cr, dir);
+            var was = world.Edits.WallKindAt(hq, hr, hd, level);
+            var off = new EditOp(EditKind.RemoveWall, hq, hr, Data: (byte)hd, Level: level);
+            var on = new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)(hd | (int)kind << 2), Level: level);
+            world.Edits.Apply(off); edits.Add(off);
+            world.Edits.Apply(on); edits.Add(on);
+            inv.Remove(WallItem(kind));
+            inv.Add(WallItem(was), 1);
+        }
+        return new UseResult(UseOutcome.Placed, q, r);
+    }
+
     /// <summary>Host: runs a wall from cell (q, r, level) for length steps toward dir, if allowed.</summary>
     /// <summary>The item a kind of wall section is placed from and comes back as.</summary>
     public static ItemId WallItem(WallKind kind) => kind switch { WallKind.OakFence => ItemId.OakFence, WallKind.WoodWindowFrame => ItemId.WoodWindowFrame, _ => ItemId.OakWall };
