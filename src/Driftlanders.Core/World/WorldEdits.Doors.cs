@@ -3,6 +3,14 @@ using System.Collections.Generic;
 
 namespace Driftlanders.Core.World;
 
+/// <summary>What a door is. Values are saved and sent over the network: only append.</summary>
+public enum DoorKind : byte
+{
+    OakDoor = 0,
+    /// <summary>One level high, in two halves hinged at either end that part in the middle (Miller, 0.2.3).</summary>
+    OakFenceGate = 1,
+}
+
 /// <summary>
 /// An Oak Door (Miller, 0.2.3): hung on one wall section, hex centre to neighbour centre, two
 /// levels tall. It turns on a hinge at one end, a quarter turn to either side.
@@ -12,10 +20,41 @@ namespace Driftlanders.Core.World;
 /// <param name="Level">Its foot: it stands Level to Level + 2.</param>
 /// <param name="HingeFar">Hinged at the neighbour's end, not the home hex's.</param>
 /// <param name="Swing">0 shut; +1 or -1 open a quarter turn to one side or the other (see <see cref="Panel"/>).</param>
-public readonly record struct Door(int Q, int R, byte Dir, int Level, bool HingeFar, sbyte Swing)
+public readonly record struct Door(int Q, int R, byte Dir, int Level, bool HingeFar, sbyte Swing, DoorKind Kind = DoorKind.OakDoor)
 {
-    /// <summary>Levels a door stands.</summary>
+    /// <summary>Levels an Oak Door stands.</summary>
     public const int Height = 2;
+
+    /// <summary>Levels this one stands: a gate is one high.</summary>
+    public int Tall => Kind == DoorKind.OakFenceGate ? 1 : Height;
+
+    public bool IsGate => Kind == DoorKind.OakFenceGate;
+
+    /// <summary>
+    /// Its leaves, each a line from its hinge to its free edge, turned <paramref name="swing"/> of a
+    /// quarter turn: a door's one leaf, or a gate's two halves, hinged at either end and meeting in
+    /// the middle. Both turn toward the same side.
+    /// </summary>
+    public IEnumerable<(float HX, float HY, float FX, float FY)> Leaves(float swing)
+    {
+        if (!IsGate) { yield return Panel(swing); yield break; }
+        // From the hinge end, as Panel and SideOf measure, so +1 is the same side for a gate as for a door.
+        var (a, b) = HingeFar ? (Ends.B, Ends.A) : Ends;
+        float mx = (a.X + b.X) / 2, my = (a.Y + b.Y) / 2;
+        yield return Turn(a, mx, my, swing);
+        // The far half points the other way along the line, so it turns the other way to swing to the same side.
+        yield return Turn(b, mx, my, -swing);
+    }
+
+    /// <summary>The leaves as they stand now.</summary>
+    public IEnumerable<(float HX, float HY, float FX, float FY)> LeavesNow => Leaves(Swing);
+
+    static (float, float, float, float) Turn((float X, float Y) h, float fx, float fy, float swing)
+    {
+        float vx = fx - h.X, vy = fy - h.Y;
+        float t = swing * MathF.PI / 2, c = MathF.Cos(t), s = MathF.Sin(t);
+        return (h.X, h.Y, h.X + vx * c - vy * s, h.Y + vx * s + vy * c);
+    }
 
     public bool IsOpen => Swing != 0;
 
@@ -61,9 +100,9 @@ public readonly record struct Door(int Q, int R, byte Dir, int Level, bool Hinge
     }
 
     /// <summary>Does it fill this level?</summary>
-    public bool Fills(int level) => level >= Level && level < Level + Height;
+    public bool Fills(int level) => level >= Level && level < Level + Tall;
 
-    public byte PlaceData => (byte)(Dir | (HingeFar ? 4 : 0));
+    public byte PlaceData => (byte)(Dir | (HingeFar ? 4 : 0) | (int)Kind << 5);
     public byte SwingData => (byte)(Dir | ((Swing + 1) << 3));
 }
 
@@ -112,9 +151,11 @@ public sealed partial class WorldEdits
             case EditKind.PlaceDoor:
                 if (i >= 0) return false;
                 // Never two doors in the same place.
-                for (int lv = op.Level - Door.Height + 1; lv < op.Level + Door.Height; lv++)
-                    if (FindDoor(op.Q, op.R, dir, lv) >= 0) return false;
-                _doors.Add(new Door(op.Q, op.R, (byte)dir, op.Level, (op.Data & 4) != 0, 0));
+                var kind = (DoorKind)(op.Data >> 5);
+                var adding = new Door(op.Q, op.R, (byte)dir, op.Level, (op.Data & 4) != 0, 0, kind);
+                foreach (var other in _doors)
+                    if (other.Q == op.Q && other.R == op.R && other.Dir == dir && other.Level < op.Level + adding.Tall && op.Level < other.Level + other.Tall) return false;
+                _doors.Add(adding);
                 return true;
             case EditKind.RemoveDoor:
                 if (i < 0) return false;

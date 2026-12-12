@@ -306,11 +306,11 @@ public sealed partial class GameSession : IDisposable
     }
 
     /// <summary>Hang a door on the section from cell (q, r, level) toward neighbour dir (0 to 5).</summary>
-    public void PlaceDoor(int q, int r, int level, int dir)
+    public void PlaceDoor(int q, int r, int level, int dir, DoorKind kind = DoorKind.OakDoor)
     {
         if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
-        if (_host != null) _host.PlaceDoor(HostId, q, r, level, dir);
-        else _net!.Send(new PlaceDoorMsg(q, r, level, (byte)dir).Encode(), DeliveryMethod.ReliableOrdered);
+        if (_host != null) _host.PlaceDoor(HostId, q, r, level, dir, kind);
+        else _net!.Send(new PlaceDoorMsg(q, r, level, (byte)dir, (byte)kind).Encode(), DeliveryMethod.ReliableOrdered);
     }
 
     /// <summary>Open or shut a door (or with take, chop it down), named by its home hex, direction and foot.</summary>
@@ -475,7 +475,7 @@ public sealed partial class GameSession : IDisposable
                 if (PlaceWallMsg.Decode(payload) is { } wall) host.PlaceWall(from, wall.Q, wall.R, wall.Level, wall.Dir, wall.Length, (WallKind)Math.Min(wall.Kind, (byte)WallKind.OakFence));
                 break;
             case Msg.PlaceDoor:
-                if (PlaceDoorMsg.Decode(payload) is { } door) host.PlaceDoor(from, door.Q, door.R, door.Level, door.Dir);
+                if (PlaceDoorMsg.Decode(payload) is { } door) host.PlaceDoor(from, door.Q, door.R, door.Level, door.Dir, (DoorKind)Math.Min(door.Kind, (byte)DoorKind.OakFenceGate));
                 break;
             case Msg.Door:
                 if (DoorMsg.Decode(payload) is { } dm) host.UseDoor(from, dm.Q, dm.R, dm.Level, dm.Dir, dm.Take);

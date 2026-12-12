@@ -316,6 +316,22 @@ public sealed class DemoScenes
             }
         }
         Run(sq - 3, sr - 2, 0, 4);      // behind you, running south-east
+        // A gate in it: the third section out, swapped for a gate (open with --demo-doors=open as well).
+        {
+            var (gq, gr, gd) = WorldEdits.WallHome(sq - 1, sr - 2, 0);
+            _host.ApplyEdit(new EditOp(EditKind.RemoveWall, gq, gr, Data: (byte)gd, Level: lv));
+            var gate = new Door(gq, gr, (byte)gd, lv, false, 0, DoorKind.OakFenceGate);
+            _host.ApplyEdit(new EditOp(EditKind.PlaceDoor, gq, gr, Data: gate.PlaceData, Level: lv));
+        }
+        // And one on its own, open, between two posts to the right.
+        {
+            Post(sq + 4, sr - 2);
+            Post(sq + 5, sr - 2);
+            var (gq, gr, gd) = WorldEdits.WallHome(sq + 4, sr - 2, 0);
+            var gate = new Door(gq, gr, (byte)gd, lv, false, 1, DoorKind.OakFenceGate);
+            _host.ApplyEdit(new EditOp(EditKind.PlaceDoor, gq, gr, Data: gate.PlaceData, Level: lv));
+            _host.ApplyEdit(new EditOp(EditKind.SetDoor, gq, gr, Data: gate.SwingData, Level: lv));
+        }
         Run(sq + 2, sr + 1, 1, 3);      // to the right, running north-east
         Run(sq - 3, sr + 3, 2, 3);      // to the left, running north
         for (int i = 0; i < 3; i++) Post(sq + i, sr + 3 - i / 2);
@@ -324,6 +340,7 @@ public sealed class DemoScenes
         inv?.Add(ItemId.OakFence, 5);
         inv?.Add(ItemId.OakPost, 4);
         inv?.Add(ItemId.Fiber, 6);
+        inv?.Add(ItemId.OakFenceGate, 2);
     }
 
     /// <summary>Items lying in a ring around the spawn point.</summary>

@@ -16,6 +16,9 @@ public sealed partial class Art
     public Texture2D FenceSouthEast = null!, FenceNorthEast = null!, FenceNorth = null!;
     /// <summary>One level of an Oak Post: its three front sides and its top, laid out like a log's so it draws the same way.</summary>
     public Texture2D PostWalls = null!, PostTop = null!;
+    /// <summary>Half of an Oak Fence Gate, hinge edge at the left: GateTexW along it, one level tall plus its top edge.</summary>
+    public Texture2D GateFace = null!;
+    public const int GateTexW = 12;
 
     /// <summary>The post's width on screen (a log is LogW).</summary>
     public const int PostW = 8;
@@ -67,6 +70,31 @@ public sealed partial class Art
             if (px < 0 || px >= PostW || py < 0 || py >= PostW / 2 || !InFlatHex(px, py, PostW)) return Color.Transparent;
             return (px + py) % 3 == 0 ? new Color(150, 104, 62) : new Color(206, 164, 104);
         });
+        GateFace = TryLoad("gate_oak.png") ?? Make(gd, GateTexW, WallTexH, (u, v) =>
+        {
+            bool stile = u <= 1 || u >= GateTexW - 2;
+            if (v < WallCap) return stile ? (v == 0 ? new Color(244, 214, 160) : new Color(226, 190, 132)) : Color.Transparent;
+            int f = v - WallCap;
+            if (f >= LevelPx - 1) return stile ? new Color(96, 66, 40) : Color.Transparent;
+            if (stile) return u is 1 or GateTexW - 1 ? new Color(132, 92, 54) : new Color(168, 120, 72);
+            if (f is 0 or 1 or 8 or 9) return f is 0 or 8 ? new Color(196, 148, 92) : new Color(150, 104, 62);   // rails
+            // A brace from the foot of the hinge stile up to the top of the free one.
+            int bu = 2 + (int)MathF.Round((8 - f) / 6f * (GateTexW - 5));
+            if (f > 1 && f < 8 && (u == bu || u == bu + 1)) return u == bu ? new Color(184, 138, 86) : new Color(140, 98, 58);
+            return Color.Transparent;
+        });
+        Icons[ItemId.OakFenceGate] = TryLoad("icon_oak_fence_gate.png") ?? Make(gd, 16, 16, (x, y) =>
+        {
+            bool post = (x is >= 0 and <= 1 or >= 14 and <= 15) && y >= 3 && y <= 14;
+            bool stile = (x is 6 or 9) && y >= 5 && y <= 13;
+            bool rail = (y is 5 or 6 or 11 or 12) && x >= 1 && x <= 14 && x != 7 && x != 8;
+            bool brace = y > 6 && y < 11 && (x == 2 + (11 - y) || x == 13 - (11 - y));
+            if (post) return x is 0 or 15 || y is 3 or 14 ? Ink : new Color(176, 130, 80);
+            if (stile) return new Color(150, 104, 62);
+            if (rail) return y is 5 or 11 ? new Color(196, 148, 92) : new Color(150, 104, 62);
+            if (brace) return new Color(184, 138, 86);
+            return Color.Transparent;
+        });
         Icons[ItemId.OakPost] = TryLoad("icon_oak_post.png") ?? Make(gd, 16, 16, (x, y) =>
         {
             if (x < 5 || x > 10 || y < 1 || y > 15) return Color.Transparent;
@@ -80,7 +108,7 @@ public sealed partial class Art
     {
         foreach (var t in GrassSprites) t.Dispose();
         foreach (var t in GrassMasks) t.Dispose();
-        FenceSouthEast.Dispose(); FenceNorthEast.Dispose(); FenceNorth.Dispose(); PostWalls.Dispose(); PostTop.Dispose();
+        FenceSouthEast.Dispose(); FenceNorthEast.Dispose(); FenceNorth.Dispose(); PostWalls.Dispose(); PostTop.Dispose(); GateFace.Dispose();
     }
 
     /// <summary>Rows of a fence's face (counted from under its top edge) that are rails.</summary>

@@ -98,8 +98,9 @@ public sealed partial class WorldRenderer
         // Doors keep light from crossing them like walls do, shut or open (where the leaf stands now).
         foreach (var door in _world.Edits.Doors)
         {
-            var (hx, hy, fx, fy) = door.Leaf;
-            for (int lv = door.Level; lv < door.Level + Door.Height; lv++) _nearWalls.Add((hx, hy, fx, fy, lv));
+            if (door.IsGate) continue;   // light passes a gate's rails, as a fence's
+            foreach (var (hx, hy, fx, fy) in door.LeavesNow)
+                for (int lv = door.Level; lv < door.Level + door.Tall; lv++) _nearWalls.Add((hx, hy, fx, fy, lv));
         }
         for (int a = 0; a < NearSpan; a++)
             for (int b = 0; b < NearSpan; b++)
@@ -330,18 +331,22 @@ public sealed partial class WorldRenderer
         // Doors near it, a quarter at a time as the world draws them, each as lit as its south side.
         foreach (var door in _world.Edits.Doors)
         {
-            var (hx, hy, fx, fy) = door.Leaf;
+            var screens = LeavesOnScreen(door, ShownSwing(door)).GetEnumerator();
+            foreach (var (hx, hy, fx, fy) in door.Leaves(ShownSwing(door)))
+            {
+            screens.MoveNext();
+            var leaf = screens.Current;
             var (dq0, dr0) = Hex.FromPixel(hx, hy);
             if (Hex.Distance(dq0, dr0, lq, lr) > LightReach + 1) continue;
-            var leaf = LeafOnScreen(door, ShownSwing(door));
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < leaf.Parts; i++)
             {
-                float t = (i + 0.5f) / 4f, mx = hx + (fx - hx) * t, my = hy + (fy - hy) * t;
+                float t = (i + 0.5f) / leaf.Parts, mx = hx + (fx - hx) * t, my = hy + (fy - hy) * t;
                 bool endOn = MathF.Abs(fx - hx) < 2f;
                 float ox = endOn ? (l.X < mx ? -6f : 6f) : 0f, oy = endOn ? 0f : 6f;
                 var piece = new WallPiece(leaf.Hinge, 0, i, Share(l, mx + ox, my + oy, door.Level + 1f, none), Door: leaf);
                 var (mq, mr) = Hex.FromPixel(mx, my);
                 _litWalls.Add((Iso.HalfRowOf(mq, mr), piece));
+            }
             }
         }
         for (int d = lh - 2 * LightReach - 2; d <= lh + 2 * LightReach + 2; d++)

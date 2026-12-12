@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Driftlanders.Core.Items;
 using Driftlanders.Core.Net;
@@ -158,5 +159,120 @@ public class DoorTests
         Assert.Equal(m, DoorMsg.Decode(bytes[1..]));
         var p = new PlaceDoorMsg(-1, 5, 3, 4);
         Assert.Equal(p, PlaceDoorMsg.Decode(p.Encode()[1..]));
+    }
+
+    // ---- Oak Fence Gate (0.2.3): works like the door, one level high, opens in the middle. ----
+
+    static Door HangGate(IslandWorld world, PlayerState s, Inventory inv, int q, int r, int top, bool wallAtFarEnd = false)
+    {
+        inv.Add(ItemId.OakFenceGate, 2);
+        if (wallAtFarEnd)
+        {
+            var (wq, wr, wd) = WorldEdits.WallHome(q + 1, r - 1, 0);
+            world.Edits.Apply(new EditOp(EditKind.PlaceWall, wq, wr, Data: (byte)(wd | (int)WallKind.OakFence << 2), Level: top));
+        }
+        var edits = new List<EditOp>();
+        Assert.Null(ItemUse.DoorProblem(world, s, inv, q, r - 1, top, 0, DoorKind.OakFenceGate));
+        Assert.Equal(UseOutcome.Placed, ItemUse.PlaceDoor(world, s, inv, q, r - 1, top, 0, edits, DoorKind.OakFenceGate).Outcome);
+        return world.Edits.DoorAt(q, r - 1, 0, top)!.Value;
+    }
+
+    [Fact]
+    public void AFenceTwoSticksAndTwoFiberMakeAGate()
+    {
+        var recipe = RecipeCatalog.Get(16)!;
+        Assert.Equal(new ItemStack(ItemId.OakFenceGate, 1), recipe.Output);
+        Assert.Equal(new[] { new ItemStack(ItemId.OakFence, 1), new ItemStack(ItemId.Stick, 2), new ItemStack(ItemId.Fiber, 2) }, recipe.Inputs);
+        Assert.True(ItemCatalog.Get(ItemId.OakFenceGate).IsPlaceable);
+        Assert.Equal(DoorKind.OakFenceGate, ItemUse.DoorKindOf(ItemId.OakFenceGate));
+    }
+
+    [Fact]
+    public void AGateIsOneLevelHighAndNeedsAGateToHang()
+    {
+        var (world, s, inv, q, r, top) = Start();
+        Assert.Equal("Needs an Oak Fence Gate.", ItemUse.DoorProblem(world, s, inv, q, r - 1, top, 0, DoorKind.OakFenceGate));
+        var gate = HangGate(world, s, inv, q, r, top);
+        Assert.True(gate.IsGate);
+        Assert.Equal(1, inv.Count(ItemId.OakFenceGate));
+        Assert.Equal(3, inv.Count(ItemId.OakDoor));
+        Assert.True(gate.Fills(top) && !gate.Fills(top + 1));
+        Assert.Null(world.Edits.DoorAt(q, r - 1, 0, top + 1));
+        // Nothing else on its section, but there is room above it.
+        Assert.NotNull(ItemUse.DoorProblem(world, s, inv, q, r - 1, top, 0, DoorKind.OakFenceGate));
+        Assert.NotNull(ItemUse.DoorProblem(world, s, inv, q, r - 1, top, 0));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AGateOpensInTheMiddleBothHalvesAwayFromYou(bool wallAtFarEnd)
+    {
+        var (world, s, inv, q, r, top) = Start();
+        var gate = HangGate(world, s, inv, q, r, top, wallAtFarEnd);
+        Assert.Equal(wallAtFarEnd, gate.Hinge == Hex.Center(q + 1, r - 1));
+        var (a, b) = gate.Ends;
+        float mx = (a.X + b.X) / 2, my = (a.Y + b.Y) / 2;
+        // Shut: two halves, one from each end, meeting in the middle.
+        var shut = new List<(float HX, float HY, float FX, float FY)>(gate.LeavesNow);
+        Assert.Equal(2, shut.Count);
+        Assert.Contains(shut, l => (l.HX, l.HY) == a);
+        Assert.Contains(shut, l => (l.HX, l.HY) == b);
+        foreach (var l in shut) { Assert.Equal(mx, l.FX, 3); Assert.Equal(my, l.FY, 3); }
+
+        int me = gate.SideOf(s.X, s.Y);
+        Assert.True(ItemUse.UseDoor(world, s, inv, gate.Q, gate.R, gate.Dir, gate.Level, false, new List<EditOp>()));
+        var open = world.Edits.DoorAt(gate.Q, gate.R, gate.Dir, gate.Level)!.Value;
+        Assert.Equal(-me, open.Swing);
+        var leaves = new List<(float HX, float HY, float FX, float FY)>(open.LeavesNow);
+        Assert.Equal(2, leaves.Count);
+        foreach (var l in leaves)
+        {
+            // Each half stays on its own post and its free edge is on the far side from the player, half a section out.
+            Assert.Equal(-me, gate.SideOf(l.FX, l.FY));
+            Assert.Equal(Hex.Width / 2, MathF.Sqrt((l.FX - l.HX) * (l.FX - l.HX) + (l.FY - l.HY) * (l.FY - l.HY)), 2);
+        }
+        Assert.Contains(leaves, l => (l.HX, l.HY) == a);
+        Assert.Contains(leaves, l => (l.HX, l.HY) == b);
+        // From the other side it opens the other way.
+        ItemUse.UseDoor(world, s, inv, gate.Q, gate.R, gate.Dir, gate.Level, false, new List<EditOp>());
+        var (ox, oy) = Hex.Center(q, r - 2);
+        Assert.True(ItemUse.UseDoor(world, s with { X = ox, Y = oy }, inv, gate.Q, gate.R, gate.Dir, gate.Level, false, new List<EditOp>()));
+        Assert.Equal(me, world.Edits.DoorAt(gate.Q, gate.R, gate.Dir, gate.Level)!.Value.Swing);
+    }
+
+    [Fact]
+    public void AShutGateBlocksLikeAFenceAndAnOpenOneLetsYouThrough()
+    {
+        var (world, s, inv, q, r, top) = Start();
+        var gate = HangGate(world, s, inv, q, r, top);
+        var (a, b) = gate.Ends;
+        float mx = (a.X + b.X) / 2, my = (a.Y + b.Y) / 2;
+        float nx = -(b.Y - a.Y) / Hex.Width, ny = (b.X - a.X) / Hex.Width;
+        float fromX = mx + nx * 6, fromY = my + ny * 6, toX = mx - nx * 1, toY = my - ny * 1;
+        Assert.True(world.WallBlocksMove(fromX, fromY, toX, toY, top, SimConfig.BodyRadius, 1.6f));
+        Assert.False(world.WallBlocksMove(fromX, fromY, toX, toY, top + 1, SimConfig.BodyRadius, 0.5f));   // one level: you can jump it
+        ItemUse.UseDoor(world, s, inv, gate.Q, gate.R, gate.Dir, gate.Level, false, new List<EditOp>());
+        Assert.False(world.WallBlocksMove(fromX, fromY, toX, toY, top, SimConfig.BodyRadius, 1.6f));
+    }
+
+    [Fact]
+    public void AGateComesDownAsAGateAndIsSavedAsOne()
+    {
+        var (world, s, inv, q, r, top) = Start();
+        var gate = HangGate(world, s, inv, q, r, top);
+        ItemUse.UseDoor(world, s, inv, gate.Q, gate.R, gate.Dir, gate.Level, false, new List<EditOp>());
+        var copy = new IslandWorld(7);
+        foreach (var op in EditOp.DecodeList(EditOp.EncodeList(world.Edits.ToOps()))!) copy.Edits.Apply(op);
+        Assert.Equal(world.Edits.Doors, copy.Edits.Doors);
+        Assert.True(copy.Edits.Doors[0].IsGate && copy.Edits.Doors[0].IsOpen);
+        var p = new PlaceDoorMsg(-1, 5, 3, 4, 1);
+        Assert.Equal(p, PlaceDoorMsg.Decode(p.Encode()[1..]));
+
+        inv.Add(ItemId.SimpleAxe);
+        Assert.True(ItemUse.UseDoor(world, s, inv, gate.Q, gate.R, gate.Dir, gate.Level, true, new List<EditOp>()));
+        Assert.Empty(world.Edits.Doors);
+        Assert.Contains(world.Drops.All, d => d.Item == ItemId.OakFenceGate);
+        Assert.DoesNotContain(world.Drops.All, d => d.Item == ItemId.OakDoor);
     }
 }

@@ -34,6 +34,7 @@ public enum ItemId : byte
     OakFence = 25,
     OakPost = 26,
     LushGrassBlock = 27,
+    OakFenceGate = 28,
 }
 
 /// <summary>Inventory filter groups.</summary>
@@ -89,6 +90,7 @@ public static class ItemCatalog
         new(ItemId.OakPlatform, "Oak Platform", Material, "A flat floor of planks, a hex wide. Lay it on top of a block, or out over empty space from the top or side of something that holds it up.", BlockKind.OakPlatform, P),
         new(ItemId.OakDoor, "Oak Door", Material, "A plank door two blocks tall. Pick a tile, then the one next to it in line, to hang it like a wall. Press E on it to open or close it.", Supertypes: P),
         new(ItemId.OakFence, "Oak Fence", Material, "A low rail fence. Pick a tile, then a second one in line with it, to run a fence between them, like a wall.", Supertypes: P),
+        new(ItemId.OakFenceGate, "Oak Fence Gate", Material, "A gate for a fence, one block high, in two halves that part in the middle. Hang it like a door; press E on it to open or close it.", Supertypes: P),
         new(ItemId.OakPost, "Oak Post", Material, "A slim post of sticks bound with fiber. Place it like a log; it takes up less room.", BlockKind.OakPost, P),
         new(ItemId.Fiber, "Fiber", Material, "Tough strands from tall grass. Binds tools and fences together."),
         new(ItemId.Stick, "Stick", Material, "A straight bit of branch. Handy for handles and torches."),

@@ -172,17 +172,19 @@ public sealed partial class IslandWorld
         // Doors stand like walls: shut, along their section; open, out from the hinge.
         foreach (var door in Edits.Doors)
         {
-            if (door.Level + Door.Height <= z + 0.01f || door.Level >= z + height - 0.001f) continue;
-            var (ax, ay, bx, by) = door.Leaf;
-            if (MathF.Abs(px - ax) > 30 || MathF.Abs(py - ay) > 30) continue;
-            float dx = bx - ax, dy = by - ay;
-            float t = Math.Clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy), 0f, 1f);
-            float ex = px - (ax + dx * t), ey = py - (ay + dy * t);
-            float dist = MathF.Sqrt(ex * ex + ey * ey);
-            if (dist >= best) continue;
-            best = dist;
-            float len = MathF.Sqrt(dx * dx + dy * dy);
-            alongX = dx / len; alongY = dy / len;
+            if (door.Level + door.Tall <= z + 0.01f || door.Level >= z + height - 0.001f) continue;
+            foreach (var (ax, ay, bx, by) in door.LeavesNow)
+            {
+                if (MathF.Abs(px - ax) > 30 || MathF.Abs(py - ay) > 30) continue;
+                float dx = bx - ax, dy = by - ay;
+                float t = Math.Clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy), 0f, 1f);
+                float ex = px - (ax + dx * t), ey = py - (ay + dy * t);
+                float dist = MathF.Sqrt(ex * ex + ey * ey);
+                if (dist >= best) continue;
+                best = dist;
+                float len = MathF.Sqrt(dx * dx + dy * dy);
+                alongX = dx / len; alongY = dy / len;
+            }
         }
         if (Edits.WallCount == 0) return best;
         var (q, r) = Hex.FromPixel(px, py);

@@ -79,7 +79,7 @@ public sealed partial class DriftGame
         if (_renderer != null) _renderer.PickWalls = ItemCatalog.ToolOf(item) == ToolKind.Axe;
         if (_renderer != null) _renderer.GroundRoundBlocks = ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsPlatform();
         bool walling = ItemUse.WallKindOf(item) != null && session.MyInventory.Has(item);
-        bool dooring = item == ItemId.OakDoor && session.MyInventory.Has(item);
+        bool dooring = ItemUse.DoorKindOf(item) != null && session.MyInventory.Has(item);
         UpdateWallPlacing(session, walling || dooring, input, m, dooring);
 
         // Doors (0.2.3): E works the one under the mouse, or failing that the nearest in reach; a click works the
@@ -163,9 +163,9 @@ public sealed partial class DriftGame
         if (press && _wallRun is not { } run) _wallStart = null;   // the same tile again: never mind
         else if (door)
         {
-            if (press && ItemUse.DoorProblem(session.World, session.MyState.Value, session.MyInventory, ws.Q, ws.R, ws.Level, _wallRun!.Value.Dir) == null)
+            if (press && ItemUse.DoorProblem(session.World, session.MyState.Value, session.MyInventory, ws.Q, ws.R, ws.Level, _wallRun!.Value.Dir, HeldDoorKind) == null)
             {
-                session.PlaceDoor(ws.Q, ws.R, ws.Level, _wallRun.Value.Dir);
+                session.PlaceDoor(ws.Q, ws.R, ws.Level, _wallRun.Value.Dir, HeldDoorKind);
                 _wallStart = null;
                 _wallRun = null;
             }
@@ -198,6 +198,9 @@ public sealed partial class DriftGame
     /// <summary>What the wall item in hand runs: an Oak Wall or an Oak Fence.</summary>
     WallKind HeldWallKind => _ui != null && ItemUse.WallKindOf(_ui.Toolbar.SelectedItem) is { } k ? k : WallKind.OakWall;
 
+    /// <summary>What the door item in hand hangs: an Oak Door or an Oak Fence Gate.</summary>
+    DoorKind HeldDoorKind => _ui != null && ItemUse.DoorKindOf(_ui.Toolbar.SelectedItem) is { } k ? k : DoorKind.OakDoor;
+
     /// <summary>The door E would work now, if any.</summary>
     Door? _doorTarget;
 
@@ -208,13 +211,15 @@ public sealed partial class DriftGame
         float bestDist = within;
         foreach (var d in world.Edits.Doors)
         {
-            if (!ItemUse.CanReachDoor(s, d) || s.Z >= d.Level + Door.Height || s.Z + 1.6f <= d.Level) continue;
-            var (hx, hy, fx, fy) = d.Leaf;
-            float dx = fx - hx, dy = fy - hy;
-            float t = Math.Clamp(((s.X - hx) * dx + (s.Y - hy) * dy) / (dx * dx + dy * dy), 0f, 1f);
-            float ex = s.X - (hx + dx * t), ey = s.Y - (hy + dy * t);
-            float dist = MathF.Sqrt(ex * ex + ey * ey);
-            if (dist < bestDist) { bestDist = dist; best = d; }
+            if (!ItemUse.CanReachDoor(s, d) || s.Z >= d.Level + d.Tall || s.Z + 1.6f <= d.Level) continue;
+            foreach (var (hx, hy, fx, fy) in d.LeavesNow)
+            {
+                float dx = fx - hx, dy = fy - hy;
+                float t = Math.Clamp(((s.X - hx) * dx + (s.Y - hy) * dy) / (dx * dx + dy * dy), 0f, 1f);
+                float ex = s.X - (hx + dx * t), ey = s.Y - (hy + dy * t);
+                float dist = MathF.Sqrt(ex * ex + ey * ey);
+                if (dist < bestDist) { bestDist = dist; best = d; }
+            }
         }
         return best;
     }

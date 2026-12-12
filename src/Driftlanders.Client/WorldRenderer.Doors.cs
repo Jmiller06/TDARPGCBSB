@@ -12,7 +12,7 @@ namespace Driftlanders.Client;
 /// its foot level), and how much light its face catches. A wall piece that carries one draws a
 /// quarter of this leaf in place of a wall quarter.
 /// </summary>
-public readonly record struct DoorLeaf(Vector2 Hinge, Vector2 Free, bool Glow = false);
+public readonly record struct DoorLeaf(Vector2 Hinge, Vector2 Free, bool Glow = false, bool Gate = false, int Parts = 4);
 
 /// <summary>Oak Doors (0.2.3): drawn a quarter at a time, like walls, so players sort in front of or behind each part.</summary>
 public sealed partial class WorldRenderer
@@ -22,6 +22,7 @@ public sealed partial class WorldRenderer
 
     /// <summary>A door being placed: the section from (q, r) toward dir (0 to 5) at level, in this colour.</summary>
     public (int Q, int R, int Level, int Dir, Color Color)? GhostDoor;
+    public DoorKind GhostDoorKind;
 
     /// <summary>How far each door has swung, as drawn: it eases toward where it really is.</summary>
     readonly Dictionary<(int, int, int, int), float> _doorSwing = new();
@@ -54,43 +55,48 @@ public sealed partial class WorldRenderer
         }
     }
 
-    /// <summary>The leaf on screen, at the door's foot, swung as given.</summary>
-    static DoorLeaf LeafOnScreen(Door d, float swing)
+    /// <summary>The door's leaves on screen (one, or a gate's two halves), at its foot, swung as given.</summary>
+    static IEnumerable<DoorLeaf> LeavesOnScreen(Door d, float swing)
     {
-        var (hx, hy, fx, fy) = d.Panel(swing);
         var lift = new Vector2(0, d.Level * Art.LevelPx);
-        return new DoorLeaf(Iso.ToScreen(hx, hy) - lift, Iso.ToScreen(fx, fy) - lift);
+        foreach (var (hx, hy, fx, fy) in d.Leaves(swing))
+            yield return new DoorLeaf(Iso.ToScreen(hx, hy) - lift, Iso.ToScreen(fx, fy) - lift, Gate: d.IsGate, Parts: d.IsGate ? 2 : 4);
     }
 
-    /// <summary>Queues a door for drawing as four quarters along its leaf, hinge first.</summary>
+    /// <summary>Queues a door for drawing a piece at a time along each leaf, hinge first: a door in four, each half of a gate in two.</summary>
     void AddDoor(Door d, Color color, float bias, int dMin, int dMax, float? swing = null, bool glow = false)
     {
         var (dq, dr) = Hex.Neighbors[d.Dir];
         bool shows = false;
-        for (int lv = d.Level; lv < d.Level + Door.Height; lv++)
+        for (int lv = d.Level; lv < d.Level + d.Tall; lv++)
             shows |= _under.Shows((d.Q, d.R, lv)) || _under.Shows((d.Q + dq, d.R + dr, lv));
         if (!shows) return;
         float sw = swing ?? ShownSwing(d);
-        var leaf = LeafOnScreen(d, sw) with { Glow = glow };
-        var (hx, hy, fx, fy) = d.Panel(sw);
-        var (hq, hr) = d.HingeFar ? (d.Q + dq, d.R + dr) : (d.Q, d.R);
-        var (fq, fr) = d.HingeFar ? (d.Q, d.R) : (d.Q + dq, d.R + dr);
-        bool postAtHinge = _world.Edits.BlockAt(hq, hr, d.Level).IsSolid();
-        bool postAtFree = MathF.Abs(sw) < 0.01f && _world.Edits.BlockAt(fq, fr, d.Level).IsSolid();
-        if (!d.IsOpen && swing == null)
+        if (!d.IsOpen && swing == null && !d.IsGate)
         {
             var foot = Iso.HexCenter(d.Q, d.R) - new Vector2(0, d.Level * Art.LevelPx);
             if (WallHides(foot, d.Dir, d.Level) || WallHides(foot - new Vector2(0, Art.LevelPx), d.Dir, d.Level + 1)) color *= SeeThrough;
         }
         bias += d.Level * 0.0005f;
-        for (int i = 0; i < 4; i++)
+        using var screen = LeavesOnScreen(d, sw).GetEnumerator();
+        foreach (var (hx, hy, fx, fy) in d.Leaves(sw))
         {
-            // A quarter inside a log or beam at either end is left out, so the door meets its face.
-            if ((i == 0 && postAtHinge) || (i == 3 && postAtFree)) continue;
-            float t = (i + 0.5f) / 4f, mx = hx + (fx - hx) * t, my = hy + (fy - hy) * t;
-            var (mq, mr) = Hex.FromPixel(mx, my);
-            int slot = Math.Clamp(Iso.HalfRowOf(mq, mr), dMin - 1, dMax + 1);
-            _actors.Add(new Actor(slot, Iso.Depth(mx, my) + bias, null, null, Wall: new WallPiece(leaf.Hinge, 0, i, color, Door: leaf)));
+            screen.MoveNext();
+            var leaf = screen.Current with { Glow = glow };
+            // A piece inside a log or beam at the hinge (or, shut, at the free edge) is left out, so it meets the block's face.
+            var (hq, hr) = Hex.FromPixel(hx, hy);
+            var (fq, fr) = Hex.FromPixel(fx, fy);
+            bool postAtHinge = _world.Edits.BlockAt(hq, hr, d.Level).IsSolid();
+            bool postAtFree = !d.IsGate && MathF.Abs(sw) < 0.01f && _world.Edits.BlockAt(fq, fr, d.Level).IsSolid();
+            int n = leaf.Parts;
+            for (int i = 0; i < n; i++)
+            {
+                if ((i == 0 && postAtHinge) || (i == n - 1 && postAtFree)) continue;
+                float t = (i + 0.5f) / n, mx = hx + (fx - hx) * t, my = hy + (fy - hy) * t;
+                var (mq, mr) = Hex.FromPixel(mx, my);
+                int slot = Math.Clamp(Iso.HalfRowOf(mq, mr), dMin - 1, dMax + 1);
+                _actors.Add(new Actor(slot, Iso.Depth(mx, my) + bias, null, null, Wall: new WallPiece(leaf.Hinge, 0, i, color, Door: leaf)));
+            }
         }
     }
 
@@ -110,7 +116,7 @@ public sealed partial class WorldRenderer
         if (GhostDoor is { } g)
         {
             var (hx, hy, hd) = WorldEdits.WallHome(g.Q, g.R, g.Dir);
-            AddDoor(new Door(hx, hy, (byte)hd, g.Level, g.Dir >= 3, 0), g.Color * 0.55f, 0.01f, dMin, dMax, 0f);
+            AddDoor(new Door(hx, hy, (byte)hd, g.Level, g.Dir >= 3, 0, GhostDoorKind), g.Color * 0.55f, 0.01f, dMin, dMax, 0f);
         }
     }
 
@@ -119,8 +125,9 @@ public sealed partial class WorldRenderer
     {
         // Selected: a flat glow over its shape, so it shows on wood.
         if (leaf.Glow) shape = true;
-        var tex = shape ? _art.ShapeOf(_art.DoorFace) : _art.DoorFace;
-        float t0 = quarter / 4f, t1 = (quarter + 1) / 4f;
+        var face = leaf.Gate ? _art.GateFace : _art.DoorFace;
+        var tex = shape ? _art.ShapeOf(face) : face;
+        float t0 = quarter / (float)leaf.Parts, t1 = (quarter + 1) / (float)leaf.Parts;
         Vector2 h = leaf.Hinge, f = leaf.Free;
         float dx = f.X - h.X, dy = f.Y - h.Y;
         // The face that shows is the one toward the camera; light comes from the south-west.
@@ -163,20 +170,21 @@ public sealed partial class WorldRenderer
         Door? best = null;
         float bestDepth = float.MinValue;
         foreach (var d in _world.Edits.Doors)
-        {
-            var leaf = LeafOnScreen(d, ShownSwing(d));
-            float x0 = MathF.Min(leaf.Hinge.X, leaf.Free.X), x1 = MathF.Max(leaf.Hinge.X, leaf.Free.X);
-            if (x1 - x0 < 6) { float mid = (x0 + x1) / 2; x0 = mid - 3; x1 = mid + 3; }
-            if (p.X < x0 || p.X > x1) continue;
-            float dx = leaf.Free.X - leaf.Hinge.X;
-            float t = MathF.Abs(dx) < 0.5f ? 0.5f : Math.Clamp((p.X - leaf.Hinge.X) / dx, 0f, 1f);
-            float footY = leaf.Hinge.Y + (leaf.Free.Y - leaf.Hinge.Y) * t;
-            float lowY = MathF.Abs(dx) < 3f ? MathF.Max(leaf.Hinge.Y, leaf.Free.Y) : footY;
-            float highY = (MathF.Abs(dx) < 3f ? MathF.Min(leaf.Hinge.Y, leaf.Free.Y) : footY) - Art.DoorTexH;
-            if (p.Y > lowY + 1 || p.Y < highY) continue;
-            if (!accept(d)) continue;
-            if (lowY > bestDepth) { bestDepth = lowY; best = d; }
-        }
+            foreach (var leaf in LeavesOnScreen(d, ShownSwing(d)))
+            {
+                float x0 = MathF.Min(leaf.Hinge.X, leaf.Free.X), x1 = MathF.Max(leaf.Hinge.X, leaf.Free.X);
+                if (x1 - x0 < 6) { float mid = (x0 + x1) / 2; x0 = mid - 3; x1 = mid + 3; }
+                if (p.X < x0 || p.X > x1) continue;
+                float dx = leaf.Free.X - leaf.Hinge.X;
+                float t = MathF.Abs(dx) < 0.5f ? 0.5f : Math.Clamp((p.X - leaf.Hinge.X) / dx, 0f, 1f);
+                float footY = leaf.Hinge.Y + (leaf.Free.Y - leaf.Hinge.Y) * t;
+                float lowY = MathF.Abs(dx) < 3f ? MathF.Max(leaf.Hinge.Y, leaf.Free.Y) : footY;
+                int h = leaf.Gate ? Art.WallTexH : Art.DoorTexH;
+                float highY = (MathF.Abs(dx) < 3f ? MathF.Min(leaf.Hinge.Y, leaf.Free.Y) : footY) - h;
+                if (p.Y > lowY + 1 || p.Y < highY) continue;
+                if (!accept(d)) continue;
+                if (lowY > bestDepth) { bestDepth = lowY; best = d; }
+            }
         return best;
     }
 }

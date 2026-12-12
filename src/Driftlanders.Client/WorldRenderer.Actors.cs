@@ -179,6 +179,9 @@ public sealed partial class WorldRenderer
 
     static readonly RasterizerState ClipState = new() { ScissorTestEnable = true, CullMode = CullMode.None };
 
+    /// <summary>How far out from the body's middle the lantern hangs, in pixels, on the side away from the tool.</summary>
+    const float LanternOut = 6f;
+
     /// <summary>How far down the hands (held tool, lantern) go when crouched, in pixels.</summary>
     const float CrouchDrop = 6f;
 
@@ -306,9 +309,9 @@ public sealed partial class WorldRenderer
 
         if (darkness > 0.05f)
         {
-            // Lantern held out to the side the player faces.
+            // Lantern in the other hand from the tool (Miller, 0.2.3): away from the side the player faces.
             float side = fx == SpriteEffects.FlipHorizontally ? -1 : 1;
-            var lantern = pos + new Vector2(side * 6 - 2, -12);
+            var lantern = pos + new Vector2(-side * LanternOut - 2, -12);
             sb.Draw(_art.Lantern, lantern, Color.White * alpha);
             if (alpha > 0.05f && !again) _lights.Add(new LightSource(WorldToView(lantern + new Vector2(2, 2)), 0f, p.WorldPos.X, p.WorldPos.Y, p.State.Z + LightHeight, Carried: true));
         }

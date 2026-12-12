@@ -59,7 +59,10 @@ public class BlockCatalogTests
         // 0.2.3 Lush Grass block and grass sprouts.
         Assert.Equal(27, (int)ItemId.LushGrassBlock);
         Assert.Equal(16, (int)EditKind.SproutGrass);
-        Assert.Equal(Enumerable.Range(0, 28).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
+        // 0.2.3 Oak Fence Gate (a kind of door).
+        Assert.Equal(28, (int)ItemId.OakFenceGate);
+        Assert.Equal(new[] { 0, 1 }, new[] { (int)DoorKind.OakDoor, (int)DoorKind.OakFenceGate });
+        Assert.Equal(Enumerable.Range(0, 29).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
     }
 
     [Fact]

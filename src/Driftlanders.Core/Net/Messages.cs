@@ -231,11 +231,13 @@ public readonly record struct PlaceWallMsg(int Q, int R, int Level, byte Dir, by
             r.BaseStream.Position < r.BaseStream.Length ? r.ReadByte() : (byte)0));
 }
 
-public readonly record struct PlaceDoorMsg(int Q, int R, int Level, byte Dir)
+/// <param name="Kind">A <see cref="Driftlanders.Core.World.DoorKind"/>: an Oak Door or an Oak Fence Gate.</param>
+public readonly record struct PlaceDoorMsg(int Q, int R, int Level, byte Dir, byte Kind = 0)
 {
-    public byte[] Encode() { var m = this; return Wire.Packet(Msg.PlaceDoor, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Dir); }); }
+    public byte[] Encode() { var m = this; return Wire.Packet(Msg.PlaceDoor, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Dir); w.Write(m.Kind); }); }
     public static PlaceDoorMsg? Decode(byte[] payload) =>
-        Wire.Read<PlaceDoorMsg>(payload, r => new PlaceDoorMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadByte()));
+        Wire.Read<PlaceDoorMsg>(payload, r => new PlaceDoorMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadByte(),
+            r.BaseStream.Position < r.BaseStream.Length ? r.ReadByte() : (byte)0));
 }
 
 /// <summary>A door named by its home hex, direction and foot level. Take: bring it down (hatchet) instead of opening or shutting it.</summary>

@@ -178,7 +178,7 @@ public sealed class InventoryUi
         {
             if (y + RecipeRowH > d.Bottom - 14) yield break;
             var row = new Rectangle(d.X + 4, y, d.Width - 8, RecipeRowH - 2);
-            yield return (recipe, row, new Rectangle(row.Right - 40, row.Y + 8, 37, 13));
+            yield return (recipe, row, new Rectangle(row.Right - 40, row.Bottom - 15, 37, 13));   // beside the name, clear of a three-part recipe
             y += RecipeRowH;
         }
     }

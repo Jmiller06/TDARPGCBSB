@@ -294,11 +294,11 @@ public sealed class HostSim
     }
 
     /// <summary>One player hangs a door on the section from a cell toward a neighbour.</summary>
-    public void PlaceDoor(int id, int q, int r, int level, int dir)
+    public void PlaceDoor(int id, int q, int r, int level, int dir, DoorKind kind = DoorKind.OakDoor)
     {
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
         int before = inv.Version;
-        ItemUse.PlaceDoor(World, s, inv, q, r, level, dir, _pendingEdits);
+        ItemUse.PlaceDoor(World, s, inv, q, r, level, dir, _pendingEdits, kind);
         if (inv.Version != before) InventoryChanged?.Invoke(id);
     }
 

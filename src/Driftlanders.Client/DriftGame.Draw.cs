@@ -139,8 +139,10 @@ public sealed partial class DriftGame
             }
         }
 
-        if (_ui?.Toolbar.SelectedItem == ItemId.OakDoor && session.MyInventory.Has(ItemId.OakDoor) && session.MyState is { Mode: PlayerMode.Walking } ds)
+        if (_ui?.Toolbar.SelectedItem is { } doorItem && ItemUse.DoorKindOf(doorItem) is { } doorKind && session.MyInventory.Has(doorItem) && session.MyState is { Mode: PlayerMode.Walking } ds)
         {
+            string doorName = ItemCatalog.Get(doorItem).Name;
+            _renderer.GhostDoorKind = doorKind;
             Color good = new(140, 255, 140), bad = new(255, 110, 110);
             if (_wallStart is { } from)
             {
@@ -148,14 +150,14 @@ public sealed partial class DriftGame
                 _wallNote = "Pick the next tile in line. Right click cancels.";
                 if (_wallRun is { } run)
                 {
-                    string? problem = ItemUse.DoorProblem(world, ds, session.MyInventory, from.Q, from.R, from.Level, run.Dir);
+                    string? problem = ItemUse.DoorProblem(world, ds, session.MyInventory, from.Q, from.R, from.Level, run.Dir, doorKind);
                     _renderer.GhostDoor = (from.Q, from.R, from.Level, run.Dir, problem == null ? good : bad);
-                    _wallNote = problem ?? "Click to hang the door. Right click cancels.";
+                    _wallNote = problem ?? (doorKind == DoorKind.OakFenceGate ? "Click to hang the gate. Right click cancels." : "Click to hang the door. Right click cancels.");
                 }
             }
             else
             {
-                _wallNote = "Oak Door: pick the tile one side of it stands in.";
+                _wallNote = $"{doorName}: pick the tile one side of it stands in.";
                 if (_placeTarget is { } hp)
                 {
                     var cell = ItemUse.WallCell(world, hp);
@@ -164,7 +166,7 @@ public sealed partial class DriftGame
             }
         }
         else if (_doorTarget is { } nd && _wallNote.Length == 0)
-            _wallNote = nd.IsOpen ? "E: shut the door." : "E: open the door.";
+            _wallNote = (nd.IsOpen ? "E: shut the " : "E: open the ") + (nd.IsGate ? "gate." : "door.");
 
         float brightness = session.Clock.SkyBrightness;
         float darkness = 1f - brightness;
@@ -290,7 +292,7 @@ public sealed partial class DriftGame
         if (_ui == null || session.MyState is not { Mode: PlayerMode.Walking } s) return null;
         var item = _ui.Toolbar.SelectedItem;
         bool placing = item != ItemId.None && (ItemCatalog.Get(item).Places != BlockKind.None || ItemCatalog.Get(item).Fills != TileKind.Sky);
-        if (item is ItemId.OakWall or ItemId.OakDoor or ItemId.OakFence && session.MyInventory.Has(item)) return null;   // walls and doors show their own marker and ghost
+        if (item is ItemId.OakWall or ItemId.OakDoor or ItemId.OakFence or ItemId.OakFenceGate && session.MyInventory.Has(item)) return null;   // walls and doors show their own marker and ghost
         // Buried: a digging tool goes for the ground around your feet, wherever you point.
         if (ItemCatalog.ToolOf(item) is ToolKind.Shovel or ToolKind.Pickaxe && GravelFall.BuriedCell(world, s) is { } feet)
             return (new Pick(feet.Q, feet.R, feet.Level), ItemUse.CanDig(world, item, feet.Q, feet.R, feet.Level) ? new Color(140, 255, 140) : new Color(255, 110, 110), false);

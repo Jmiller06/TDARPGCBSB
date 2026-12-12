@@ -14,11 +14,12 @@ public static partial class ItemUse
     /// levels tall: the ground and trees must leave room for both, no wall or door may
     /// already be there, and one end must start from something.
     /// </summary>
-    public static string? DoorProblem(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int dir)
+    public static string? DoorProblem(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int dir, DoorKind kind = DoorKind.OakDoor)
     {
+        int tall = new Door(0, 0, 0, 0, false, 0, kind).Tall;
         if (s.Mode != PlayerMode.Walking) return "You can't build right now.";
         if (dir < 0 || dir > 5) return "Pick the tile next to the first one.";
-        if (level < IslandWorld.MinLevel || level + Door.Height > IslandWorld.MaxLevel) return "Too high or too low.";
+        if (level < IslandWorld.MinLevel || level + tall > IslandWorld.MaxLevel) return "Too high or too low.";
         var (dq, dr) = Hex.Neighbors[dir];
         int eq = q + dq, er = r + dr;
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
@@ -28,11 +29,11 @@ public static partial class ItemUse
         {
             int ground = world.NaturalHeight(hq, hr);
             if (ground != IslandWorld.NoGround && ground > level) return "The ground is in the way.";
-            for (int lv = level; lv < level + Door.Height; lv++)
+            for (int lv = level; lv < level + tall; lv++)
                 if (world.GroundAt(hq, hr, lv)) return "The ground is in the way.";
             if (ground != IslandWorld.NoGround && world.TreeAt(hq, hr) != null && level < ground + IslandWorld.TreeSpan) return "A tree is in the way.";
         }
-        for (int lv = level; lv < level + Door.Height; lv++)
+        for (int lv = level; lv < level + tall; lv++)
         {
             if (world.Edits.HasWall(q, r, dir, lv)) return "A wall is already there.";
             if (world.Edits.DoorAt(q, r, dir, lv) != null) return "A door is already there.";
@@ -45,7 +46,7 @@ public static partial class ItemUse
         bool Held(int hq, int hr) => world.IsSolid(hq, hr, level - 1) || world.Edits.BlockAt(hq, hr, level).IsSolid() || world.Edits.FloorAt(hq, hr, level)
             || WallAt(hq, hr, level) || WallAt(hq, hr, level - 1);
         if (!Held(q, r) && !Held(eq, er)) return "A door needs something to hang from.";
-        if (!inv.Has(ItemId.OakDoor)) return "Needs an Oak Door.";
+        if (!inv.Has(DoorItem(kind))) return kind == DoorKind.OakFenceGate ? "Needs an Oak Fence Gate." : "Needs an Oak Door.";
         return null;
     }
 
@@ -53,9 +54,15 @@ public static partial class ItemUse
     /// Host: hangs a door from cell (q, r, level) toward dir, if allowed. It hinges at the end
     /// that has a wall, log or beam to turn on; failing that, at the tile picked first.
     /// </summary>
-    public static UseResult PlaceDoor(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int dir, List<EditOp> edits)
+    /// <summary>The item a kind of door is hung from and comes back as.</summary>
+    public static ItemId DoorItem(DoorKind kind) => kind == DoorKind.OakFenceGate ? ItemId.OakFenceGate : ItemId.OakDoor;
+
+    /// <summary>The kind of door an item hangs, if it hangs one.</summary>
+    public static DoorKind? DoorKindOf(ItemId item) => item switch { ItemId.OakDoor => DoorKind.OakDoor, ItemId.OakFenceGate => DoorKind.OakFenceGate, _ => null };
+
+    public static UseResult PlaceDoor(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int dir, List<EditOp> edits, DoorKind kind = DoorKind.OakDoor)
     {
-        if (DoorProblem(world, s, inv, q, r, level, dir) != null) return default;
+        if (DoorProblem(world, s, inv, q, r, level, dir, kind) != null) return default;
         var (dq, dr) = Hex.Neighbors[dir];
         bool Post(int hq, int hr)
         {
@@ -67,10 +74,10 @@ public static partial class ItemUse
         var (hx, hy, hd) = WorldEdits.WallHome(q, r, dir);
         // The home end is the first tile when dir is 0 to 2, else the second.
         bool hingeFar = (dir < 3) == hingeAtEnd;
-        var op = new EditOp(EditKind.PlaceDoor, hx, hy, Data: new Door(hx, hy, (byte)hd, level, hingeFar, 0).PlaceData, Level: level);
+        var op = new EditOp(EditKind.PlaceDoor, hx, hy, Data: new Door(hx, hy, (byte)hd, level, hingeFar, 0, kind).PlaceData, Level: level);
         world.Edits.Apply(op);
         edits.Add(op);
-        inv.Remove(ItemId.OakDoor);
+        inv.Remove(DoorItem(kind));
         return new UseResult(UseOutcome.Placed, q, r);
     }
 
@@ -82,7 +89,7 @@ public static partial class ItemUse
         var (mq, mr) = Hex.FromPixel((a.X + b.X) / 2 + 0.01f, (a.Y + b.Y) / 2 + 0.01f);
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
         if (Hex.Distance(pq, pr, mq, mr) > SimConfig.PlaceRange) return false;
-        return s.Z < d.Level + Door.Height + SimConfig.PlaceRange && s.Z > d.Level - SimConfig.PlaceRange;
+        return s.Z < d.Level + d.Tall + SimConfig.PlaceRange && s.Z > d.Level - SimConfig.PlaceRange;
     }
 
     /// <summary>
@@ -101,7 +108,7 @@ public static partial class ItemUse
             world.Edits.Apply(off);
             edits.Add(off);
             var (a, b) = d.Ends;
-            world.Drops.Spawn(ItemId.OakDoor, 1, (a.X + b.X) / 2, (a.Y + b.Y) / 2, d.Level + 0.3f, 3f);
+            world.Drops.Spawn(DoorItem(d.Kind), 1, (a.X + b.X) / 2, (a.Y + b.Y) / 2, d.Level + 0.3f, 3f);
             return true;
         }
         // Away from whoever opens it (Miller): to the other side of the line from them.
