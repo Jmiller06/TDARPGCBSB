@@ -219,13 +219,12 @@ def crackle_v1(rng, d=2.0):
     return out
 
 def tree_fall(rng):
-    d = 2.0; n = int(SR * d)
-    creak = sweep(140, 90, 0.9) * env(int(SR * 0.9), 0.3, 0.5, curve=1) * 0.4
-    creak = bandpass(creak + 0.3 * np.sign(creak), 200, 1500)
+    """Rustle, crash and leaves. (Miller, 2026-12-12: no creaking tone; the file was made by taking it out of the first version.)"""
+    d = 1.5
     rustle = bandpass(noise(0.8, rng), 1500, 6000) * env(int(SR * 0.8), 0.3, 0.3, curve=2) * 0.5
     crash = lowpass(noise(1.0, rng), 250) * env(int(SR * 1.0), 0.005, 0.25, curve=4) * 2.5
     leaves = bandpass(noise(1.0, rng), 2000, 7000) * env(int(SR * 1.0), 0.005, 0.3, curve=3) * 0.5
-    return mix(at(creak, 0, d), at(rustle, 0.6, d), at(crash, 1.0, d), at(leaves, 1.0, d))
+    return mix(at(rustle, 0.1, d), at(crash, 0.5, d), at(leaves, 0.5, d))
 
 def gravel_rumble(rng):
     d = 1.0
