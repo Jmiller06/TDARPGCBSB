@@ -503,7 +503,13 @@ public sealed class UndergroundView
             {
                 var (q, r, level) = _caveQueue.Dequeue();
                 foreach (var (dq, dr) in Hex.Neighbors)
+                {
                     if (RoofAt(q + dq, r + dr, level) && _deck.Add((q + dq, r + dr, level))) _caveQueue.Enqueue((q + dq, r + dr, level));
+                    // The roof's boards that rest on a beam, log or post at its edge go with it (Miller, 0.2.3), or a
+                    // corner of floor is left hanging there. The roof is not followed on from them.
+                    else if (_world.Edits.BoardsAt(q + dq, r + dr, level) != 0 && _world.Edits.BlockAt(q + dq, r + dr, level - 1).IsSolid())
+                        _deck.Add((q + dq, r + dr, level));
+                }
             }
         }
         // Only a real change counts: walking about under the same deck changes nothing.

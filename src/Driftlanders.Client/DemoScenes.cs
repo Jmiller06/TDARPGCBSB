@@ -453,6 +453,9 @@ public sealed class DemoScenes
                 for (int dr = -3; dr <= 1; dr++)
                     for (int dq = -1; dq <= 2; dq++)
                         _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, sq + dq, sr + dr, Data: WorldEdits.WholeFloor, Level: lv + 2));
+                // A beam post under one corner of it: the boards on its top are part of the roof too.
+                _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, sq + 2, sr + 1, Data: (byte)BlockKind.OakBeam, Level: lv));
+                _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, sq + 2, sr + 1, Data: (byte)BlockKind.OakBeam, Level: lv + 1));
             }
             _host.InventoryOf(HostSim.HostId)?.Add(ItemId.WoodWindowFrame, 6);
             _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakWall, 6);
