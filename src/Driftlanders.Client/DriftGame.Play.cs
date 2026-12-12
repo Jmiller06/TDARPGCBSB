@@ -143,6 +143,16 @@ public sealed partial class DriftGame
         }
         bool act = walling || dooring || flooring || wallStairs || doorUsed || overFloor ? false : placing ? input.ClickPressed || _botWantsUse
                            : input.ClickHeld || _botWantsUse;
+        // A hatchet breaks one thing per click (Miller, 0.2.3): held down, it keeps at what it was aimed at when the button
+        // went down (a tree takes several blows) and stops when that is gone, so it does not carry on into what was behind it.
+        bool axing = ItemCatalog.ToolOf(item) == ToolKind.Axe;
+        if (input.ClickPressed) { _axeAim = _placeTarget; _axeSpent = overFloor || doorUsed; }
+        if (!input.ClickHeld) _axeSpent = false;
+        if (axing && input.ClickHeld && !_botWantsUse && (_axeSpent || _placeTarget != _axeAim))
+        {
+            _axeSpent = true;
+            if (_placeTarget != null) act = false;   // (swinging at the air, or at a creature, goes on)
+        }
         bool weapon = item != ItemId.None && ItemCatalog.Get(item).Damage > 0;
         bool food = item != ItemId.None && ItemCatalog.Get(item).IsConsumable;
         if (food)
@@ -384,6 +394,10 @@ public sealed partial class DriftGame
         if (input.ClickPressed) { _swapStart = (sec.Q, sec.R, sec.WallDir, sec.Level); _swapReach = 0; }
         return true;
     }
+
+    /// <summary>What the hatchet was aimed at when the button went down, and whether this press has done its one thing.</summary>
+    Pick? _axeAim;
+    bool _axeSpent;
 
     /// <summary>The floor piece a hatchet would take up.</summary>
     (int Q, int R, int Level, int Piece)? _floorTake;

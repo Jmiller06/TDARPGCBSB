@@ -87,11 +87,11 @@ public sealed class FacePicker
             // Oak Floor boards laid out over nothing: each boarded piece is picked as the top of the empty cell under it.
             foreach (int level in _world.Edits.BoardLevels(q, r))
             {
-                if (ItemUse.FloorHeld(_world, q, r, level) || !_under.Shows((q, r, level))) continue;
+                if (ItemUse.FloorHeld(_world, q, r, level) || !_under.Shows((q, r, level)) || _under.DeckHidden((q, r, level))) continue;
                 float by = p.Y - (c.Y - level * L);
                 if (MathF.Abs(dx) > Iso.HexW / 2f || MathF.Abs(by) > MathF.Min(Iso.HexH / 2f, Iso.HexW / 2f - MathF.Abs(dx))) continue;
                 int piece = ItemUse.FloorPiece(dx, by, k => { var n = Iso.HexCenter(Hex.Neighbors[k].Dq, Hex.Neighbors[k].Dr); return (n.X, n.Y); });
-                if ((_world.Edits.BoardsAt(q, r, level) & 1 << piece) != 0) Consider(new Pick(q, r, level - 1), (h, q, level - 1, 1));
+                if ((_world.Edits.BoardsAt(q, r, level) & 1 << piece) != 0) Consider(new Pick(q, r, level - 1), (h + 1, 100000 + q, level - 1, 4));   // over a wall that stands under them: the boards are drawn on top
             }
             foreach (var (level, blockKind) in _world.Edits.BlocksIn(q, r))
             {

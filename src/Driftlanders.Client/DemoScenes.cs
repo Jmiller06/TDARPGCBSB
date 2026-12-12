@@ -27,7 +27,7 @@ public sealed class DemoScenes
         if (options.DemoTorches) demo.Torches();
         if (options.DemoWalls) demo.Walls(options.DemoWallsOn);
         if (options.DemoFences) demo.Fences();
-        if (options.DemoFloor) demo.Floor(options.DemoFloorMode == "void", options.DemoFloorMode == "roof");
+        if (options.DemoFloor) demo.Floor(options.DemoFloorMode == "void", options.DemoFloorMode is "roof" or "under", options.DemoFloorMode == "under");
         if (options.DemoStairs && options.DemoStairsMode is { } wm && wm.StartsWith("wall")) demo.WallStairs(wm == "wall-on");
         else if (options.DemoStairs) demo.Stairs(options.DemoStairsMode == "on");
         if (options.DemoDoors != null) { demo.FarHinges = options.DemoDoors.Contains("-far"); demo.DoorsRoofed = options.DemoDoors.Contains("-roof"); string dm = options.DemoDoors.Replace("-far", "").Replace("-roof", ""); demo.Doors(dm is "open" or "back", dm == "back"); }
@@ -394,7 +394,7 @@ public sealed class DemoScenes
     }
 
     /// <summary>An Oak Floor behind the start with walls along two of its edges, a smaller patch beside you, and some to lay.</summary>
-    void Floor(bool overVoid = false, bool roof = false)
+    void Floor(bool overVoid = false, bool roof = false, bool under = false)
     {
         var (sq, sr) = World.SpawnTile;
         int lv = World.NaturalHeight(sq, sr);
@@ -434,6 +434,14 @@ public sealed class DemoScenes
             {
                 _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, sq - 1 + i, sr - 3, Data: WorldEdits.WholeFloor, Level: lv + 1));
                 if (i < 3) _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, sq - 1 + i, sr - 2, Data: WorldEdits.WholeFloor, Level: lv + 1));
+            }
+            // "under": a second storey of wall, and boards from its top out over the start, so you stand under them (the indoor view).
+            if (under)
+            {
+                for (int i = 0; i < 3; i++) _host.ApplyEdit(new EditOp(EditKind.PlaceWall, sq - 1 + i, sr - 3, Data: 0, Level: lv + 1));
+                for (int dr = -3; dr <= 1; dr++)
+                    for (int dq = -1; dq <= 2; dq++)
+                        _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, sq + dq, sr + dr, Data: WorldEdits.WholeFloor, Level: lv + 2));
             }
             _host.InventoryOf(HostSim.HostId)?.Add(ItemId.WoodWindowFrame, 6);
             _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakWall, 6);

@@ -322,6 +322,7 @@ public sealed partial class WorldRenderer
         void One(int level)
         {
             if (level < lo || level > hi || ItemUse.FloorHeld(_world, q, r, level)) return;
+            if (_under.DeckHidden((q, r, level))) return;   // you are under these boards: they are left out, like a deck
             // Walls and door leaves under these boards are drawn first, so the floor lies over them.
             if (_world.Edits.BoardsAt(q, r, level) != 0)
                 foreach (var rw in _underDeck)
