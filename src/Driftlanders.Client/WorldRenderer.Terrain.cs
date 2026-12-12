@@ -388,6 +388,22 @@ public sealed partial class WorldRenderer
     {
         var c = Iso.HexCenter(p.Q, p.R) - new Vector2(0, (p.Level + 1) * Art.LevelPx);
         var kind = ItemUse.Picked(_world, p);
+        if (p.IsTop && !p.IsFloor && kind == BlockKind.None && !_world.IsSolid(p.Q, p.R, p.Level) && _world.Edits.WallTouches(p.Q, p.R, p.Level))
+        {
+            // The top of a wall: a border along the top edge of each section that ends in this tile, out to its
+            // middle, and not the whole tile (Miller, 0.2.3).
+            for (int d = 0; d < 6; d++)
+            {
+                if (!_world.Edits.HasWall(p.Q, p.R, d, p.Level)) continue;
+                var v = Iso.HexCenter(Hex.Neighbors[d].Dq, Hex.Neighbors[d].Dr) / 2f;
+                bool endOn = MathF.Abs(v.X) < 0.5f;
+                Vector2 a = c + (endOn ? new Vector2(-Art.WallNorthW / 2f - 0.5f, 0) : new Vector2(0, -1.5f));
+                Vector2 w = endOn ? new Vector2(Art.WallNorthW + 1, 0) : new Vector2(0, Art.WallCap + 2);
+                Line(sb, a, a + v, color); Line(sb, a + w, a + w + v, color);
+                Line(sb, a + v, a + v + w, color); Line(sb, a, a + w, color);
+            }
+            return;
+        }
         if (kind.LiesLoose())
         {
             var (sprite, mask, at) = LoosePose(Iso.HexCenter(p.Q, p.R), p.Level, kind);
@@ -436,6 +452,13 @@ public sealed partial class WorldRenderer
             sb.Draw(_art.FaceOutlines[face], new Vector2(c.X - Iso.HexW / 2, c.Y), color);
         else
             sb.Draw(_art.TileOutline, new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2), color);
+    }
+
+    /// <summary>A one pixel line between two points in world-screen space.</summary>
+    void Line(SpriteBatch sb, Vector2 a, Vector2 b, Color color)
+    {
+        var d = b - a;
+        sb.Draw(_art.Pixel, a, null, color, MathF.Atan2(d.Y, d.X), new Vector2(0, 0.5f), new Vector2(d.Length(), 1f), SpriteEffects.None, 0);
     }
 
     static Color DepthColor(int levels) => levels > 0 ? new Color(255, 214, 120) : new Color(130, 200, 255);
