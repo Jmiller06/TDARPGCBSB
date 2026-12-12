@@ -80,6 +80,49 @@ public class ItemTests
     }
 
     [Fact]
+    public void AcornsCanBePlantedInDirtOnTheSurfaceButNotInStone()
+    {
+        var world = new IslandWorld(7);
+        var (sq, sr) = world.SpawnTile;
+        // A clear grass tile near the start.
+        var (q, r) = (0, 0);
+        bool found = false;
+        for (int dq = -4; dq <= 4 && !found; dq++)
+            for (int dr = -4; dr <= 4 && !found; dr++)
+                if (world.GetTile(sq + dq, sr + dr).IsGrass() && world.CanPlantAt(sq + dq, sr + dr)) { (q, r) = (sq + dq, sr + dr); found = true; }
+        Assert.True(found);
+        int top = world.NaturalHeight(q, r);
+        // Dig the turf off: dirt shows, and an acorn still goes in.
+        world.Edits.Apply(new EditOp(EditKind.DigGround, q, r, Level: top - 1));
+        Assert.Equal(TileKind.Dirt, world.GetTile(q, r));
+        Assert.True(world.CanPlantAt(q, r));
+        var inv = new Inventory();
+        inv.Add(ItemId.OakAcorn);
+        var s = PlayerState.SpawnAt(Hex.Center(q, r).X, Hex.Center(q, r).Y);
+        s.Z = world.NaturalHeight(q, r);
+        var edits = new List<EditOp>();
+        var pick = new Pick(q, r, world.NaturalHeight(q, r) - 1);
+        Assert.True(ItemUse.WouldActAt(world, ItemId.OakAcorn, s, pick, new[] { s }));
+        Assert.Equal(UseOutcome.Planted, ItemUse.UseAt(world, ItemId.OakAcorn, s, inv, pick, 0, 1, new[] { s }, edits).Outcome);
+        Assert.True(world.Edits.HasSapling(q, r));
+
+        // A dirt block put down on stone works too; bare stone does not.
+        var (q2, r2) = (q, r);
+        found = false;
+        for (int dq = -4; dq <= 4 && !found; dq++)
+            for (int dr = -4; dr <= 4 && !found; dr++)
+                if ((sq + dq, sr + dr) != (q, r) && world.GetTile(sq + dq, sr + dr).IsGrass() && world.CanPlantAt(sq + dq, sr + dr)) { (q2, r2) = (sq + dq, sr + dr); found = true; }
+        Assert.True(found);
+        int top2 = world.NaturalHeight(q2, r2);
+        world.Edits.Apply(new EditOp(EditKind.FillGround, q2, r2, Data: (byte)TileKind.Stone, Level: top2));
+        Assert.Equal(TileKind.Stone, world.GetTile(q2, r2));
+        Assert.False(world.CanPlantAt(q2, r2));
+        world.Edits.Apply(new EditOp(EditKind.FillGround, q2, r2, Data: (byte)TileKind.Dirt, Level: top2 + 1));
+        Assert.Equal(TileKind.Dirt, world.GetTile(q2, r2));
+        Assert.True(world.CanPlantAt(q2, r2));
+    }
+
+    [Fact]
     public void AcornGrowsIntoATreeAfterADay()
     {
         var (world, tree, s) = FacingATree();
