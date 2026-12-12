@@ -21,7 +21,7 @@ namespace Driftlanders.Client;
 /// past. This class only wires those to the network, the frame timing and
 /// the things the renderer needs (swings, shakes, who to draw where).
 /// </summary>
-public sealed class GameSession : IDisposable
+public sealed partial class GameSession : IDisposable
 {
     const int HostId = HostSim.HostId;
     const float InterpDelayTicks = 3f;   // draw remote players ~100 ms in the past
@@ -32,7 +32,12 @@ public sealed class GameSession : IDisposable
     readonly NetLink? _net;
     public bool IsHost => _net?.IsHost ?? true;
     public bool IsOffline => _net == null;
-    public IslandWorld? World { get; private set; }
+    public IslandWorld? World
+    {
+        get => _world;
+        private set { _world = value; if (value != null) value.Edits.BeforeApply = BeforeEdit; }
+    }
+    IslandWorld? _world;
     public readonly DayNightClock Clock = new();
     public string Status { get; private set; } = "Connecting...";
     /// <summary>Set when the session should end, with the reason shown in the menu.</summary>
@@ -305,6 +310,8 @@ public sealed class GameSession : IDisposable
     {
         if (World == null) return;
         times = Math.Clamp(times, 1, ushort.MaxValue);
+        _craftedAt = _now;
+        Sfx.Play("craft", CraftVolume);
         if (_host != null) _host.Craft(HostId, recipe.Id, times);
         else _net!.Send(new CraftMsg(recipe.Id, (ushort)times).Encode(), DeliveryMethod.ReliableOrdered);
     }
@@ -321,6 +328,7 @@ public sealed class GameSession : IDisposable
     /// <summary>Effects of an edit, on every machine.</summary>
     void OnEditEffect(EditOp op)
     {
+        EditSound(op);
         if (op.Kind == EditKind.ChopHit)
         {
             TreeShakeUntil[(op.Q, op.R)] = _now + 0.3;
@@ -402,7 +410,7 @@ public sealed class GameSession : IDisposable
         var host = _host!;
         host.Now = _now;
         _demo?.Tick(_now);
-        host.Step(localMove.X, localMove.Y, jump, _options.Still ? 0f : fastTime ? FastTimeScale : 1f);
+        host.Step(localMove.X, localMove.Y, jump, _options.Still ? 0f : fastTime ? FastTimeScale : 1f, _sprint, _crouch);
         if (HasPeers) _net!.Send(Wire.Packet(Msg.Snapshot, host.Snapshot().Encode()), DeliveryMethod.Sequenced, channel: 2);
         // Creatures go out 15 times a second; once more when the last one is gone.
         int mobs = World!.Mobs.All.Count;
@@ -482,7 +490,13 @@ public sealed class GameSession : IDisposable
                 break;
             case Msg.Edits:
                 if (World != null && EditOp.DecodeList(payload) is { } ops)
+                {
+                    // The first list is everything changed before we came: no need to hear it all at once.
+                    _quietEdits = !_gotEdits || ops.Count > QuietEditCount;
+                    _gotEdits = true;
                     foreach (var op in ops) { World.Edits.Apply(op); OnEditEffect(op); }
+                    _quietEdits = false;
+                }
                 break;
             case Msg.Inventory:
                 if (Inventory.Decode(payload) is { } inv) MyInventory.CopyFrom(inv);
@@ -543,7 +557,7 @@ public sealed class GameSession : IDisposable
     {
         if (_prediction == null) return;
         _localPrev = _prediction.State;
-        var input = new InputFrame(++_inputSeq, localMove.X, localMove.Y, jump);
+        var input = new InputFrame(++_inputSeq, localMove.X, localMove.Y, jump, _sprint, _crouch);
         _prediction.ApplyLocalInput(input);
 
         // Animate dropped items the way the host does; only the host hands them out.
@@ -586,13 +600,21 @@ public sealed class GameSession : IDisposable
     /// </summary>
     bool _jumpLatch;
 
-    public void Update(double dt, Vector2 worldMove, bool jump, bool fastTime)
+    /// <summary>Shift (sprint) and Ctrl (crouch) as held this frame.</summary>
+    bool _sprint, _crouch;
+
+    public void Update(double dt, Vector2 worldMove, bool jump, bool fastTime, bool sprint = false, bool crouch = false)
     {
+        _sprint = sprint;
+        _crouch = crouch;
         // Remember a jump press until the next tick, so a quick tap between ticks isn't lost.
         _jumpLatch |= jump;
         _now += dt;
+        Sfx.Advance(dt);
+        _soundDt = (float)dt;
         _net?.Poll();
         if (World == null) return;
+        WorldSounds();
 
         _accumulator += dt;
         int steps = 0;
@@ -634,6 +656,7 @@ public sealed class GameSession : IDisposable
                 var pos = Smooth(prev, s, frac);
                 var shown = s with { Z = MathHelper.Lerp(prev.Z, s.Z, frac) };
                 _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id), Held.GetValueOrDefault(id), WalkPhase(id, pos, shown), Slash(id), SlashAngle(id), HurtOf(id, shown)));
+                MoveSounds(id, _visuals[^1]);
                 if (id == HostId && s.Mode == PlayerMode.Walking) { focus = pos; FocusZ = shown.Z; }
             }
         }
@@ -645,14 +668,17 @@ public sealed class GameSession : IDisposable
                 var pos = Smooth(_localPrev, s, frac);
                 var shown = s with { Z = MathHelper.Lerp(_localPrev.Z, s.Z, frac) };
                 _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(_myId - 1), NameOf(_myId), Swing(_myId), SwingItem.GetValueOrDefault(_myId), Held.GetValueOrDefault(_myId), WalkPhase(_myId, pos, shown), Slash(_myId), SlashAngle(_myId), HurtOf(_myId, shown)));
+                MoveSounds(_myId, _visuals[^1]);
                 if (s.Mode == PlayerMode.Walking) { focus = pos; FocusZ = shown.Z; }
             }
             foreach (var (id, history) in _remoteHistory)
             {
                 var s = Interpolate(history, _renderTick);
                 _visuals.Add(new PlayerVisual(new Vector2(s.X, s.Y), s, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id), Held.GetValueOrDefault(id), WalkPhase(id, new Vector2(s.X, s.Y), s), Slash(id), SlashAngle(id), HurtOf(id, s)));
+                MoveSounds(id, _visuals[^1]);
             }
         }
+        Sfx.Listener = focus ?? Sfx.Listener;
         return _visuals;
     }
 
@@ -685,9 +711,10 @@ public sealed class GameSession : IDisposable
             z += (m.Z - z) * ease;
             _mobShown[m.Id] = (next, z, walked);
             _mobVisuals.Add(new MobVisual(next, z, m, walked));
+            MobSounds(m, next);
         }
         if (_mobShown.Count > _mobSeen.Count)
-            foreach (var id in _mobShown.Keys.Where(id => !_mobSeen.Contains(id)).ToList()) _mobShown.Remove(id);
+            foreach (var id in _mobShown.Keys.Where(id => !_mobSeen.Contains(id)).ToList()) { MobGone(id, _mobShown[id].Pos); _mobShown.Remove(id); }
         return _mobVisuals;
     }
 
@@ -699,7 +726,7 @@ public sealed class GameSession : IDisposable
     float HurtOf(int id, in PlayerState s)
     {
         var (health, at) = _hurt.TryGetValue(id, out var h) ? h : (s.Health, -10.0);
-        if (s.Health < health) at = _now;
+        if (s.Health < health) { at = _now; Sfx.Play("player_hurt", new Vector2(s.X, s.Y), HurtVolume, 0.08f); }
         _hurt[id] = (s.Health, at);
         return _now - at < HurtSeconds ? (float)((_now - at) / HurtSeconds) : -1f;
     }
@@ -732,7 +759,7 @@ public sealed class GameSession : IDisposable
     }
 
     /// <summary>World pixels a player covers in one turn of the walk animation (two steps).</summary>
-    const float WalkStride = 36f;
+    const float WalkStride = 36f, RunStrideScale = 1.3f, CrouchStrideScale = 0.7f;
     readonly Dictionary<int, (Vector2 Last, float Walked, int Still)> _walks = new();
 
     /// <summary>
@@ -749,6 +776,8 @@ public sealed class GameSession : IDisposable
         if (still > 4) walked = 0f;
         _walks[id] = (pos, walked, still);
         if (still > 4 || !state.OnGround || state.Mode != PlayerMode.Walking) return -1f;
-        return walked / WalkStride % 1f;
+        // Strides by pace, so the feet keep up: longer running, shorter crouched.
+        float stride = state.Sprinting ? WalkStride * RunStrideScale : state.Crouched ? WalkStride * CrouchStrideScale : WalkStride;
+        return walked / stride % 1f;
     }
 }

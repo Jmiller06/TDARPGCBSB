@@ -184,7 +184,7 @@ public static partial class ItemUse
 
         foreach (var p in players)
             if (p.Mode == PlayerMode.Walking && IslandWorld.DistToCenter(p.X, p.Y, q, r) < IslandWorld.BlockRadius + SimConfig.BodyRadius + 0.5f
-                && level + 1 > p.Z + 0.01f && level < p.Z + SimConfig.BodyHeight) return false;
+                && level + 1 > p.Z + 0.01f && level < p.Z + p.Height) return false;
         return true;
     }
 
@@ -253,7 +253,7 @@ public static partial class ItemUse
         {
             if (p.Mode != PlayerMode.Walking) continue;
             var (bq, br) = Hex.FromPixel(p.X, p.Y);
-            if (bq == q && br == r && level > p.Z + 0.01f && level < p.Z + SimConfig.BodyHeight) return false;
+            if (bq == q && br == r && level > p.Z + 0.01f && level < p.Z + p.Height) return false;
         }
         return true;
     }

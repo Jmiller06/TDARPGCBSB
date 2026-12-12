@@ -78,12 +78,12 @@ public static class GravelFall
     public static bool Hit(IslandWorld world, ref PlayerState s, Fall f)
     {
         if (s.Mode != PlayerMode.Walking || f.To is not { } to || Hex.FromPixel(s.X, s.Y) != (f.Q, f.R)) return false;
-        if (s.Z >= f.From || s.Z + SimConfig.BodyHeight <= to) return false;
+        if (s.Z >= f.From || s.Z + s.Height <= to) return false;
 
-        bool hurt = f.From >= s.Z + SimConfig.BodyHeight - 0.01f;
+        bool hurt = f.From >= s.Z + s.Height - 0.01f;
         if (hurt) s.Health -= DamagePerCell * f.Count;
         if (s.Health <= 0) { PlayerSim.Respawn(ref s, world); return true; }
-        if (!world.BodyBlockedAtPixel(s.X, s.Y, s.Z, SimConfig.BodyRadius, SimConfig.BodyHeight, 0f)) return hurt;
+        if (!world.BodyBlockedAtPixel(s.X, s.Y, s.Z, SimConfig.BodyRadius, s.Height, 0f)) return hurt;
 
         int best = -1;
         float bestDist = float.MaxValue, bestFloor = 0;
@@ -94,7 +94,7 @@ public static class GravelFall
             int floor = world.FloorBelowAtPixel(cx, cy, s.Z, SimConfig.WalkStepUp);
             if (floor == IslandWorld.NoGround) continue;                       // never knocked off into the sky
             float stand = MathF.Max(floor, s.Z);
-            if (world.BodyBlockedAtPixel(cx, cy, stand, SimConfig.BodyRadius, SimConfig.BodyHeight, 0f)) continue;
+            if (world.BodyBlockedAtPixel(cx, cy, stand, SimConfig.BodyRadius, s.Height, 0f)) continue;
             if (world.HitsTree(cx, cy, SimConfig.BodyRadius, stand)) continue;
             float d = IslandWorld.DistToCenter(s.X, s.Y, nq, nr);
             if (d < bestDist) { bestDist = d; best = i; bestFloor = stand; }

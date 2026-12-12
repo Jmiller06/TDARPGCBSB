@@ -50,6 +50,7 @@ public sealed partial class WorldRenderer
                     if (rw.Q == q && rw.R == r && rw.Level == level) DrawWallPiece(sb, rw.Piece);
                 if (_under.DeckHidden((q, r, level))) return;   // you are under this deck: it is left out
                 DrawLog(sb, c, level, Tint(level), blocks[i].Value);
+                DrawWallFootShade(sb, q, r, level, new Vector2(c.X - Iso.HexW / 2, c.Y - level * Art.LevelPx - Iso.HexH / 2));
                 return;
             }
             // A torch hung on one of the rear sides of the block in this cell was drawn before that block, behind it.
@@ -183,6 +184,7 @@ public sealed partial class WorldRenderer
                             if (_tiles.GroundAt(n, nq, nr, level) && !_tiles.GroundAt(n, nq, nr, level + 1)) continue;
                             sb.Draw(_art.TopEdges[side], topAt, Color.Black * (RimAlpha * fade));
                         }
+                    if (ft == 1 && !ghost) DrawWallFootShade(sb, q, r, level + 1, topAt, fade);
                 }
                 if (kind == TileKind.IncendiumOre && !ghost && (fl == 1 || fm == 1 || fr == 1 || ft == 1))
                     _glows.Add(WorldToView(new Vector2(c.X, c.Y - (level + 0.5f) * Art.LevelPx)));
@@ -190,6 +192,29 @@ public sealed partial class WorldRenderer
         }
         while (bi < blocks.Count) Block(bi++);
         return true;
+    }
+
+    /// <summary>
+    /// Contact shade where walls stand on this hex top (at <paramref name="surface"/>), so a wall
+    /// reads as standing on the ground and not floating over it. Drawn with the top, so everything
+    /// standing on or in front of it goes over it. Walls not drawn (up on the surface while you are
+    /// underground) leave none, and neither do walls the indoor lens leaves out.
+    /// </summary>
+    void DrawWallFootShade(SpriteBatch sb, int q, int r, int surface, Vector2 topAt, float alpha = 1f)
+    {
+        if (_world.Edits.WallCount == 0) return;
+        int mask = 0;
+        for (int k = 0; k < 6; k++)
+        {
+            if (!_world.Edits.HasWall(q, r, k, surface)) continue;
+            var (dq, dr) = Hex.Neighbors[k];
+            if (!_under.Shows((q, r, surface)) && !_under.Shows((q + dq, r + dr, surface))) continue;
+            // Indoors, a wall the lens leaves out leaves no shade either (unless you are pushed up against it).
+            var (hq, hr, hd) = WorldEdits.WallHome(q, r, k);
+            if (_under.LensHidesWall(hq, hr, hd, surface) && !_under.TouchedWall(hq, hr, hd, surface)) continue;
+            mask |= 1 << k;
+        }
+        if (mask != 0) sb.Draw(_art.WallFootShade[mask], topAt, Color.White * alpha);
     }
 
     /// <summary>
@@ -215,8 +240,10 @@ public sealed partial class WorldRenderer
         // Measured from your feet (Miller, 2026-12-10, to tell heights apart): ground level with them is a
         // little under full brightness, what stands higher is lighter, what lies lower is darker and bluer.
         float d = surface - ShadeRef;
-        float k = d >= 0 ? MathF.Min(1f, FootShade + 0.06f * d) : MathF.Max(0.3f, FootShade + 0.11f * d);
-        float cool = Math.Clamp(-d * 0.05f, 0f, 0.2f);
+        // Softened in 0.2.2 (Miller: "feels like the world is going dark when I climb up"): was -0.11 a level
+        // down to 0.3 with up to 20% blue; now -0.05 a level down to 0.6, with up to 10% blue.
+        float k = d >= 0 ? MathF.Min(1f, FootShade + 0.04f * d) : MathF.Max(0.6f, FootShade + 0.05f * d);
+        float cool = Math.Clamp(-d * 0.025f, 0f, 0.1f);
         return new Color(k * (1f - cool), k * (1f - cool * 0.5f), k);
     }
 

@@ -74,6 +74,12 @@ public sealed partial class DriftGame : Game
         _sb = new SpriteBatch(GraphicsDevice);
         _art = new Art(GraphicsDevice);
         _font = new PixelFont(_art.Pixel);
+        Sfx.Log = _options.SoundLog;
+        if (!_options.Mute) Sfx.Load(System.IO.Path.Combine(AppContext.BaseDirectory, "sounds"));
+        Music.Init(System.IO.Path.Combine(AppContext.BaseDirectory, "music"));
+        Music.Log = _options.SoundLog;
+        Music.Enabled = !_options.Mute;
+        ApplyVolumes();
         // Preserve: we hop to the light map mid-frame and come back to the scene.
         _scene = new RenderTarget2D(GraphicsDevice, WorldRenderer.ViewW, WorldRenderer.ViewH, false, SurfaceFormat.Color, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
         _light = new RenderTarget2D(GraphicsDevice, WorldRenderer.ViewW, WorldRenderer.ViewH);
@@ -124,6 +130,8 @@ public sealed partial class DriftGame : Game
     void EndSession(string reason)
     {
         Console.WriteLine($"[drift] session ended: {reason}");
+        Music.Stop();
+        Sfx.StopLoops();
         _session?.Dispose();
         _session = null;
         _renderer = null;
@@ -205,6 +213,7 @@ public sealed partial class DriftGame : Game
 
     protected override void UnloadContent()
     {
+        Music.Stop();
         _session?.Dispose();
         _art?.Dispose();
         _scene?.Dispose();

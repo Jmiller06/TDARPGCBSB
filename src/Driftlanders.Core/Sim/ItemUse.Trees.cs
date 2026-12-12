@@ -46,7 +46,7 @@ public static partial class ItemUse
             var (q, r) = PlantTile(s);
             var blocks = world.Edits.BlocksIn(q, r);
             for (int i = blocks.Count - 1; i >= 0; i--)
-                if (blocks[i].Key < s.Z + SimConfig.BodyHeight && blocks[i].Key >= s.Z - 1)
+                if (blocks[i].Key < s.Z + s.Height && blocks[i].Key >= s.Z - 1)
                     return TakeBlock(world, q, r, blocks[i].Key, inv, edits, peer);
             return default;
         }

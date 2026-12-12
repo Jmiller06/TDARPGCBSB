@@ -135,7 +135,7 @@ public readonly record struct InputsMsg(IReadOnlyList<InputFrame> Frames)
         {
             w.Write(frames.Count > 0 ? frames[^1].Seq : 0);
             w.Write((byte)frames.Count);
-            foreach (var f in frames) { w.Write(f.MoveX); w.Write(f.MoveY); w.Write(f.Jump); }
+            foreach (var f in frames) { w.Write(f.MoveX); w.Write(f.MoveY); w.Write((byte)((f.Jump ? 1 : 0) | (f.Sprint ? 2 : 0) | (f.Crouch ? 4 : 0))); }
         });
     }
 
@@ -145,7 +145,11 @@ public readonly record struct InputsMsg(IReadOnlyList<InputFrame> Frames)
         int count = Math.Min((int)r.ReadByte(), Redundancy);
         var frames = new List<InputFrame>(count);
         for (int i = 0; i < count; i++)
-            frames.Add(new InputFrame(lastSeq - (count - 1 - i), r.ReadSingle(), r.ReadSingle(), r.ReadBoolean()));
+        {
+            float mx = r.ReadSingle(), my = r.ReadSingle();
+            byte keys = r.ReadByte();   // bit 0 jump (0.2.1 and before sent only this), 1 sprint, 2 crouch
+            frames.Add(new InputFrame(lastSeq - (count - 1 - i), mx, my, (keys & 1) != 0, (keys & 2) != 0, (keys & 4) != 0));
+        }
         return new InputsMsg(frames);
     });
 }

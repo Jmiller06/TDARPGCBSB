@@ -201,7 +201,7 @@ public sealed partial class DriftGame
         _sb.Draw(_art.Pixel, new Rectangle(r.X, r.Bottom - 2, r.Width, 2), new Color(20, 32, 56));
         int w = _font.Measure(text);
         _font.Draw(_sb, text, new Vector2(r.X + (r.Width - w) / 2, r.Y + (r.Height - PixelFont.GlyphH) / 2), enabled ? Color.White : Color.White * 0.4f);
-        if (hover && _clicked) { _clicked = false; _pending = onClick; }
+        if (hover && _clicked) { _clicked = false; _pending = () => { Sfx.Play("ui_click", 0.6f, 0f); onClick(); }; }
     }
 
     void Panel(Rectangle r, string title)
@@ -317,7 +317,7 @@ public sealed partial class DriftGame
     void DrawOptions()
     {
         int cx = WorldRenderer.ViewW / 2;
-        var panel = new Rectangle(cx - 150, 90, 300, 150);
+        var panel = new Rectangle(cx - 150, 70, 300, 240);
         Panel(panel, "OPTIONS");
         _font.Draw(_sb, "Display name", new Vector2(panel.X + 16, panel.Y + 42), Color.White * 0.8f);
         var box = new Rectangle(panel.X + 16, panel.Y + 54, 196, 20);
@@ -329,6 +329,53 @@ public sealed partial class DriftGame
         _font.Draw(_sb, "Other players see this name over your head.", new Vector2(panel.X + 16, panel.Y + 82), Color.White * 0.5f);
         if (_optionsStatus.Length > 0)
             _font.Draw(_sb, _optionsStatus, new Vector2(panel.X + 16, panel.Y + 96), _optionsStatus.StartsWith("Could not") ? new Color(255, 140, 140) : new Color(170, 240, 160));
+        _font.Draw(_sb, "Volume", new Vector2(panel.X + 16, panel.Y + 116), Color.White * 0.8f);
+        for (int i = 0; i < VolumeKeys.Length; i++) VolumeRow(VolumeKeys[i], new Point(panel.X + 16, panel.Y + 130 + i * 22));
         Button(new Rectangle(cx - 60, panel.Bottom - 32, 120, 22), "Back  (Esc)", () => _optionsOpen = false);
+    }
+
+    static readonly (string Key, string Label, float Default)[] VolumeKeys =
+    {
+        ("volume_master", "Master", 0.8f), ("volume_effects", "Effects", 1f), ("volume_music", "Music", 0.7f),
+    };
+
+    static float VolumeOf(int i) => GameData.GetVolume(VolumeKeys[i].Key, VolumeKeys[i].Default);
+
+    /// <summary>Puts the volumes from Options into effect.</summary>
+    static void ApplyVolumes()
+    {
+        float master = VolumeOf(0);
+        Sfx.Volume = master * VolumeOf(1);
+        Music.Volume = master * VolumeOf(2);
+    }
+
+    void SetVolume(string key, float value)
+    {
+        value = MathF.Round(Math.Clamp(value, 0f, 1f) * 10f) / 10f;
+        _optionsStatus = GameData.SetVolume(key, value) ?? "";
+        ApplyVolumes();
+        Sfx.Play("ui_click", 0.8f, 0f);
+    }
+
+    /// <summary>One volume: its name, - and + buttons, and a bar you can click anywhere along.</summary>
+    void VolumeRow((string Key, string Label, float Default) v, Point at)
+    {
+        float value = GameData.GetVolume(v.Key, v.Default);
+        _font.Draw(_sb, v.Label, new Vector2(at.X, at.Y + 6), Color.White);
+        var minus = new Rectangle(at.X + 64, at.Y, 20, 18);
+        var bar = new Rectangle(minus.Right + 6, at.Y + 4, 120, 10);
+        var plus = new Rectangle(bar.Right + 6, at.Y, 20, 18);
+        Button(minus, "-", () => SetVolume(v.Key, value - 0.1f));
+        Button(plus, "+", () => SetVolume(v.Key, value + 0.1f));
+        bool hover = bar.Contains(_mouseView);
+        _sb.Draw(_art.Pixel, bar, new Color(8, 10, 18));
+        _sb.Draw(_art.Pixel, new Rectangle(bar.X, bar.Y, (int)MathF.Round(bar.Width * value), bar.Height), hover ? new Color(255, 236, 170) : new Color(255, 214, 120));
+        _font.Draw(_sb, $"{(int)MathF.Round(value * 100)}%", new Vector2(plus.Right + 8, at.Y + 6), Color.White * 0.8f);
+        if (hover && _clicked)
+        {
+            _clicked = false;
+            float to = MathF.Ceiling((_mouseView.X - bar.X) / (float)bar.Width * 10f) / 10f;
+            _pending = () => SetVolume(v.Key, to);
+        }
     }
 }

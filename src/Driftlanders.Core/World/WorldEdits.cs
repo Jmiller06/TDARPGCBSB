@@ -208,8 +208,12 @@ public sealed class WorldEdits
     /// <summary>Every column that has blocks (for drawing ones out over the sky).</summary>
     public IEnumerable<(int X, int Y)> BlockColumns => _blocks.Keys;
 
+    /// <summary>Called with each edit just before it changes anything (the client uses it to hear what an edit takes away).</summary>
+    public Action<EditOp>? BeforeApply;
+
     public void Apply(EditOp op)
     {
+        BeforeApply?.Invoke(op);
         var key = (op.Q, op.R);
         if (op.Kind is EditKind.PlaceBlock or EditKind.RemoveBlock) _merged.Remove(key);
         switch (op.Kind)

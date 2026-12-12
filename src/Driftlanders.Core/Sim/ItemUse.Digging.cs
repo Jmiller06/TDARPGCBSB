@@ -84,7 +84,7 @@ public static partial class ItemUse
         foreach (var p in players)
         {
             if (p.Mode != PlayerMode.Walking) continue;
-            if (Hex.FromPixel(p.X, p.Y) == (q, r) && level + 1 > p.Z + 0.01f && level < p.Z + SimConfig.BodyHeight) return false;
+            if (Hex.FromPixel(p.X, p.Y) == (q, r) && level + 1 > p.Z + 0.01f && level < p.Z + p.Height) return false;
         }
         return true;
     }

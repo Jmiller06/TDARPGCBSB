@@ -3,7 +3,7 @@
        over the network. The rules come from the engine-free Driftlanders.Core project. -->
   <PropertyGroup>
     <!-- The game's version. Bump it for each release: the updater and the co-op version check both read it. -->
-    <Version>0.2.1</Version>
+    <Version>0.2.2</Version>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
@@ -25,6 +25,9 @@
   <ItemGroup>
     <!-- Replacement art (PixelLab or hand drawn). Anything here is copied next to the exe. -->
     <None Include="art\**\*.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="art\**\*.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="sounds\*.wav" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="music\*.ogg" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Driftlanders.Core\Driftlanders.Core.csproj" />
