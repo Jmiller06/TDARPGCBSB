@@ -298,11 +298,11 @@ public sealed partial class GameSession : IDisposable
     }
 
     /// <summary>Run a wall from cell (q, r, level) for length steps toward neighbour dir (0 to 5).</summary>
-    public void PlaceWall(int q, int r, int level, int dir, int length)
+    public void PlaceWall(int q, int r, int level, int dir, int length, WallKind kind = WallKind.OakWall)
     {
         if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
-        if (_host != null) _host.PlaceWall(HostId, q, r, level, dir, length);
-        else _net!.Send(new PlaceWallMsg(q, r, level, (byte)dir, (byte)length).Encode(), DeliveryMethod.ReliableOrdered);
+        if (_host != null) _host.PlaceWall(HostId, q, r, level, dir, length, kind);
+        else _net!.Send(new PlaceWallMsg(q, r, level, (byte)dir, (byte)length, (byte)kind).Encode(), DeliveryMethod.ReliableOrdered);
     }
 
     /// <summary>Hang a door on the section from cell (q, r, level) toward neighbour dir (0 to 5).</summary>
@@ -472,7 +472,7 @@ public sealed partial class GameSession : IDisposable
                 if (TakeAtMsg.Decode(payload) is { } take) host.TakeAt(from, new Pick(take.Q, take.R, take.Level, take.Side));
                 break;
             case Msg.PlaceWall:
-                if (PlaceWallMsg.Decode(payload) is { } wall) host.PlaceWall(from, wall.Q, wall.R, wall.Level, wall.Dir, wall.Length);
+                if (PlaceWallMsg.Decode(payload) is { } wall) host.PlaceWall(from, wall.Q, wall.R, wall.Level, wall.Dir, wall.Length, (WallKind)Math.Min(wall.Kind, (byte)WallKind.OakFence));
                 break;
             case Msg.PlaceDoor:
                 if (PlaceDoorMsg.Decode(payload) is { } door) host.PlaceDoor(from, door.Q, door.R, door.Level, door.Dir);

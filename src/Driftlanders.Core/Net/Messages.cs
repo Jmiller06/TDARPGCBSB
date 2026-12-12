@@ -218,15 +218,17 @@ public readonly record struct TakeAtMsg(int Q, int R, int Level, sbyte Side = -1
         });
 }
 
-public readonly record struct PlaceWallMsg(int Q, int R, int Level, byte Dir, byte Length)
+/// <param name="Kind">What it is made of (a <see cref="Driftlanders.Core.World.WallKind"/>); sent only when not an Oak Wall (added in 0.2.3).</param>
+public readonly record struct PlaceWallMsg(int Q, int R, int Level, byte Dir, byte Length, byte Kind = 0)
 {
     public byte[] Encode()
     {
         var m = this;
-        return Wire.Packet(Msg.PlaceWall, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Dir); w.Write(m.Length); });
+        return Wire.Packet(Msg.PlaceWall, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Dir); w.Write(m.Length); if (m.Kind != 0) w.Write(m.Kind); });
     }
     public static PlaceWallMsg? Decode(byte[] payload) =>
-        Wire.Read<PlaceWallMsg>(payload, r => new PlaceWallMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadByte(), r.ReadByte()));
+        Wire.Read<PlaceWallMsg>(payload, r => new PlaceWallMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadByte(), r.ReadByte(),
+            r.BaseStream.Position < r.BaseStream.Length ? r.ReadByte() : (byte)0));
 }
 
 public readonly record struct PlaceDoorMsg(int Q, int R, int Level, byte Dir)

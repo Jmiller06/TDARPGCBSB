@@ -52,7 +52,11 @@ public class BlockCatalogTests
         Assert.Equal(23, (int)ItemId.OakDoor);
         Assert.Equal(new[] { 13, 14, 15 }, new[] { (int)EditKind.PlaceDoor, (int)EditKind.RemoveDoor, (int)EditKind.SetDoor });
         Assert.Equal(new[] { 18, 19 }, new[] { (int)Driftlanders.Core.Net.Msg.PlaceDoor, (int)Driftlanders.Core.Net.Msg.Door });
-        Assert.Equal(Enumerable.Range(0, 24).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
+        // 0.2.3 tall grass, Fiber, Oak Fence (a kind of wall section) and Oak Post.
+        Assert.Equal(new[] { 24, 25, 26 }, new[] { (int)ItemId.Fiber, (int)ItemId.OakFence, (int)ItemId.OakPost });
+        Assert.Equal(new[] { 19, 20 }, new[] { (int)BlockKind.TallGrass, (int)BlockKind.OakPost });
+        Assert.Equal(1, (int)WallKind.OakFence);
+        Assert.Equal(Enumerable.Range(0, 27).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
     }
 
     [Fact]

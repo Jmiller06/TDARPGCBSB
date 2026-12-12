@@ -78,6 +78,9 @@ public sealed partial class IslandWorld
     /// </summary>
     public const float BlockRadius = 5f;
 
+    /// <summary>How far a solid block's post reaches: a log or beam BlockRadius, an Oak Post less.</summary>
+    public static float RadiusOf(BlockKind kind) => BlockCatalog.Find(kind)?.Radius ?? BlockRadius;
+
     /// <summary>
     /// How far from a block's centre you can stand on its top: half a hex, so
     /// posts next to each other join up into something you can walk along.
@@ -128,9 +131,11 @@ public sealed partial class IslandWorld
             int bq = q, br = r;
             if (i >= 0) { bq += Hex.Neighbors[i].Dq; br += Hex.Neighbors[i].Dr; }
             var blocks = Edits.BlocksIn(bq, br);
-            if (blocks.Count == 0 || DistToCenter(px, py, bq, br) >= BlockRadius + radius) continue;
+            if (blocks.Count == 0) continue;
+            float dist = DistToCenter(px, py, bq, br);
+            if (dist >= BlockRadius + radius) continue;
             foreach (var (level, kind) in blocks)
-                if (kind.IsSolid() && level + 1 > z + stepUp && level < z + height - 0.001f) return true;
+                if (kind.IsSolid() && level + 1 > z + stepUp && level < z + height - 0.001f && dist < RadiusOf(kind) + radius) return true;
         }
         return false;
     }
@@ -144,7 +149,8 @@ public sealed partial class IslandWorld
         {
             int bq = q, br = r;
             if (i >= 0) { bq += Hex.Neighbors[i].Dq; br += Hex.Neighbors[i].Dr; }
-            if (Edits.BlockAt(bq, br, level).IsSolid() && DistToCenter(px, py, bq, br) < BlockRadius + radius) return true;
+            var block = Edits.BlockAt(bq, br, level);
+            if (block.IsSolid() && DistToCenter(px, py, bq, br) < RadiusOf(block) + radius) return true;
         }
         return false;
     }

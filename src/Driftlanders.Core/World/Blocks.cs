@@ -22,6 +22,10 @@ public enum BlockKind : byte
     /// Hex.Neighbors[0] to [5]. (On the side of the ground a hung torch is a TorchSide in the cell next door.)
     /// </summary>
     TorchOn0 = 13, TorchOn1 = 14, TorchOn2 = 15, TorchOn3 = 16, TorchOn4 = 17, TorchOn5 = 18,
+    /// <summary>A tuft of tall grass the seed grows on grassy ground. Chop it for Fiber.</summary>
+    TallGrass = 19,
+    /// <summary>A slim post of sticks: solid like a log, but thinner, so it takes up less room.</summary>
+    OakPost = 20,
 }
 
 /// <summary>How a block sits in its cell.</summary>
@@ -55,9 +59,10 @@ public enum BlockLight : byte
 /// </summary>
 /// <param name="Item">The item it comes back as when knocked loose (and is placed from), or None.</param>
 /// <param name="Hits">Tool hits to knock it loose.</param>
-/// <param name="BreaksInto">Instead of coming back whole it breaks into 1 to 3 of this item and 1 to 3 rocks.</param>
+/// <param name="BreaksInto">Instead of coming back whole it breaks into 1 to 3 of this item and (with <paramref name="BreaksRocks"/>) 1 to 3 rocks.</param>
+/// <param name="Radius">For a solid block: how far its post reaches from the hex's centre, in world pixels.</param>
 public sealed record BlockDef(BlockKind Kind, string Name, BlockForm Form, ItemId Item = ItemId.None, int Hits = 1,
-    ItemId BreaksInto = ItemId.None, BlockLight Light = BlockLight.None);
+    ItemId BreaksInto = ItemId.None, BlockLight Light = BlockLight.None, bool BreaksRocks = true, float Radius = 5f);
 
 /// <summary>
 /// The block catalogue. To add a block: append a value to <see cref="BlockKind"/>,
@@ -84,7 +89,9 @@ public static class BlockCatalog
         new(BlockKind.TorchOn2, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
         new(BlockKind.TorchOn3, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
         new(BlockKind.TorchOn4, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
-        new(BlockKind.TorchOn5, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp));
+        new(BlockKind.TorchOn5, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
+        new(BlockKind.TallGrass, "Tall Grass", BlockForm.Loose, BreaksInto: ItemId.Fiber, BreaksRocks: false),
+        new(BlockKind.OakPost, "Oak Post", BlockForm.Solid, ItemId.OakPost, Radius: 2.5f));
 
     static Dictionary<BlockKind, BlockDef> Build(params BlockDef[] defs)
     {

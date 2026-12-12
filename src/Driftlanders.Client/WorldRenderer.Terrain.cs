@@ -263,6 +263,8 @@ public sealed partial class WorldRenderer
             return (_art.NodeSprite, _art.NodeMask, foot - new Vector2(_art.NodeSprite.Width / 2, _art.NodeSprite.Height - 3));
         int v = (int)(roll & 1);
         foot += new Vector2((int)((roll >> 4) % 9) - 4, (int)((roll >> 8) % 5) - 2);
+        if (kind == BlockKind.TallGrass)
+            return (_art.GrassSprites[v], _art.GrassMasks[v], foot - new Vector2(_art.GrassSprites[v].Width / 2, _art.GrassSprites[v].Height - 1));
         return (_art.RockSprites[v], _art.RockMasks[v], foot - new Vector2(_art.RockSprites[v].Width / 2, _art.RockSprites[v].Height - 2));
     }
 

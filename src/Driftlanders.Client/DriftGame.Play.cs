@@ -78,7 +78,7 @@ public sealed partial class DriftGame
         var input = ReadPlayInput(keys, mouse, overUi);
         if (_renderer != null) _renderer.PickWalls = ItemCatalog.ToolOf(item) == ToolKind.Axe;
         if (_renderer != null) _renderer.GroundRoundBlocks = ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsPlatform();
-        bool walling = item == ItemId.OakWall && session.MyInventory.Has(item);
+        bool walling = ItemUse.WallKindOf(item) != null && session.MyInventory.Has(item);
         bool dooring = item == ItemId.OakDoor && session.MyInventory.Has(item);
         UpdateWallPlacing(session, walling || dooring, input, m, dooring);
 
@@ -170,9 +170,9 @@ public sealed partial class DriftGame
                 _wallRun = null;
             }
         }
-        else if (press && ItemUse.WallProblem(session.World, session.MyState.Value, session.MyInventory, ws.Q, ws.R, ws.Level, _wallRun!.Value.Dir, _wallRun.Value.Length) == null)
+        else if (press && ItemUse.WallProblem(session.World, session.MyState.Value, session.MyInventory, ws.Q, ws.R, ws.Level, _wallRun!.Value.Dir, _wallRun.Value.Length, HeldWallKind) == null)
         {
-            session.PlaceWall(ws.Q, ws.R, ws.Level, _wallRun.Value.Dir, _wallRun.Value.Length);
+            session.PlaceWall(ws.Q, ws.R, ws.Level, _wallRun.Value.Dir, _wallRun.Value.Length, HeldWallKind);
             _wallStart = null;
             _wallRun = null;
         }
@@ -194,6 +194,9 @@ public sealed partial class DriftGame
     Vector2 _botAim;
 
     Pick? _placeTarget;
+
+    /// <summary>What the wall item in hand runs: an Oak Wall or an Oak Fence.</summary>
+    WallKind HeldWallKind => _ui != null && ItemUse.WallKindOf(_ui.Toolbar.SelectedItem) is { } k ? k : WallKind.OakWall;
 
     /// <summary>The door E would work now, if any.</summary>
     Door? _doorTarget;

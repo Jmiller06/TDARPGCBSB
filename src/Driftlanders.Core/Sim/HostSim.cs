@@ -285,11 +285,11 @@ public sealed class HostSim
     }
 
     /// <summary>One player runs a wall from a cell along a hex axis.</summary>
-    public void PlaceWall(int id, int q, int r, int level, int dir, int length)
+    public void PlaceWall(int id, int q, int r, int level, int dir, int length, WallKind kind = WallKind.OakWall)
     {
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
         int before = inv.Version;
-        ItemUse.PlaceWall(World, s, inv, q, r, level, dir, length, _pendingEdits);
+        ItemUse.PlaceWall(World, s, inv, q, r, level, dir, length, _pendingEdits, kind);
         if (inv.Version != before) InventoryChanged?.Invoke(id);
     }
 

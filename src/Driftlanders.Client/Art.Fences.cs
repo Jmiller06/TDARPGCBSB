@@ -1,0 +1,158 @@
+using System;
+using System.Collections.Generic;
+using Driftlanders.Core.Items;
+using Driftlanders.Core.World;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+
+namespace Driftlanders.Client;
+
+/// <summary>0.2.3 art: tall grass and Fiber, the Oak Fence and the Oak Post. All placeholders drawn in code.</summary>
+public sealed partial class Art
+{
+    /// <summary>Tufts of tall grass (two looks) and their shapes for outlines and picking.</summary>
+    public Texture2D[] GrassSprites = null!, GrassMasks = null!;
+    /// <summary>A fence section seen at a slant (falling to the south-east, rising to the north-east) and end on: same sizes as the wall pictures.</summary>
+    public Texture2D FenceSouthEast = null!, FenceNorthEast = null!, FenceNorth = null!;
+    /// <summary>One level of an Oak Post: its three front sides and its top, laid out like a log's so it draws the same way.</summary>
+    public Texture2D PostWalls = null!, PostTop = null!;
+
+    /// <summary>The post's width on screen (a log is LogW).</summary>
+    public const int PostW = 8;
+
+    static readonly Color GrassLight = new(150, 206, 92), GrassMid = new(104, 168, 64), GrassDark = new(66, 118, 44);
+
+    void BuildFenceArt(GraphicsDevice gd)
+    {
+        var grass = new Dictionary<char, Color> { ['o'] = new Color(40, 70, 30), ['L'] = GrassLight, ['M'] = GrassMid, ['D'] = GrassDark };
+        GrassSprites = new[] { TryLoad("tall_grass.png") ?? FromRows(gd, GrassRowsA, grass), TryLoad("tall_grass_2.png") ?? FromRows(gd, GrassRowsB, grass) };
+        GrassMasks = new[] { MaskOf(gd, GrassSprites[0]), MaskOf(gd, GrassSprites[1]) };
+        Icons[ItemId.Fiber] = TryLoad("icon_fiber.png") ?? FromRows(gd, FiberRows,
+            new() { ['o'] = Ink, ['L'] = new Color(214, 206, 140), ['M'] = new Color(176, 164, 98), ['D'] = new Color(132, 120, 70) });
+        FenceSouthEast = MakeSlopedFence(gd, rising: false);
+        FenceNorthEast = MakeSlopedFence(gd, rising: true);
+        FenceNorth = Make(gd, WallNorthW, WallNorthStep + WallTexH, (x, y) =>
+        {
+            // End on: the rails make short bars, with a post down the middle where a quarter starts.
+            if (y < WallNorthStep) return x == WallNorthW / 2 ? new Color(196, 158, 104) : Color.Transparent;
+            int f = y - WallNorthStep - WallCap;
+            if (y - WallNorthStep < WallCap) return x == WallNorthW / 2 ? new Color(232, 196, 138) : Color.Transparent;
+            if (FenceRail(f)) return Shade(new Color(196, 152, 96), x == 0 || x == WallNorthW - 1 ? 0.8f : 1f);
+            return x == WallNorthW / 2 ? Shade(new Color(170, 126, 78), 0.9f) : Color.Transparent;
+        });
+        Icons[ItemId.OakFence] = TryLoad("icon_oak_fence.png") ?? Make(gd, 16, 16, (x, y) =>
+        {
+            bool post = (x is >= 1 and <= 3 or >= 12 and <= 14) && y >= 2 && y <= 14;
+            bool rail = (y is >= 5 and <= 6 or >= 10 and <= 11) && x >= 1 && x <= 14;
+            if (!post && !rail) return Color.Transparent;
+            if (post && (x == 1 || x == 3 || x == 12 || x == 14 || y == 2 || y == 14)) return Ink;
+            if (rail && !post && (y == 5 || y == 11)) return Shade(new Color(196, 152, 96), y == 5 ? 1.1f : 0.8f);
+            return post ? new Color(176, 130, 80) : new Color(196, 152, 96);
+        });
+        PostWalls = Make(gd, LogW, LogW / 4 + LevelPx, (x, y) =>
+        {
+            int px = x - (LogW - PostW) / 2;
+            if (px < 0 || px >= PostW) return Color.Transparent;
+            int ry = y - WallTop(px, PostW), face = WallFace(px, PostW);
+            if (ry < 0 || ry >= LevelPx) return Color.Transparent;
+            // Sticks bound with fiber: three upright sticks, a band of fiber round them a third of the way up.
+            var c = (px % 3 == 1) ? new Color(150, 104, 62) : new Color(122, 84, 50);
+            if (ry is 3 or 4 || ry is 8) c = new Color(200, 186, 120);
+            if (ry >= LevelPx - 1) c = new Color(80, 56, 34);
+            return Shade(c, FaceLight[face]);
+        });
+        PostTop = Make(gd, LogW, LogH, (x, y) =>
+        {
+            int px = x - (LogW - PostW) / 2, py = y - (LogH - PostW / 2) / 2;
+            if (px < 0 || px >= PostW || py < 0 || py >= PostW / 2 || !InFlatHex(px, py, PostW)) return Color.Transparent;
+            return (px + py) % 3 == 0 ? new Color(150, 104, 62) : new Color(206, 164, 104);
+        });
+        Icons[ItemId.OakPost] = TryLoad("icon_oak_post.png") ?? Make(gd, 16, 16, (x, y) =>
+        {
+            if (x < 5 || x > 10 || y < 1 || y > 15) return Color.Transparent;
+            if (x == 5 || x == 10 || y == 1 || y == 15) return Ink;
+            if (y is 5 or 6 or 11) return new Color(200, 186, 120);
+            return x % 2 == 0 ? new Color(150, 104, 62) : new Color(122, 84, 50);
+        });
+    }
+
+    void DisposeFenceArt()
+    {
+        foreach (var t in GrassSprites) t.Dispose();
+        foreach (var t in GrassMasks) t.Dispose();
+        FenceSouthEast.Dispose(); FenceNorthEast.Dispose(); FenceNorth.Dispose(); PostWalls.Dispose(); PostTop.Dispose();
+    }
+
+    /// <summary>Rows of a fence's face (counted from under its top edge) that are rails.</summary>
+    static bool FenceRail(int f) => f is 1 or 2 or 6 or 7;
+
+    /// <summary>
+    /// One pixel of an Oak Fence's face: a post at each end and one in the middle, two rails
+    /// between them, and nothing else (so what is behind shows through). u along it, 0 to 31.
+    /// </summary>
+    static Color FencePixel(int u, int v, float light)
+    {
+        if (v < 0 || v >= WallTexH) return Color.Transparent;
+        bool post = u is <= 1 or >= 30 or 15 or 16;
+        if (v < WallCap) return post ? (v == 0 ? new Color(244, 214, 160) : new Color(226, 190, 132)) : Color.Transparent;
+        int f = v - WallCap;
+        if (post) return Shade(f >= LevelPx - 1 ? new Color(112, 80, 50) : u is 1 or 16 or 31 ? new Color(150, 108, 64) : new Color(182, 136, 84), light);
+        if (FenceRail(f)) return Shade(f is 1 or 6 ? new Color(214, 174, 114) : new Color(170, 128, 80), light);
+        return Color.Transparent;
+    }
+
+    static Texture2D MakeSlopedFence(GraphicsDevice gd, bool rising) => Make(gd, WallRun, WallRise + WallTexH, (x, y) =>
+    {
+        float t = (x + 0.5f) / WallRun;
+        int top = (int)MathF.Round(rising ? WallRise * (1f - t) - 0.5f : WallRise * t - 0.5f);
+        return FencePixel(x * 32 / WallRun, y - top, rising ? 0.64f : 0.90f);
+    });
+
+    static readonly string[] GrassRowsA =
+    {
+        "...o.....o..",
+        "..oLo...oLo.",
+        "..oLo.o.oMo.",
+        ".oLMooLooMo.",
+        ".oMoLoMoMDo.",
+        ".oMoMMoLMo..",
+        "oLMoMDoMDo..",
+        "oMDoMDMMDo..",
+        "oMDMDDMDDoo.",
+        ".oDDDDDDDDo.",
+    };
+
+    static readonly string[] GrassRowsB =
+    {
+        ".....o......",
+        ".o..oLo..o..",
+        "oLo.oMo.oLo.",
+        "oMooLMo.oMo.",
+        ".oMoMDooLMo.",
+        ".oMDMDoMMDo.",
+        ".oMDDMoMDo..",
+        "..oDDMDMDo..",
+        "..oDDDDDDDo.",
+        "...oooooooo.",
+    };
+
+    static readonly string[] FiberRows =
+    {
+        "................",
+        "....oo..........",
+        "...oLMo.....oo..",
+        "...oMLMo...oLMo.",
+        "....oMLMo.oMLo..",
+        ".....oMLMoMLo...",
+        "......oMLMLo....",
+        ".......oMLMo....",
+        "......oLMLMo....",
+        ".....oLMoMLMo...",
+        "....oLMo.oMLMo..",
+        "...oLMo...oMLMo.",
+        "..oMDo.....oDDo.",
+        "..ooo.......oo..",
+        "................",
+        "................",
+    };
+}

@@ -20,6 +20,7 @@ public sealed partial class IslandWorld
     }
 
     /// <summary>Chance of a rock, and of an ore node, on each kind of surface.</summary>
+    public const float GrassOnGrass = 0.12f;
     public const float RockOnGrass = 0.02f, RockOnStone = 0.30f, NodeOnGrass = 0.004f, NodeOnStone = 0.03f;
 
     (int Level, BlockKind Kind)? GrowFeature(int q, int r)
@@ -29,8 +30,12 @@ public sealed partial class IslandWorld
         bool stony = gen.Surface is TileKind.Stone or TileKind.Gravel;
         float roll = Hash.Unit(Seed, q, r, salt: 60);
         float node = stony ? NodeOnStone : NodeOnGrass, rock = stony ? RockOnStone : RockOnGrass;
-        if (roll >= node + rock || NaturalTreeAt(q, r) != null) return null;
-        return (gen.Height, roll < node ? BlockKind.IncendiumNode : BlockKind.Rock);
+        if (NaturalTreeAt(q, r) != null) return null;
+        if (roll < node + rock) return (gen.Height, roll < node ? BlockKind.IncendiumNode : BlockKind.Rock);
+        // Tall grass on grassy ground (0.2.3), rolled on its own so rocks and nodes stay where they were.
+        if (gen.Surface is TileKind.Grass or TileKind.GrassDark or TileKind.Flowers && Hash.Unit(Seed, q, r, salt: 63) < GrassOnGrass)
+            return (gen.Height, BlockKind.TallGrass);
+        return null;
     }
 
     /// <summary>Radius of the starting island, in units: several times any other island.</summary>

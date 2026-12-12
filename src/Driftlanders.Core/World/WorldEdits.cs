@@ -24,7 +24,7 @@ public enum EditKind : byte
     FillGround = 8,
     /// <summary>Someone hit the ground cell in hex (Q, R) at Level with a tool (effect only, not stored). Peer is who.</summary>
     DigHit = 9,
-    /// <summary>A wall section from hex (Q, R) to its neighbour in direction Data (0 east, 1 north-east, 2 north-west), at Level.</summary>
+    /// <summary>A wall section from hex (Q, R) to its neighbour in direction Data &amp; 3 (0 to 2), at Level. Data &gt;&gt; 2 is its <see cref="WallKind"/> (0 an Oak Wall).</summary>
     PlaceWall = 10,
     /// <summary>That wall section was taken down.</summary>
     RemoveWall = 11,
@@ -74,6 +74,14 @@ public readonly record struct EditOp(EditKind Kind, int Q, int R, double Day = 0
 /// one that makes edits; it sends them to everyone as EditOps, and sends the
 /// whole set (ToOps) to players who join later.
 /// </summary>
+/// <summary>What a wall section is made of. Values are saved and sent over the network: only append.</summary>
+public enum WallKind : byte
+{
+    OakWall = 0,
+    /// <summary>A low rail fence (0.2.3): stops you like a wall, but light and sight pass through.</summary>
+    OakFence = 1,
+}
+
 public sealed partial class WorldEdits
 {
     readonly HashSet<(int, int)> _removed = new();
@@ -107,6 +115,16 @@ public sealed partial class WorldEdits
     public IEnumerable<(int X, int Y)> WallHexes => _walls.Keys;
 
     public int WallCount { get; private set; }
+
+    /// <summary>Sections that are not Oak Walls, by home end, direction and level.</summary>
+    readonly Dictionary<(int, int, int, int), WallKind> _wallKinds = new();
+
+    /// <summary>What the section from (q, r) toward neighbour dir (0 to 5) at this level is made of (OakWall if none stands there).</summary>
+    public WallKind WallKindAt(int q, int r, int dir, int level)
+    {
+        var (hx, hy, hd) = WallHome(q, r, dir);
+        return _wallKinds.TryGetValue((hx, hy, hd, level), out var k) ? k : WallKind.OakWall;
+    }
 
     /// <summary>
     /// How the ground differs from what the seed grew, cell by cell: per hex
@@ -238,6 +256,12 @@ public sealed partial class WorldEdits
                 break;
             case EditKind.PlaceBlock:
             {
+                // Tall grass is trampled flat by whatever is put in its cell, and never grows back.
+                if (NaturalAt(op.Q, op.R) is { Kind: BlockKind.TallGrass } grass && grass.Level == op.Level)
+                {
+                    _taken[key] = grass.Level;
+                    _alone.Remove(key);
+                }
                 if (!_blocks.TryGetValue(key, out var col)) _blocks[key] = col = new();
                 // One platform and one other thing to a cell, the platform first; then any torches hung on that thing, one to a side.
                 var entry = new KeyValuePair<int, BlockKind>(op.Level, (BlockKind)op.Data);
@@ -268,16 +292,20 @@ public sealed partial class WorldEdits
             }
             case EditKind.PlaceWall:
             {
-                if (op.Data > 2) return;
+                byte dir = (byte)(op.Data & 3);
+                if (dir > 2) return;
                 if (!_walls.TryGetValue(key, out var l)) _walls[key] = l = new();
-                if (l.Contains((op.Data, op.Level))) return;
-                l.Add((op.Data, op.Level));
+                if (l.Contains((dir, op.Level))) return;
+                l.Add((dir, op.Level));
+                if (op.Data >> 2 != 0) _wallKinds[(op.Q, op.R, dir, op.Level)] = (WallKind)(op.Data >> 2);
                 WallCount++;
                 break;
             }
             case EditKind.RemoveWall:
             {
-                if (!_walls.TryGetValue(key, out var l) || !l.Remove((op.Data, op.Level))) return;
+                byte dir = (byte)(op.Data & 3);
+                if (!_walls.TryGetValue(key, out var l) || !l.Remove((dir, op.Level))) return;
+                _wallKinds.Remove((op.Q, op.R, dir, op.Level));
                 if (l.Count == 0) _walls.Remove(key);
                 WallCount--;
                 break;
@@ -317,9 +345,15 @@ public sealed partial class WorldEdits
             foreach (var (level, kind) in c)
                 ops.Add(kind == TileKind.Sky ? new EditOp(EditKind.DigGround, x, y, Level: level) : new EditOp(EditKind.FillGround, x, y, Data: (byte)kind, Level: level));
         // Before the placed blocks, so a rock put back where a natural one was taken stays.
-        foreach (var ((x, y), level) in _taken) ops.Add(new EditOp(EditKind.RemoveBlock, x, y, Level: level));
+        foreach (var ((x, y), level) in _taken)
+        {
+            // Grass trampled by a block still standing there goes again when that block is put back: no need to say so.
+            if (Natural?.Invoke(x, y) is { Kind: BlockKind.TallGrass } && _blocks.TryGetValue((x, y), out var on) && on.Exists(e => e.Key == level)) continue;
+            ops.Add(new EditOp(EditKind.RemoveBlock, x, y, Level: level));
+        }
         foreach (var ((x, y), l) in _walls)
-            foreach (var (dir, level) in l) ops.Add(new EditOp(EditKind.PlaceWall, x, y, Data: dir, Level: level));
+            foreach (var (dir, level) in l)
+                ops.Add(new EditOp(EditKind.PlaceWall, x, y, Data: (byte)(dir | (byte)(_wallKinds.TryGetValue((x, y, dir, level), out var wk) ? wk : WallKind.OakWall) << 2), Level: level));
         foreach (var ((x, y), col) in _blocks)
             foreach (var (level, b) in col) ops.Add(new EditOp(EditKind.PlaceBlock, x, y, Data: (byte)b, Level: level));
         DoorOps(ops);

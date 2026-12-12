@@ -26,6 +26,7 @@ public sealed class DemoScenes
         if (options.DemoCave != null) demo.Cave(options.DemoCave, options.DemoGravel);
         if (options.DemoTorches) demo.Torches();
         if (options.DemoWalls) demo.Walls();
+        if (options.DemoFences) demo.Fences();
         if (options.DemoDoors != null) demo.Doors(options.DemoDoors == "open");
         if (options.DemoPlatforms && options.DemoRoom) demo.Room();
         else if (options.DemoPlatforms) demo.Platforms(options.DemoUnderDeck, options.DemoRoof);
@@ -295,6 +296,34 @@ public sealed class DemoScenes
         Run(sq - 3, sr + 3, 2, 4, 1, open ? -1 : 0);           // to the left, running north (seen end on)
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakDoor, 3);
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakPlanks, 12);
+    }
+
+    /// <summary>Oak Fences between Oak Posts in each wall direction, a row of posts and a log to compare, and some to build with.</summary>
+    void Fences()
+    {
+        var (sq, sr) = World.SpawnTile;
+        int lv = World.NaturalHeight(sq, sr);
+        void Post(int q, int r) => _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)BlockKind.OakPost, Level: lv));
+        void Run(int q, int r, int dir, int steps)
+        {
+            var (dq, dr) = Hex.Neighbors[dir];
+            Post(q, r);
+            Post(q + dq * steps, r + dr * steps);
+            for (int i = 0; i < steps; i++)
+            {
+                var (hq, hr, hd) = WorldEdits.WallHome(q + dq * i, r + dr * i, dir);
+                _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)(hd | (int)WallKind.OakFence << 2), Level: lv));
+            }
+        }
+        Run(sq - 3, sr - 2, 0, 4);      // behind you, running south-east
+        Run(sq + 2, sr + 1, 1, 3);      // to the right, running north-east
+        Run(sq - 3, sr + 3, 2, 3);      // to the left, running north
+        for (int i = 0; i < 3; i++) Post(sq + i, sr + 3 - i / 2);
+        _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, sq + 3, sr + 2, Data: (byte)BlockKind.OakLog, Level: lv));
+        var inv = _host.InventoryOf(HostSim.HostId);
+        inv?.Add(ItemId.OakFence, 5);
+        inv?.Add(ItemId.OakPost, 4);
+        inv?.Add(ItemId.Fiber, 6);
     }
 
     /// <summary>Items lying in a ring around the spawn point.</summary>

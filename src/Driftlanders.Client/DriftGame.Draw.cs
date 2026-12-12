@@ -110,8 +110,10 @@ public sealed partial class DriftGame
         _renderer.DoorTarget = _doorTarget is { } aimDoor ? (aimDoor, new Color(255, 230, 120)) : null;
         _renderer.Marker = null;
         _wallNote = "";
-        if (_ui?.Toolbar.SelectedItem == ItemId.OakWall && session.MyInventory.Has(ItemId.OakWall) && session.MyState is { Mode: PlayerMode.Walking } ws)
+        if (_ui?.Toolbar.SelectedItem is { } wallItem && ItemUse.WallKindOf(wallItem) is { } wallKind && session.MyInventory.Has(wallItem) && session.MyState is { Mode: PlayerMode.Walking } ws)
         {
+            string wallName = ItemCatalog.Get(wallItem).Name;
+            _renderer.GhostWallKind = wallKind;
             Color good = new(140, 255, 140), bad = new(255, 110, 110);
             if (_wallStart is { } from)
             {
@@ -119,15 +121,15 @@ public sealed partial class DriftGame
                 _wallNote = "Pick a second tile in line with the first. Right click cancels.";
                 if (_wallRun is { } run)
                 {
-                    string? problem = ItemUse.WallProblem(world, ws, session.MyInventory, from.Q, from.R, from.Level, run.Dir, run.Length);
+                    string? problem = ItemUse.WallProblem(world, ws, session.MyInventory, from.Q, from.R, from.Level, run.Dir, run.Length, wallKind);
                     int cost = ItemUse.WallCost(world, from.Q, from.R, from.Level, run.Dir, run.Length);
                     _renderer.GhostWall = (from.Q, from.R, from.Level, run.Dir, run.Length, problem == null ? good : bad);
-                    _wallNote = problem ?? $"Click to build: uses {cost} Oak Wall{(cost == 1 ? "" : "s")}. Right click cancels.";
+                    _wallNote = problem ?? $"Click to build: uses {cost} {wallName}{(cost == 1 ? "" : "s")}. Right click cancels.";
                 }
             }
             else
             {
-                _wallNote = "Oak Wall: pick the tile it starts in.";
+                _wallNote = $"{wallName}: pick the tile it starts in.";
                 if (_placeTarget is { } hp)
                 {
                     var cell = ItemUse.WallCell(world, hp);
@@ -287,7 +289,7 @@ public sealed partial class DriftGame
         if (_ui == null || session.MyState is not { Mode: PlayerMode.Walking } s) return null;
         var item = _ui.Toolbar.SelectedItem;
         bool placing = item != ItemId.None && ItemCatalog.Get(item).Places != BlockKind.None;
-        if (item is ItemId.OakWall or ItemId.OakDoor && session.MyInventory.Has(item)) return null;   // walls and doors show their own marker and ghost
+        if (item is ItemId.OakWall or ItemId.OakDoor or ItemId.OakFence && session.MyInventory.Has(item)) return null;   // walls and doors show their own marker and ghost
         // Buried: a digging tool goes for the ground around your feet, wherever you point.
         if (ItemCatalog.ToolOf(item) is ToolKind.Shovel or ToolKind.Pickaxe && GravelFall.BuriedCell(world, s) is { } feet)
             return (new Pick(feet.Q, feet.R, feet.Level), ItemUse.CanDig(world, item, feet.Q, feet.R, feet.Level) ? new Color(140, 255, 140) : new Color(255, 110, 110), false);

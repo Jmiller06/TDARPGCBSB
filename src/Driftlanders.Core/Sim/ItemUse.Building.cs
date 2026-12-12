@@ -53,6 +53,7 @@ public static partial class ItemUse
         if (BlockCatalog.Find(kind) is { BreaksInto: not ItemId.None } breaking)
         {
             var (ore, rocks) = NodeYield(world, q, r);
+            if (!breaking.BreaksRocks) rocks = 0;
             for (int i = 0; i < ore + rocks; i++)
             {
                 float a = i * MathF.Tau / (ore + rocks) + 0.4f;
@@ -66,12 +67,13 @@ public static partial class ItemUse
     /// <summary>The axe takes one section of wall down; it drops as an Oak Wall.</summary>
     static UseResult TakeWall(IslandWorld world, Pick p, List<EditOp> edits)
     {
+        var kind = world.Edits.WallKindAt(p.Q, p.R, p.WallDir, p.Level);
         var op = new EditOp(EditKind.RemoveWall, p.Q, p.R, Data: (byte)p.WallDir, Level: p.Level);
         world.Edits.Apply(op);
         edits.Add(op);
         var (ax, ay) = Hex.Center(p.Q, p.R);
         var (bx, by) = Hex.Center(p.Q + Hex.Neighbors[p.WallDir].Dq, p.R + Hex.Neighbors[p.WallDir].Dr);
-        world.Drops.Spawn(ItemId.OakWall, 1, (ax + bx) / 2, (ay + by) / 2, p.Level + 0.3f, 3f);
+        world.Drops.Spawn(WallItem(kind), 1, (ax + bx) / 2, (ay + by) / 2, p.Level + 0.3f, 3f);
         return new UseResult(UseOutcome.TookBlock, p.Q, p.R);
     }
 
@@ -93,7 +95,7 @@ public static partial class ItemUse
     /// ground is no higher than the wall's foot and clear of trees; one end
     /// starts from something (the rest may hang in the air); and you need a Wall per new section.
     /// </summary>
-    public static string? WallProblem(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int dir, int length)
+    public static string? WallProblem(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int dir, int length, WallKind kind = WallKind.OakWall)
     {
         if (s.Mode != PlayerMode.Walking) return "You can't build right now.";
         if (dir < 0 || dir > 5 || length < 1 || length > MaxWallLength) return "Pick a second tile in a straight line.";
@@ -126,7 +128,7 @@ public static partial class ItemUse
             if (world.Edits.DoorAt(q + dq * i, r + dr * i, dir, level) != null) return "A door is in the way.";
         int cost = WallCost(world, q, r, level, dir, length);
         if (cost == 0) return "There's already a wall there.";
-        if (inv.Count(ItemId.OakWall) < cost) return $"Needs {cost} Oak Walls.";
+        if (inv.Count(WallItem(kind)) < cost) return $"Needs {cost} {(kind == WallKind.OakFence ? "Oak Fences" : "Oak Walls")}.";
         return null;
     }
 
@@ -142,19 +144,25 @@ public static partial class ItemUse
     }
 
     /// <summary>Host: runs a wall from cell (q, r, level) for length steps toward dir, if allowed.</summary>
-    public static UseResult PlaceWall(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int dir, int length, List<EditOp> edits)
+    /// <summary>The item a kind of wall section is placed from and comes back as.</summary>
+    public static ItemId WallItem(WallKind kind) => kind == WallKind.OakFence ? ItemId.OakFence : ItemId.OakWall;
+
+    /// <summary>The kind of wall section an item runs, if it runs one.</summary>
+    public static WallKind? WallKindOf(ItemId item) => item switch { ItemId.OakWall => WallKind.OakWall, ItemId.OakFence => WallKind.OakFence, _ => null };
+
+    public static UseResult PlaceWall(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int dir, int length, List<EditOp> edits, WallKind kind = WallKind.OakWall)
     {
-        if (WallProblem(world, s, inv, q, r, level, dir, length) != null) return default;
+        if (WallProblem(world, s, inv, q, r, level, dir, length, kind) != null) return default;
         var (dq, dr) = Hex.Neighbors[dir];
         for (int i = 0; i < length; i++)
         {
             int hq = q + dq * i, hr = r + dr * i;
             if (world.Edits.HasWall(hq, hr, dir, level)) continue;
             var (wx, wy, wd) = WorldEdits.WallHome(hq, hr, dir);
-            var op = new EditOp(EditKind.PlaceWall, wx, wy, Data: (byte)wd, Level: level);
+            var op = new EditOp(EditKind.PlaceWall, wx, wy, Data: (byte)(wd | (int)kind << 2), Level: level);
             world.Edits.Apply(op);
             edits.Add(op);
-            inv.Remove(ItemId.OakWall);
+            inv.Remove(WallItem(kind));
         }
         return new UseResult(UseOutcome.Placed, q, r);
     }
@@ -170,6 +178,7 @@ public static partial class ItemUse
         if (s.Mode != PlayerMode.Walking) return false;
         if (level < IslandWorld.MinLevel || level >= IslandWorld.MaxLevel || world.IsSolid(q, r, level)) return false;
         var there = world.Edits.BlockAt(q, r, level);
+        if (there == BlockKind.TallGrass) there = BlockKind.None;   // tall grass is trampled flat by whatever goes there
         if (there != BlockKind.None && !there.IsPlatform()) return false;   // a torch is there
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
         if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange) return false;
