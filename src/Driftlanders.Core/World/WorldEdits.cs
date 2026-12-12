@@ -86,6 +86,8 @@ public enum WallKind : byte
     OakWall = 0,
     /// <summary>A low rail fence (0.2.3): stops you like a wall, but light and sight pass through.</summary>
     OakFence = 1,
+    /// <summary>A four-pane window frame of sticks, with nothing in it (Miller, 0.2.3): stops you like a wall, light and sight pass through.</summary>
+    WoodWindowFrame = 2,
 }
 
 public sealed partial class WorldEdits

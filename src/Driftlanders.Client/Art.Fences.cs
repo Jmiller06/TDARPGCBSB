@@ -19,6 +19,8 @@ public sealed partial class Art
     /// <summary>One level of an Oak Post: its three front sides and its top, laid out like a log's so it draws the same way.</summary>
     public Texture2D PostWalls = null!, PostTop = null!;
     /// <summary>Half of an Oak Fence Gate, hinge edge at the left: GateTexW along it, one level tall plus its top edge.</summary>
+    /// <summary>A Wood Window Frame, laid out like a wall's three pictures.</summary>
+    public Texture2D WindowSouthEast = null!, WindowNorthEast = null!, WindowNorth = null!;
     public Texture2D GateFace = null!;
     /// <summary>
     /// Oak Floor boards on a hex top, one picture for each of the six pieces a floor can cover of a tile
@@ -106,6 +108,29 @@ public sealed partial class Art
             if (In(x, y)) return !In(x - 1, y) || !In(x + 1, y) || !In(x, y - 1) || !In(x, y + 1) ? Ink : FloorPixel(x + 3, y + 1);
             return In(x, y - 1) || In(x, y - 2) ? new Color(96, 68, 42) : Color.Transparent;
         });
+        WindowSouthEast = Make(gd, WallRun, WallRise + WallTexH, (x, y) => WindowPixel(x * 32 / WallRun, y - (int)MathF.Round(WallRise * ((x + 0.5f) / WallRun) - 0.5f), 0.90f));
+        WindowNorthEast = Make(gd, WallRun, WallRise + WallTexH, (x, y) => WindowPixel(x * 32 / WallRun, y - (int)MathF.Round(WallRise * (1f - (x + 0.5f) / WallRun) - 0.5f), 0.64f));
+        WindowNorth = Make(gd, WallNorthW, WallNorthStep + WallTexH, (x, y) =>
+        {
+            // End on: the top stick running away, then the frame's end stick with the ends of the three cross sticks on it.
+            if (y < WallNorthStep) return x == WallNorthW / 2 || x == WallNorthW / 2 - 1 ? new Color(206, 170, 112) : Color.Transparent;
+            int v = y - WallNorthStep;
+            bool stick = x == WallNorthW / 2 || x == WallNorthW / 2 - 1;
+            if (v < WallCap) return stick ? new Color(232, 196, 138) : Color.Transparent;
+            int f = v - WallCap;
+            if (WindowBar(f)) return Shade(new Color(190, 146, 92), x == 0 || x == WallNorthW - 1 ? 0.8f : 1f);
+            return stick ? Shade(new Color(160, 116, 70), 0.9f) : Color.Transparent;
+        });
+        Icons[ItemId.WoodWindowFrame] = TryLoad("icon_wood_window_frame.png") ?? Make(gd, 16, 16, (x, y) =>
+        {
+            if (x < 2 || x > 13 || y < 2 || y > 13) return Color.Transparent;
+            bool frame = x <= 3 || x >= 12 || y <= 3 || y >= 12, cross = x is 7 or 8 || y is 7 or 8;
+            if (!frame && !cross) return Color.Transparent;
+            if (x == 2 || x == 13 || y == 2 || y == 13) return Ink;
+            // Fiber lashings where the sticks cross.
+            if ((x is 7 or 8) && (y is 7 or 8) || (x is 3 or 12) && (y is 3 or 12)) return new Color(204, 192, 126);
+            return cross && !frame ? new Color(150, 108, 64) : (x + y) % 2 == 0 ? new Color(190, 146, 92) : new Color(170, 126, 78);
+        });
         GateFace = TryLoad("gate_oak.png") ?? Make(gd, GateTexW, WallTexH, (u, v) =>
         {
             bool stile = u <= 1 || u >= GateTexW - 2;
@@ -144,7 +169,7 @@ public sealed partial class Art
     {
         foreach (var t in GrassSprites) t.Dispose();
         foreach (var t in GrassMasks) t.Dispose();
-        FenceSouthEast.Dispose(); FenceNorthEast.Dispose(); FenceNorth.Dispose(); FenceSouthEastBare.Dispose(); FenceNorthEastBare.Dispose(); PostWalls.Dispose(); PostTop.Dispose(); GateFace.Dispose();
+        FenceSouthEast.Dispose(); FenceNorthEast.Dispose(); FenceNorth.Dispose(); FenceSouthEastBare.Dispose(); FenceNorthEastBare.Dispose(); WindowSouthEast.Dispose(); WindowNorthEast.Dispose(); WindowNorth.Dispose(); PostWalls.Dispose(); PostTop.Dispose(); GateFace.Dispose();
         foreach (var t in FloorPieces) t.Dispose();
     }
 
@@ -156,6 +181,26 @@ public sealed partial class Art
         if ((x + row * 13) % 22 == 0) return new Color(162, 118, 72);                    // where two boards butt end to end
         var c = y % 4 == 0 ? new Color(226, 188, 128) : new Color(208, 168, 108);
         return (x * 7 + row * 5) % 11 == 0 ? Shade(c, 0.93f) : c;                        // a little grain
+    }
+
+    /// <summary>Rows of a window frame's face (counted from under its top edge) that are sticks running along it: top, middle and sill.</summary>
+    static bool WindowBar(int f) => f is 0 or 1 || f is 5 or 6 || f >= LevelPx - 2;
+
+    /// <summary>
+    /// One pixel of a Wood Window Frame's face: a frame of sticks round the section with a cross in the middle,
+    /// four empty panes between them, lashed with fiber where the sticks meet. u along it, 0 to 31.
+    /// </summary>
+    static Color WindowPixel(int u, int v, float light)
+    {
+        if (v < 0 || v >= WallTexH) return Color.Transparent;
+        if (v < WallCap) return v == 0 ? new Color(244, 214, 160) : new Color(226, 190, 132);   // the top stick, seen from above
+        int f = v - WallCap;
+        bool upright = u is <= 1 or >= 30 or 15 or 16, bar = WindowBar(f);
+        if (!upright && !bar) return Color.Transparent;
+        if (f >= LevelPx - 1) return Shade(new Color(112, 80, 50), light);
+        if (upright && bar && f < LevelPx - 2) return Shade(new Color(204, 192, 126), light);       // fiber lashing
+        if (upright) return Shade(u is 1 or 16 or 31 ? new Color(150, 108, 64) : new Color(186, 140, 88), light);
+        return Shade(f is 0 or 5 ? new Color(206, 166, 108) : new Color(166, 124, 78), light);
     }
 
     /// <summary>Rows of a fence's face (counted from under its top edge) that are rails.</summary>

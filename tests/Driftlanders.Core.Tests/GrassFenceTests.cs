@@ -116,6 +116,38 @@ public class GrassFenceTests
     }
 
     [Fact]
+    public void AWoodWindowFrameIsMadeOfSticksAndFiberAndRunsLikeAWall()
+    {
+        var recipe = RecipeCatalog.Get(18)!;
+        Assert.Equal(new ItemStack(ItemId.WoodWindowFrame, 1), recipe.Output);
+        Assert.Equal(new[] { new ItemStack(ItemId.Stick, 6), new ItemStack(ItemId.Fiber, 5) }, recipe.Inputs);
+        Assert.Equal("Wood Window Frame", ItemCatalog.Get(ItemId.WoodWindowFrame).Name);
+        Assert.Equal(WallKind.WoodWindowFrame, ItemUse.WallKindOf(ItemId.WoodWindowFrame));
+
+        var (world, s, inv, q, r, top) = Start();
+        inv.Add(ItemId.WoodWindowFrame, 1);
+        var edits = new List<EditOp>();
+        int sq = q, sr = r - 1, level = world.ColumnTop(sq, sr);
+        Assert.Equal("Needs 2 Wood Window Frames.", ItemUse.WallProblem(world, s, inv, sq, sr, level, 0, 2, WallKind.WoodWindowFrame));
+        Assert.Null(ItemUse.WallProblem(world, s, inv, sq, sr, level, 0, 1, WallKind.WoodWindowFrame));
+        ItemUse.PlaceWall(world, s, inv, sq, sr, level, 0, 1, edits, WallKind.WoodWindowFrame);
+        Assert.Equal(0, inv.Count(ItemId.WoodWindowFrame));
+        Assert.Equal(WallKind.WoodWindowFrame, world.Edits.WallKindAt(sq, sr, 0, level));
+        // It stops you like any wall section.
+        var (ax, ay) = Hex.Center(sq, sr);
+        var (bx, by) = Hex.Center(sq + 1, sr);
+        float mx = (ax + bx) / 2, my = (ay + by) / 2, nx = -(by - ay) / Hex.Width, ny = (bx - ax) / Hex.Width;
+        Assert.True(world.WallBlocksMove(mx + nx * 6, my + ny * 6, mx - nx, my - ny, level, SimConfig.BodyRadius, 1.6f));
+        // Saved and sent, it is still a window frame; the hatchet takes it back as one.
+        var copy = new IslandWorld(7);
+        foreach (var op in EditOp.DecodeList(EditOp.EncodeList(world.Edits.ToOps()))!) copy.Edits.Apply(op);
+        Assert.Equal(WallKind.WoodWindowFrame, copy.Edits.WallKindAt(sq, sr, 0, level));
+        var (hx, hy, hd) = WorldEdits.WallHome(sq, sr, 0);
+        ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, new Pick(hx, hy, level, (sbyte)(Pick.WallSide + hd)), 0, 1, new[] { s }, edits);
+        Assert.Contains(world.Drops.All, d => d.Item == ItemId.WoodWindowFrame);
+    }
+
+    [Fact]
     public void PlaceWallMessagesCarryTheKind()
     {
         var wall = new PlaceWallMsg(1, 2, 3, 4, 5);

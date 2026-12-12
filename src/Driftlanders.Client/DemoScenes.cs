@@ -284,7 +284,12 @@ public sealed class DemoScenes
                 var (hq, hr, hd) = WorldEdits.WallHome(q + dq * i, r + dr * i, dir);
                 if (i != doorAt)
                 {
-                    for (int up = 0; up < Door.Height; up++) _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)hd, Level: lv + up));
+                    for (int up = 0; up < Door.Height; up++)
+                    {
+                        // A Wood Window Frame upstairs beside each door, and one downstairs at the start of each run.
+                        bool window = (up == 1 && i == doorAt + 1) || (up == 0 && i == 0);
+                        _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)(hd | (window ? (int)WallKind.WoodWindowFrame << 2 : 0)), Level: lv + up));
+                    }
                     continue;
                 }
                 var door = new Door(hq, hr, (byte)hd, lv, false, (sbyte)swing);
@@ -376,6 +381,7 @@ public sealed class DemoScenes
         _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, sq + 3, sr + 2, Data: (byte)BlockKind.OakLog, Level: lv));
         var inv = _host.InventoryOf(HostSim.HostId);
         inv?.Add(ItemId.OakFence, 5);
+        inv?.Add(ItemId.WoodWindowFrame, 4);
         inv?.Add(ItemId.OakPost, 4);
         inv?.Add(ItemId.Fiber, 6);
         inv?.Add(ItemId.OakFenceGate, 2);

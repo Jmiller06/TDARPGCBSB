@@ -128,7 +128,7 @@ public static partial class ItemUse
             if (world.Edits.DoorAt(q + dq * i, r + dr * i, dir, level) != null) return "A door is in the way.";
         int cost = WallCost(world, q, r, level, dir, length);
         if (cost == 0) return "There's already a wall there.";
-        if (inv.Count(WallItem(kind)) < cost) return $"Needs {cost} {(kind == WallKind.OakFence ? "Oak Fences" : "Oak Walls")}.";
+        if (inv.Count(WallItem(kind)) < cost) return $"Needs {cost} {ItemCatalog.Get(WallItem(kind)).Name}{(cost == 1 ? "" : "s")}.";
         return null;
     }
 
@@ -145,10 +145,10 @@ public static partial class ItemUse
 
     /// <summary>Host: runs a wall from cell (q, r, level) for length steps toward dir, if allowed.</summary>
     /// <summary>The item a kind of wall section is placed from and comes back as.</summary>
-    public static ItemId WallItem(WallKind kind) => kind == WallKind.OakFence ? ItemId.OakFence : ItemId.OakWall;
+    public static ItemId WallItem(WallKind kind) => kind switch { WallKind.OakFence => ItemId.OakFence, WallKind.WoodWindowFrame => ItemId.WoodWindowFrame, _ => ItemId.OakWall };
 
     /// <summary>The kind of wall section an item runs, if it runs one.</summary>
-    public static WallKind? WallKindOf(ItemId item) => item switch { ItemId.OakWall => WallKind.OakWall, ItemId.OakFence => WallKind.OakFence, _ => null };
+    public static WallKind? WallKindOf(ItemId item) => item switch { ItemId.OakWall => WallKind.OakWall, ItemId.OakFence => WallKind.OakFence, ItemId.WoodWindowFrame => WallKind.WoodWindowFrame, _ => null };
 
     public static UseResult PlaceWall(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int dir, int length, List<EditOp> edits, WallKind kind = WallKind.OakWall)
     {
