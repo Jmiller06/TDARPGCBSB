@@ -27,10 +27,10 @@ public class FloorTests
     static int Bits(byte m) => System.Numerics.BitOperations.PopCount(m);
 
     [Fact]
-    public void OnePlatformMakesTwoFloors()
+    public void OnePlatformMakesSixFloors()
     {
         var recipe = RecipeCatalog.Get(17)!;
-        Assert.Equal(new ItemStack(ItemId.OakFloor, 2), recipe.Output);
+        Assert.Equal(new ItemStack(ItemId.OakFloor, 6), recipe.Output);
         Assert.Equal(new[] { new ItemStack(ItemId.OakPlatform, 1) }, recipe.Inputs);
         Assert.True(ItemCatalog.Get(ItemId.OakFloor).IsPlaceable);
     }
