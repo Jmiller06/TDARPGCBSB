@@ -453,6 +453,13 @@ public sealed class InventoryUi
             // A plain click on a list row opens that item's description; clicking it again closes it.
             else if (Open && _dragFromSlot < 0 && _hoverRow >= 0 && _visible[_hoverRow].Id == _dragItem)
                 Inspect(Inspected == _dragItem ? ItemId.None : _dragItem);
+            // A click on a toolbar slot while the inventory is open shows that item there too: its row is
+            // brought into view and its description and recipes slide out (Miller, 0.2.3).
+            else if (Open && _dragFromSlot >= 0 && SlotRect(_dragFromSlot).Contains(m))
+            {
+                Inspect(_dragItem);
+                Reveal(inv, _dragItem);
+            }
             _dragItem = ItemId.None;
             _dragFromSlot = -1;
             _dragging = false;
@@ -460,6 +467,26 @@ public sealed class InventoryUi
         if (rightClick)
             for (int i = 0; i < Toolbar.Slots; i++)
                 if (SlotRect(i).Contains(m)) Toolbar.Clear(i);
+    }
+
+    /// <summary>Brings an item's row into view in the list, dropping the filter if it hides the item.</summary>
+    void Reveal(Inventory inv, ItemId item)
+    {
+        RefreshVisible(inv);
+        int at = _visible.FindIndex(x => x.Id == item);
+        if (at < 0 && Filters[_filter].Category != null)
+        {
+            int all = Array.FindIndex(Filters, f => f.Category == null);
+            if (all < 0) return;
+            int was = _filter;
+            _filter = all;
+            RefreshVisible(inv);
+            at = _visible.FindIndex(x => x.Id == item);
+            if (at < 0) { _filter = was; RefreshVisible(inv); return; }   // none held: nothing to show in the list
+        }
+        if (at < 0) return;
+        if (at < _scroll) _scroll = at;
+        else if (at >= _scroll + ListRows) _scroll = at - ListRows + 1;
     }
 
     void RefreshVisible(Inventory inv)

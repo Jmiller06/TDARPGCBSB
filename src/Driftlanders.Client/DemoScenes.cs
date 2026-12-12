@@ -27,7 +27,7 @@ public sealed class DemoScenes
         if (options.DemoTorches) demo.Torches();
         if (options.DemoWalls) demo.Walls(options.DemoWallsOn);
         if (options.DemoFences) demo.Fences();
-        if (options.DemoFloor) demo.Floor();
+        if (options.DemoFloor) demo.Floor(options.DemoFloorMode == "void");
         if (options.DemoStairs && options.DemoStairsMode is { } wm && wm.StartsWith("wall")) demo.WallStairs(wm == "wall-on");
         else if (options.DemoStairs) demo.Stairs(options.DemoStairsMode == "on");
         if (options.DemoDoors != null) { demo.FarHinges = options.DemoDoors.Contains("-far"); demo.DoorsRoofed = options.DemoDoors.Contains("-roof"); string dm = options.DemoDoors.Replace("-far", "").Replace("-roof", ""); demo.Doors(dm is "open" or "back", dm == "back"); }
@@ -394,7 +394,7 @@ public sealed class DemoScenes
     }
 
     /// <summary>An Oak Floor behind the start with walls along two of its edges, a smaller patch beside you, and some to lay.</summary>
-    void Floor()
+    void Floor(bool overVoid = false)
     {
         var (sq, sr) = World.SpawnTile;
         int lv = World.NaturalHeight(sq, sr);
@@ -416,7 +416,17 @@ public sealed class DemoScenes
         Lay(sq - 3, sr - 1, sq + 2, sr - 3);
         Wall(sq - 3, sr - 1, 1, 2);
         Wall(sq - 1, sr - 3, 0, 3);
-        Lay(sq + 2, sr + 1, sq + 4, sr + 1 - 1 + 1 + 1);
+        if (!overVoid) Lay(sq + 2, sr + 1, sq + 4, sr + 1 - 1 + 1 + 1);
+        if (overVoid)
+        {
+            // A pit three deep to the right of the start, with boards from its near edge part of the way across.
+            for (int dr = -1; dr <= 1; dr++)
+                for (int dq = 2; dq <= 6; dq++)
+                    for (int d = 1; d <= 3; d++)
+                        _host.ApplyEdit(new EditOp(EditKind.DigGround, sq + dq, sr + dr, Level: lv - d));
+            foreach (var (dq, dr, mask) in new[] { (2, 0, WorldEdits.WholeFloor), (3, 0, WorldEdits.WholeFloor), (3, -1, WorldEdits.WholeFloor), (4, -1, WorldEdits.WholeFloor), (4, 0, (byte)0b011100), (2, 1, (byte)0b000110) })
+                _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, sq + dq, sr + dr, Data: mask, Level: lv));
+        }
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakFloor, 20);
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakPlatform, 2);
     }

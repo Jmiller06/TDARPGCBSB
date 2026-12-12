@@ -52,14 +52,39 @@ public static partial class ItemUse
     public static bool FloorHeld(IslandWorld world, int q, int r, int level) =>
         !world.GroundAt(q, r, level) && (world.IsSolid(q, r, level - 1) || world.Edits.FloorAt(q, r, level));
 
-    /// <summary>The tiles a floor from a to b at this level would newly cover, with the new pieces of each.</summary>
+    /// <summary>Is cell (q, r, level) open, so boards could lie across the bottom of it?</summary>
+    public static bool FloorRoom(IslandWorld world, int q, int r, int level) =>
+        level >= IslandWorld.MinLevel && level < IslandWorld.MaxLevel && !world.GroundAt(q, r, level);
+
+    /// <summary>Something a floor can start from in this tile: a surface under it, or boards already there.</summary>
+    public static bool FloorStart(IslandWorld world, int q, int r, int level) =>
+        FloorHeld(world, q, r, level) || world.Edits.BoardsAt(q, r, level) != 0;
+
+    /// <summary>
+    /// Can a single piece be boarded in this tile: on a surface, or out over nothing next to a tile that
+    /// has a surface or boards (Miller, 0.2.3: floors may run over voids as long as they start from something solid)?
+    /// </summary>
+    public static bool FloorReach(IslandWorld world, int q, int r, int level)
+    {
+        if (!FloorRoom(world, q, r, level)) return false;
+        if (FloorStart(world, q, r, level)) return true;
+        foreach (var (dq, dr) in Hex.Neighbors)
+            if (FloorStart(world, q + dq, r + dr, level)) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// The tiles a floor from a to b at this level would newly cover, with the new pieces of each. If either corner
+    /// has something to start from, the floor runs over open air too; if not, only the tiles with a surface are boarded.
+    /// </summary>
     public static List<(int Q, int R, byte Mask)> NewFloor(IslandWorld world, int aq, int ar, int bq, int br, int level)
     {
         var fresh = new List<(int, int, byte)>();
+        bool anchored = FloorStart(world, aq, ar, level) || FloorStart(world, bq, br, level);
         foreach (var (q, r, mask) in FloorArea(aq, ar, bq, br))
         {
             byte add = (byte)(mask & ~world.Edits.BoardsAt(q, r, level));
-            if (add != 0 && FloorHeld(world, q, r, level)) fresh.Add((q, r, add));
+            if (add != 0 && (FloorHeld(world, q, r, level) || anchored && FloorRoom(world, q, r, level))) fresh.Add((q, r, add));
         }
         return fresh;
     }
@@ -99,7 +124,7 @@ public static partial class ItemUse
         if (piece < 0 || piece > 5) return "Pick a part of a tile.";
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
         if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange || MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return "Out of reach.";
-        if (!FloorHeld(world, q, r, level)) return "A floor needs a surface to lie on.";
+        if (!FloorReach(world, q, r, level)) return "A floor needs something to start from.";
         byte had = world.Edits.BoardsAt(q, r, level);
         if ((had & 1 << piece) != 0) return "Floor is already there.";
         if (!inv.Has(ItemId.OakFloor)) return "Needs 1 Oak Floor.";
@@ -129,8 +154,8 @@ public static partial class ItemUse
         int cost = FloorCost(world, aq, ar, bq, br, level);
         if (NewFloor(world, aq, ar, bq, br, level).Count == 0)
         {
-            foreach (var (q, r, _) in area) if (FloorHeld(world, q, r, level)) return "Floor is already there.";
-            return "A floor needs a surface to lie on.";
+            foreach (var (q, r, _) in area) if (world.Edits.BoardsAt(q, r, level) != 0) return "Floor is already there.";
+            return "A floor needs something to start from.";
         }
         if (inv.Count(ItemId.OakFloor) < cost) return $"Needs {cost} Oak Floor.";
         return null;
@@ -172,13 +197,41 @@ public static partial class ItemUse
         return new UseResult(UseOutcome.TookBlock, q, r);
     }
 
-    /// <summary>Host, each tick: boards whose surface has gone (dug out, or the block or platform taken) come up as Oak Floor, one for each piece.</summary>
+    /// <summary>
+    /// Host, each tick: boards that no longer hang together with anything solid come up as Oak Floor, one for each
+    /// piece. Boards stay while they have a surface under them or beside them, or join, tile to tile at the same level, boards that do.
+    /// </summary>
     public static void SettleFloors(IslandWorld world, List<EditOp> edits)
     {
         if (world.Edits.Boards.Count == 0) return;
+        bool anyLoose = false;
+        foreach (var (cell, _) in world.Edits.Boards)
+            if (!FloorHeld(world, cell.Q, cell.R, cell.Level)) { anyLoose = true; break; }
+        if (!anyLoose) return;
+        // On a surface, or right next to a tile that has one (a single piece can be laid there: see FloorReach).
+        bool Anchored(int q, int r, int level)
+        {
+            if (FloorHeld(world, q, r, level)) return true;
+            foreach (var (dq, dr) in Hex.Neighbors)
+                if (FloorHeld(world, q + dq, r + dr, level)) return true;
+            return false;
+        }
+        var held = new HashSet<(int Q, int R, int Level)>();
+        var queue = new Queue<(int Q, int R, int Level)>();
+        foreach (var (cell, _) in world.Edits.Boards)
+            if (Anchored(cell.Q, cell.R, cell.Level) && held.Add(cell)) queue.Enqueue(cell);
+        while (queue.Count > 0)
+        {
+            var (q, r, level) = queue.Dequeue();
+            foreach (var (dq, dr) in Hex.Neighbors)
+            {
+                var next = (q + dq, r + dr, level);
+                if (world.Edits.BoardsAt(next.Item1, next.Item2, level) != 0 && held.Add(next)) queue.Enqueue(next);
+            }
+        }
         List<(int Q, int R, int Level)>? loose = null;
         foreach (var (cell, _) in world.Edits.Boards)
-            if (!FloorHeld(world, cell.Q, cell.R, cell.Level)) (loose ??= new()).Add(cell);
+            if (!held.Contains(cell)) (loose ??= new()).Add(cell);
         if (loose == null) return;
         foreach (var (q, r, level) in loose) TakeFloor(world, q, r, level, edits);
     }

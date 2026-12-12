@@ -215,9 +215,23 @@ public sealed partial class DriftGame
         if (_floorStart is not { } fs)
         {
             // The piece under the mouse, on the surface it points at.
-            if (!mouseOn || _placeTarget is not { } hp) return;
-            int level = ItemUse.BlockCell(session.World, hp).Level;
-            _floorHover = (_renderer.FloorPieceAtLevel(mouseView.ToVector2(), level) is var at ? (at.Q, at.R, level, at.Piece) : default);
+            if (!mouseOn) return;
+            if (_placeTarget is { } hp)
+            {
+                int level = ItemUse.BlockCell(session.World, hp).Level;
+                _floorHover = (_renderer.FloorPieceAtLevel(mouseView.ToVector2(), level) is var at ? (at.Q, at.R, level, at.Piece) : default);
+            }
+            // Out over a void (Miller, 0.2.3): where the mouse points at no surface a floor could lie on, it is the piece
+            // at the height of your feet, if that is next to something a floor can start from.
+            // The same goes for a surface two or more levels down from your feet: that is a drop to bridge, not a floor to board.
+            int feet = (int)MathF.Round(session.MyState.Value.Z);
+            if (_floorHover is not { } on || on.Level <= feet - 2 || !ItemUse.FloorHeld(session.World, on.Q, on.R, on.Level) && session.World.Edits.BoardsAt(on.Q, on.R, on.Level) == 0)
+            {
+                var air = _renderer.FloorPieceAtLevel(mouseView.ToVector2(), feet);
+                if (!ItemUse.FloorHeld(session.World, air.Q, air.R, feet) && ItemUse.FloorReach(session.World, air.Q, air.R, feet))
+                    _floorHover = (air.Q, air.R, feet, air.Piece);
+            }
+            if (_floorHover == null) return;
             if (input.ClickPressed) _floorStart = _floorHover;
             return;
         }

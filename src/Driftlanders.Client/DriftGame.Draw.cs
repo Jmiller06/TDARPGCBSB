@@ -179,7 +179,7 @@ public sealed partial class DriftGame
                 string? problem = ItemUse.FloorProblem(world, fst, session.MyInventory, from.Q, from.R, from.Level, to.Q, to.R);
                 var tiles = new Dictionary<(int Q, int R), byte>();
                 foreach (var (q, r, mask) in ItemUse.FloorArea(from.Q, from.R, to.Q, to.R))
-                    if (ItemUse.FloorHeld(world, q, r, from.Level)) tiles[(q, r)] = mask;
+                    if (ItemUse.FloorRoom(world, q, r, from.Level)) tiles[(q, r)] = mask;   // over open air too, when it has something to start from
                 if (tiles.Count > 0) _renderer.GhostFloor = (from.Level, tiles, problem == null ? good : bad);
                 int cost = ItemUse.FloorCost(world, from.Q, from.R, to.Q, to.R, from.Level);
                 _wallNote = problem ?? $"Let go to lay it: uses {cost} Oak Floor. Right click cancels.";
@@ -187,7 +187,7 @@ public sealed partial class DriftGame
             else if (_floorHover is { } at)
             {
                 string? problem = ItemUse.FloorPieceProblem(world, fst, session.MyInventory, at.Q, at.R, at.Level, at.Piece);
-                if (ItemUse.FloorHeld(world, at.Q, at.R, at.Level) && problem != "Floor is already there.")   // nothing to show over boards that are down
+                if (ItemUse.FloorRoom(world, at.Q, at.R, at.Level) && problem != "Floor is already there.")   // nothing to show over boards that are down
                     _renderer.GhostFloor = (at.Level, new Dictionary<(int Q, int R), byte> { [(at.Q, at.R)] = (byte)(1 << at.Piece) }, problem == null ? good : bad);
                 if (problem != null && problem != "Floor is already there.") _wallNote = problem;
             }

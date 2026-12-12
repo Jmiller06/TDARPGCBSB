@@ -23,7 +23,7 @@ public sealed partial class WorldRenderer
     {
         var col = _tiles.Span(q, r);
         var blocks = _world.Edits.BlocksIn(q, r);
-        if (!col.Any && blocks.Count == 0) return false;
+        if (!col.Any && blocks.Count == 0) return DrawLooseBoards(sb, q, r, int.MinValue, int.MaxValue);
         var c = Iso.HexCenter(q, r);
         int bi = 0;
 
@@ -34,6 +34,7 @@ public sealed partial class WorldRenderer
         void BoardsIn(int level, bool onDeck = false)
         {
             if (!onDeck && _world.Edits.FloorAt(q, r, level)) return;
+            if (!onDeck && !ItemUse.FloorHeld(_world, q, r, level)) { DrawLooseBoards(sb, q, r, level, level); return; }   // out over nothing
             if (!_under.Shows((q, r, level))) return;
             DrawBoards(sb, c, level, _world.Edits.BoardsAt(q, r, level), Tint(level));
             if (GhostFloor is { } gf && gf.Level == level && gf.Tiles.TryGetValue((q, r), out var gm)) DrawBoards(sb, c, level, gm, gf.Color * 0.6f);
@@ -41,7 +42,11 @@ public sealed partial class WorldRenderer
         void BoardsUpTo(int level)
         {
             if (!boards) return;
-            if (nextBoards == int.MinValue) nextBoards = Math.Min(level, col.Any ? col.Lo : level);
+            if (nextBoards == int.MinValue)
+            {
+                nextBoards = Math.Min(level, col.Any ? col.Lo : level);
+                DrawLooseBoards(sb, q, r, int.MinValue, nextBoards - 1);   // any hanging lower than everything here
+            }
             for (; nextBoards <= level; nextBoards++) BoardsIn(nextBoards);
         }
 
@@ -212,6 +217,8 @@ public sealed partial class WorldRenderer
         }
         while (bi < blocks.Count) { BoardsUpTo(blocks[bi].Key); Block(bi++); }
         BoardsUpTo(Math.Max(col.Any ? col.Hi : int.MinValue, blocks.Count > 0 ? blocks[^1].Key + 1 : int.MinValue));
+        // Boards hanging in the air higher than anything else in this hex.
+        if (boards && nextBoards != int.MinValue) DrawLooseBoards(sb, q, r, nextBoards, int.MaxValue);
         return true;
     }
 
@@ -298,6 +305,39 @@ public sealed partial class WorldRenderer
 
     /// <summary>Oak Floor being laid: the pieces of each tile it would cover at a level, shown see-through in this colour.</summary>
     public (int Level, Dictionary<(int Q, int R), byte> Tiles, Color Color)? GhostFloor;
+
+    /// <summary>
+    /// Boards (and the preview of ones being laid) with nothing under them, in the levels from lo to hi of a hex:
+    /// floors may run out over a void from something solid (Miller, 0.2.3). Returns whether any were drawn.
+    /// </summary>
+    bool DrawLooseBoards(SpriteBatch sb, int q, int r, int lo, int hi)
+    {
+        var levels = _world.Edits.BoardLevels(q, r);
+        byte ghost = 0;
+        int ghostLevel = int.MinValue;
+        if (GhostFloor is { } gf && gf.Level >= lo && gf.Level <= hi && gf.Tiles.TryGetValue((q, r), out ghost)) ghostLevel = gf.Level;
+        if (levels.Count == 0 && ghost == 0) return false;
+        var c = Iso.HexCenter(q, r);
+        bool any = false;
+        void One(int level)
+        {
+            if (level < lo || level > hi || ItemUse.FloorHeld(_world, q, r, level) || !_under.Shows((q, r, level))) return;
+            DrawBoards(sb, c, level, _world.Edits.BoardsAt(q, r, level), Tint(level));
+            if (level == ghostLevel) DrawBoards(sb, c, level, ghost, GhostFloor!.Value.Color * 0.6f);
+            any = true;
+        }
+        if (levels.Count <= 1)
+        {
+            if (levels.Count == 1) One(levels[0]);
+            if (ghostLevel != int.MinValue && (levels.Count == 0 || levels[0] != ghostLevel)) One(ghostLevel);
+            return any;
+        }
+        var sorted = new List<int>(levels);
+        if (ghostLevel != int.MinValue && !sorted.Contains(ghostLevel)) sorted.Add(ghostLevel);
+        sorted.Sort();
+        foreach (int level in sorted) One(level);
+        return any;
+    }
 
     /// <summary>The boards on the floor of cell <paramref name="level"/> of the hex centred at c: the pieces in <paramref name="mask"/>.</summary>
     void DrawBoards(SpriteBatch sb, Vector2 c, int level, byte mask, Color color)

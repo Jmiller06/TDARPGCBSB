@@ -150,6 +150,15 @@ public sealed partial class IslandWorld
         // A platform is a floor across its whole hex, at the bottom of its cell.
         foreach (var (level, kind) in Edits.BlocksIn(q, r))
             if (kind.IsPlatform() && level <= z + stepUp + 0.001f && level > best) best = level;
+        // Oak Floor boards hold you too, piece by piece: they can run out over nothing (Miller, 0.2.3).
+        var boarded = Edits.BoardLevels(q, r);
+        if (boarded.Count > 0)
+        {
+            var (cx, cy) = Hex.Center(q, r);
+            int bit = 1 << WorldEdits.PieceAt(px - cx, py - cy);
+            foreach (int level in boarded)
+                if (level <= z + stepUp + 0.001f && level > best && (Edits.BoardsAt(q, r, level) & bit) != 0) best = level;
+        }
         for (int i = -1; i < 6; i++)
         {
             int bq = q, br = r;

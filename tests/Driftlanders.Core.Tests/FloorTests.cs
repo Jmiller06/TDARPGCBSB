@@ -124,7 +124,7 @@ public class FloorTests
     }
 
     [Fact]
-    public void AHatchetTakesATileOfItBackAndItComesUpWhenTheGroundGoes()
+    public void AHatchetTakesATileOfItBackAndItStaysWhenTheGroundUnderItGoes()
     {
         var (world, s, inv, q, r, top) = Start();
         var edits = new List<EditOp>();
@@ -137,12 +137,100 @@ public class FloorTests
         ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, onTop, 0, 1, new[] { s }, edits);
         Assert.Equal(0, world.Edits.BoardsAt(q + 1, r, top));
         Assert.Equal(2, world.Drops.All.Where(d => d.Item == ItemId.OakFloor).Sum(d => d.Count));   // that tile had two pieces down
-        // Dig the ground from under another tile of it: the boards there come up too.
+        // Dig the ground from under another tile of it: the boards there stay, held by the boards beside them.
         Assert.NotEqual(0, world.Edits.BoardsAt(q + 1, r - 1, top));
         world.Edits.Apply(new EditOp(EditKind.DigGround, q + 1, r - 1, Level: top - 1));
         ItemUse.SettleFloors(world, edits);
-        Assert.Equal(0, world.Edits.BoardsAt(q + 1, r - 1, top));
-        Assert.Equal(4, world.Drops.All.Where(d => d.Item == ItemId.OakFloor).Sum(d => d.Count));
+        Assert.NotEqual(0, world.Edits.BoardsAt(q + 1, r - 1, top));
+        // Even with the ground gone from under every tile of it, the ground round the hole holds its edges up.
+        // (Boards cut off from everything solid do come up: see AFloorRunsOutOverAVoidFromSomethingSolid.)
+        foreach (var cell in world.Edits.Boards.Keys.ToList())
+            world.Edits.Apply(new EditOp(EditKind.DigGround, cell.Q, cell.R, Level: top - 1));
+        int down = world.Edits.Boards.Count;
+        ItemUse.SettleFloors(world, edits);
+        Assert.Equal(down, world.Edits.Boards.Count);
+    }
+
+    /// <summary>A two-log pillar on the spawn tile with the player on top: nothing but air around at that height.</summary>
+    static (IslandWorld World, PlayerState S, Inventory Inv, int Q, int R, int Up) OnAPillar()
+    {
+        var (world, s, inv, q, r, top) = Start();
+        world.Edits.Apply(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)BlockKind.OakLog, Level: top));
+        world.Edits.Apply(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)BlockKind.OakLog, Level: top + 1));
+        s.Z = top + 2;
+        for (int k = 0; k < 6; k++) Assert.False(ItemUse.FloorHeld(world, q + Hex.Neighbors[k].Dq, r + Hex.Neighbors[k].Dr, top + 2));
+        return (world, s, inv, q, r, top + 2);
+    }
+
+    [Fact]
+    public void AFloorRunsOutOverAVoidFromSomethingSolid()
+    {
+        var (world, s, inv, q, r, up) = OnAPillar();
+        var edits = new List<EditOp>();
+        // Dragged from the pillar out over the air: every tile of the area is boarded, and paid for.
+        Assert.Null(ItemUse.FloorProblem(world, s, inv, q, r, up, q + 2, r - 1));
+        int cost = ItemUse.FloorCost(world, q, r, q + 2, r - 1, up);
+        Assert.Equal(UseOutcome.Placed, ItemUse.PlaceFloor(world, s, inv, q, r, up, q + 2, r - 1, edits).Outcome);
+        Assert.NotEqual(0, world.Edits.BoardsAt(q + 1, r, up));
+        Assert.NotEqual(0, world.Edits.BoardsAt(q + 2, r - 1, up));
+        Assert.Equal(30 - cost, inv.Count(ItemId.OakFloor));
+        // It works from the far corner back to the solid one as well.
+        Assert.Null(ItemUse.FloorProblem(world, s, inv, q - 2, r + 1, up, q, r));
+        // An area with neither corner on anything has nothing to start from.
+        Assert.Equal("A floor needs something to start from.", ItemUse.FloorProblem(world, s, inv, q + 1, r + 1, up, q + 3, r));
+        // The boards stay where they are, and can be pointed at and taken back.
+        ItemUse.SettleFloors(world, edits);
+        Assert.NotEqual(0, world.Edits.BoardsAt(q + 2, r - 1, up));
+        var loose = new Pick(q + 2, r - 1, up - 1);
+        Assert.True(ItemUse.InReach(world, s, loose));
+        Assert.Equal((q + 2, r - 1, up), ItemUse.FloorPicked(world, loose));
+        // Take the boards between them and the pillar: the far ones, joined to nothing solid now, come up.
+        world.Edits.Apply(new EditOp(EditKind.RemoveFloor, q + 1, r, Level: up));
+        world.Edits.Apply(new EditOp(EditKind.RemoveFloor, q + 1, r - 1, Level: up));
+        ItemUse.SettleFloors(world, edits);
+        Assert.Equal(0, world.Edits.BoardsAt(q + 2, r - 1, up));
+        Assert.NotEqual(0, world.Edits.BoardsAt(q, r, up));
+    }
+
+    [Fact]
+    public void SinglePiecesGoOneTileOutFromASurfaceOrFromBoards()
+    {
+        var (world, s, inv, q, r, up) = OnAPillar();
+        var edits = new List<EditOp>();
+        // Two tiles out there is nothing next to it yet.
+        Assert.Equal("A floor needs something to start from.", ItemUse.FloorPieceProblem(world, s, inv, q + 2, r, up, 0));
+        // Next to the pillar it goes down, and then the tile beyond can carry on from those boards.
+        Assert.Equal(UseOutcome.Placed, ItemUse.PlaceFloorPiece(world, s, inv, q + 1, r, up, 3, edits).Outcome);
+        Assert.Equal(UseOutcome.Placed, ItemUse.PlaceFloorPiece(world, s, inv, q + 2, r, up, 3, edits).Outcome);
+        ItemUse.SettleFloors(world, edits);
+        Assert.Equal(1 << 3, world.Edits.BoardsAt(q + 2, r, up));
+    }
+
+    [Fact]
+    public void BoardsOverAVoidHoldYouUpPieceByPiece()
+    {
+        var (world, s, inv, q, r, up) = OnAPillar();
+        var edits = new List<EditOp>();
+        for (int k = 0; k < 6; k++) ItemUse.PlaceFloorPiece(world, s, inv, q + 1, r, up, k, edits);
+        var (cx, cy) = Hex.Center(q + 1, r);
+        Assert.Equal(up, world.FloorBelowAtPixel(cx, cy, up));
+        // Walk out onto them from the pillar: no fall on the way.
+        var (nx, ny) = Hex.Center(1, 0);
+        float len = System.MathF.Sqrt(nx * nx + ny * ny);
+        var go = new InputFrame { MoveX = nx / len, MoveY = ny / len };
+        for (int i = 0; i < 600 && IslandWorld.DistToCenter(s.X, s.Y, q + 1, r) > 2f; i++)
+        {
+            PlayerSim.Step(ref s, go, world);
+            Assert.True(s.OnGround && s.Z == up, $"fell at z {s.Z}");
+        }
+        Assert.True(IslandWorld.DistToCenter(s.X, s.Y, q + 1, r) <= 2f);
+        // A tile with only one piece down holds you on that piece and nowhere else in it.
+        ItemUse.PlaceFloorPiece(world, s, inv, q + 2, r, up, 0, edits);
+        var (fx, fy) = Hex.Center(q + 2, r);
+        var (ax, ay) = Hex.Center(Hex.Neighbors[0].Dq, Hex.Neighbors[0].Dr);
+        var (bx, by) = Hex.Center(Hex.Neighbors[1].Dq, Hex.Neighbors[1].Dr);
+        Assert.Equal(up, world.FloorBelowAtPixel(fx + (ax + bx) * 0.2f, fy + (ay + by) * 0.2f, up));
+        Assert.True(world.FloorBelowAtPixel(fx - (ax + bx) * 0.2f, fy - (ay + by) * 0.2f, up) < up);
     }
 
     [Fact]
