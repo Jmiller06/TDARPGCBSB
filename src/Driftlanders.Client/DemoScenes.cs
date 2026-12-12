@@ -443,6 +443,9 @@ public sealed class DemoScenes
                 _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, sq - 1 + i, sr - 3, Data: WorldEdits.WholeFloor, Level: lv + 1));
                 if (i < 3) _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, sq - 1 + i, sr - 2, Data: WorldEdits.WholeFloor, Level: lv + 1));
             }
+            // One of the wall sections under the boards is a window frame (for the light: it must not show through the floor).
+            _host.ApplyEdit(new EditOp(EditKind.RemoveWall, sq, sr - 3, Data: 0, Level: lv));
+            _host.ApplyEdit(new EditOp(EditKind.PlaceWall, sq, sr - 3, Data: (byte)((int)WallKind.WoodWindowFrame << 2), Level: lv));
             // "under": a second storey of wall, and boards from its top out over the start, so you stand under them (the indoor view).
             if (under)
             {

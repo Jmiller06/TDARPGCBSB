@@ -1,4 +1,5 @@
 using System;
+using Driftlanders.Core.Sim;
 using Driftlanders.Core.World;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -116,6 +117,10 @@ public sealed partial class WorldRenderer
                     if (block.Value.IsSolid()) _near[at + block.Key - _nearLevel] = true;
                     else if (block.Value.IsPlatform()) _anyDeck = _nearDeck[at + block.Key - _nearLevel] = true;
                 }
+                // A whole tile of Oak Floor with nothing under it stops light like a platform does (Miller, 0.2.3).
+                foreach (int lv in _world.Edits.BoardLevels(q, r))
+                    if ((uint)(lv - _nearLevel) < NearLevels && _world.Edits.BoardsAt(q, r, lv) == WorldEdits.WholeFloor && !ItemUse.FloorHeld(_world, q, r, lv))
+                        _anyDeck = _nearDeck[at + lv - _nearLevel] = true;
                 if (_world.Edits.WallCount == 0) continue;
                 foreach (var (dir, level) in _world.Edits.WallsFrom(q, r))
                 {
@@ -324,6 +329,9 @@ public sealed partial class WorldRenderer
                             int hq = i < 2 ? q : q + dq, hr = i < 2 ? r : r + dr, over = int.MaxValue;
                             foreach (var b in _world.Edits.BlocksIn(hq, hr))
                                 if (b.Key > level && b.Key < over && b.Value.IsPlatform()) over = b.Key;
+                            // ...or under Oak Floor laid over it: the boards take the light, not the wall beneath them.
+                            foreach (int lv in _world.Edits.BoardLevels(hq, hr))
+                                if (lv > level && lv < over && !ItemUse.FloorHeld(_world, hq, hr, lv)) over = lv;
                             if (over != int.MaxValue) _litUnder.Add((hq, hr, over, piece));
                             else _litWalls.Add((i < 2 ? h : h + dh, piece));
                         }
@@ -358,7 +366,8 @@ public sealed partial class WorldRenderer
                 if (Hex.Distance(q, r, lq, lr) > LightReach) continue;
                 var col = _tiles.Span(q, r);
                 var blocks = _world.Edits.BlocksIn(q, r);
-                if (!col.Any && blocks.Count == 0) continue;
+                var looseBoards = _world.Edits.BoardLevels(q, r);
+                if (!col.Any && blocks.Count == 0 && looseBoards.Count == 0) continue;
                 var c = Iso.HexCenter(q, r);
                 var (wx, wy) = Hex.Center(q, r);
                 int bi = 0;
@@ -422,6 +431,20 @@ public sealed partial class WorldRenderer
                     }
                 }
                 while (bi < blocks.Count) Block(bi++);
+                // Oak Floor with nothing under it: its boards are lit by what reaches them from above, and they cover the
+                // walls that stand under them (or those would show through the floor as shapes of light and dark).
+                for (int n = 0; n < looseBoards.Count; n++)
+                {
+                    int lv = looseBoards[n];
+                    if (ItemUse.FloorHeld(_world, q, r, lv)) continue;
+                    foreach (var under in _litUnder)
+                        if (under.Q == q && under.R == r && under.Level == lv && !_world.Edits.FloorAt(q, r, lv)) _rec.Add(new ReachDraw(null, default, null, default, under.Piece));
+                    if (_under.DeckHidden((q, r, lv)) || !_under.Shows((q, r, lv))) continue;
+                    var lit = WallOn(q, r, lv) ? RingShare(l, q, r, lv + 0.2f, none) : Share(l, wx, wy, lv + 0.2f, none);
+                    byte mask = _world.Edits.BoardsAt(q, r, lv);
+                    for (int k = 0; k < 6; k++)
+                        if ((mask & 1 << k) != 0) Put(_art.ShapeOf(_art.FloorPieces[k]), new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - lv * Art.LevelPx), null, lit);
+                }
             }
             foreach (var (slot, piece) in _litWalls)
                 if (slot == d) _rec.Add(new ReachDraw(null, default, null, default, piece));
