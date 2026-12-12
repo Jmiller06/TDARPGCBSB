@@ -252,7 +252,7 @@ public sealed class InventoryUi
     public void Update(Inventory inv, Func<Keys, bool> pressed, MouseState mouse, MouseState prevMouse, Point m)
     {
         _mouse = m;
-        if (pressed(Keys.I)) Open = !Open;
+        if (pressed(Keys.I)) { Open = !Open; Sfx.Play("inventory_open", Open ? 0.5f : 0.35f, 0.05f); }
         if (!Open) Inspected = ItemId.None;
         if (Open && pressed(Keys.Tab)) { _filter = (_filter + 1) % Filters.Length; _scroll = 0; }
 

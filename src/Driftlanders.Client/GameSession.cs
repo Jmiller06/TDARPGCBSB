@@ -310,6 +310,8 @@ public sealed partial class GameSession : IDisposable
     {
         if (World == null) return;
         times = Math.Clamp(times, 1, ushort.MaxValue);
+        _craftedAt = _now;
+        Sfx.Play("craft", CraftVolume);
         if (_host != null) _host.Craft(HostId, recipe.Id, times);
         else _net!.Send(new CraftMsg(recipe.Id, (ushort)times).Encode(), DeliveryMethod.ReliableOrdered);
     }
@@ -609,8 +611,10 @@ public sealed partial class GameSession : IDisposable
         _jumpLatch |= jump;
         _now += dt;
         Sfx.Advance(dt);
+        _soundDt = (float)dt;
         _net?.Poll();
         if (World == null) return;
+        WorldSounds();
 
         _accumulator += dt;
         int steps = 0;
@@ -722,7 +726,7 @@ public sealed partial class GameSession : IDisposable
     float HurtOf(int id, in PlayerState s)
     {
         var (health, at) = _hurt.TryGetValue(id, out var h) ? h : (s.Health, -10.0);
-        if (s.Health < health) at = _now;
+        if (s.Health < health) { at = _now; Sfx.Play("player_hurt", new Vector2(s.X, s.Y), HurtVolume, 0.08f); }
         _hurt[id] = (s.Health, at);
         return _now - at < HurtSeconds ? (float)((_now - at) / HurtSeconds) : -1f;
     }

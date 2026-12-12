@@ -20,8 +20,10 @@ public static class Sfx
     static bool _ok;
     static double _clock;
 
-    /// <summary>All effects together, 0 to 1.</summary>
+    /// <summary>All effects together, 0 to 1: master volume times effects volume, set from Options.</summary>
     public static float Volume = 0.8f;
+    static readonly Dictionary<string, SoundEffectInstance> _loops = new();
+    static readonly Dictionary<string, float> _loopLevel = new();
     /// <summary>Where the ears are: the player the camera follows.</summary>
     public static Vector2? Listener;
     /// <summary>Sounds closer than this are at full volume; past HearRange they can't be heard.</summary>
@@ -59,6 +61,39 @@ public static class Sfx
     }
 
     public static void Advance(double dt) => _clock += dt;
+
+    /// <summary>
+    /// A looping sound (wind, fire), kept going while it is asked for each frame. The level eases
+    /// toward the volume given, so it fades in and out; at 0 it pauses.
+    /// </summary>
+    public static void Loop(string name, float volume, float dt)
+    {
+        if (!_ok || !_sounds.TryGetValue(name, out var list)) return;
+        float level = _loopLevel.GetValueOrDefault(name);
+        level += (volume - level) * MathF.Min(1f, dt * 2f);
+        if (MathF.Abs(level - volume) < 0.002f) level = volume;
+        _loopLevel[name] = level;
+        try
+        {
+            if (!_loops.TryGetValue(name, out var inst))
+            {
+                if (level <= 0.001f) return;
+                _loops[name] = inst = list[0].CreateInstance();
+                inst.IsLooped = true;
+            }
+            inst.Volume = Math.Clamp(level * Volume, 0f, 1f);
+            if (level <= 0.001f) { if (inst.State == SoundState.Playing) inst.Pause(); }
+            else if (inst.State != SoundState.Playing) inst.Play();
+        }
+        catch (Exception) { }
+    }
+
+    /// <summary>Stop every loop at once (leaving a game).</summary>
+    public static void StopLoops()
+    {
+        foreach (var inst in _loops.Values) { try { inst.Stop(); } catch (Exception) { } }
+        _loopLevel.Clear();
+    }
 
     /// <summary>Play a sound with no place in the world (or the listener's own).</summary>
     public static void Play(string name, float volume = 1f, float pitchJitter = 0.06f) => Play(name, null, volume, pitchJitter);

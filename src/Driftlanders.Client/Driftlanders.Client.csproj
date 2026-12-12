@@ -27,6 +27,7 @@
     <None Include="art\**\*.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="art\**\*.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="sounds\*.wav" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="music\*.ogg" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Driftlanders.Core\Driftlanders.Core.csproj" />

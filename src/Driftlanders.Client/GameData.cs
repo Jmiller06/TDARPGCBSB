@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using Driftlanders.Core.Save;
 
@@ -21,24 +22,46 @@ public static class GameData
     static string OptionsPath => Path.Combine(Dir, "options.txt");
     static string WorldPath => Path.Combine(Dir, "world.sav");
 
-    static string? _name;
+    static Dictionary<string, string>? _settings;
 
-    /// <summary>The name other players see. Empty until one is set in Options.</summary>
-    public static string DisplayName
+    /// <summary>Everything in options.txt, one key=value a line.</summary>
+    static Dictionary<string, string> Settings
     {
         get
         {
-            if (_name != null) return _name;
-            _name = "";
+            if (_settings != null) return _settings;
+            _settings = new();
             try
             {
                 if (File.Exists(OptionsPath))
                     foreach (var line in File.ReadAllLines(OptionsPath))
-                        if (line.StartsWith("name=")) _name = CleanName(line[5..]);
+                        if (line.IndexOf('=') is var eq and > 0) _settings[line[..eq]] = line[(eq + 1)..];
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-            return _name;
+            return _settings;
         }
+    }
+
+    static string? SaveSettings()
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (var (k, v) in Settings) sb.Append(k).Append('=').Append(v).Append('\n');
+        return Write(OptionsPath, System.Text.Encoding.UTF8.GetBytes(sb.ToString()));
+    }
+
+    /// <summary>The name other players see. Empty until one is set in Options.</summary>
+    public static string DisplayName => CleanName(Settings.GetValueOrDefault("name", ""));
+
+    /// <summary>A volume from Options, 0 to 1 in steps of a tenth.</summary>
+    public static float GetVolume(string key, float fallback) =>
+        float.TryParse(Settings.GetValueOrDefault(key, ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v)
+            ? Math.Clamp(v, 0f, 1f) : Math.Clamp(fallback, 0f, 1f);
+
+    /// <returns>Null when saved, or what went wrong.</returns>
+    public static string? SetVolume(string key, float value)
+    {
+        Settings[key] = Math.Clamp(value, 0f, 1f).ToString("0.0#", System.Globalization.CultureInfo.InvariantCulture);
+        return SaveSettings();
     }
 
     /// <summary>Letters, digits, spaces and a few marks, at most MaxNameLength long.</summary>
@@ -49,8 +72,8 @@ public static class GameData
     /// <returns>Null when saved, or what went wrong.</returns>
     public static string? SaveDisplayName(string name)
     {
-        _name = CleanName(name);
-        return Write(OptionsPath, System.Text.Encoding.UTF8.GetBytes($"name={_name}\n"));
+        Settings["name"] = CleanName(name);
+        return SaveSettings();
     }
 
     public static bool HasWorld => File.Exists(WorldPath);

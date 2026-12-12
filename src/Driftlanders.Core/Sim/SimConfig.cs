@@ -59,5 +59,5 @@ public static class SimConfig
     public const double AcornGrowDays = 1.0;
 
     /// <summary>Length of one full day and night cycle.</summary>
-    public const float DayLengthSeconds = 8f * 60f;
+    public const float DayLengthSeconds = 24f * 60f;
 }

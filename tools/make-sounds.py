@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """Synthesizes Driftlanders' placeholder sound effects as 22050 Hz mono 16-bit WAVs.
 
-Usage: python3 tools/make-sounds.py [out_dir] [--samples samples_dir]
-Game sounds go to src/Driftlanders.Client/sounds/ by default. With --samples,
-the suggested extra sounds (not used by the game yet) are written there too.
-Everything is made from noise and oscillators with fixed seeds, so the output
-is the same every run. Replace any file with a recorded sound of the same name.
+Usage: python3 tools/make-sounds.py [out_dir] [--redo name,name|all]
+Sounds go to src/Driftlanders.Client/sounds/ by default. Everything is made from
+noise and oscillators with a fixed seed per sound. Files already there are kept
+unless named in --redo, so approved sounds never change by accident. Replace any file with a recorded sound of the same name.
 """
 import os, sys, wave
 import numpy as np
@@ -64,8 +63,8 @@ def norm(x, peak=0.9):
 def fade_out(x, d=0.01):
     n = min(len(x), int(SR * d)); x = x.copy(); x[-n:] *= np.linspace(1, 0, n); return x
 
-def save(path, x, peak=0.9):
-    x = fade_out(norm(x, peak))
+def save(path, x, peak=0.9, loop=False):
+    x = norm(x, peak) if loop else fade_out(norm(x, peak))
     data = (np.clip(x, -1, 1) * 32767).astype('<i2').tobytes()
     with wave.open(path, 'wb') as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes(data)
@@ -93,7 +92,8 @@ def chop(rng):
     splinter = highpass(noise(d, rng), 2500) * env(n, 0.01, 0.06, curve=4) * 0.25
     return mix(crack, knock * 1.2, splinter)
 
-def dig(rng, gravel=False):
+def dig_v1(rng, gravel=False):
+    """First shovel sound (too rough, replaced by dig); still the base of gravel_fall."""
     d = 0.42; n = int(SR * d)
     # blade push: rising scrape, then the soil lifts and spills
     scrape = bandpass(noise(d, rng), 400, 2200 if not gravel else 4500) * env(n, 0.02, 0.12, curve=3)
@@ -137,7 +137,7 @@ def whistle():
     e = np.minimum(1, t / 0.08) * np.minimum(1, (d - t) / 0.35)
     return (tone * 0.8 + air) * e
 
-def slash(rng):
+def slash_v1(rng):
     d = 0.26; n = int(SR * d); t = t_of(d)
     x = noise(d, rng)
     # moving band: low to high to low gives the swoosh
@@ -151,7 +151,8 @@ def slash(rng):
     e = np.sin(np.pi * np.clip(t / d, 0, 1)) ** 1.5
     return y * e
 
-def meat(rng):
+def meat_v1(rng):
+    """First hit sound (too hard, replaced by meat); still the base of player_hurt."""
     d = 0.3; n = int(SR * d)
     thud = lowpass(noise(d, rng), 180) * env(n, 0.002, 0.05, curve=5) * 2.5
     body = sweep(150, 60, d) * env(n, 0.002, 0.06, curve=5)
@@ -199,18 +200,18 @@ def craft(rng):
         out = mix(out, at(wood_thunk(rng) * 0.6, s, 0.6))
     return mix(out, at(pickup() * 0.5, 0.45, 0.6))
 
-def eat(rng):
+def eat_v1(rng):
     out = np.zeros(int(SR * 0.7))
     for s in (0.0, 0.22, 0.44):
         g = 0.12; c = bandpass(noise(g, rng), 300, 2500) * env(int(SR * g), 0.005, 0.04, curve=3)
         out = mix(out, at(c, s + rng.uniform(0, 0.02), 0.7))
     return out
 
-def torch_place(rng):
+def torch_place_v1(rng):
     whoosh = bandpass(noise(0.5, rng), 200, 1200) * env(int(SR * 0.5), 0.05, 0.2, curve=3)
-    return mix(wood_thunk(rng) * 0.6, whoosh * 0.8, crackle(rng, 0.5) * 0.5)
+    return mix(wood_thunk(rng) * 0.6, whoosh * 0.8, crackle_v1(rng, 0.5) * 0.5)
 
-def crackle(rng, d=2.0):
+def crackle_v1(rng, d=2.0):
     out = bandpass(noise(d, rng), 150, 600) * 0.12
     for _ in range(int(d * 14)):
         g = rng.uniform(0.002, 0.006); c = highpass(noise(g, rng), 1500) * rng.uniform(0.2, 0.9)
@@ -229,12 +230,12 @@ def tree_fall(rng):
 def gravel_rumble(rng):
     d = 1.0
     rumble = lowpass(noise(d, rng), 120) * env(int(SR * d), 0.05, 0.4, curve=3) * 3
-    return mix(rumble, dig(rng, gravel=True) * 0.8, at(dig(rng, True) * 0.6, 0.3, d))
+    return mix(rumble, dig_v1(rng, gravel=True) * 0.8, at(dig_v1(rng, True) * 0.6, 0.3, d))
 
 def hurt(rng):
     d = 0.25; n = int(SR * d)
     grunt = sum(np.sin(k * 2 * np.pi * np.cumsum(np.linspace(180, 120, n)) / SR) / k for k in range(1, 7))
-    return mix(lowpass(grunt, 1200) * env(n, 0.01, 0.08, curve=3), meat(rng) * 0.6)
+    return mix(lowpass(grunt, 1200) * env(n, 0.01, 0.08, curve=3), meat_v1(rng) * 0.6)
 
 def ui_click():
     d = 0.04; n = int(SR * d)
@@ -245,8 +246,8 @@ def inv_open(rng):
     rustle = bandpass(noise(d, rng), 1200, 5000) * env(n, 0.03, 0.08, curve=3) * 0.6
     return mix(rustle, at(ui_click() * 0.5, 0.0, d))
 
-def plant(rng):
-    return mix(dig(rng) * 0.5, at(lowpass(noise(0.15, rng), 300) * env(int(SR * 0.15), 0.01, 0.05), 0.25, 0.45))
+def plant_v1(rng):
+    return mix(dig_v1(rng) * 0.5, at(lowpass(noise(0.15, rng), 300) * env(int(SR * 0.15), 0.01, 0.05), 0.25, 0.45))
 
 def block_break(rng):
     d = 0.5
@@ -306,39 +307,153 @@ def snuffle(rng):
         out = mix(out, at(c, i * 0.17 + rng.uniform(0, 0.03), d))
     return mix(out, at(grunt(rng) * 0.4, 0.75, d))
 
+
+# ---------- second versions (Miller, 2026-12-12) ----------
+
+def crunch(rng, d, lo, hi, density, size=(0.002, 0.007)):
+    """A crunch: many tiny grains (soil, gravel) packed into d seconds."""
+    out = np.zeros(int(SR * d))
+    for _ in range(int(density * d)):
+        g = rng.uniform(*size)
+        grain = noise(g, rng) * np.hanning(int(SR * g)) * rng.uniform(0.3, 1.0)
+        out = mix(out, at(grain, rng.uniform(0, d - g), d))
+    return bandpass(out, lo, hi)
+
+def dig(rng, gravel=False):
+    """The usual game dig: a short, soft, crunchy "chff" of the blade going into soil."""
+    d = 0.24; n = int(SR * d)
+    body = crunch(rng, d, 250, 2200 if not gravel else 3800, 1800 if not gravel else 1400,
+                  (0.002, 0.006) if not gravel else (0.003, 0.010))
+    body *= env(n, 0.012, 0.07, curve=3.5)
+    thump = lowpass(noise(d, rng), 140) * env(n, 0.006, 0.04, curve=5) * 1.6
+    out = mix(body, thump)
+    if gravel:  # stones clicking against each other and one light tick from the blade
+        out = mix(out, crunch(rng, d, 1500, 5000, 90, (0.001, 0.003)) * env(n, 0.002, 0.1, curve=3) * 0.9)
+        f = rng.uniform(2600, 3400)
+        tick = np.sin(2 * np.pi * f * t_of(0.06)) * env(int(SR * 0.06), 0.0005, 0.012, curve=5) * 0.12
+        out = mix(out, at(tick, rng.uniform(0.0, 0.02), d))
+    return out
+
+def meat(rng):
+    """Soft and cutting: a quick slice into something yielding, with a muffled, wet give."""
+    d = 0.26; n = int(SR * d); t = t_of(d)
+    # the blade: a very short downward hiss
+    cut = bandpass(noise(0.05, rng), 2500, 6000) * np.linspace(1, 0, int(SR * 0.05)) ** 2 * 0.22
+    # the give: muffled body with a slow-ish attack, so it doesn't knock
+    give = lowpass(noise(d, rng), 500) * env(n, 0.008, 0.06, curve=4) * 1.4
+    # wet squelch: a band of noise sliding down
+    wet = noise(d, rng); centre = 1400 * (0.45 ** (t / 0.12))
+    wet = bandpass(wet, 300, 1500) * (0.6 + 0.4 * np.sin(2 * np.pi * 35 * t)) * env(n, 0.01, 0.07, curve=3) * 0.7
+    return mix(cut, at(give, 0.008, d), at(wet, 0.012, d))
+
+def slash(rng):
+    """A short, thin swish."""
+    d = 0.13; t = t_of(d)
+    x = highpass(noise(d, rng), 2200)
+    x = lowpass(x, 7000)
+    e = np.sin(np.pi * np.clip(t / d, 0, 1)) ** 2 * np.linspace(0.6, 1.0, len(t))
+    return x * e
+
+def eat(rng):
+    """Three chewy bites: a soft crunch with a muffled mouth sound under it."""
+    total = 0.8; out = np.zeros(int(SR * total))
+    for i, s0 in enumerate((0.0, 0.26, 0.5)):
+        d = 0.16; n = int(SR * d)
+        bite = crunch(rng, d, 500, 3000, 900, (0.002, 0.005)) * env(n, 0.006, 0.05, curve=3)
+        mouth = lowpass(noise(d, rng), 350) * env(n, 0.01, 0.06, curve=3) * 1.2
+        out = mix(out, at(mix(bite, mouth) * (1 - 0.15 * i), s0 + rng.uniform(0, 0.02), total))
+    return out
+
+def fire_pops(rng, d, count):
+    """Pops of a wood fire: short clicks with some body, of mixed sizes."""
+    out = np.zeros(int(SR * d))
+    for _ in range(count):
+        size = rng.uniform(0.002, 0.012)
+        p = noise(size, rng) * env(int(SR * size), 0.0003, size / 3, curve=4)
+        p = bandpass(p, rng.uniform(400, 900), rng.uniform(2500, 5000)) * rng.uniform(0.2, 1.0)
+        out = mix(out, at(p, rng.uniform(0, d - 0.02), d))
+    return out
+
+def torch_place(rng):
+    """A light wooden tap, then the flame catching with a soft "fwoomp"."""
+    d = 0.7; n = int(SR * d); t = t_of(d)
+    tap = wood_thunk(rng)[:int(SR * 0.15)] * 0.35
+    x = noise(d, rng)
+    whoomp = mix(lowpass(x, 350) * 1.5, bandpass(x, 350, 1400) * 0.5) * env(n, 0.07, 0.25, curve=2.5)
+    return mix(tap, at(whoomp, 0.04, d), at(fire_pops(rng, 0.6, 7) * 0.5, 0.12, d))
+
+def seamless(y, d, over=1.0):
+    """Loops cleanly: y runs over seconds past d, and that overflow is blended into the start."""
+    m = int(SR * over); fade = np.linspace(0, 1, m)
+    body = y[:int(SR * d)].copy()
+    body[:m] = body[:m] * fade + y[int(SR * d):int(SR * d) + m] * (1 - fade)
+    return body
+
+def crackle(rng, d=4.0):
+    """Torch fire, made to loop: a low breathy roar with pops scattered through it."""
+    t = t_of(d + 1)
+    roar = lowpass(noise(d + 1, rng), 400) * (0.7 + 0.3 * np.sin(2 * np.pi * t / d * 3 + 1.3)) * 0.5
+    return seamless(mix(roar, fire_pops(rng, d + 1, int(d * 9))), d)
+
+def plant(rng):
+    """Two soft pats on soil, and a light crunch as the acorn is pressed in."""
+    total = 0.45; out = np.zeros(int(SR * total))
+    for s0, amp in ((0.0, 0.8), (0.18, 1.0)):
+        d = 0.12; n = int(SR * d)
+        pat = lowpass(noise(d, rng), 500) * env(n, 0.004, 0.03, curve=5) * 1.5
+        grit = crunch(rng, d, 600, 2500, 500, (0.002, 0.004)) * env(n, 0.003, 0.03, curve=4) * 0.4
+        out = mix(out, at(mix(pat, grit) * amp, s0, total))
+    return out
+
+def wind_loop(rng, d=12.0):
+    """The sky wind as a seamless loop: swells whose period divides the length, end blended into the start."""
+    over = 1.0; t = t_of(d + over)
+    x = noise(d + over, rng)
+    swell = 0.55 + 0.45 * np.sin(2 * np.pi * t / 4.0) ** 2
+    y = bandpass(x, 200, 700) * swell + bandpass(x, 700, 1600) * 0.3 * swell ** 2
+    return seamless(y, d, over)
+
+GAME = {
+    # name: (function of rng, number of variants, peak). Files already on disk are kept unless named in --redo.
+    'step': (step, 4, 0.9), 'land': (land, 2, 0.9), 'chop': (chop, 3, 0.9),
+    'dig_dirt': (dig, 3, 0.9), 'dig_gravel': (lambda r: dig(r, gravel=True), 3, 0.9),
+    'tink': (tink, 3, 0.7), 'fall_whistle': (lambda r: whistle(), 1, 0.6), 'slash': (slash, 3, 0.8),
+    'hit_meat': (meat, 3, 0.9), 'spork_squeal': (squeal, 3, 0.7),
+    'spork_angry': (lambda r: squeal(r, angry=True), 2, 0.75), 'place_wood': (wood_thunk, 3, 0.9),
+    'pickup': (lambda r: pickup(), 1, 0.8), 'craft': (craft, 1, 0.8), 'eat': (eat, 1, 0.8),
+    'torch_place': (torch_place, 1, 0.8), 'torch_crackle': (crackle, 1, 0.6),
+    'tree_fall': (tree_fall, 1, 0.8), 'gravel_fall': (gravel_rumble, 1, 0.8),
+    'player_hurt': (hurt, 1, 0.8), 'ui_click': (lambda r: ui_click(), 1, 0.5),
+    'inventory_open': (inv_open, 1, 0.6), 'plant_sapling': (plant, 1, 0.8),
+    'block_break': (block_break, 1, 0.8), 'respawn': (lambda r: respawn(), 1, 0.6),
+    'ambient_wind': (wind_loop, 1, 0.5), 'ambient_night_crickets': (crickets, 1, 0.5),
+    'ambient_day_birds': (birds, 1, 0.5), 'spork_grunt': (grunt, 1, 0.7), 'spork_rooting': (snuffle, 1, 0.7),
+}
+
+LOOPS = {'ambient_wind', 'torch_crackle'}
+
 def main():
+    """make-sounds.py [out_dir] [--redo name,name|all]
+
+    Each sound has its own fixed seed. Files that already exist are left alone (they may be
+    ones Miller approved, made by an earlier version of this script), unless named in --redo.
+    """
+    import zlib
     args = sys.argv[1:]
-    samples = None
-    if '--samples' in args:
-        i = args.index('--samples'); samples = args[i + 1]; del args[i:i + 2]
+    redo = set()
+    if '--redo' in args:
+        i = args.index('--redo'); redo = set(args[i + 1].split(',')); del args[i:i + 2]
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     out = args[0] if args else os.path.join(root, 'src', 'Driftlanders.Client', 'sounds')
     os.makedirs(out, exist_ok=True)
-    rng = np.random.default_rng(2026)
-    def w(name, x, peak=0.9): save(os.path.join(out, name + '.wav'), x, peak)
-    for i in range(4): w(f'step_{i}', step(rng))
-    for i in range(2): w(f'land_{i}', land(rng))
-    for i in range(3): w(f'chop_{i}', chop(rng))
-    for i in range(3): w(f'dig_dirt_{i}', dig(rng))
-    for i in range(3): w(f'dig_gravel_{i}', dig(rng, gravel=True))
-    for i in range(3): w(f'tink_{i}', tink(rng), 0.7)
-    w('fall_whistle', whistle(), 0.6)
-    for i in range(3): w(f'slash_{i}', slash(rng))
-    for i in range(3): w(f'hit_meat_{i}', meat(rng))
-    for i in range(3): w(f'spork_squeal_{i}', squeal(rng), 0.7)
-    for i in range(2): w(f'spork_angry_{i}', squeal(rng, angry=True), 0.75)
-    for i in range(3): w(f'place_wood_{i}', wood_thunk(rng))
-    if samples:
-        os.makedirs(samples, exist_ok=True)
-        def s(name, x, peak=0.8): save(os.path.join(samples, name + '.wav'), x, peak)
-        s('pickup', pickup()); s('craft', craft(rng)); s('eat', eat(rng))
-        s('torch_place', torch_place(rng)); s('torch_crackle', crackle(rng), 0.5)
-        s('tree_fall', tree_fall(rng)); s('gravel_fall', gravel_rumble(rng))
-        s('player_hurt', hurt(rng)); s('ui_click', ui_click(), 0.5); s('inventory_open', inv_open(rng), 0.6)
-        s('plant_sapling', plant(rng)); s('block_break', block_break(rng)); s('respawn', respawn(), 0.6)
-        s('ambient_wind', wind(rng), 0.5); s('ambient_night_crickets', crickets(rng), 0.5)
-        s('ambient_day_birds', birds(rng), 0.5); s('spork_grunt', grunt(rng), 0.7)
-        s('spork_rooting', snuffle(rng), 0.7)
+    for name, (make, count, peak) in GAME.items():
+        rng = np.random.default_rng(zlib.crc32(name.encode()))
+        for v in range(count):
+            path = os.path.join(out, name + (f'_{v}' if count > 1 else '') + '.wav')
+            x = make(rng)
+            if os.path.exists(path) and 'all' not in redo and name not in redo: continue
+            save(path, x, peak, loop=name in LOOPS)
+            print('wrote', os.path.basename(path))
 
 if __name__ == '__main__':
     main()
