@@ -82,7 +82,8 @@ public sealed partial class DriftGame
         _renderer.ShakeUntil = session.TreeShakeUntil;
         _renderer.GroundHitUntil = session.GroundHitUntil;
         _renderer.Now = session.Now;
-        _renderer.Target = AimTarget(session, world);
+        // With the mouse on a door, the door is the selection: no face or tree is marked as well.
+        _renderer.Target = _doorUnderMouse ? null : AimTarget(session, world);
         // A face under the mouse: its border in green, the block it belongs to in yellow.
         _renderer.TargetBlock = _placeTarget != null && _renderer.Target is { } shown && shown.Pick == _placeTarget;
         // A tree picked with the axe: the tree itself is outlined, not the ground under it.

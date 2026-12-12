@@ -87,15 +87,20 @@ public sealed partial class DriftGame
         // A click with a hatchet out takes the door under the mouse down, as the hatchet's own use.
         bool doorUsed = false;
         _doorTarget = null;
+        _doorUnderMouse = false;
         if (session.World is { } dw && session.MyState is { Mode: PlayerMode.Walking } dst)
         {
             Door? underMouse = _renderer != null && !overUi && (_options.Bot == null && IsActive || _options.FakeMouse != null)
                 ? _renderer.PickDoor(m.ToVector2(), d => ItemUse.CanReachDoor(dst, d)) : null;
             _doorTarget = underMouse ?? NearestDoor(dw, dst);
+            // A door under the mouse is what's selected, not the block or tree behind it (Miller, 0.2.3).
+            // (Not while a wall or door is being run out: that needs the tiles.)
+            _doorUnderMouse = underMouse != null && !walling && !dooring;
+            if (_doorUnderMouse) { _placeTarget = null; _treeTarget = null; _ghostUnderMouse = false; }
             bool axeOut = ItemCatalog.ToolOf(item) == ToolKind.Axe && session.MyInventory.Has(item);
             if (input.UsePressed && _doorTarget is { } ed) session.UseDoor(ed, take: false);
             else if (axeOut && input.ClickPressed && underMouse is { } cd) { session.UseDoor(cd, take: true); doorUsed = true; }
-            if (axeOut && underMouse != null && input.ClickHeld) doorUsed = true;   // a held button doesn't go on to chop what's behind it
+            if (_doorUnderMouse && (input.ClickHeld || input.ClickPressed)) doorUsed = true;   // a click on a door never goes on to what's behind it
             if (_options.DoorAt > 0 && _elapsed >= _options.DoorAt && (_doorTarget ?? NearestDoor(dw, dst, 999f)) is { } bd) { _options.DoorAt = 0; session.UseDoor(bd, take: false); }
         }
 
@@ -204,6 +209,9 @@ public sealed partial class DriftGame
 
     /// <summary>The door E would work now, if any.</summary>
     Door? _doorTarget;
+
+    /// <summary>The mouse is on that door, so it is the selection and no face or tree is.</summary>
+    bool _doorUnderMouse;
 
     /// <summary>The door nearest the player within reach and <paramref name="within"/> world pixels of them (for E with no door under the mouse).</summary>
     static Door? NearestDoor(IslandWorld world, PlayerState s, float within = Hex.Width * 1.5f)
