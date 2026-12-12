@@ -26,6 +26,12 @@ public sealed partial class Art
     /// level above the top-left of the tile top it stands on.
     /// </summary>
     public Texture2D[] Stairs = new Texture2D[6];
+    /// <summary>
+    /// Oak Wall Stairs: for a section direction (0 to 2) and WallStair.Flags (0 to 3), the four steps along it,
+    /// nearest the home hex first. Each picture's point <see cref="WallStairOrigin"/> goes on the home hex's centre.
+    /// </summary>
+    public Texture2D[,,] WallStairSteps = new Texture2D[3, 4, 4];
+    public static readonly Point WallStairOrigin = new(48, 40);
     public Texture2D GateFace = null!;
     /// <summary>
     /// Oak Floor boards on a hex top, one picture for each of the six pieces a floor can cover of a tile
@@ -137,6 +143,23 @@ public sealed partial class Art
             return cross && !frame ? new Color(112, 78, 46) : (x + y) % 2 == 0 ? new Color(150, 104, 62) : new Color(122, 84, 50);
         });
         for (int d = 0; d < 6; d++) Stairs[d] = MakeStairs(gd, d);
+        for (int d = 0; d < 3; d++)
+            for (int f = 0; f < 4; f++)
+                for (int k = 0; k < 4; k++) WallStairSteps[d, f, k] = MakeWallStairStep(gd, d, (f & 1) != 0, (f & 2) != 0, k);
+        Icons[ItemId.OakWallStairs] = TryLoad("icon_oak_wall_stairs.png") ?? Make(gd, 16, 16, (x, y) =>
+        {
+            // From the side: the wall on the left, three planks sticking out of it, a brace under their ends.
+            if (x <= 2) return y is >= 1 and <= 14 ? (x == 0 || y == 1 || y == 14 ? Ink : (y % 4 == 2 ? new Color(150, 112, 70) : new Color(226, 188, 128))) : Color.Transparent;
+            for (int k = 0; k < 3; k++)
+            {
+                int ty = 11 - k * 4, x0 = 3 + k * 4;
+                if (x >= x0 && x <= x0 + 4 && y == ty) return new Color(244, 214, 160);
+                if (x >= x0 && x <= x0 + 4 && y == ty + 1) return new Color(150, 108, 64);
+            }
+            int by = 15 - x;   // the brace, rising to the right under the plank ends
+            if (x >= 3 && x <= 14 && (y == by + 1 || y == by + 2) && y <= 14) return y == by + 1 ? new Color(176, 130, 80) : new Color(112, 78, 46);
+            return Color.Transparent;
+        });
         Icons[ItemId.OakStairs] = TryLoad("icon_oak_stairs.png") ?? Make(gd, 16, 16, (x, y) =>
         {
             // Three steps seen from the side, climbing to the right.
@@ -187,6 +210,7 @@ public sealed partial class Art
         foreach (var t in GrassSprites) t.Dispose();
         foreach (var t in GrassMasks) t.Dispose();
         FenceSouthEast.Dispose(); FenceNorthEast.Dispose(); FenceNorth.Dispose(); FenceSouthEastBare.Dispose(); FenceNorthEastBare.Dispose(); WindowSouthEast.Dispose(); WindowNorthEast.Dispose(); WindowNorth.Dispose(); PostWalls.Dispose(); PostTop.Dispose(); GateFace.Dispose();
+        foreach (var t in WallStairSteps) t.Dispose();
         foreach (var t in FloorPieces) t.Dispose();
         foreach (var t in Stairs) t.Dispose();
     }
@@ -195,6 +219,51 @@ public sealed partial class Art
     /// A flight of four plank steps filling a hex, climbing a level toward neighbour <paramref name="dir"/>. Worked
     /// out a pixel at a time: for each one, the highest part of the flight that shows there, its tread or its side.
     /// </summary>
+    /// <summary>
+    /// One step of Oak Wall Stairs (Miller, 0.2.3): a plank sticking out of the wall's side, and under its outer
+    /// end the piece of the diagonal brace that runs from the foot of the flight to its head.
+    /// </summary>
+    static Texture2D MakeWallStairStep(GraphicsDevice gd, int dir, bool up, bool left, int k)
+    {
+        const int W = 96, H = 72, Steps = 4;
+        var colors = new Color[W * H];
+        var depth = new float[W * H];
+        Array.Fill(depth, float.MinValue);
+        var (bx, by) = Hex.Center(Hex.Neighbors[dir].Dq, Hex.Neighbors[dir].Dr);
+        float len = MathF.Sqrt(bx * bx + by * by), ux = bx / len, uy = by / len;
+        float nx = left ? uy : -uy, ny = left ? -ux : ux;
+        int step = up ? k : Steps - 1 - k;
+        int h = (step + 1) * LevelPx / Steps;
+        void Put(float sx, float sy, Color c, float d)
+        {
+            int x = (int)MathF.Round(sx) + WallStairOrigin.X, y = (int)MathF.Round(sy) + WallStairOrigin.Y;
+            if (x < 0 || y < 0 || x >= W || y >= H || d < depth[y * W + x]) return;
+            depth[y * W + x] = d; colors[y * W + x] = c;
+        }
+        for (float t = k / (float)Steps; t < (k + 1) / (float)Steps; t += 0.004f)
+        {
+            float along = t * Steps - k;                      // 0 to 1 across this plank
+            bool gap = along < 0.06f || along > 0.94f;        // a sliver of air between planks
+            for (float d = 0.5f; d <= WallStair.Width; d += 0.2f)
+            {
+                var g = Iso.ToScreen(ux * t * len + nx * d, uy * t * len + ny * d);
+                if (d >= WallStair.Width - 2.2f)
+                {
+                    // The brace: a plank on edge under the outer ends, climbing with the flight.
+                    float hs = (up ? t : 1f - t) * LevelPx;
+                    for (int hh = 0; hh < 4; hh++)
+                        if (hs - hh >= 0) Put(g.X, g.Y - (hs - hh), hh == 0 ? new Color(196, 152, 96) : hh == 3 ? new Color(104, 72, 44) : new Color(150, 108, 64), g.Y - 0.05f);
+                }
+                if (gap) continue;
+                bool lip = d > WallStair.Width - 1f || along < 0.16f || along > 0.84f;
+                Put(g.X, g.Y - h, lip ? new Color(244, 214, 160) : ((int)(d * 2) % 5 == 0 ? new Color(204, 164, 104) : new Color(222, 184, 124)), g.Y);
+                Put(g.X, g.Y - h + 1, new Color(160, 116, 70), g.Y - 0.01f);
+                Put(g.X, g.Y - h + 2, new Color(118, 82, 50), g.Y - 0.02f);
+            }
+        }
+        return Make(gd, W, H, (x, y) => colors[y * W + x]);
+    }
+
     static Texture2D MakeStairs(GraphicsDevice gd, int dir)
     {
         const int Steps = 4;

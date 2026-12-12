@@ -311,6 +311,15 @@ public sealed class HostSim
         if (inv.Version != before) InventoryChanged?.Invoke(id);
     }
 
+    /// <summary>One player builds Oak Wall Stairs into a wall section.</summary>
+    public void PlaceWallStairs(int id, int q, int r, int dir, int level, bool up, bool left)
+    {
+        if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
+        int before = inv.Version;
+        ItemUse.PlaceWallStairs(World, s, inv, q, r, dir, level, up, left, _pendingEdits);
+        if (inv.Version != before) InventoryChanged?.Invoke(id);
+    }
+
     /// <summary>One player lays Oak Floor over the area between two tiles.</summary>
     public void PlaceFloor(int id, int aq, int ar, int level, int bq, int br, int piece = 255)
     {
@@ -412,6 +421,7 @@ public sealed class HostSim
 
         ItemUse.SproutGrass(World, Clock.TotalDays, _states.Values, _pendingEdits);
         ItemUse.SettleFloors(World, _pendingEdits);
+        ItemUse.SettleWallStairs(World, _pendingEdits);
 
         if (_pendingEdits.Count > 0)
         {

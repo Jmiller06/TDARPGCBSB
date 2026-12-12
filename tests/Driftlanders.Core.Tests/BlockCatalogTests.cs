@@ -73,7 +73,10 @@ public class BlockCatalogTests
         Assert.Equal(31, (int)ItemId.OakStairs);
         Assert.Equal(new[] { 21, 26 }, new[] { (int)BlockKind.OakStairs0, (int)BlockKind.OakStairs5 });
         Assert.Equal(21, (int)Driftlanders.Core.Net.Msg.PlaceStairs);
-        Assert.Equal(Enumerable.Range(0, 32).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
+        Assert.Equal(22, (int)Driftlanders.Core.Net.Msg.PlaceWallStairs);
+        Assert.Equal(32, (int)ItemId.OakWallStairs);
+        Assert.Equal(new[] { 19, 20 }, new[] { (int)EditKind.PlaceWallStairs, (int)EditKind.RemoveWallStairs });
+        Assert.Equal(Enumerable.Range(0, 33).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
     }
 
     [Fact]

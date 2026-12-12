@@ -276,6 +276,7 @@ public static partial class ItemUse
         IEnumerable<PlayerState> players, List<EditOp> edits)
     {
         if (dir < 0 || dir > 5 || !inv.Has(ItemId.OakStairs) || !CanPlaceAt(world, s, q, r, level, players)) return default;
+        if (world.Edits.WallTouches(q, r, level)) return default;   // not in a tile a wall runs into (Miller, 0.2.3); logs, beams and posts already fill theirs
         inv.Remove(ItemId.OakStairs);
         var op = new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)BlockKindExtensions.Stairs(dir), Level: level);
         world.Edits.Apply(op);

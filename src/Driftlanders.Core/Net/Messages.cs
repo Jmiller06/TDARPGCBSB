@@ -52,6 +52,8 @@ public enum Msg : byte
     PlaceFloor = 20,
     /// <summary>Player to host: put Oak Stairs in a cell, turned one of six ways.</summary>
     PlaceStairs = 21,
+    /// <summary>Player to host: build Oak Wall Stairs into a wall section.</summary>
+    PlaceWallStairs = 22,
 }
 
 /// <summary>
@@ -337,4 +339,12 @@ public readonly record struct NamesMsg(IReadOnlyList<KeyValuePair<int, string>> 
         for (int i = 0; i < n; i++) { int who = r.ReadInt32(); names.Add(new(who, Wire.ReadString(r, 64))); }
         return new NamesMsg(names);
     });
+}
+
+/// <summary>Build wall stairs into the section from home hex (Q, R) toward Dir (0 to 2) at Level. Flags: 1 climbs toward that neighbour, 2 on the left of that climb.</summary>
+public readonly record struct PlaceWallStairsMsg(int Q, int R, int Level, byte Dir, byte Flags)
+{
+    public byte[] Encode() { var m = this; return Wire.Packet(Msg.PlaceWallStairs, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Dir); w.Write(m.Flags); }); }
+    public static PlaceWallStairsMsg? Decode(byte[] payload) =>
+        Wire.Read<PlaceWallStairsMsg>(payload, r => new PlaceWallStairsMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadByte(), r.ReadByte()));
 }

@@ -310,7 +310,7 @@ public class ItemTests
         Assert.Equal(new ItemStack(ItemId.OakPlanks, 4), RecipeCatalog.UsedIn(ItemId.OakLog).Single(x => x.Output.Id == ItemId.OakPlanks).Output);
         Assert.Equal(new ItemStack(ItemId.OakWall, 1), RecipeCatalog.UsedIn(ItemId.OakPlanks).Single(x => x.Output.Id == ItemId.OakWall).Output);
         Assert.Equal(new ItemStack(ItemId.OakBeam, 1), recipe.Output);
-        Assert.Equal(new ItemStack(ItemId.OakPlanks, 4), Assert.Single(RecipeCatalog.UsedIn(ItemId.OakBeam)).Output);
+        Assert.Equal(new ItemStack(ItemId.OakPlanks, 4), RecipeCatalog.UsedIn(ItemId.OakBeam).Single(x => x.Output.Id == ItemId.OakPlanks).Output);
         Assert.Same(recipe, RecipeCatalog.Get(recipe.Id));
         Assert.Null(RecipeCatalog.Get(200));
 

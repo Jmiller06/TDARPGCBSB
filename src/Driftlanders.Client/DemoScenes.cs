@@ -28,7 +28,8 @@ public sealed class DemoScenes
         if (options.DemoWalls) demo.Walls(options.DemoWallsOn);
         if (options.DemoFences) demo.Fences();
         if (options.DemoFloor) demo.Floor();
-        if (options.DemoStairs) demo.Stairs(options.DemoStairsMode == "on");
+        if (options.DemoStairs && options.DemoStairsMode is { } wm && wm.StartsWith("wall")) demo.WallStairs(wm == "wall-on");
+        else if (options.DemoStairs) demo.Stairs(options.DemoStairsMode == "on");
         if (options.DemoDoors != null) demo.Doors(options.DemoDoors == "open");
         if (options.DemoPlatforms && options.DemoRoom) demo.Room();
         else if (options.DemoPlatforms) demo.Platforms(options.DemoUnderDeck, options.DemoRoof);
@@ -324,6 +325,38 @@ public sealed class DemoScenes
     }
 
     /// <summary>Oak Stairs turned each of the six ways in a ring round you, a flight up onto a platform on beams to the right, and some to place.</summary>
+    /// <summary>Oak Wall Stairs on walls running each of the three ways, on the near and the far side, one flight up to a platform.</summary>
+    void WallStairs(bool onThem)
+    {
+        var (sq, sr) = World.SpawnTile;
+        int lv = World.NaturalHeight(sq, sr);
+        void Put(int q, int r, BlockKind kind, int level) => _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)kind, Level: level));
+        void Wall(int q, int r, int dir, int flags = -1)
+        {
+            _host.ApplyEdit(new EditOp(EditKind.PlaceWall, q, r, Data: (byte)dir, Level: lv));
+            if (flags >= 0) _host.ApplyEdit(new EditOp(EditKind.PlaceWallStairs, q, r, Data: (byte)(dir | flags << 2), Level: lv));
+        }
+        // South-east run: plain wall, then stairs on the near side up to a platform on a beam.
+        Wall(sq + 1, sr - 2, 0); Wall(sq + 2, sr - 2, 0, 0b01);
+        Put(sq + 4, sr - 2, BlockKind.OakBeam, lv); Put(sq + 4, sr - 2, BlockKind.OakPlatform, lv + 1); Put(sq + 3, sr - 2, BlockKind.OakPlatform, lv + 1);
+        // North-east run: stairs on the near side, then on the far side coming back down.
+        Wall(sq - 4, sr + 1, 1, 0b01); Wall(sq - 3, sr, 1, 0b10);
+        // Two walls running north, stairs on the left of one and the right of the other.
+        Wall(sq - 1, sr + 3, 2, 0b11); Wall(sq + 2, sr + 2, 2, 0b00);
+        if (onThem)
+        {
+            // Half way up the first flight.
+            var st = _host.States[HostSim.HostId];
+            var (ax, ay) = Hex.Center(sq + 2, sr - 2);
+            var (bx, by) = Hex.Center(sq + 3, sr - 2);
+            float ux = (bx - ax) / Hex.Width, uy = (by - ay) / Hex.Width;
+            (st.X, st.Y, st.Z) = ((ax + bx) / 2 - uy * 5.5f, (ay + by) / 2 + ux * 5.5f, lv + 0.5f);
+            _host.SetState(HostSim.HostId, st);
+        }
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakWallStairs, 6);
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakWall, 6);
+    }
+
     void Stairs(bool onThem = false)
     {
         var (sq, sr) = World.SpawnTile;
@@ -345,6 +378,8 @@ public sealed class DemoScenes
             st.Z = lv + 0.5f;
             _host.SetState(HostSim.HostId, st);
         }
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakWallStairs, 6);
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakWall, 6);
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakStairs, 6);
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakPlanks, 8);
     }

@@ -123,6 +123,26 @@ public sealed partial class IslandWorld
         return best;
     }
 
+    /// <summary>The tread of wall stairs under a point, like <see cref="StairsBelowAtPixel"/>.</summary>
+    public float? WallStairsBelowAtPixel(float px, float py, float z, float stepUp = 0f)
+    {
+        if (Edits.WallStairCount == 0) return null;
+        float? best = null;
+        var (q, r) = Hex.FromPixel(px, py);
+        for (int i = -1; i < 6; i++)
+        {
+            int hq = q, hr = r;
+            if (i >= 0) { hq += Hex.Neighbors[i].Dq; hr += Hex.Neighbors[i].Dr; }
+            foreach (var st in Edits.WallStairsFrom(hq, hr))
+            {
+                if (st.RiseAt(px, py) is not { } rise) continue;
+                float h = st.Level + rise;
+                if (h <= z + stepUp + 0.001f && (best == null || h > best)) best = h;
+            }
+        }
+        return best;
+    }
+
     public int FloorBelowAtPixel(float px, float py, float z, float stepUp = 0f)
     {
         var (q, r) = Hex.FromPixel(px, py);

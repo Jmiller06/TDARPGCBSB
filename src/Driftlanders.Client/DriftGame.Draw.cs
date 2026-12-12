@@ -84,7 +84,7 @@ public sealed partial class DriftGame
         _renderer.GroundHitUntil = session.GroundHitUntil;
         _renderer.Now = session.Now;
         // With the mouse on a door, the door is the selection: no face or tree is marked as well.
-        _renderer.Target = _doorUnderMouse || _floorHover != null || _floorStart != null ? null : AimTarget(session, world);   // (nor with a floor in hand: its own preview shows where it goes)
+        _renderer.Target = _doorUnderMouse || _floorHover != null || _floorStart != null || _wallStairsAim != null ? null : AimTarget(session, world);   // (nor with a floor in hand: its own preview shows where it goes)
         // A face under the mouse: its border in green, the block it belongs to in yellow.
         _renderer.TargetBlock = _placeTarget != null && _renderer.Target is { } shown && shown.Pick == _placeTarget;
         // A tree picked with the axe: the tree itself is outlined, not the ground under it.
@@ -110,6 +110,7 @@ public sealed partial class DriftGame
                 : gk.IsTorch() && _placeTarget is { } onFace && ItemUse.TorchSpot(world, onFace) is { } spot ? spot.Kind : gk;
         _renderer.GhostFill = _ui?.Toolbar.SelectedItem is { } fillItem && fillItem != ItemId.None ? ItemCatalog.Get(fillItem).Fills : TileKind.Sky;
         _renderer.GhostWall = null;
+        _renderer.GhostWallStairs = null;
         _renderer.GhostDoor = null;
         _renderer.GhostFloor = null;
         _renderer.DoorTarget = _doorTarget is { } aimDoor ? (aimDoor, new Color(255, 230, 120)) : null;
@@ -192,7 +193,17 @@ public sealed partial class DriftGame
             }
         }
         else if (_ui?.Toolbar.SelectedItem == ItemId.OakStairs && session.MyInventory.Has(ItemId.OakStairs))
-            _wallNote = "Oak Stairs: R turns them. Click to put them down.";
+            _wallNote = "Oak Stair Block: R turns it. Click to put it down.";
+        else if (_ui?.Toolbar.SelectedItem == ItemId.OakWallStairs && session.MyInventory.Has(ItemId.OakWallStairs))
+        {
+            _wallNote = "Oak Wall Stairs: point at an Oak Wall. R turns them. Click to build.";
+            if (_wallStairsAim is { } aim && session.MyState is { } wst)
+            {
+                string? problem = ItemUse.WallStairsProblem(world, wst, session.MyInventory, aim.Q, aim.R, aim.Dir, aim.Level);
+                _renderer.GhostWallStairs = (aim, problem == null ? new Color(140, 255, 140) : new Color(255, 110, 110));
+                if (problem != null) _wallNote = problem;
+            }
+        }
         else if (_doorTarget is { } nd && _wallNote.Length == 0)
             _wallNote = (nd.IsOpen ? "E: shut the " : "E: open the ") + (nd.IsGate ? "gate." : "door.");
 

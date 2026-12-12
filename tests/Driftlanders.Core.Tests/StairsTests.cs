@@ -26,11 +26,14 @@ public class StairsTests
     }
 
     [Fact]
-    public void FourPlanksMakeStairsAndTheyGoDownTurnedAnyOfSixWays()
+    public void FourLogsOrBeamsMakeAStairBlockAndItGoesDownTurnedAnyOfSixWays()
     {
         var recipe = RecipeCatalog.Get(19)!;
         Assert.Equal(new ItemStack(ItemId.OakStairs, 1), recipe.Output);
-        Assert.Equal(new[] { new ItemStack(ItemId.OakPlanks, 4) }, recipe.Inputs);
+        Assert.Equal(new[] { new ItemStack(ItemId.OakLog, 4) }, recipe.Inputs);
+        Assert.Equal(new ItemStack(ItemId.OakStairs, 1), RecipeCatalog.Get(20)!.Output);
+        Assert.Equal(new[] { new ItemStack(ItemId.OakBeam, 4) }, RecipeCatalog.Get(20)!.Inputs);
+        Assert.Equal("Oak Stair Block", ItemCatalog.Get(ItemId.OakStairs).Name);
 
         var (world, s, inv, q, r, top) = Start();
         var edits = new List<EditOp>();
@@ -47,6 +50,11 @@ public class StairsTests
         ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, new Pick(q + 1, r, top), 0, 1, new[] { s }, edits);
         Assert.Equal(BlockKind.None, world.Edits.BlockAt(q + 1, r, top));
         Assert.True(inv.Count(ItemId.OakStairs) == 3 || world.Drops.All.Any(d => d.Item == ItemId.OakStairs));
+        // A stair block keeps out of a tile that a wall runs into.
+        world.Edits.Apply(new EditOp(EditKind.PlaceWall, q + 1, r, Data: 0, Level: top));
+        Assert.Equal(default, ItemUse.PlaceStairs(world, s, inv, q + 1, r, top, 0, new[] { s }, edits));
+        Assert.Equal(default, ItemUse.PlaceStairs(world, s, inv, q + 2, r, top, 0, new[] { s }, edits));
+        Assert.False(ItemUse.WouldActAt(world, ItemId.OakStairs, s, new Pick(q + 1, r, top - 1), new[] { s }));
         var m = new PlaceStairsMsg(2, -3, 4, 5);
         Assert.Equal((byte)Msg.PlaceStairs, m.Encode()[0]);
         Assert.Equal(m, PlaceStairsMsg.Decode(m.Encode()[1..]));

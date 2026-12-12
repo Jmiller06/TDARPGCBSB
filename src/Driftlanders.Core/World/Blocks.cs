@@ -99,12 +99,12 @@ public static class BlockCatalog
         new(BlockKind.TorchOn5, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
         new(BlockKind.TallGrass, "Tall Grass", BlockForm.Loose, BreaksInto: ItemId.Fiber, BreaksRocks: false),
         new(BlockKind.OakPost, "Oak Post", BlockForm.Solid, ItemId.OakPost, Radius: 2.5f),
-        new(BlockKind.OakStairs0, "Oak Stairs", BlockForm.Stairs, ItemId.OakStairs),
-        new(BlockKind.OakStairs1, "Oak Stairs", BlockForm.Stairs, ItemId.OakStairs),
-        new(BlockKind.OakStairs2, "Oak Stairs", BlockForm.Stairs, ItemId.OakStairs),
-        new(BlockKind.OakStairs3, "Oak Stairs", BlockForm.Stairs, ItemId.OakStairs),
-        new(BlockKind.OakStairs4, "Oak Stairs", BlockForm.Stairs, ItemId.OakStairs),
-        new(BlockKind.OakStairs5, "Oak Stairs", BlockForm.Stairs, ItemId.OakStairs));
+        new(BlockKind.OakStairs0, "Oak Stair Block", BlockForm.Stairs, ItemId.OakStairs),
+        new(BlockKind.OakStairs1, "Oak Stair Block", BlockForm.Stairs, ItemId.OakStairs),
+        new(BlockKind.OakStairs2, "Oak Stair Block", BlockForm.Stairs, ItemId.OakStairs),
+        new(BlockKind.OakStairs3, "Oak Stair Block", BlockForm.Stairs, ItemId.OakStairs),
+        new(BlockKind.OakStairs4, "Oak Stair Block", BlockForm.Stairs, ItemId.OakStairs),
+        new(BlockKind.OakStairs5, "Oak Stair Block", BlockForm.Stairs, ItemId.OakStairs));
 
     static Dictionary<BlockKind, BlockDef> Build(params BlockDef[] defs)
     {

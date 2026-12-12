@@ -42,6 +42,10 @@ public enum EditKind : byte
     PlaceFloor = 17,
     /// <summary>The boards of cell (Q, R, Level) were taken up.</summary>
     RemoveFloor = 18,
+    /// <summary>Oak Wall Stairs built into the wall section from (Q, R) toward Data &amp; 3 at Level: Data &amp; 4 = climbing toward that neighbour, Data &amp; 8 = on the left of that climb (0.2.3).</summary>
+    PlaceWallStairs = 19,
+    /// <summary>The wall stairs on that section (Data &amp; 3 = direction) were taken off.</summary>
+    RemoveWallStairs = 20,
 }
 
 /// <summary>One change to the world, as the host sends it.</summary>
@@ -344,6 +348,10 @@ public sealed partial class WorldEdits
             case EditKind.RemoveFloor:
                 if (!ApplyFloor(op)) return;
                 break;
+            case EditKind.PlaceWallStairs:
+            case EditKind.RemoveWallStairs:
+                if (!ApplyWallStairs(op)) return;
+                break;
             case EditKind.PlaceDoor:
             case EditKind.RemoveDoor:
             case EditKind.SetDoor:
@@ -392,6 +400,7 @@ public sealed partial class WorldEdits
             foreach (var (level, b) in col) ops.Add(new EditOp(EditKind.PlaceBlock, x, y, Data: (byte)b, Level: level));
         DoorOps(ops);
         FloorOps(ops);
+        WallStairOps(ops);
         foreach (var ((x, y, level), day) in _sprouts) ops.Add(new EditOp(EditKind.SproutGrass, x, y, day, Level: level));
         return ops;
     }

@@ -76,7 +76,8 @@ public sealed partial class DriftGame
             _placeTarget = (_options.Bot == null && IsActive || _options.FakeMouse != null) && !overUi ? HoveredFace(m) : null;
 
         var input = ReadPlayInput(keys, mouse, overUi);
-        if (_renderer != null) _renderer.PickWalls = ItemCatalog.ToolOf(item) == ToolKind.Axe;
+        bool wallStairs = item == ItemId.OakWallStairs && session.MyInventory.Has(item);
+        if (_renderer != null) _renderer.PickWalls = ItemCatalog.ToolOf(item) == ToolKind.Axe || wallStairs;
         if (_renderer != null) _renderer.GroundRoundBlocks = ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsPlatform();
         bool walling = ItemUse.WallKindOf(item) != null && session.MyInventory.Has(item);
         bool dooring = ItemUse.DoorKindOf(item) != null && session.MyInventory.Has(item);
@@ -84,6 +85,10 @@ public sealed partial class DriftGame
         // R turns the stairs in hand a sixth of a turn (Miller, 0.2.3).
         if (_stairDir < 0) _stairDir = int.TryParse(_options.DemoStairsMode, out int turned) ? ((turned % 6) + 6) % 6 : 0;
         if (item == ItemId.OakStairs && Pressed(keys, Keys.R)) _stairDir = (_stairDir + 1) % 6;
+        // Wall stairs: R goes through the four ways they fit a wall (climbing either way, on either side). They start on your side.
+        if (_wallStairTurn < 0) _wallStairTurn = _options.DemoStairsMode is { } wsm && wsm.StartsWith("wall-") && int.TryParse(wsm[5..], out int wt) ? wt & 3 : 0;
+        if (wallStairs && Pressed(keys, Keys.R)) _wallStairTurn = (_wallStairTurn + 1) % 4;
+        _wallStairsAim = wallStairs && _placeTarget is { IsWall: true } onWall && session.MyState is { } builder ? WallStairsFor(onWall, builder) : null;
         bool flooring = item == ItemId.OakFloor && session.MyInventory.Has(item);
         UpdateFloorPlacing(session, flooring, input, m);
 
@@ -118,7 +123,9 @@ public sealed partial class DriftGame
 
         // Use the selected item: left click on the world (not on the UI).
         // Blocks: one per press, so a held button doesn't build a tower by accident. Tools: keep going while held.
-        bool act = walling || dooring || flooring || doorUsed ? false : placing ? input.ClickPressed || _botWantsUse
+        if (_wallStairsAim is { } build && input.ClickPressed && !doorUsed)
+            session.PlaceWallStairs(build.Q, build.R, build.Dir, build.Level, build.Up, build.Left);
+        bool act = walling || dooring || flooring || wallStairs || doorUsed ? false : placing ? input.ClickPressed || _botWantsUse
                            : input.ClickHeld || _botWantsUse;
         bool weapon = item != ItemId.None && ItemCatalog.Get(item).Damage > 0;
         bool food = item != ItemId.None && ItemCatalog.Get(item).IsConsumable;
@@ -260,6 +267,18 @@ public sealed partial class DriftGame
 
     /// <summary>Which neighbour (0 to 5) Oak Stairs in hand climb toward.</summary>
     int _stairDir = -1;
+    int _wallStairTurn = -1;
+    /// <summary>The wall stairs a click would build: on the wall section under the mouse, turned as R has left them.</summary>
+    WallStair? _wallStairsAim;
+
+    /// <summary>Wall stairs on a picked section: on the side you stand on, climbing away from the home hex; each R press changes that.</summary>
+    WallStair WallStairsFor(Pick wall, in PlayerState s)
+    {
+        var (ax, ay) = Hex.Center(wall.Q, wall.R);
+        var (bx, by) = Hex.Center(wall.Q + Hex.Neighbors[wall.WallDir].Dq, wall.R + Hex.Neighbors[wall.WallDir].Dr);
+        bool mySide = (s.X - ax) * (by - ay) - (s.Y - ay) * (bx - ax) > 0;
+        return new WallStair(wall.Q, wall.R, (byte)wall.WallDir, wall.Level, (_wallStairTurn & 1) == 0, mySide ^ (_wallStairTurn >= 2));
+    }
 
     /// <summary>The door E would work now, if any.</summary>
     Door? _doorTarget;

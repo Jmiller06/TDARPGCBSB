@@ -93,6 +93,7 @@ public static partial class ItemUse
         if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places != BlockKind.None)
         {
             var (q, r, level) = BlockCell(world, p);
+            if (item == ItemId.OakStairs && world.Edits.WallTouches(q, r, level)) return false;   // a stair block keeps out of wall tiles
             return CanPlaceAt(world, s, q, r, level, players);
         }
         if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Fills != TileKind.Sky)
@@ -138,6 +139,7 @@ public static partial class ItemUse
         switch (ItemCatalog.ToolOf(item))
         {
             case ToolKind.Axe:
+                if (p.IsWall && world.Edits.WallStairAt(p.Q, p.R, p.WallDir, p.Level) is { } flight) return TakeWallStairs(world, flight, edits);   // the stairs first, then the wall
                 if (p.IsWall) return TakeWall(world, p, edits);
                 if (FloorPicked(world, p) is { } boards) return TakeFloor(world, boards.Q, boards.R, boards.Level, edits);
                 if (Picked(world, p) != BlockKind.None) return TakeBlock(world, p.Q, p.R, p.Level, inv, edits, peer, PicksFloor(world, p) ? BlockKind.OakPlatform : BlockKind.None);

@@ -45,7 +45,7 @@ public sealed partial class WorldRenderer
     /// <summary>How strongly a player shows through what stands in front of them.</summary>
     public const float BodyGhostAlpha = 0.4f;
 
-    readonly record struct Actor(int Slot, float Depth, PlayerVisual? Player, Tree? Tree, (int Q, int R)? Sapling = null, Drop? Drop = null, WallPiece? Wall = null, MobVisual? Mob = null);
+    readonly record struct Actor(int Slot, float Depth, PlayerVisual? Player, Tree? Tree, (int Q, int R)? Sapling = null, Drop? Drop = null, WallPiece? Wall = null, MobVisual? Mob = null, (Texture2D Tex, Vector2 At, Color Color)? Sprite = null);
 
     /// <summary>The creatures to draw, set before <see cref="DrawWorld"/>.</summary>
     public IReadOnlyList<MobVisual> Mobs = Array.Empty<MobVisual>();
@@ -55,6 +55,9 @@ public sealed partial class WorldRenderer
 
     /// <summary>A wall that would be built: from a cell, toward a neighbour direction (0 to 5), so many steps. Drawn see-through.</summary>
     public (int Q, int R, int Level, int Dir, int Length, Color Color)? GhostWall;
+
+    /// <summary>Oak Wall Stairs that would be built, drawn see-through.</summary>
+    public (WallStair Stair, Color Color)? GhostWallStairs;
 
     /// <summary>What the wall being placed is made of.</summary>
     public WallKind GhostWallKind;
@@ -280,9 +283,11 @@ public sealed partial class WorldRenderer
                         if (Target is { Pick: { IsWall: true } wp, Color: var wc } && wp.Q == tx && wp.R == ty && wp.WallDir == dir && wp.Level == level)
                             AddWall(tx, ty, dir, level, wc * 0.45f, 0.01f, dMin, dMax);
                     }
+                foreach (var flight in _world.Edits.WallStairsFrom(tx, ty)) AddWallStairs(flight, Tint(flight.Level + 1), 0f, dMin, dMax);
             }
         }
         AddDoors(dMin, dMax);
+        if (GhostWallStairs is { } gs) AddWallStairs(gs.Stair, gs.Color * 0.6f, 0.02f, dMin, dMax);
         if (GhostWall is { } gw)
         {
             var (gdq, gdr) = Hex.Neighbors[gw.Dir];

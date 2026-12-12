@@ -313,6 +313,14 @@ public sealed partial class GameSession : IDisposable
         else _net!.Send(new PlaceDoorMsg(q, r, level, (byte)dir, (byte)kind).Encode(), DeliveryMethod.ReliableOrdered);
     }
 
+    /// <summary>Build Oak Wall Stairs into the wall section from home hex (q, r) toward dir (0 to 2) at this level.</summary>
+    public void PlaceWallStairs(int q, int r, int dir, int level, bool up, bool left)
+    {
+        if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
+        if (_host != null) _host.PlaceWallStairs(HostId, q, r, dir, level, up, left);
+        else _net!.Send(new PlaceWallStairsMsg(q, r, level, (byte)dir, (byte)((up ? 1 : 0) | (left ? 2 : 0))).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
     /// <summary>Put Oak Stairs in cell (q, r, level), climbing toward neighbour dir (0 to 5).</summary>
     public void PlaceStairs(int q, int r, int level, int dir)
     {
@@ -489,6 +497,9 @@ public sealed partial class GameSession : IDisposable
                 break;
             case Msg.PlaceWall:
                 if (PlaceWallMsg.Decode(payload) is { } wall) host.PlaceWall(from, wall.Q, wall.R, wall.Level, wall.Dir, wall.Length, (WallKind)Math.Min(wall.Kind, (byte)WallKind.WoodWindowFrame));
+                break;
+            case Msg.PlaceWallStairs:
+                if (PlaceWallStairsMsg.Decode(payload) is { } ws) host.PlaceWallStairs(from, ws.Q, ws.R, ws.Dir, ws.Level, (ws.Flags & 1) != 0, (ws.Flags & 2) != 0);
                 break;
             case Msg.PlaceStairs:
                 if (PlaceStairsMsg.Decode(payload) is { } st) host.PlaceStairs(from, st.Q, st.R, st.Level, st.Dir);

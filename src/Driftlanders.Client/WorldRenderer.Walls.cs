@@ -78,6 +78,37 @@ public sealed partial class WorldRenderer
     }
 
     /// <summary>
+    /// Oak Wall Stairs on a wall section: four steps, each sorted on its own like the wall's quarters. On the side
+    /// of the wall that faces the camera they go just after the wall behind them; on the far side, before it.
+    /// </summary>
+    void AddWallStairs(WallStair st, Color color, float bias, int dMin, int dMax)
+    {
+        var (dq, dr) = Hex.Neighbors[st.Dir];
+        if (!_under.Shows((st.Q, st.R, st.Level)) && !_under.Shows((st.Q + dq, st.R + dr, st.Level))) return;
+        if (_under.LensHidesWall(st.Q, st.R, st.Dir, st.Level)) return;
+        var (ax, ay) = Hex.Center(st.Q, st.R);
+        var (bx, by) = Hex.Center(st.Q + dq, st.R + dr);
+        float ux = (bx - ax) / Hex.Width, uy = (by - ay) / Hex.Width;
+        float nx = st.Left ? uy : -uy, ny = st.Left ? -ux : ux;
+        var at = Iso.HexCenter(st.Q, st.R) - new Vector2(Art.WallStairOrigin.X, Art.WallStairOrigin.Y + st.Level * Art.LevelPx);
+        int h = Iso.HalfRowOf(st.Q, st.R), dh = Iso.HalfRowOf(dq, dr);
+        float out_ = Iso.Depth(0, ny * WallStair.Width);   // how much nearer the camera the steps' outer edge is than the wall
+        for (int k = 0; k < 4; k++)
+        {
+            float t = (k + 0.5f) / 4f;
+            int wallSlot = k < 2 ? h : h + dh;
+            int slot = wallSlot;
+            float depth = h + dh * t + bias + st.Level * 0.0005f;
+            if (st.Dir == 2) depth = h + dh * (k + 1) / 4f - 0.05f + bias;        // beside an end-on wall: from this step's far end
+            else if (out_ > 0) depth += 0.05f;                                     // in front of the wall
+            else depth += out_ - 0.2f;                                             // behind it
+            if (st.Dir == 2 || out_ > 0)
+                slot = Math.Max(wallSlot, SlotAt(ax + (bx - ax) * t + nx * WallStair.Width / 2, ay + (by - ay) * t + ny * WallStair.Width / 2, st.Level));
+            _actors.Add(new Actor(Math.Clamp(slot, dMin - 1, dMax + 1), depth, null, null, Sprite: (_art.WallStairSteps[st.Dir, st.Flags, k], at, color)));
+        }
+    }
+
+    /// <summary>
     /// Does this wall section stand between a walking player and the camera: are they
     /// north of its line, not above it, with their body under its face on screen?
     /// Sections seen end on hide next to nothing and never count.

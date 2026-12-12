@@ -47,6 +47,7 @@ public sealed partial class WorldRenderer
         else if (a.Drop is { } drop) DrawDrop(sb, drop);
         else if (a.Mob is { } mob) DrawMob(sb, mob);
         else if (a.Wall is { } wall) DrawWallPiece(sb, wall);
+        else if (a.Sprite is { } sprite) sb.Draw(sprite.Tex, sprite.At, sprite.Color);
         else if (a.Sapling is { } sp)
         {
             var b = Iso.HexCenter(sp.Q, sp.R) - new Vector2(0, _tiles.NaturalHeight(sp.Q, sp.R) * Art.LevelPx);
