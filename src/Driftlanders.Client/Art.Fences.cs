@@ -21,6 +21,11 @@ public sealed partial class Art
     /// <summary>Half of an Oak Fence Gate, hinge edge at the left: GateTexW along it, one level tall plus its top edge.</summary>
     /// <summary>A Wood Window Frame, laid out like a wall's three pictures.</summary>
     public Texture2D WindowSouthEast = null!, WindowNorthEast = null!, WindowNorth = null!;
+    /// <summary>
+    /// Oak Stairs climbing toward each of the six neighbours: a tile wide and a level tall, its top-left a
+    /// level above the top-left of the tile top it stands on.
+    /// </summary>
+    public Texture2D[] Stairs = new Texture2D[6];
     public Texture2D GateFace = null!;
     /// <summary>
     /// Oak Floor boards on a hex top, one picture for each of the six pieces a floor can cover of a tile
@@ -131,6 +136,18 @@ public sealed partial class Art
             if ((x is 7 or 8) && (y is 7 or 8) || (x is 3 or 12) && (y is 3 or 12)) return new Color(204, 192, 126);
             return cross && !frame ? new Color(150, 108, 64) : (x + y) % 2 == 0 ? new Color(190, 146, 92) : new Color(170, 126, 78);
         });
+        for (int d = 0; d < 6; d++) Stairs[d] = MakeStairs(gd, d);
+        Icons[ItemId.OakStairs] = TryLoad("icon_oak_stairs.png") ?? Make(gd, 16, 16, (x, y) =>
+        {
+            // Three steps seen from the side, climbing to the right.
+            int step = x < 1 || x > 14 ? -1 : (x - 1) * 3 / 14;
+            if (step < 0 || y > 14) return Color.Transparent;
+            int top = 11 - step * 4;
+            if (y < top) return Color.Transparent;
+            bool edge = y == top || x == 1 || x == 14 || y == 14 || (step > 0 && (x - 1) * 3 / 14 != (x - 2) * 3 / 14 && y < top + 4);
+            if (edge) return Ink;
+            return y == top + 1 ? new Color(226, 188, 128) : (y - top) % 4 == 0 ? new Color(150, 108, 64) : new Color(190, 146, 92);
+        });
         GateFace = TryLoad("gate_oak.png") ?? Make(gd, GateTexW, WallTexH, (u, v) =>
         {
             bool stile = u <= 1 || u >= GateTexW - 2;
@@ -171,6 +188,48 @@ public sealed partial class Art
         foreach (var t in GrassMasks) t.Dispose();
         FenceSouthEast.Dispose(); FenceNorthEast.Dispose(); FenceNorth.Dispose(); FenceSouthEastBare.Dispose(); FenceNorthEastBare.Dispose(); WindowSouthEast.Dispose(); WindowNorthEast.Dispose(); WindowNorth.Dispose(); PostWalls.Dispose(); PostTop.Dispose(); GateFace.Dispose();
         foreach (var t in FloorPieces) t.Dispose();
+        foreach (var t in Stairs) t.Dispose();
+    }
+
+    /// <summary>
+    /// A flight of four plank steps filling a hex, climbing a level toward neighbour <paramref name="dir"/>. Worked
+    /// out a pixel at a time: for each one, the highest part of the flight that shows there, its tread or its side.
+    /// </summary>
+    static Texture2D MakeStairs(GraphicsDevice gd, int dir)
+    {
+        const int Steps = 4;
+        // How high the flight stands (in pixels) over a point of the tile, given as an offset on screen from its centre. -1 off the tile.
+        float Height(float sx, float sy)
+        {
+            int px = (int)MathF.Floor(sx + Iso.HexW / 2f), py = (int)MathF.Floor(sy + Iso.HexH / 2f);
+            if (!InHex(px, py)) return -1;
+            var w = Iso.ToWorld(sx, sy);
+            float t = IslandWorld.StairRise(w.X, w.Y, dir);
+            return MathF.Min(Steps, MathF.Floor(t * Steps) + 1) * LevelPx / Steps;
+        }
+        // Light falls from the south-west: a side facing that way is brighter than one facing south-east.
+        var toward = Iso.HexCenter(Hex.Neighbors[dir].Dq, Hex.Neighbors[dir].Dr);
+        return Make(gd, Iso.HexW, Iso.HexH + LevelPx, (x, y) =>
+        {
+            float sx = x + 0.5f - Iso.HexW / 2f, sy = y + 0.5f - LevelPx - Iso.HexH / 2f;
+            for (int up = LevelPx; up >= 0; up--)
+            {
+                // The point of the tile that would show here if the flight were this high there.
+                float h = Height(sx, sy + up);
+                if (h < up || h <= 0) continue;
+                if (h - up < 1f)
+                {
+                    // A tread: lighter along its front edge, where the next one down begins.
+                    bool lip = Height(sx, sy + up + 1) < h && Height(sx, sy + up + 1) >= 0;
+                    return lip ? new Color(240, 206, 148) : ((x + (int)h) % 5 == 0 ? new Color(204, 164, 104) : new Color(216, 176, 116));
+                }
+                // A riser or a side: darker, more so facing away from the light, with a line at each board.
+                float shade = toward.Y > 0 ? 0.92f : sx < 0 ? 0.80f : 0.66f;
+                var c = (int)(h - up) % 3 == 0 ? new Color(150, 108, 64) : new Color(176, 130, 80);
+                return Shade(c, shade);
+            }
+            return Color.Transparent;
+        });
     }
 
     /// <summary>One pixel of floorboards on a hex top: boards four pixels deep running across the screen, their ends staggered.</summary>

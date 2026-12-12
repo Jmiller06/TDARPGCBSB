@@ -81,6 +81,9 @@ public sealed partial class DriftGame
         bool walling = ItemUse.WallKindOf(item) != null && session.MyInventory.Has(item);
         bool dooring = ItemUse.DoorKindOf(item) != null && session.MyInventory.Has(item);
         UpdateWallPlacing(session, walling || dooring, input, m, dooring);
+        // R turns the stairs in hand a sixth of a turn (Miller, 0.2.3).
+        if (_stairDir < 0) _stairDir = int.TryParse(_options.DemoStairsMode, out int turned) ? ((turned % 6) + 6) % 6 : 0;
+        if (item == ItemId.OakStairs && Pressed(keys, Keys.R)) _stairDir = (_stairDir + 1) % 6;
         bool flooring = item == ItemId.OakFloor && session.MyInventory.Has(item);
         UpdateFloorPlacing(session, flooring, input, m);
 
@@ -126,7 +129,12 @@ public sealed partial class DriftGame
         }
         else if (act && item != ItemId.None)
         {
-            if (_placeTarget is { } pt && WouldActHere(item, pt)) session.UseItemAt(item, pt);
+            if (_placeTarget is { } pt && WouldActHere(item, pt))
+            {
+                // Stairs go down turned the way their preview shows.
+                if (item == ItemId.OakStairs && session.World is { } sw) { var cell = ItemUse.BlockCell(sw, pt); session.PlaceStairs(cell.Q, cell.R, cell.Level, _stairDir); }
+                else session.UseItemAt(item, pt);
+            }
             else if (weapon)
             {
                 // Nothing to chop or take under the mouse: the weapon swings through the air. A click
@@ -249,6 +257,9 @@ public sealed partial class DriftGame
 
     /// <summary>What the door item in hand hangs: an Oak Door or an Oak Fence Gate.</summary>
     DoorKind HeldDoorKind => _ui != null && ItemUse.DoorKindOf(_ui.Toolbar.SelectedItem) is { } k ? k : DoorKind.OakDoor;
+
+    /// <summary>Which neighbour (0 to 5) Oak Stairs in hand climb toward.</summary>
+    int _stairDir = -1;
 
     /// <summary>The door E would work now, if any.</summary>
     Door? _doorTarget;

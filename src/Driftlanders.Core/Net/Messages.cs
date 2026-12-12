@@ -50,6 +50,8 @@ public enum Msg : byte
     Door = 19,
     /// <summary>Player to host: lay Oak Floor between two tiles.</summary>
     PlaceFloor = 20,
+    /// <summary>Player to host: put Oak Stairs in a cell, turned one of six ways.</summary>
+    PlaceStairs = 21,
 }
 
 /// <summary>
@@ -250,6 +252,14 @@ public readonly record struct PlaceFloorMsg(int Q, int R, int Level, int Q2, int
     public static PlaceFloorMsg? Decode(byte[] payload) =>
         Wire.Read<PlaceFloorMsg>(payload, r => new PlaceFloorMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(),
             r.BaseStream.Position < r.BaseStream.Length ? r.ReadByte() : (byte)255));
+}
+
+/// <summary>Oak Stairs in cell (Q, R, Level), climbing toward neighbour Dir (0 to 5).</summary>
+public readonly record struct PlaceStairsMsg(int Q, int R, int Level, byte Dir)
+{
+    public byte[] Encode() { var m = this; return Wire.Packet(Msg.PlaceStairs, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Dir); }); }
+    public static PlaceStairsMsg? Decode(byte[] payload) =>
+        Wire.Read<PlaceStairsMsg>(payload, r => new PlaceStairsMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadByte()));
 }
 
 /// <summary>A door named by its home hex, direction and foot level. Take: bring it down (hatchet) instead of opening or shutting it.</summary>

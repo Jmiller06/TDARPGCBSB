@@ -69,7 +69,11 @@ public class BlockCatalogTests
         // 0.2.3 Wood Window Frame (a kind of wall section).
         Assert.Equal(30, (int)ItemId.WoodWindowFrame);
         Assert.Equal(2, (int)WallKind.WoodWindowFrame);
-        Assert.Equal(Enumerable.Range(0, 31).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
+        // 0.2.3 Oak Stairs: six blocks, one for each way they climb.
+        Assert.Equal(31, (int)ItemId.OakStairs);
+        Assert.Equal(new[] { 21, 26 }, new[] { (int)BlockKind.OakStairs0, (int)BlockKind.OakStairs5 });
+        Assert.Equal(21, (int)Driftlanders.Core.Net.Msg.PlaceStairs);
+        Assert.Equal(Enumerable.Range(0, 32).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
     }
 
     [Fact]

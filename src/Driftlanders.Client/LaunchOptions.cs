@@ -84,6 +84,10 @@ public sealed class LaunchOptions
     public bool DemoFences;
     /// <summary>Test aid: an Oak Floor laid inside walls by the start, and some to lay.</summary>
     public bool DemoFloor;
+    /// <summary>Test aid: Oak Stairs turned each of the six ways, a flight up to a platform, and some to place.</summary>
+    public bool DemoStairs;
+    /// <summary>Test aid with --demo-stairs: =on starts you half way up the long flight; =N holds the stairs turned N sixths.</summary>
+    public string? DemoStairsMode;
     /// <summary>Test aid: press E on the nearest door this many seconds in.</summary>
     public float DoorAt;
     /// <summary>Test aid: Oak Platforms near the start (flooring, a raised deck, a step) and some in the pack.</summary>
@@ -187,6 +191,7 @@ public sealed class LaunchOptions
                 case "demo-doors": o.DemoDoors = val ?? "shut"; break;
                 case "demo-fences": o.DemoFences = true; break;
                 case "demo-floor": o.DemoFloor = true; break;
+                case "demo-stairs": o.DemoStairs = true; o.DemoStairsMode = val; break;
                 case "door-at": float.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.DoorAt); break;
                 case "demo-platforms": o.DemoPlatforms = true; o.DemoUnderDeck = val == "under"; o.DemoRoof = val == "roof"; o.DemoRoom = val == "room"; break;
                 case "demo-torches": o.DemoTorches = true; break;

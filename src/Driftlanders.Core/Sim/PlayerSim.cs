@@ -59,8 +59,10 @@ public static class PlayerSim
         // walking off an edge (Miller, 0.2.2). Your feet stop where the floor under them would change.
         bool keepLevel = s.Crouched && s.OnGround;
         float level = s.Z;
+        // (On stairs the floor changes a little with every step: crouched you may go along them, not off their side.)
         bool Ok(float x, float y) => CanEnter(world, x, y, level, step, height)
-            && (!keepLevel || world.FloorBelowAtPixel(x, y, level, step) is var f && f != IslandWorld.NoGround && MathF.Abs(f - level) < 0.01f);
+            && (!keepLevel || Footing(world, x, y, level, step) is var f && f != IslandWorld.NoGround
+                && MathF.Abs(f - level) < (f == MathF.Floor(f) && level == MathF.Floor(level) ? 0.01f : 0.25f));
         float nx = s.X + mx * speed * dt;
         if (Ok(nx, s.Y))
         {
@@ -87,9 +89,12 @@ public static class PlayerSim
         }
 
         // Height: jump, fall, land, bump your head.
-        int floor = world.FloorBelowAtPixel(s.X, s.Y, s.Z, step);
+        float floor = Footing(world, s.X, s.Y, s.Z, step);
         // Walked onto something higher (at most a block): you're standing on it.
         if (s.OnGround && floor != IslandWorld.NoGround && floor > s.Z) s.Z = floor;
+        // Going down stairs your feet follow them: no little fall at every step (Miller, 0.2.3).
+        else if (s.OnGround && floor != IslandWorld.NoGround && s.Z > floor && s.Z - floor <= 0.3f
+            && (floor != MathF.Floor(floor) || s.Z != MathF.Floor(s.Z))) s.Z = floor;
         if (s.OnGround && input.Jump && !s.Crouched)
         {
             s.VZ = SimConfig.JumpVelocity;
@@ -129,6 +134,17 @@ public static class PlayerSim
             s.SafeX = s.X;
             s.SafeY = s.Y;
         }
+    }
+
+    /// <summary>
+    /// What is underfoot at a point for someone at height z: the floor (ground, block top or platform) or the
+    /// tread of a flight of stairs there, whichever is higher, no more than <paramref name="stepUp"/> above z.
+    /// IslandWorld.NoGround over open sky.
+    /// </summary>
+    public static float Footing(IslandWorld world, float x, float y, float z, float stepUp)
+    {
+        float floor = world.FloorBelowAtPixel(x, y, z, stepUp);
+        return world.StairsBelowAtPixel(x, y, z, stepUp) is { } tread && tread > floor ? tread : floor;
     }
 
     /// <summary>

@@ -270,6 +270,18 @@ public static partial class ItemUse
     }
 
     /// <summary>Host: puts the item's block in cell (q, r, level), if allowed.</summary>
+    /// <summary>Host: puts Oak Stairs in a cell, climbing toward neighbour <paramref name="dir"/> (0 to 5), under the rules for any block.</summary>
+    public static UseResult PlaceStairs(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int dir,
+        IEnumerable<PlayerState> players, List<EditOp> edits)
+    {
+        if (dir < 0 || dir > 5 || !inv.Has(ItemId.OakStairs) || !CanPlaceAt(world, s, q, r, level, players)) return default;
+        inv.Remove(ItemId.OakStairs);
+        var op = new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)BlockKindExtensions.Stairs(dir), Level: level);
+        world.Edits.Apply(op);
+        edits.Add(op);
+        return new UseResult(UseOutcome.Placed, q, r);
+    }
+
     public static UseResult Place(IslandWorld world, ItemId item, in PlayerState s, Inventory inv, int q, int r, int level,
         IEnumerable<PlayerState> players, List<EditOp> edits)
     {

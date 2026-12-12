@@ -93,6 +93,36 @@ public sealed partial class IslandWorld
     /// whichever is highest but no more than <paramref name="stepUp"/> above z.
     /// NoGround if there's only sky below.
     /// </summary>
+    /// <summary>
+    /// How far up a flight of stairs a point is, 0 at its foot to 1 at its head: the stairs climb toward
+    /// neighbour <paramref name="dir"/>, and (dx, dy) is the point's offset from the hex's centre in world pixels.
+    /// </summary>
+    public static float StairRise(float dx, float dy, int dir)
+    {
+        var (nx, ny) = Hex.Center(Hex.Neighbors[dir].Dq, Hex.Neighbors[dir].Dr);
+        return Math.Clamp(0.5f + (dx * nx + dy * ny) / (nx * nx + ny * ny), 0f, 1f);
+    }
+
+    /// <summary>
+    /// The height of the stairs under a point: the highest flight in that hex whose tread there is no more
+    /// than <paramref name="stepUp"/> above z. Null where there is none.
+    /// </summary>
+    public float? StairsBelowAtPixel(float px, float py, float z, float stepUp = 0f)
+    {
+        var (q, r) = Hex.FromPixel(px, py);
+        var blocks = Edits.BlocksIn(q, r);
+        if (blocks.Count == 0) return null;
+        float? best = null;
+        var (cx, cy) = Hex.Center(q, r);
+        foreach (var (level, kind) in blocks)
+        {
+            if (!kind.IsStairs()) continue;
+            float h = level + StairRise(px - cx, py - cy, kind.StairDir());
+            if (h <= z + stepUp + 0.001f && (best == null || h > best)) best = h;
+        }
+        return best;
+    }
+
     public int FloorBelowAtPixel(float px, float py, float z, float stepUp = 0f)
     {
         var (q, r) = Hex.FromPixel(px, py);

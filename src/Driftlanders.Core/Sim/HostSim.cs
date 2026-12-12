@@ -302,6 +302,15 @@ public sealed class HostSim
         if (inv.Version != before) InventoryChanged?.Invoke(id);
     }
 
+    /// <summary>One player puts Oak Stairs in a cell, climbing toward a neighbour.</summary>
+    public void PlaceStairs(int id, int q, int r, int level, int dir)
+    {
+        if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
+        int before = inv.Version;
+        ItemUse.PlaceStairs(World, s, inv, q, r, level, dir, _states.Values, _pendingEdits);
+        if (inv.Version != before) InventoryChanged?.Invoke(id);
+    }
+
     /// <summary>One player lays Oak Floor over the area between two tiles.</summary>
     public void PlaceFloor(int id, int aq, int ar, int level, int bq, int br, int piece = 255)
     {

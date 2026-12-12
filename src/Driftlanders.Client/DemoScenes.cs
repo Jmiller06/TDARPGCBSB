@@ -28,6 +28,7 @@ public sealed class DemoScenes
         if (options.DemoWalls) demo.Walls();
         if (options.DemoFences) demo.Fences();
         if (options.DemoFloor) demo.Floor();
+        if (options.DemoStairs) demo.Stairs(options.DemoStairsMode == "on");
         if (options.DemoDoors != null) demo.Doors(options.DemoDoors == "open");
         if (options.DemoPlatforms && options.DemoRoom) demo.Room();
         else if (options.DemoPlatforms) demo.Platforms(options.DemoUnderDeck, options.DemoRoof);
@@ -311,6 +312,32 @@ public sealed class DemoScenes
         }
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakDoor, 3);
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakPlanks, 12);
+    }
+
+    /// <summary>Oak Stairs turned each of the six ways in a ring round you, a flight up onto a platform on beams to the right, and some to place.</summary>
+    void Stairs(bool onThem = false)
+    {
+        var (sq, sr) = World.SpawnTile;
+        int lv = World.NaturalHeight(sq, sr);
+        void Put(int q, int r, BlockKind kind, int level) => _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)kind, Level: level));
+        // Each flight two tiles out from you, climbing away from you.
+        for (int d = 0; d < 6; d++)
+            Put(sq + Hex.Neighbors[d].Dq * 2, sr + Hex.Neighbors[d].Dr * 2, BlockKindExtensions.Stairs(d), lv);
+        // South-east of that ring: a flight climbing south-east onto a deck two tiles long, held up by a beam.
+        int fq = sq + 4, fr = sr + 1;
+        Put(fq, fr, BlockKindExtensions.Stairs(0), lv);
+        Put(fq + 1, fr, BlockKind.OakBeam, lv);
+        Put(fq + 1, fr, BlockKind.OakPlatform, lv + 1);
+        Put(fq + 2, fr, BlockKind.OakPlatform, lv + 1);
+        if (onThem)
+        {
+            var st = _host.States[HostSim.HostId];
+            (st.X, st.Y) = Hex.Center(fq, fr);
+            st.Z = lv + 0.5f;
+            _host.SetState(HostSim.HostId, st);
+        }
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakStairs, 6);
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakPlanks, 8);
     }
 
     /// <summary>An Oak Floor behind the start with walls along two of its edges, a smaller patch beside you, and some to lay.</summary>

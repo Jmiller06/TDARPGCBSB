@@ -356,6 +356,11 @@ public sealed partial class WorldRenderer
             }
             return;
         }
+        if (kind.IsStairs())
+        {
+            sb.Draw(_art.Stairs[kind.StairDir()], new Vector2(c.X - Iso.HexW / 2, c.Y - (level + 1) * Art.LevelPx - Iso.HexH / 2), color);
+            return;
+        }
         if (kind.IsPlatform())
         {
             sb.Draw(_art.Platform, new Vector2(c.X - Iso.HexW / 2, c.Y - level * Art.LevelPx - Iso.HexH / 2), color);

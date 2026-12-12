@@ -106,7 +106,8 @@ public sealed partial class DriftGame
         float shadeTarget = session.FocusZ;
         _renderer.ShadeRef += (shadeTarget - _renderer.ShadeRef) * (1f - MathF.Exp(-5f * (float)dt));
         if (_ui?.Toolbar.SelectedItem is { } held && held != ItemId.None && ItemCatalog.Get(held).Places is var gk && gk != BlockKind.None)
-            _renderer.GhostKind = gk.IsTorch() && _placeTarget is { } onFace && ItemUse.TorchSpot(world, onFace) is { } spot ? spot.Kind : gk;
+            _renderer.GhostKind = gk.IsStairs() ? BlockKindExtensions.Stairs(_stairDir)
+                : gk.IsTorch() && _placeTarget is { } onFace && ItemUse.TorchSpot(world, onFace) is { } spot ? spot.Kind : gk;
         _renderer.GhostFill = _ui?.Toolbar.SelectedItem is { } fillItem && fillItem != ItemId.None ? ItemCatalog.Get(fillItem).Fills : TileKind.Sky;
         _renderer.GhostWall = null;
         _renderer.GhostDoor = null;
@@ -190,6 +191,8 @@ public sealed partial class DriftGame
                 if (problem != null && problem != "Floor is already there.") _wallNote = problem;
             }
         }
+        else if (_ui?.Toolbar.SelectedItem == ItemId.OakStairs && session.MyInventory.Has(ItemId.OakStairs))
+            _wallNote = "Oak Stairs: R turns them. Click to put them down.";
         else if (_doorTarget is { } nd && _wallNote.Length == 0)
             _wallNote = (nd.IsOpen ? "E: shut the " : "E: open the ") + (nd.IsGate ? "gate." : "door.");
 
