@@ -107,8 +107,35 @@ public sealed partial class WorldRenderer
             else depth += out_ - 0.2f;                                             // behind it
             if (st.Dir == 2 || out_ > 0)
                 slot = Math.Max(wallSlot, SlotAt(ax + (bx - ax) * t + nx * WallStair.Width / 2, ay + (by - ay) * t + ny * WallStair.Width / 2, st.Level));
+            // Under a platform or a floor laid over them, the steps are drawn with that tile, before it, like the wall they are
+            // built into (Miller, 0.2.3). They reach sideways out of the wall's hex: the hex drawn first of the two decides.
+            {
+                var (wq, wr) = k < 2 ? (st.Q, st.R) : (st.Q + dq, st.R + dr);
+                var (oq, or) = Hex.FromPixel(ax + (bx - ax) * t + nx * WallStair.Width * 0.75f, ay + (by - ay) * t + ny * WallStair.Width * 0.75f);
+                int wOver = RoofOver(wq, wr, st.Level), oOver = RoofOver(oq, or, st.Level);
+                if (oOver != int.MaxValue && (wOver == int.MaxValue || Iso.HalfRowOf(oq, or) < Iso.HalfRowOf(wq, wr))) { (wq, wr) = (oq, or); wOver = oOver; }
+                if (wOver != int.MaxValue)
+                {
+                    _underDeck.Add((wq, wr, wOver, depth, new WallPiece(default, st.Dir, k, color, Sprite: (_art.WallStairSteps[st.Dir, st.Flags, k], at))));
+                    continue;
+                }
+            }
             _actors.Add(new Actor(Math.Clamp(slot, dMin - 1, dMax + 1), depth, null, null, Sprite: (_art.WallStairSteps[st.Dir, st.Flags, k], at, color)));
         }
+    }
+
+    /// <summary>
+    /// The level of the nearest platform or unsupported Oak Floor over cell (q, r, level) that is being drawn
+    /// (not left out because you stand under it), or int.MaxValue for none.
+    /// </summary>
+    int RoofOver(int q, int r, int level)
+    {
+        int over = int.MaxValue;
+        foreach (var b in _world.Edits.BlocksIn(q, r))
+            if (b.Key > level && b.Key < over && b.Value.IsPlatform()) over = b.Key;
+        foreach (int lv in _world.Edits.BoardLevels(q, r))
+            if (lv > level && lv < over && !ItemUse.FloorHeld(_world, q, r, lv)) over = lv;
+        return over != int.MaxValue && _under.DeckHidden((q, r, over)) ? int.MaxValue : over;
     }
 
     /// <summary>
@@ -149,6 +176,7 @@ public sealed partial class WorldRenderer
     void DrawWallPiece(SpriteBatch sb, WallPiece w, bool shape = false)
     {
         if (w.Door is { } leaf) { DrawDoorPiece(sb, leaf, w.Quarter, w.Color, shape); return; }
+        if (w.Sprite is { } sprite) { sb.Draw(shape ? _art.ShapeOf(sprite.Tex) : sprite.Tex, sprite.At, w.Color); return; }   // a step of wall stairs under a floor
         Texture2D Look(Texture2D t) => shape ? _art.ShapeOf(t) : t;
         // A fence is drawn from its own pictures, laid out the same as a wall's.
         Texture2D se = w.Fence ? (w.Bare ? _art.FenceSouthEastBare : _art.FenceSouthEast) : _art.WallSouthEast, ne = w.Fence ? (w.Bare ? _art.FenceNorthEastBare : _art.FenceNorthEast) : _art.WallNorthEast, north = w.Fence ? _art.FenceNorth : _art.WallNorth;

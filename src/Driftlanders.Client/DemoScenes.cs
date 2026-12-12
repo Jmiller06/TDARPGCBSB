@@ -28,7 +28,7 @@ public sealed class DemoScenes
         if (options.DemoWalls) demo.Walls(options.DemoWallsOn);
         if (options.DemoFences) demo.Fences();
         if (options.DemoFloor) demo.Floor(options.DemoFloorMode == "void", options.DemoFloorMode is "roof" or "under", options.DemoFloorMode == "under");
-        if (options.DemoStairs && options.DemoStairsMode is { } wm && wm.StartsWith("wall")) demo.WallStairs(wm == "wall-on");
+        if (options.DemoStairs && options.DemoStairsMode is { } wm && wm.StartsWith("wall")) demo.WallStairs(wm == "wall-on", wm == "wall-roof");
         else if (options.DemoStairs) demo.Stairs(options.DemoStairsMode == "on");
         if (options.DemoDoors != null) { demo.FarHinges = options.DemoDoors.Contains("-far"); demo.DoorsRoofed = options.DemoDoors.Contains("-roof"); string dm = options.DemoDoors.Replace("-far", "").Replace("-roof", ""); demo.Doors(dm is "open" or "back", dm == "back"); }
         if (options.DemoPlatforms && options.DemoRoom) demo.Room();
@@ -335,7 +335,7 @@ public sealed class DemoScenes
 
     /// <summary>Oak Stairs turned each of the six ways in a ring round you, a flight up onto a platform on beams to the right, and some to place.</summary>
     /// <summary>Oak Wall Stairs on walls running each of the three ways, on the near and the far side, one flight up to a platform.</summary>
-    void WallStairs(bool onThem)
+    void WallStairs(bool onThem, bool roofed = false)
     {
         var (sq, sr) = World.SpawnTile;
         int lv = World.NaturalHeight(sq, sr);
@@ -361,6 +361,14 @@ public sealed class DemoScenes
             float ux = (bx - ax) / Hex.Width, uy = (by - ay) / Hex.Width;
             (st.X, st.Y, st.Z) = ((ax + bx) / 2 - uy * 5.5f, (ay + by) / 2 + ux * 5.5f, lv + 0.5f);
             _host.SetState(HostSim.HostId, st);
+        }
+        if (roofed)
+        {
+            // A floor laid over the tops of the walls and out to each side: the stairs are under it.
+            foreach (var (q, r) in new[] { (sq + 2, sr - 2), (sq - 4, sr + 1), (sq - 3, sr), (sq - 1, sr + 3), (sq + 2, sr + 2) })
+                for (int dq = -1; dq <= 2; dq++)
+                    for (int dr = -2; dr <= 1; dr++)
+                        _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, q + dq, r + dr, Data: WorldEdits.WholeFloor, Level: lv + 1));
         }
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakWallStairs, 6);
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakWall, 6);
