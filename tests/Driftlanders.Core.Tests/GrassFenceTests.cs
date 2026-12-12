@@ -219,4 +219,14 @@ public class GrassFenceTests
         ItemUse.SproutGrass(world, 5.0, new PlayerState[0], edits);
         Assert.False(world.Edits.Sprouts.ContainsKey((sq, sr, top)));
     }
+
+    [Fact]
+    public void TheItemPanelListsWhatMakesAnItemFirst()
+    {
+        var planks = RecipeCatalog.ForItem(ItemId.OakPlanks).ToList();
+        Assert.Equal(new[] { 2, 7 }, planks.Take(2).Select(x => (int)x.Id));            // beam and log make planks
+        Assert.All(planks.Skip(2), x => Assert.NotEqual(ItemId.OakPlanks, x.Output.Id));  // then what planks go into
+        Assert.Equal(planks.Count, planks.Distinct().Count());
+        Assert.Equal(RecipeCatalog.UsedIn(ItemId.Fiber).Count(), RecipeCatalog.ForItem(ItemId.Fiber).Count());   // nothing makes Fiber
+    }
 }

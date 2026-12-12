@@ -174,7 +174,7 @@ public sealed class InventoryUi
         if (_detailShown == ItemId.None) yield break;
         var d = DetailRect;
         int y = RecipeTop;
-        foreach (var recipe in RecipeCatalog.UsedIn(_detailShown))
+        foreach (var recipe in RecipeCatalog.ForItem(_detailShown))
         {
             if (y + RecipeRowH > d.Bottom - 14) yield break;
             var row = new Rectangle(d.X + 4, y, d.Width - 8, RecipeRowH - 2);
@@ -459,12 +459,14 @@ public sealed class InventoryUi
 
         // Bottom: recipes it goes into.
         sb.Draw(_art.Pixel, new Rectangle(d.X + 4, RecipeTop - 18, d.Width - 8, 1), line);
-        _font.Draw(sb, "Used in", new Vector2(d.X + 8, RecipeTop - 12), Color.White * 0.6f);
+        _font.Draw(sb, "Recipes", new Vector2(d.X + 8, RecipeTop - 12), Color.White * 0.6f);
         bool any = false;
         foreach (var (recipe, row, button) in RecipeRows())
         {
             any = true;
-            sb.Draw(_art.Pixel, row, new Color(40, 52, 78) * 0.6f);
+            // The recipe that makes this item comes first, marked in a warmer colour.
+            bool makes = recipe.Output.Id == _detailShown;
+            sb.Draw(_art.Pixel, row, makes ? new Color(78, 64, 40) * 0.75f : new Color(40, 52, 78) * 0.6f);
             int x = row.X + 4;
             foreach (var input in recipe.Inputs)
             {

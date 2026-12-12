@@ -46,6 +46,19 @@ public static class RecipeCatalog
         return null;
     }
 
+    /// <summary>Recipes that make this item, in book order.</summary>
+    public static IEnumerable<Recipe> Making(ItemId item)
+    {
+        foreach (var r in Recipes) if (r.Output.Id == item) yield return r;
+    }
+
+    /// <summary>What the item panel lists: the recipes that make the item first (Miller, 0.2.3), then those it goes into.</summary>
+    public static IEnumerable<Recipe> ForItem(ItemId item)
+    {
+        foreach (var r in Making(item)) yield return r;
+        foreach (var r in UsedIn(item)) if (r.Output.Id != item) yield return r;
+    }
+
     /// <summary>Recipes that use this item as an ingredient, in book order.</summary>
     public static IEnumerable<Recipe> UsedIn(ItemId item)
     {
