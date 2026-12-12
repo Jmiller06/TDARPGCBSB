@@ -63,9 +63,10 @@ public sealed partial class WorldRenderer
                 int hq = i < 2 ? q : q + dq, hr = i < 2 ? r : r + dr, over = int.MaxValue;
                 foreach (var b in _world.Edits.BlocksIn(hq, hr))
                     if (b.Key > level && b.Key < over && b.Value.IsPlatform()) over = b.Key;
-                // Oak Floor laid over the wall with nothing else under it goes the same way: the boards lie over the wall (Miller, 0.2.3).
+                // Oak Floor laid over the wall goes the same way: the boards lie over the wall (Miller, 0.2.3). That includes boards
+                // resting on a post or beam in this hex, beside the wall's end.
                 foreach (int lv in _world.Edits.BoardLevels(hq, hr))
-                    if (lv > level && lv < over && !ItemUse.FloorHeld(_world, hq, hr, lv)) over = lv;
+                    if (lv > level && lv < over) over = lv;
                 // (Not when that platform is left out because you stand under it: then walls sort as they always do.)
                 if (over != int.MaxValue && !_under.DeckHidden((hq, hr, over)))
                 {
@@ -175,7 +176,7 @@ public sealed partial class WorldRenderer
     }
 
     /// <summary>
-    /// The level of the nearest platform or unsupported Oak Floor over cell (q, r, level) that is being drawn
+    /// The level of the nearest platform or Oak Floor over cell (q, r, level) that is being drawn
     /// (not left out because you stand under it), or int.MaxValue for none.
     /// </summary>
     int RoofOver(int q, int r, int level)
@@ -184,7 +185,7 @@ public sealed partial class WorldRenderer
         foreach (var b in _world.Edits.BlocksIn(q, r))
             if (b.Key > level && b.Key < over && b.Value.IsPlatform()) over = b.Key;
         foreach (int lv in _world.Edits.BoardLevels(q, r))
-            if (lv > level && lv < over && !ItemUse.FloorHeld(_world, q, r, lv)) over = lv;
+            if (lv > level && lv < over) over = lv;
         return over != int.MaxValue && _under.DeckHidden((q, r, over)) ? int.MaxValue : over;
     }
 

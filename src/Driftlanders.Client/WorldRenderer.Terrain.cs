@@ -35,6 +35,10 @@ public sealed partial class WorldRenderer
         {
             if (!onDeck && _world.Edits.FloorAt(q, r, level)) return;
             if (!onDeck && !ItemUse.FloorHeld(_world, q, r, level)) { DrawLooseBoards(sb, q, r, level, level); return; }   // out over nothing
+            // Wall ends and door leaves that stand under these boards (beside the post or beam that holds them) are drawn first.
+            if (!onDeck && _world.Edits.BoardsAt(q, r, level) != 0 && !_world.Edits.BlockAt(q, r, level).IsPlatform())
+                foreach (var rw in _underDeck)
+                    if (rw.Q == q && rw.R == r && rw.Level == level) DrawWallPiece(sb, rw.Piece);
             if (!_under.Shows((q, r, level))) return;
             if (!onDeck && _under.DeckHidden((q, r, level))) return;   // boards on a beam at the edge of the roof you stand under
             DrawBoards(sb, c, level, _world.Edits.BoardsAt(q, r, level), Tint(level), (q, r));

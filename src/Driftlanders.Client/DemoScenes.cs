@@ -27,7 +27,7 @@ public sealed class DemoScenes
         if (options.DemoTorches) demo.Torches();
         if (options.DemoWalls) demo.Walls(options.DemoWallsOn);
         if (options.DemoFences) demo.Fences();
-        if (options.DemoFloor) demo.Floor(options.DemoFloorMode == "void", options.DemoFloorMode is "roof" or "under", options.DemoFloorMode == "under");
+        if (options.DemoFloor) demo.Floor(options.DemoFloorMode == "void", options.DemoFloorMode is "roof" or "under", options.DemoFloorMode == "under", options.DemoFloorMode is "corner" or "parapet", options.DemoFloorMode == "parapet");
         if (options.DemoStairs && options.DemoStairsMode is { } wm && wm.StartsWith("wall")) demo.WallStairs(wm == "wall-on", wm == "wall-roof");
         else if (options.DemoStairs) demo.Stairs(options.DemoStairsMode == "on");
         if (options.DemoDoors != null) { demo.FarHinges = options.DemoDoors.Contains("-far"); demo.DoorsRoofed = options.DemoDoors.Contains("-roof"); string dm = options.DemoDoors.Replace("-far", "").Replace("-roof", ""); demo.Doors(dm is "open" or "back", dm == "back"); }
@@ -402,10 +402,49 @@ public sealed class DemoScenes
     }
 
     /// <summary>An Oak Floor behind the start with walls along two of its edges, a smaller patch beside you, and some to lay.</summary>
-    void Floor(bool overVoid = false, bool roof = false, bool under = false)
+    void Floor(bool overVoid = false, bool roof = false, bool under = false, bool corner = false, bool parapet = false)
     {
         var (sq, sr) = World.SpawnTile;
         int lv = World.NaturalHeight(sq, sr);
+        if (corner)
+        {
+            // A tall Oak Post with walls leaving it north-west and south-east, and boards on the tops of those walls right up to the post.
+            int pq = sq + 1, pr = sr - 2;
+            _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, pq, pr, Data: (byte)BlockKind.OakPost, Level: lv));
+            _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, pq, pr, Data: (byte)BlockKind.OakPost, Level: lv + 1));
+            foreach (int dir in new[] { 3, 0 })
+            {
+                var (dq, dr) = Hex.Neighbors[dir];
+                for (int i = 0; i < 2; i++)
+                {
+                    var (hq, hr, hd) = WorldEdits.WallHome(pq + dq * i, pr + dr * i, dir);
+                    _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)hd, Level: lv));
+                }
+                for (int i = 1; i <= 2; i++)
+                    _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, pq + dq * i, pr + dr * i, Data: WorldEdits.WholeFloor, Level: lv + 1));
+            }
+            _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, pq, pr, Data: WorldEdits.WholeFloor, Level: lv + 1));
+            if (parapet)
+            {
+                // The same again one storey up: the boards become a roof, with a low wall round its edge and boards on that wall's top.
+                _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, pq, pr, Data: (byte)BlockKind.OakPost, Level: lv + 2));
+                foreach (var (dq, dr) in new[] { (-1, 1), (0, 1), (-1, 2), (1, 1), (0, 2) })
+                    _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, pq + dq, pr + dr, Data: WorldEdits.WholeFloor, Level: lv + 1));
+                foreach (int dir in new[] { 3, 0 })
+                {
+                    var (dq, dr) = Hex.Neighbors[dir];
+                    for (int i = 0; i < 2; i++)
+                    {
+                        var (hq, hr, hd) = WorldEdits.WallHome(pq + dq * i, pr + dr * i, dir);
+                        _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)hd, Level: lv + 1));
+                    }
+                    _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, pq + dq, pr + dr, Data: WorldEdits.WholeFloor, Level: lv + 2));
+                }
+                _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, pq, pr, Data: WorldEdits.WholeFloor, Level: lv + 2));
+            }
+            _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakFloor, 20);
+            return;
+        }
         void Lay(int aq, int ar, int bq, int br)
         {
             foreach (var (q, r, mask) in ItemUse.FloorArea(aq, ar, bq, br))
