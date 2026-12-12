@@ -37,7 +37,7 @@ public sealed class FacePicker
     /// against the player's space can be pointed at like any other. Faces for which
     /// <paramref name="accept"/> says no are skipped.
     /// </summary>
-    /// <summary>Holding a platform: the ground showing round a log or beam is picked as that ground, so the floor goes in round the block.</summary>
+    /// <summary>No longer used: the ground showing round a log or beam is always picked as that ground now.</summary>
     public bool GroundRoundBlocks;
 
     public Pick? PickFace(Vector2 p, IEnumerable<(int Q, int R)> columns, Func<Pick, bool> accept, bool pickGhosts = false, bool pickWalls = false)
@@ -78,11 +78,9 @@ public sealed class FacePicker
                     // Its top, if nothing lies on it.
                     if (MathF.Abs(p.Y - topY) <= edge && !Has(col, q, r, level + 1))
                     {
-                        // Ground showing around a log that stands on it means the side of that log.
-                        if (!GroundRoundBlocks && _world.Edits.BlockAt(q, r, level + 1).IsSolid())
-                            Consider(new Pick(q, r, level + 1, SideToward(dx, p.Y - topY)), (h, q, level + 1, 3));
-                        else
-                            Consider(new Pick(q, r, level), (h, q, level, 1));
+                        // Ground showing around a log, beam or post that stands on it is picked as that ground (Miller, 0.2.3).
+                        // (The block's sides are still pointed at by its front faces and the ring round its top, up behind it.)
+                        Consider(new Pick(q, r, level), (h, q, level, 1));
                     }
                 }
             }
@@ -132,7 +130,11 @@ public sealed class FacePicker
                 if (MathF.Abs(dx) <= hw && MathF.Abs(dy) <= edge)
                     Consider(new Pick(q, r, level), (h, q, level, 4));
                 else if (MathF.Abs(dx) <= Iso.HexW / 2f && MathF.Abs(dy) <= MathF.Min(Iso.HexH / 2f, Iso.HexW / 2f - MathF.Abs(dx)))
-                    Consider(new Pick(q, r, level, SideToward(dx, dy)), (h, q, level, 3));
+                {
+                    // ...but not where that ring lies over the ground the block stands on: there the ground itself is picked.
+                    bool onGround = Has(col, q, r, level - 1) && MathF.Abs(dy - L) <= MathF.Min(Iso.HexH / 2f, Iso.HexW / 2f - MathF.Abs(dx));
+                    if (!onGround) Consider(new Pick(q, r, level, SideToward(dx, dy)), (h, q, level, 3));
+                }
             }
             if (!pickWalls) continue;
             foreach (var (dir, level) in _world.Edits.WallsFrom(q, r))
