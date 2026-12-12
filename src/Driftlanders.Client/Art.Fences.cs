@@ -14,6 +14,8 @@ public sealed partial class Art
     public Texture2D[] GrassSprites = null!, GrassMasks = null!;
     /// <summary>A fence section seen at a slant (falling to the south-east, rising to the north-east) and end on: same sizes as the wall pictures.</summary>
     public Texture2D FenceSouthEast = null!, FenceNorthEast = null!, FenceNorth = null!;
+    /// <summary>The sloped fence pictures without their end sticks, rails running to either end.</summary>
+    public Texture2D FenceSouthEastBare = null!, FenceNorthEastBare = null!;
     /// <summary>One level of an Oak Post: its three front sides and its top, laid out like a log's so it draws the same way.</summary>
     public Texture2D PostWalls = null!, PostTop = null!;
     /// <summary>Half of an Oak Fence Gate, hinge edge at the left: GateTexW along it, one level tall plus its top edge.</summary>
@@ -34,6 +36,8 @@ public sealed partial class Art
             new() { ['o'] = Ink, ['L'] = new Color(214, 206, 140), ['M'] = new Color(176, 164, 98), ['D'] = new Color(132, 120, 70) });
         FenceSouthEast = MakeSlopedFence(gd, rising: false);
         FenceNorthEast = MakeSlopedFence(gd, rising: true);
+        FenceSouthEastBare = MakeSlopedFence(gd, rising: false, ends: false);
+        FenceNorthEastBare = MakeSlopedFence(gd, rising: true, ends: false);
         FenceNorth = Make(gd, WallNorthW, WallNorthStep + WallTexH, (x, y) =>
         {
             // End on: the rails make short bars, with a post down the middle where a quarter starts.
@@ -108,7 +112,7 @@ public sealed partial class Art
     {
         foreach (var t in GrassSprites) t.Dispose();
         foreach (var t in GrassMasks) t.Dispose();
-        FenceSouthEast.Dispose(); FenceNorthEast.Dispose(); FenceNorth.Dispose(); PostWalls.Dispose(); PostTop.Dispose(); GateFace.Dispose();
+        FenceSouthEast.Dispose(); FenceNorthEast.Dispose(); FenceNorth.Dispose(); FenceSouthEastBare.Dispose(); FenceNorthEastBare.Dispose(); PostWalls.Dispose(); PostTop.Dispose(); GateFace.Dispose();
     }
 
     /// <summary>Rows of a fence's face (counted from under its top edge) that are rails.</summary>
@@ -118,10 +122,11 @@ public sealed partial class Art
     /// One pixel of an Oak Fence's face: a post at each end and one in the middle, two rails
     /// between them, and nothing else (so what is behind shows through). u along it, 0 to 31.
     /// </summary>
-    static Color FencePixel(int u, int v, float light)
+    static Color FencePixel(int u, int v, float light, bool ends = true)
     {
         if (v < 0 || v >= WallTexH) return Color.Transparent;
-        bool post = u is <= 1 or >= 30 or 15 or 16;
+        // Without its end sticks the rails run right to either end: for an end at an Oak Post, or one sharing the next section's stick.
+        bool post = u is 15 or 16 || (ends && u is <= 1 or >= 30);
         if (v < WallCap) return post ? (v == 0 ? new Color(244, 214, 160) : new Color(226, 190, 132)) : Color.Transparent;
         int f = v - WallCap;
         if (post) return Shade(f >= LevelPx - 1 ? new Color(112, 80, 50) : u is 1 or 16 or 31 ? new Color(150, 108, 64) : new Color(182, 136, 84), light);
@@ -129,11 +134,11 @@ public sealed partial class Art
         return Color.Transparent;
     }
 
-    static Texture2D MakeSlopedFence(GraphicsDevice gd, bool rising) => Make(gd, WallRun, WallRise + WallTexH, (x, y) =>
+    static Texture2D MakeSlopedFence(GraphicsDevice gd, bool rising, bool ends = true) => Make(gd, WallRun, WallRise + WallTexH, (x, y) =>
     {
         float t = (x + 0.5f) / WallRun;
         int top = (int)MathF.Round(rising ? WallRise * (1f - t) - 0.5f : WallRise * t - 0.5f);
-        return FencePixel(x * 32 / WallRun, y - top, rising ? 0.64f : 0.90f);
+        return FencePixel(x * 32 / WallRun, y - top, rising ? 0.64f : 0.90f, ends);
     });
 
     static readonly string[] GrassRowsA =

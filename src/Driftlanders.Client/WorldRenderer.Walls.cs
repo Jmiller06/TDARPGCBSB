@@ -25,6 +25,16 @@ public sealed partial class WorldRenderer
         if (_under.LensHidesWall(q, r, dir, level) && !faint) return;   // indoors: in the lens in front of you, or joined to a wall or beam that is
         bool blockA = _world.Edits.BlockAt(q, r, level).IsSolid(), blockB = _world.Edits.BlockAt(q + dq, r + dr, level).IsSolid();
         bool postA = _world.Edits.BlockAt(q, r, level) == BlockKind.OakPost, postB = _world.Edits.BlockAt(q + dq, r + dr, level) == BlockKind.OakPost;
+        // A fence's end stick is left off where the fence runs on to an Oak Post, and where another fence
+        // section met there draws the stick they share (Miller, 0.2.3): the first of them, counting round the hex.
+        bool FenceBefore(int hq, int hr, int upTo)
+        {
+            for (int d = 0; d < upTo; d++)
+                if (_world.Edits.HasWall(hq, hr, d, level) && _world.Edits.WallKindAt(hq, hr, d, level) == WallKind.OakFence) return true;
+            return false;
+        }
+        bool bareA = isFence && (postA || FenceBefore(q, r, dir)), bareB = isFence && (postB || FenceBefore(q + dq, r + dr, dir + 3));
+        bool Bare(int i) => (i == 0 && bareA) || (i == 3 && bareB);
         var foot = Iso.HexCenter(q, r) - new Vector2(0, level * Art.LevelPx);
         // A wall coming up from the south stands in front of the block it meets; nothing is cut.
         const float clip = float.MinValue;
@@ -37,13 +47,13 @@ public sealed partial class WorldRenderer
         {
             // An Oak Post is thinner than a quarter: the end quarter runs on to it (Miller, 0.2.3), sorted like the next one in.
             if ((i == 0 && blockA && !postA) || (i == 3 && blockB && !postB)) continue;
-            if (i == 0 && postA && dir != 0) { _rearWalls.Add((q, r, level, new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence))); continue; }
-            if (i == 3 && postB && dir == 0) { _rearWalls.Add((q + dq, r + dr, level, new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence))); continue; }
+            if (i == 0 && postA && dir != 0) { _rearWalls.Add((q, r, level, new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence, Bare: Bare(i)))); continue; }
+            if (i == 3 && postB && dir == 0) { _rearWalls.Add((q + dq, r + dr, level, new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence, Bare: Bare(i)))); continue; }
             // A wall leaving a block by one of its rear sides (north-east or north) is behind that block:
             // its nearest quarter is drawn with the tile, just before the block itself.
-            if (i == 1 && blockA && dir != 0) { _rearWalls.Add((q, r, level, new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence))); continue; }
+            if (i == 1 && blockA && dir != 0) { _rearWalls.Add((q, r, level, new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence, Bare: Bare(i)))); continue; }
             // Likewise at the far end: a wall reaching a block from its north-west is behind it.
-            if (i == 2 && blockB && dir == 0) { _rearWalls.Add((q + dq, r + dr, level, new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence))); continue; }
+            if (i == 2 && blockB && dir == 0) { _rearWalls.Add((q + dq, r + dr, level, new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence, Bare: Bare(i)))); continue; }
             // Under a platform (any height over it, in the hex this quarter stands in): drawn with that
             // tile, just before the platform, which then lies over it.
             {
@@ -54,14 +64,14 @@ public sealed partial class WorldRenderer
                 if (over != int.MaxValue && !_under.DeckHidden((hq, hr, over)))
                 {
                     int rh = Iso.HalfRowOf(q, r), rdh = Iso.HalfRowOf(dq, dr);
-                    _underDeck.Add((hq, hr, over, rh + rdh * (i + 0.5f) / 4f + bias, new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence)));
+                    _underDeck.Add((hq, hr, over, rh + rdh * (i + 0.5f) / 4f + bias, new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence, Bare: Bare(i))));
                     continue;
                 }
             }
             // Half rows: the first two quarters stand in this hex, the other two in the neighbour.
             int h = Iso.HalfRowOf(q, r), dh = Iso.HalfRowOf(dq, dr);
             float depth = h + dh * (i + 0.5f) / 4f + bias;
-            _actors.Add(new Actor(Math.Clamp(i < 2 ? h : h + dh, dMin - 1, dMax + 1), depth, null, null, Wall: new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence)));
+            _actors.Add(new Actor(Math.Clamp(i < 2 ? h : h + dh, dMin - 1, dMax + 1), depth, null, null, Wall: new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence, Bare: Bare(i))));
         }
     }
 
@@ -105,7 +115,7 @@ public sealed partial class WorldRenderer
         if (w.Door is { } leaf) { DrawDoorPiece(sb, leaf, w.Quarter, w.Color, shape); return; }
         Texture2D Look(Texture2D t) => shape ? _art.ShapeOf(t) : t;
         // A fence is drawn from its own pictures, laid out the same as a wall's.
-        Texture2D se = w.Fence ? _art.FenceSouthEast : _art.WallSouthEast, ne = w.Fence ? _art.FenceNorthEast : _art.WallNorthEast, north = w.Fence ? _art.FenceNorth : _art.WallNorth;
+        Texture2D se = w.Fence ? (w.Bare ? _art.FenceSouthEastBare : _art.FenceSouthEast) : _art.WallSouthEast, ne = w.Fence ? (w.Bare ? _art.FenceNorthEastBare : _art.FenceNorthEast) : _art.WallNorthEast, north = w.Fence ? _art.FenceNorth : _art.WallNorth;
         // The face's bottom row sits a pixel below the line between the two centres.
         float top = w.Foot.Y + 1 - Art.WallTexH;
         const int Q = Art.WallRun / 4;
