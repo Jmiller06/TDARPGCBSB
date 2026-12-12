@@ -115,6 +115,14 @@ public sealed partial class WorldEdits
         return _walls.TryGetValue((hx, hy), out var l) && l.Contains(((byte)hd, level));
     }
 
+    /// <summary>Does any wall section at this level start or end in this hex? Its top is then something to stand and build on.</summary>
+    public bool WallTouches(int q, int r, int level)
+    {
+        if (WallCount == 0) return false;
+        for (int d = 0; d < 6; d++) if (HasWall(q, r, d, level)) return true;
+        return false;
+    }
+
     /// <summary>Wall sections whose home end is this hex: direction (0 to 2) and level.</summary>
     public IReadOnlyList<(byte Dir, int Level)> WallsFrom(int q, int r) =>
         _walls.TryGetValue((q, r), out var l) ? l : Array.Empty<(byte, int)>();

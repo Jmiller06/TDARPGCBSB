@@ -50,7 +50,8 @@ public static partial class ItemUse
         {
             if (p.WallDir > 2 || !world.Edits.HasWall(p.Q, p.R, p.WallDir, p.Level)) return false;
         }
-        else if (!world.IsSolid(p.Q, p.R, p.Level) && world.Edits.BlockAt(p.Q, p.R, p.Level) == BlockKind.None) return false;
+        else if (!world.IsSolid(p.Q, p.R, p.Level) && world.Edits.BlockAt(p.Q, p.R, p.Level) == BlockKind.None
+            && !(p.IsTop && world.Edits.WallTouches(p.Q, p.R, p.Level))) return false;   // the top of a wall that ends in that tile
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
         return Hex.Distance(pq, pr, p.Q, p.R) <= SimConfig.PlaceRange && MathF.Abs(p.Level + 1 - s.Z) <= SimConfig.PlaceRange;
     }

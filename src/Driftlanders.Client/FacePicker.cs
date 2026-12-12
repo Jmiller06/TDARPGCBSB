@@ -136,10 +136,34 @@ public sealed class FacePicker
                     if (!onGround) Consider(new Pick(q, r, level, SideToward(dx, dy)), (h, q, level, 3));
                 }
             }
-            if (!pickWalls) continue;
             foreach (var (dir, level) in _world.Edits.WallsFrom(q, r))
             {
                 if (_under.LensHidesWall(q, r, dir, level)) continue;   // left out indoors
+                if (!pickWalls)
+                {
+                    // Without an axe a wall's top edge is picked, as the top of the tile at the nearer end of
+                    // the section: something to build on (Miller, 0.2.3). Not where another section stands on it.
+                    if (_world.Edits.HasWall(q, r, dir, level + 1)) continue;
+                    float topY = c.Y - (level + 1) * L;
+                    var (eq, er) = (q + Hex.Neighbors[dir].Dq, r + Hex.Neighbors[dir].Dr);
+                    bool far;
+                    if (dir == 2)
+                    {
+                        if (MathF.Abs(dx) > Art.WallNorthW / 2f + 1 || p.Y > topY + 1 || p.Y < topY - Iso.HexH - 1) continue;
+                        far = p.Y < topY - Iso.HexH / 2f;
+                    }
+                    else
+                    {
+                        if (dx < 0 || dx >= Art.WallRun) continue;
+                        float edgeY = topY + (dir == 0 ? 1f : -1f) * dx * Art.WallRise / Art.WallRun;
+                        if (MathF.Abs(p.Y - edgeY) > Art.WallCap + 1) continue;
+                        far = dx >= Art.WallRun / 2f;
+                    }
+                    var (tq, tr) = far ? (eq, er) : (q, r);
+                    if (_world.IsSolid(tq, tr, level) || _world.IsSolid(tq, tr, level + 1)) continue;   // a block stands at that end: its own top and sides are picked
+                    Consider(new Pick(tq, tr, level), (Iso.HalfRowOf(tq, tr) + 1, 100000 + tq, level, 4));
+                    continue;
+                }
                 // A wall's face: one level tall over the line from this hex's centre to the neighbour's.
                 float footY = c.Y - level * L;
                 if (dir == 2)

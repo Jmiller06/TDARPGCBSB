@@ -242,6 +242,38 @@ public sealed partial class IslandWorld
         return best;
     }
 
+    /// <summary>How far to either side of a wall's line its top holds your feet, in world pixels.</summary>
+    public const float WallTopReach = WallHalfWidth + 2f;
+
+    /// <summary>
+    /// The top of a wall, fence or window frame under a point, as a floor: the highest one whose top is no
+    /// more than <paramref name="stepUp"/> above z. NoGround if there is none. (Miller, 0.2.3: you can stand on them.)
+    /// </summary>
+    public int WallTopBelowAtPixel(float px, float py, float z, float stepUp = 0f)
+    {
+        int best = NoGround;
+        if (Edits.WallCount == 0) return best;
+        var (q, r) = Hex.FromPixel(px, py);
+        for (int i = -1; i < 6; i++)
+        {
+            int hq = q, hr = r;
+            if (i >= 0) { hq += Hex.Neighbors[i].Dq; hr += Hex.Neighbors[i].Dr; }
+            var walls = Edits.WallsFrom(hq, hr);
+            if (walls.Count == 0) continue;
+            var (ax, ay) = Hex.Center(hq, hr);
+            foreach (var (dir, level) in walls)
+            {
+                if (level + 1 > z + stepUp + 0.001f || (best != NoGround && level + 1 <= best)) continue;
+                var (bx, by) = Hex.Center(hq + Hex.Neighbors[dir].Dq, hr + Hex.Neighbors[dir].Dr);
+                float dx = bx - ax, dy = by - ay;
+                float t = Math.Clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy), 0f, 1f);
+                float ex = px - (ax + dx * t), ey = py - (ay + dy * t);
+                if (ex * ex + ey * ey <= WallTopReach * WallTopReach) best = level + 1;
+            }
+        }
+        return best;
+    }
+
     /// <summary>
     /// Does a wall stop a body moving from one point to another at height z? It
     /// does if the move ends touching a wall and closer to it than it began, so

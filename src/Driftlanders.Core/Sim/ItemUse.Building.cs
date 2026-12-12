@@ -184,7 +184,8 @@ public static partial class ItemUse
         if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange) return false;
         if (MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return false;
 
-        bool against = world.IsSolid(q, r, level - 1) || world.IsSolid(q, r, level + 1) || there.IsPlatform();   // a platform is something to stand on
+        bool against = world.IsSolid(q, r, level - 1) || world.IsSolid(q, r, level + 1) || there.IsPlatform()
+            || world.Edits.WallTouches(q, r, level - 1);   // on top of a wall or fence   // a platform is something to stand on
         foreach (var (dq, dr) in Hex.Neighbors)
             if (!against && world.IsSolid(q + dq, r + dr, level)) against = true;
         if (!against) return false;
@@ -232,7 +233,7 @@ public static partial class ItemUse
     /// </summary>
     public static bool PlatformHeld(IslandWorld world, int q, int r, int level)
     {
-        if (world.IsSolid(q, r, level - 1)) return true;
+        if (world.IsSolid(q, r, level - 1) || world.Edits.WallTouches(q, r, level - 1)) return true;
         foreach (var (dq, dr) in Hex.Neighbors)
         {
             int nq = q + dq, nr = r + dr;

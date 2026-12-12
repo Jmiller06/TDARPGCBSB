@@ -25,7 +25,7 @@ public sealed class DemoScenes
         if (options.DemoCoast > 0) demo.Coast(options.DemoCoast);
         if (options.DemoCave != null) demo.Cave(options.DemoCave, options.DemoGravel);
         if (options.DemoTorches) demo.Torches();
-        if (options.DemoWalls) demo.Walls();
+        if (options.DemoWalls) demo.Walls(options.DemoWallsOn);
         if (options.DemoFences) demo.Fences();
         if (options.DemoFloor) demo.Floor();
         if (options.DemoStairs) demo.Stairs(options.DemoStairsMode == "on");
@@ -243,7 +243,7 @@ public sealed class DemoScenes
     }
 
     /// <summary>A few beams, logs and walls in every direction, some two storeys high.</summary>
-    void Walls()
+    void Walls(bool onTop = false)
     {
         var (sq, sr) = World.SpawnTile;
         int lv = World.NaturalHeight(sq, sr);
@@ -267,6 +267,15 @@ public sealed class DemoScenes
         for (int i = 0; i < 2; i++) Do(EditKind.PlaceWall, sq + 2 - i, sr - 1 + i, 4, 1);
         for (int i = 0; i < 2; i++) Do(EditKind.PlaceWall, sq - 4 + i, sr - 1, 0, 1);
         for (int i = 0; i < 2; i++) Do(EditKind.PlaceWall, sq + 5, sr - 1 + i, 5, 1);
+        if (onTop)
+        {
+            // Standing on the middle of the beam-to-beam wall.
+            var st = _host.States[HostSim.HostId];
+            var (ax, ay) = Hex.Center(sq + 3, sr - 1);
+            var (bx, by) = Hex.Center(sq + 4, sr - 1);
+            (st.X, st.Y, st.Z) = ((ax + bx) / 2, (ay + by) / 2, lv + 1);
+            _host.SetState(HostSim.HostId, st);
+        }
     }
 
     /// <summary>

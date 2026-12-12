@@ -144,7 +144,10 @@ public static class PlayerSim
     public static float Footing(IslandWorld world, float x, float y, float z, float stepUp)
     {
         float floor = world.FloorBelowAtPixel(x, y, z, stepUp);
-        return world.StairsBelowAtPixel(x, y, z, stepUp) is { } tread && tread > floor ? tread : floor;
+        if (world.StairsBelowAtPixel(x, y, z, stepUp) is { } tread && tread > floor) floor = tread;
+        // The top of a wall or fence holds you too, but it is too thin to walk up onto: only the small lip you clear in the air.
+        int wallTop = world.WallTopBelowAtPixel(x, y, z, MathF.Min(stepUp, SimConfig.StepUp));
+        return wallTop != IslandWorld.NoGround && wallTop > floor ? wallTop : floor;
     }
 
     /// <summary>

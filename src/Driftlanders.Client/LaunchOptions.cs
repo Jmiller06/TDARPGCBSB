@@ -78,6 +78,8 @@ public sealed class LaunchOptions
     public int DemoLedge;
     /// <summary>Test aid: start with a few beams, logs and walls standing by the spawn point.</summary>
     public bool DemoWalls;
+    /// <summary>Test aid: --demo-walls=on starts you standing on top of one of the walls.</summary>
+    public bool DemoWallsOn;
     /// <summary>Test aid: --demo-doors (shut) or --demo-doors=open.</summary>
     public string? DemoDoors;
     /// <summary>Test aid: --demo-fences.</summary>
@@ -190,7 +192,7 @@ public sealed class LaunchOptions
                 case "drops": int.TryParse(val, out o.StartDrops); break;
                 case "sporks": int.TryParse(val, out o.StartSporks); break;
                 case "demo-ledge": if (!int.TryParse(val, out o.DemoLedge)) o.DemoLedge = 1; break;
-                case "demo-walls": o.DemoWalls = true; break;
+                case "demo-walls": o.DemoWalls = true; o.DemoWallsOn = val == "on"; break;
                 case "demo-doors": o.DemoDoors = val ?? "shut"; break;
                 case "demo-fences": o.DemoFences = true; break;
                 case "demo-floor": o.DemoFloor = true; break;
