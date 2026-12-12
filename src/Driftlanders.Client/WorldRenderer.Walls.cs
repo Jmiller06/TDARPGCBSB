@@ -24,6 +24,7 @@ public sealed partial class WorldRenderer
         bool faint = _under.TouchedWall(q, r, dir, level);   // hidden, but you are pushed up against it: it shows faintly
         if (_under.LensHidesWall(q, r, dir, level) && !faint) return;   // indoors: in the lens in front of you, or joined to a wall or beam that is
         bool blockA = _world.Edits.BlockAt(q, r, level).IsSolid(), blockB = _world.Edits.BlockAt(q + dq, r + dr, level).IsSolid();
+        bool postA = _world.Edits.BlockAt(q, r, level) == BlockKind.OakPost, postB = _world.Edits.BlockAt(q + dq, r + dr, level) == BlockKind.OakPost;
         var foot = Iso.HexCenter(q, r) - new Vector2(0, level * Art.LevelPx);
         // A wall coming up from the south stands in front of the block it meets; nothing is cut.
         const float clip = float.MinValue;
@@ -34,7 +35,10 @@ public sealed partial class WorldRenderer
         else if (!isFence && WallHides(foot, dir, level)) color *= SeeThrough;
         for (int i = 0; i < 4; i++)
         {
-            if ((i == 0 && blockA) || (i == 3 && blockB)) continue;
+            // An Oak Post is thinner than a quarter: the end quarter runs on to it (Miller, 0.2.3), sorted like the next one in.
+            if ((i == 0 && blockA && !postA) || (i == 3 && blockB && !postB)) continue;
+            if (i == 0 && postA && dir != 0) { _rearWalls.Add((q, r, level, new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence))); continue; }
+            if (i == 3 && postB && dir == 0) { _rearWalls.Add((q + dq, r + dr, level, new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence))); continue; }
             // A wall leaving a block by one of its rear sides (north-east or north) is behind that block:
             // its nearest quarter is drawn with the tile, just before the block itself.
             if (i == 1 && blockA && dir != 0) { _rearWalls.Add((q, r, level, new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence))); continue; }

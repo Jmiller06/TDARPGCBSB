@@ -66,7 +66,7 @@ public sealed partial class DriftGame
         { ui.Toolbar.Assign(2, hold); ui.Toolbar.Selected = 2; }
 
         // Selected face: the top or side of the ground or a block under the mouse, if it's in
-        // reach (3 hexes, 3 levels). Shown for every item; E or click acts on it (blocks go
+        // reach (3 hexes, 3 levels). Shown for every item; a click acts on it (blocks go
         // against it). Without one (mouse off the world, gamepad), tools act on what you face.
         var item = ui.Toolbar.SelectedItem;
         session.SetHeld(session.MyInventory.Has(item) ? item : ItemId.None);
@@ -82,19 +82,20 @@ public sealed partial class DriftGame
         bool dooring = ItemUse.DoorKindOf(item) != null && session.MyInventory.Has(item);
         UpdateWallPlacing(session, walling || dooring, input, m, dooring);
 
-        // Doors (0.2.3): E works the one under the mouse, or failing that the nearest in reach; a click works the
-        // one under the mouse. With a hatchet a click takes it down instead. Either way the item does nothing else.
+        // E interacts whatever is held, and never places or uses the held item; that is the left click's job
+        // (Miller, 0.2.3). Doors: E works the one under the mouse, or failing that the nearest in reach.
+        // A click with a hatchet out takes the door under the mouse down, as the hatchet's own use.
         bool doorUsed = false;
         _doorTarget = null;
-        if (!walling && !dooring && session.World is { } dw && session.MyState is { Mode: PlayerMode.Walking } dst)
+        if (session.World is { } dw && session.MyState is { Mode: PlayerMode.Walking } dst)
         {
             Door? underMouse = _renderer != null && !overUi && (_options.Bot == null && IsActive || _options.FakeMouse != null)
                 ? _renderer.PickDoor(m.ToVector2(), d => ItemUse.CanReachDoor(dst, d)) : null;
             _doorTarget = underMouse ?? NearestDoor(dw, dst);
             bool axeOut = ItemCatalog.ToolOf(item) == ToolKind.Axe && session.MyInventory.Has(item);
-            if (input.UsePressed && _doorTarget is { } ed) { session.UseDoor(ed, take: false); doorUsed = true; }
-            else if (input.ClickPressed && underMouse is { } cd) { session.UseDoor(cd, take: axeOut); doorUsed = true; }
-            if (underMouse != null && (input.ClickHeld || input.UseHeld)) doorUsed = true;   // a held button doesn't go on to chop what's behind it
+            if (input.UsePressed && _doorTarget is { } ed) session.UseDoor(ed, take: false);
+            else if (axeOut && input.ClickPressed && underMouse is { } cd) { session.UseDoor(cd, take: true); doorUsed = true; }
+            if (axeOut && underMouse != null && input.ClickHeld) doorUsed = true;   // a held button doesn't go on to chop what's behind it
             if (_options.DoorAt > 0 && _elapsed >= _options.DoorAt && (_doorTarget ?? NearestDoor(dw, dst, 999f)) is { } bd) { _options.DoorAt = 0; session.UseDoor(bd, take: false); }
         }
 
@@ -105,16 +106,16 @@ public sealed partial class DriftGame
             && ItemUse.CanPickUpTorch(tw, ts, torch))
             session.TakeAt(torch);
 
-        // Interact with the selected item: E, or left click on the world (not on the UI).
+        // Use the selected item: left click on the world (not on the UI).
         // Blocks: one per press, so a held button doesn't build a tower by accident. Tools: keep going while held.
-        bool act = walling || dooring || doorUsed ? false : placing ? input.UsePressed || input.ClickPressed || _botWantsUse
-                           : input.UseHeld || input.ClickHeld || _botWantsUse;
+        bool act = walling || dooring || doorUsed ? false : placing ? input.ClickPressed || _botWantsUse
+                           : input.ClickHeld || _botWantsUse;
         bool weapon = item != ItemId.None && ItemCatalog.Get(item).Damage > 0;
         bool food = item != ItemId.None && ItemCatalog.Get(item).IsConsumable;
         if (food)
         {
             // Eating: one per press, like putting a block down.
-            if ((input.UsePressed || input.ClickPressed) && session.MyInventory.Has(item)) session.Consume(item);
+            if (input.ClickPressed && session.MyInventory.Has(item)) session.Consume(item);
         }
         else if (act && item != ItemId.None)
         {
@@ -122,7 +123,7 @@ public sealed partial class DriftGame
             else if (weapon)
             {
                 // Nothing to chop or take under the mouse: the weapon swings through the air. A click
-                // swings toward the mouse, E (or a gamepad) the way you face. With nothing selected at
+                // swings toward the mouse, a scripted run the way you face. With nothing selected at
                 // all, the host still tries the tree you face first, as before.
                 session.Attack(item, input.ClickHeld && !_botWantsUse ? AimFromMouse(session, m) : _botAim, tryUse: _placeTarget == null && _options.Bot != "fight");
             }
@@ -146,7 +147,7 @@ public sealed partial class DriftGame
     {
         _wallRun = null;
         if (!walling || session.World == null || session.MyState is not { Mode: PlayerMode.Walking }) { _wallStart = null; return; }
-        bool press = input.UsePressed || input.ClickPressed;
+        bool press = input.ClickPressed;
         if (input.RightHeld) _wallStart = null;
         (int Q, int R, int Level)? hover = _placeTarget is { } hp ? ItemUse.WallCell(session.World, hp) : null;
         if (_wallStart is not { } ws) { if (press && hover != null) _wallStart = hover; return; }

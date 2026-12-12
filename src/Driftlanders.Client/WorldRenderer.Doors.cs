@@ -63,6 +63,9 @@ public sealed partial class WorldRenderer
             yield return new DoorLeaf(Iso.ToScreen(hx, hy) - lift, Iso.ToScreen(fx, fy) - lift, Gate: d.IsGate, Parts: d.IsGate ? 2 : 4);
     }
 
+    /// <summary>A block wide enough to take up a leaf's end piece: any solid one but the thin Oak Post, which the leaf runs right up to.</summary>
+    static bool Thick(BlockKind b) => b.IsSolid() && b != BlockKind.OakPost;
+
     /// <summary>Queues a door for drawing a piece at a time along each leaf, hinge first: a door in four, each half of a gate in two.</summary>
     void AddDoor(Door d, Color color, float bias, int dMin, int dMax, float? swing = null, bool glow = false)
     {
@@ -86,8 +89,8 @@ public sealed partial class WorldRenderer
             // A piece inside a log or beam at the hinge (or, shut, at the free edge) is left out, so it meets the block's face.
             var (hq, hr) = Hex.FromPixel(hx, hy);
             var (fq, fr) = Hex.FromPixel(fx, fy);
-            bool postAtHinge = _world.Edits.BlockAt(hq, hr, d.Level).IsSolid();
-            bool postAtFree = !d.IsGate && MathF.Abs(sw) < 0.01f && _world.Edits.BlockAt(fq, fr, d.Level).IsSolid();
+            bool postAtHinge = Thick(_world.Edits.BlockAt(hq, hr, d.Level));
+            bool postAtFree = !d.IsGate && MathF.Abs(sw) < 0.01f && Thick(_world.Edits.BlockAt(fq, fr, d.Level));
             int n = leaf.Parts;
             for (int i = 0; i < n; i++)
             {

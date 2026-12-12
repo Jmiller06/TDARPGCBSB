@@ -356,7 +356,7 @@ public sealed partial class DriftGame
             int w = _font.Measure(session.Status);
             _font.Draw(_sb, session.Status, new Vector2((WorldRenderer.ViewW - w) / 2, 170), Color.White);
         }
-        string help = session.IsHost ? "E/click use  Space jump  I items  T time  Z zoom  Esc menu" : "E/click use  Space jump  I items  Z zoom  Esc menu";
+        string help = session.IsHost ? "E interact  Click use  Space jump  I items  T time  Z zoom  Esc" : "E interact  Click use  Space jump  I items  Z zoom  Esc menu";
         _font.Draw(_sb, help, new Vector2(WorldRenderer.ViewW - _font.Measure(help) - 4, 3), Color.White * 0.6f);
         if (_wallNote.Length == 0 && session.World is { } hw && session.MyState is { } hs)
         {
