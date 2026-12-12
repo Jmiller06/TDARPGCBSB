@@ -92,7 +92,7 @@ public static class ItemCatalog
         new(ItemId.OakDoor, "Oak Door", Material, "A plank door two blocks tall. Pick a tile, then the one next to it in line, to hang it like a wall. Press E on it to open or close it.", Supertypes: P),
         new(ItemId.OakFence, "Oak Fence", Material, "A low rail fence. Pick a tile, then a second one in line with it, to run a fence between them, like a wall.", Supertypes: P),
         new(ItemId.OakFenceGate, "Oak Fence Gate", Material, "A gate for a fence, one block high, in two halves that part in the middle. Hang it like a door; press E on it to open or close it.", Supertypes: P),
-        new(ItemId.OakFloor, "Oak Floor", Material, "Floorboards. Pick a tile for one corner, then a tile for the opposite corner, to board over everything between them. Its edges run through the middle of tiles, in line with walls.", Supertypes: P),
+        new(ItemId.OakFloor, "Oak Floor", Material, "Floorboards. Click a part of a tile to board it, or hold and drag out an area. Its edges line up with walls.", Supertypes: P),
         new(ItemId.OakPost, "Oak Post", Material, "A slim post of sticks bound with fiber. Place it like a log; it takes up less room.", BlockKind.OakPost, P),
         new(ItemId.Fiber, "Fiber", Material, "Tough strands from tall grass. Binds tools and fences together."),
         new(ItemId.Stick, "Stick", Material, "A straight bit of branch. Handy for handles and torches."),

@@ -96,12 +96,15 @@ public sealed partial class Art
         }
         Icons[ItemId.OakFloor] = TryLoad("icon_oak_floor.png") ?? Make(gd, 16, 16, (x, y) =>
         {
-            // A slab of boards seen from above and in front: a four-sided patch with a thin front edge.
-            int lx = x - 1, ly = y - 4;
-            if (lx < 0 || lx > 13 || ly < 0 || ly > 8) return Color.Transparent;
-            if (ly == 8) return new Color(120, 86, 52);
-            if (lx == 0 || lx == 13 || ly == 0) return Ink;
-            return FloorPixel(lx * 2, ly);
+            // One piece of a tile, the kite at its right-hand corner, as it lies on the ground: from the tile's
+            // middle (left) out to the middles of two edges and the corner between them (right). A dark edge under it.
+            bool In(int px, int py)
+            {
+                float fx = px + 0.5f, fy = py + 0.5f - 7f;
+                return px >= 0 && fx <= 16f - MathF.Abs(fy) && MathF.Abs(fy) <= fx / 3f + 0.5f;
+            }
+            if (In(x, y)) return !In(x - 1, y) || !In(x + 1, y) || !In(x, y - 1) || !In(x, y + 1) ? Ink : FloorPixel(x + 3, y + 1);
+            return In(x, y - 1) || In(x, y - 2) ? new Color(96, 68, 42) : Color.Transparent;
         });
         GateFace = TryLoad("gate_oak.png") ?? Make(gd, GateTexW, WallTexH, (u, v) =>
         {
