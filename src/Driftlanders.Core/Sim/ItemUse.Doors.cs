@@ -11,8 +11,8 @@ public static partial class ItemUse
     /// <summary>
     /// Why a door can't hang on the section from cell (q, r, level) toward neighbour
     /// <paramref name="dir"/> (0 to 5), or null if it can. Like one step of wall, but two
-    /// levels tall: the ground and trees must leave room for both, no wall or door may
-    /// already be there, and one end must start from something.
+    /// levels tall: the ground and trees must leave room for both, no door may already be
+    /// there (a wall or fence is taken out to make room: Miller, 0.2.3), and one end must start from something.
     /// </summary>
     public static string? DoorProblem(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int dir, DoorKind kind = DoorKind.OakDoor)
     {
@@ -35,7 +35,6 @@ public static partial class ItemUse
         }
         for (int lv = level; lv < level + tall; lv++)
         {
-            if (world.Edits.HasWall(q, r, dir, lv)) return "A wall is already there.";
             if (world.Edits.DoorAt(q, r, dir, lv) != null) return "A door is already there.";
         }
         bool WallAt(int hq, int hr, int lv)
@@ -74,6 +73,19 @@ public static partial class ItemUse
         var (hx, hy, hd) = WorldEdits.WallHome(q, r, dir);
         // The home end is the first tile when dir is 0 to 2, else the second.
         bool hingeFar = (dir < 3) == hingeAtEnd;
+        // A wall or fence already on the section comes out to make room, and drops as its item.
+        int tall = new Door(0, 0, 0, 0, false, 0, kind).Tall;
+        for (int lv = level; lv < level + tall; lv++)
+        {
+            if (!world.Edits.HasWall(hx, hy, hd, lv)) continue;
+            var was = world.Edits.WallKindAt(hx, hy, hd, lv);
+            var off = new EditOp(EditKind.RemoveWall, hx, hy, Data: (byte)hd, Level: lv);
+            world.Edits.Apply(off);
+            edits.Add(off);
+            var (ax, ay) = Hex.Center(q, r);
+            var (bx, by) = Hex.Center(q + dq, r + dr);
+            world.Drops.Spawn(WallItem(was), 1, (ax + bx) / 2, (ay + by) / 2, lv + 0.3f, 3f);
+        }
         var op = new EditOp(EditKind.PlaceDoor, hx, hy, Data: new Door(hx, hy, (byte)hd, level, hingeFar, 0, kind).PlaceData, Level: level);
         world.Edits.Apply(op);
         edits.Add(op);

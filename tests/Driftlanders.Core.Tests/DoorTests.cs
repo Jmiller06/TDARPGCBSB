@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using Driftlanders.Core.Items;
@@ -274,5 +275,40 @@ public class DoorTests
         Assert.Empty(world.Edits.Doors);
         Assert.Contains(world.Drops.All, d => d.Item == ItemId.OakFenceGate);
         Assert.DoesNotContain(world.Drops.All, d => d.Item == ItemId.OakDoor);
+    }
+
+    [Fact]
+    public void ADoorOrGateHungOverAWallOrFenceReplacesIt()
+    {
+        var (world, s, inv, q, r, top) = Start();
+        // Two storeys of wall on the section north of the player, and a fence on the next one along.
+        var (wq, wr, wd) = WorldEdits.WallHome(q, r - 1, 0);
+        world.Edits.Apply(new EditOp(EditKind.PlaceWall, wq, wr, Data: (byte)wd, Level: top));
+        world.Edits.Apply(new EditOp(EditKind.PlaceWall, wq, wr, Data: (byte)wd, Level: top + 1));
+        var (fq, fr, fd) = WorldEdits.WallHome(q + 1, r - 1, 0);
+        Assert.Equal(top, world.ColumnTop(q + 2, r - 1));
+        world.Edits.Apply(new EditOp(EditKind.PlaceWall, fq, fr, Data: (byte)(fd | (int)WallKind.OakFence << 2), Level: top));
+
+        var edits = new List<EditOp>();
+        Assert.Null(ItemUse.DoorProblem(world, s, inv, q, r - 1, top, 0));
+        Assert.Equal(UseOutcome.Placed, ItemUse.PlaceDoor(world, s, inv, q, r - 1, top, 0, edits).Outcome);
+        Assert.NotNull(world.Edits.DoorAt(q, r - 1, 0, top));
+        Assert.False(world.Edits.HasWall(q, r - 1, 0, top) || world.Edits.HasWall(q, r - 1, 0, top + 1));
+        Assert.Equal(2, world.Drops.All.Where(d => d.Item == ItemId.OakWall).Sum(d => d.Count));
+        Assert.Equal(3, edits.Count);   // two walls out, one door in: all sent on to the other players
+
+        inv.Add(ItemId.OakFenceGate);
+        Assert.Equal(UseOutcome.Placed, ItemUse.PlaceDoor(world, s, inv, q + 1, r - 1, top, 0, edits, DoorKind.OakFenceGate).Outcome);
+        Assert.True(world.Edits.DoorAt(q + 1, r - 1, 0, top)!.Value.IsGate);
+        Assert.False(world.Edits.HasWall(q + 1, r - 1, 0, top));
+        Assert.Contains(world.Drops.All, d => d.Item == ItemId.OakFence);
+        // Still never over another door.
+        Assert.NotNull(ItemUse.DoorProblem(world, s, inv, q, r - 1, top, 0));
+
+        // And it all survives a save.
+        var copy = new IslandWorld(7);
+        foreach (var op in EditOp.DecodeList(EditOp.EncodeList(world.Edits.ToOps()))!) copy.Edits.Apply(op);
+        Assert.Equal(world.Edits.Doors, copy.Edits.Doors);
+        Assert.False(copy.Edits.HasWall(q, r - 1, 0, top));
     }
 }
