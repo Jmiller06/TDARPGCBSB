@@ -347,6 +347,9 @@ public sealed partial class WorldRenderer
         return any;
     }
 
+    /// <summary>One piece of a tile's Oak Floor picked out: outlined and washed in this colour.</summary>
+    public (int Q, int R, int Level, int Piece, Color Color)? FloorPieceTarget;
+
     /// <summary>The boards on the floor of cell <paramref name="level"/> of the hex centred at c: the pieces in <paramref name="mask"/>.</summary>
     void DrawBoards(SpriteBatch sb, Vector2 c, int level, byte mask, Color color, (int Q, int R)? cell = null)
     {
@@ -358,6 +361,14 @@ public sealed partial class WorldRenderer
                 sb.Draw(_art.FloorPieces[k], at, color);
                 if (cell is { } bc) Note(_art.FloorPieces[k], at, null, color, new SeenTag(Seen.Boards, bc.Q, bc.R, level, k));
             }
+        // The slice a hatchet is on (Miller, 0.2.3): a bright line round it and a wash over it.
+        if (cell is { } fc && FloorPieceTarget is { } ft && ft.Q == fc.Q && ft.R == fc.R && ft.Level == level && (mask & 1 << ft.Piece) != 0)
+        {
+            var shape = _art.ShapeOf(_art.FloorPieces[ft.Piece]);
+            foreach (var step in OutlineSteps) sb.Draw(shape, at + step, ft.Color);
+            sb.Draw(_art.FloorPieces[ft.Piece], at, color);
+            sb.Draw(shape, at, ft.Color * 0.4f);
+        }
     }
 
     /// <summary>What ground block is in hand, for its ghost (Sky for none).</summary>

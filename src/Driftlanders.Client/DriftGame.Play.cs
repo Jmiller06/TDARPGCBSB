@@ -432,7 +432,6 @@ public sealed partial class DriftGame
     (int Q, int R, int Level)? _wallStart;
     (int Dir, int Length)? _wallRun;
     string _wallNote = "";
-    (int Level, Dictionary<(int Q, int R), byte> Tiles, Color Color)? _floorTakeGhost;
 
     /// <summary>
     /// The straight run from hex a that best matches pointing at hex b: the

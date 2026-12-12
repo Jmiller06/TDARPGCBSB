@@ -97,9 +97,9 @@ public sealed partial class DriftGame
         {
             // The one floor piece the hatchet is on, in place of the whole tile's highlight.
             _renderer.Target = null;
-            _floorTakeGhost = (take.Level, new Dictionary<(int Q, int R), byte> { [(take.Q, take.R)] = (byte)(1 << take.Piece) }, new Color(255, 225, 90));
+            _renderer.FloorPieceTarget = (take.Q, take.R, take.Level, take.Piece, new Color(255, 235, 90));
         }
-        else _floorTakeGhost = null;
+        else _renderer.FloorPieceTarget = null;
         _renderer.TargetBlock = _placeTarget != null && _renderer.Target is { } shown && shown.Pick == _placeTarget;
         // A tree picked with the axe: the tree itself is outlined, not the ground under it.
         _renderer.TreeTarget = null;
@@ -127,7 +127,6 @@ public sealed partial class DriftGame
         _renderer.GhostWallStairs = null;
         _renderer.GhostDoor = null;
         _renderer.GhostFloor = null;
-        if (_floorTakeGhost is { } takeGhost) _renderer.GhostFloor = takeGhost;
         _renderer.DoorTarget = _doorTarget is { } aimDoor ? (aimDoor, new Color(255, 230, 120)) : null;
         _renderer.Marker = null;
         _wallNote = "";
