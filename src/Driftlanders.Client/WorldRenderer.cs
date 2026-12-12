@@ -51,7 +51,7 @@ public sealed partial class WorldRenderer
     public IReadOnlyList<MobVisual> Mobs = Array.Empty<MobVisual>();
 
     /// <summary>A quarter of a wall section (0 is nearest its home hex), cut up so players sort in front of or behind each part.</summary>
-    readonly record struct WallPiece(Vector2 Foot, int Dir, int Quarter, Color Color, float ClipTop = float.MinValue, bool Covered = false);
+    readonly record struct WallPiece(Vector2 Foot, int Dir, int Quarter, Color Color, float ClipTop = float.MinValue, bool Covered = false, DoorLeaf? Door = null);
 
     /// <summary>A wall that would be built: from a cell, toward a neighbour direction (0 to 5), so many steps. Drawn see-through.</summary>
     public (int Q, int R, int Level, int Dir, int Length, Color Color)? GhostWall;
@@ -268,6 +268,7 @@ public sealed partial class WorldRenderer
                     }
             }
         }
+        AddDoors(dMin, dMax);
         if (GhostWall is { } gw)
         {
             var (gdq, gdr) = Hex.Neighbors[gw.Dir];

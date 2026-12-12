@@ -79,6 +79,9 @@ public sealed partial class Art : IDisposable
     /// </summary>
     public const int WallCap = 2, WallTexH = WallCap + LevelPx, WallRise = 8, WallRun = 24, WallNorthStep = 4, WallNorthW = 5;
     public readonly Texture2D WallSouthEast, WallNorthEast, WallNorth;
+    /// <summary>An Oak Door's face, hinge edge at the left: DoorTexW along the leaf, two levels tall plus its top edge.</summary>
+    public const int DoorTexW = 24, DoorTexH = WallCap + 2 * LevelPx;
+    public readonly Texture2D DoorFace;
     /// <summary>A planted acorn, 12x14, base at bottom centre.</summary>
     public readonly Texture2D Sapling;
     /// <summary>32x16 hex outline for the tile you're aiming at.</summary>
@@ -180,6 +183,8 @@ public sealed partial class Art : IDisposable
             return Shade(WallPixel(12 + x, y - WallNorthStep, 0.74f), side ? 0.8f : 1f);                  // its end
         });
         Icons[ItemId.OakWall] = TryLoad("icon_oak_wall.png") ?? MakeWallIcon(gd);
+        DoorFace = TryLoad("door_oak.png") ?? Make(gd, DoorTexW, DoorTexH, DoorPixel);
+        Icons[ItemId.OakDoor] = TryLoad("icon_oak_door.png") ?? MakeDoorIcon(gd);
         Icons[ItemId.OakAcorn] = TryLoad("icon_oak_acorn.png") ?? MakeAcornIcon(gd);
         Sapling = TryLoad("oak_sapling.png") ?? MakeSapling(gd);
         TileOutline = Make(gd, Iso.HexW, Iso.HexH, (x, y) =>
@@ -578,6 +583,43 @@ public sealed partial class Art : IDisposable
         int top = (int)MathF.Round(rising ? WallRise * (1f - t) - 0.5f : WallRise * t - 0.5f);
         // The south-east run shows its south-west side, which catches more light.
         return WallPixel(x * 32 / WallRun, y - top, rising ? 0.64f : 0.90f);
+    });
+
+    /// <summary>
+    /// One pixel of an Oak Door's face: upright planks in a frame, a rail across the top, the
+    /// middle and the foot, a brace running up from the hinge side, and an iron handle near the
+    /// free edge. u runs from the hinge (0) to the free edge.
+    /// </summary>
+    static Color DoorPixel(int u, int v)
+    {
+        // A shade darker and redder than the walls round it, so a door reads as a door.
+        if (v < WallCap) return v == 0 ? new Color(222, 176, 120) : new Color(184, 136, 86);
+        int f = v - WallCap, h = 2 * LevelPx;
+        if (f >= h - 1) return new Color(78, 52, 32);                                   // foot
+        if (u == 0 || u == DoorTexW - 1) return new Color(104, 70, 42);                 // frame
+        if (u >= DoorTexW - 5 && u <= DoorTexW - 4 && f >= 10 && f <= 13)
+            return u == DoorTexW - 5 ? new Color(44, 40, 44) : new Color(120, 116, 118);   // iron handle
+        if (f <= 1 || f == 11 || f == 12 || f >= h - 3)
+            return f == 1 || f == 12 || f == h - 2 ? new Color(118, 80, 48) : new Color(150, 104, 62);   // rails
+        // A brace from low on the hinge side up toward the free side, in each half.
+        float k = f < 11 ? (10 - f) / 8f : (h - 4 - f) / (float)(h - 16);
+        int bu = 1 + (int)MathF.Round(k * (DoorTexW - 4));
+        if (u == bu || u == bu + 1) return u == bu ? new Color(156, 110, 66) : new Color(124, 86, 52);
+        var c = new Color(176, 126, 76);
+        if (u % 5 == 0) c = new Color(112, 76, 46);                                     // gaps between planks
+        else if (Hash.Unit(19, u, f, 41) < 0.12f) c = new Color(162, 114, 68);
+        return c;
+    }
+
+    static Texture2D MakeDoorIcon(GraphicsDevice gd) => Make(gd, 16, 16, (x, y) =>
+    {
+        if (x < 3 || x > 12 || y < 0 || y > 15) return Color.Transparent;
+        if (x == 3 || x == 12 || y == 0 || y == 15) return Ink;
+        if (x == 10 && (y == 8 || y == 9)) return new Color(44, 40, 44);
+        if (y == 1 || y == 7 || y == 14) return new Color(118, 80, 48);
+        if (x == 4 + (13 - y) * 7 / 5 && y > 7) return new Color(156, 110, 66);
+        if ((x - 3) % 3 == 0) return new Color(112, 76, 46);
+        return new Color(176, 126, 76);
     });
 
     static Texture2D MakeWallIcon(GraphicsDevice gd) => Make(gd, 16, 16, (x, y) =>

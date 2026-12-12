@@ -122,6 +122,8 @@ public static partial class ItemUse
             || WallAt(hq, hr, level) || WallAt(hq, hr, level - 1);
         if (!Held(q, r) && !Held(eq, er)) return "A wall needs something to start from.";
 
+        for (int i = 0; i < length; i++)
+            if (world.Edits.DoorAt(q + dq * i, r + dr * i, dir, level) != null) return "A door is in the way.";
         int cost = WallCost(world, q, r, level, dir, length);
         if (cost == 0) return "There's already a wall there.";
         if (inv.Count(ItemId.OakWall) < cost) return $"Needs {cost} Oak Walls.";

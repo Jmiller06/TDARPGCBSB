@@ -79,7 +79,24 @@ public sealed partial class DriftGame
         if (_renderer != null) _renderer.PickWalls = ItemCatalog.ToolOf(item) == ToolKind.Axe;
         if (_renderer != null) _renderer.GroundRoundBlocks = ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsPlatform();
         bool walling = item == ItemId.OakWall && session.MyInventory.Has(item);
-        UpdateWallPlacing(session, walling, input, m);
+        bool dooring = item == ItemId.OakDoor && session.MyInventory.Has(item);
+        UpdateWallPlacing(session, walling || dooring, input, m, dooring);
+
+        // Doors (0.2.3): E works the one under the mouse, or failing that the nearest in reach; a click works the
+        // one under the mouse. With a hatchet a click takes it down instead. Either way the item does nothing else.
+        bool doorUsed = false;
+        _doorTarget = null;
+        if (!walling && !dooring && session.World is { } dw && session.MyState is { Mode: PlayerMode.Walking } dst)
+        {
+            Door? underMouse = _renderer != null && !overUi && (_options.Bot == null && IsActive || _options.FakeMouse != null)
+                ? _renderer.PickDoor(m.ToVector2(), d => ItemUse.CanReachDoor(dst, d)) : null;
+            _doorTarget = underMouse ?? NearestDoor(dw, dst);
+            bool axeOut = ItemCatalog.ToolOf(item) == ToolKind.Axe && session.MyInventory.Has(item);
+            if (input.UsePressed && _doorTarget is { } ed) { session.UseDoor(ed, take: false); doorUsed = true; }
+            else if (input.ClickPressed && underMouse is { } cd) { session.UseDoor(cd, take: axeOut); doorUsed = true; }
+            if (underMouse != null && (input.ClickHeld || input.UseHeld)) doorUsed = true;   // a held button doesn't go on to chop what's behind it
+            if (_options.DoorAt > 0 && _elapsed >= _options.DoorAt && (_doorTarget ?? NearestDoor(dw, dst, 999f)) is { } bd) { _options.DoorAt = 0; session.UseDoor(bd, take: false); }
+        }
 
         // Right click with torches in hand takes the torch under the mouse back.
         // A rock comes up with a right click whatever you hold.
@@ -90,7 +107,7 @@ public sealed partial class DriftGame
 
         // Interact with the selected item: E, or left click on the world (not on the UI).
         // Blocks: one per press, so a held button doesn't build a tower by accident. Tools: keep going while held.
-        bool act = walling ? false : placing ? input.UsePressed || input.ClickPressed || _botWantsUse
+        bool act = walling || dooring || doorUsed ? false : placing ? input.UsePressed || input.ClickPressed || _botWantsUse
                            : input.UseHeld || input.ClickHeld || _botWantsUse;
         bool weapon = item != ItemId.None && ItemCatalog.Get(item).Damage > 0;
         bool food = item != ItemId.None && ItemCatalog.Get(item).IsConsumable;
@@ -125,7 +142,7 @@ public sealed partial class DriftGame
     }
 
     /// <summary>Walls take two picks: the tile one starts in, then a tile in line with it. Right click calls it off.</summary>
-    void UpdateWallPlacing(GameSession session, bool walling, PlayInput input, Point mouseView)
+    void UpdateWallPlacing(GameSession session, bool walling, PlayInput input, Point mouseView, bool door = false)
     {
         _wallRun = null;
         if (!walling || session.World == null || session.MyState is not { Mode: PlayerMode.Walking }) { _wallStart = null; return; }
@@ -142,7 +159,17 @@ public sealed partial class DriftGame
         }
         if (hover is not { } h) return;
         _wallRun = SnapLine(ws.Q, ws.R, h.Q, h.R);
+        if (door && _wallRun is { } one) _wallRun = (one.Dir, 1);   // a door is one section long
         if (press && _wallRun is not { } run) _wallStart = null;   // the same tile again: never mind
+        else if (door)
+        {
+            if (press && ItemUse.DoorProblem(session.World, session.MyState.Value, session.MyInventory, ws.Q, ws.R, ws.Level, _wallRun!.Value.Dir) == null)
+            {
+                session.PlaceDoor(ws.Q, ws.R, ws.Level, _wallRun.Value.Dir);
+                _wallStart = null;
+                _wallRun = null;
+            }
+        }
         else if (press && ItemUse.WallProblem(session.World, session.MyState.Value, session.MyInventory, ws.Q, ws.R, ws.Level, _wallRun!.Value.Dir, _wallRun.Value.Length) == null)
         {
             session.PlaceWall(ws.Q, ws.R, ws.Level, _wallRun.Value.Dir, _wallRun.Value.Length);
@@ -167,6 +194,27 @@ public sealed partial class DriftGame
     Vector2 _botAim;
 
     Pick? _placeTarget;
+
+    /// <summary>The door E would work now, if any.</summary>
+    Door? _doorTarget;
+
+    /// <summary>The door nearest the player within reach and <paramref name="within"/> world pixels of them (for E with no door under the mouse).</summary>
+    static Door? NearestDoor(IslandWorld world, PlayerState s, float within = Hex.Width * 1.5f)
+    {
+        Door? best = null;
+        float bestDist = within;
+        foreach (var d in world.Edits.Doors)
+        {
+            if (!ItemUse.CanReachDoor(s, d) || s.Z >= d.Level + Door.Height || s.Z + 1.6f <= d.Level) continue;
+            var (hx, hy, fx, fy) = d.Leaf;
+            float dx = fx - hx, dy = fy - hy;
+            float t = Math.Clamp(((s.X - hx) * dx + (s.Y - hy) * dy) / (dx * dx + dy * dy), 0f, 1f);
+            float ex = s.X - (hx + dx * t), ey = s.Y - (hy + dy * t);
+            float dist = MathF.Sqrt(ex * ex + ey * ey);
+            if (dist < bestDist) { bestDist = dist; best = d; }
+        }
+        return best;
+    }
     /// <summary>Building a wall: the cell picked first, and where the mouse would run it to.</summary>
     (int Q, int R, int Level)? _wallStart;
     (int Dir, int Length)? _wallRun;

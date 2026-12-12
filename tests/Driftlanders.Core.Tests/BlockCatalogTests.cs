@@ -48,7 +48,11 @@ public class BlockCatalogTests
         // 0.2.1 Oak Platform.
         Assert.Equal(22, (int)ItemId.OakPlatform);
         Assert.Equal(12, (int)BlockKind.OakPlatform);
-        Assert.Equal(Enumerable.Range(0, 23).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
+        // 0.2.3 Oak Door, its edits and messages.
+        Assert.Equal(23, (int)ItemId.OakDoor);
+        Assert.Equal(new[] { 13, 14, 15 }, new[] { (int)EditKind.PlaceDoor, (int)EditKind.RemoveDoor, (int)EditKind.SetDoor });
+        Assert.Equal(new[] { 18, 19 }, new[] { (int)Driftlanders.Core.Net.Msg.PlaceDoor, (int)Driftlanders.Core.Net.Msg.Door });
+        Assert.Equal(Enumerable.Range(0, 24).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
     }
 
     [Fact]

@@ -78,6 +78,10 @@ public sealed class LaunchOptions
     public int DemoLedge;
     /// <summary>Test aid: start with a few beams, logs and walls standing by the spawn point.</summary>
     public bool DemoWalls;
+    /// <summary>Test aid: --demo-doors (shut) or --demo-doors=open.</summary>
+    public string? DemoDoors;
+    /// <summary>Test aid: press E on the nearest door this many seconds in.</summary>
+    public float DoorAt;
     /// <summary>Test aid: Oak Platforms near the start (flooring, a raised deck, a step) and some in the pack.</summary>
     public bool DemoPlatforms;
     /// <summary>Test aid, --demo-platforms=under: the raised deck reaches over where you start, so you stand under it.</summary>
@@ -176,6 +180,8 @@ public sealed class LaunchOptions
                 case "sporks": int.TryParse(val, out o.StartSporks); break;
                 case "demo-ledge": if (!int.TryParse(val, out o.DemoLedge)) o.DemoLedge = 1; break;
                 case "demo-walls": o.DemoWalls = true; break;
+                case "demo-doors": o.DemoDoors = val ?? "shut"; break;
+                case "door-at": float.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.DoorAt); break;
                 case "demo-platforms": o.DemoPlatforms = true; o.DemoUnderDeck = val == "under"; o.DemoRoof = val == "roof"; o.DemoRoom = val == "room"; break;
                 case "demo-torches": o.DemoTorches = true; break;
                 case "no-upnp": o.NoUpnp = true; break;

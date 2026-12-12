@@ -305,6 +305,22 @@ public sealed partial class GameSession : IDisposable
         else _net!.Send(new PlaceWallMsg(q, r, level, (byte)dir, (byte)length).Encode(), DeliveryMethod.ReliableOrdered);
     }
 
+    /// <summary>Hang a door on the section from cell (q, r, level) toward neighbour dir (0 to 5).</summary>
+    public void PlaceDoor(int q, int r, int level, int dir)
+    {
+        if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
+        if (_host != null) _host.PlaceDoor(HostId, q, r, level, dir);
+        else _net!.Send(new PlaceDoorMsg(q, r, level, (byte)dir).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>Open or shut a door (or with take, chop it down), named by its home hex, direction and foot.</summary>
+    public void UseDoor(Door d, bool take)
+    {
+        if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
+        if (_host != null) _host.UseDoor(HostId, d.Q, d.R, d.Level, d.Dir, take);
+        else _net!.Send(new DoorMsg(d.Q, d.R, d.Level, d.Dir, take).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
     /// <summary>Craft a recipe, up to <paramref name="times"/> times over. The result arrives in the inventory when the host has checked it.</summary>
     public void Craft(Recipe recipe, int times = 1)
     {
@@ -457,6 +473,12 @@ public sealed partial class GameSession : IDisposable
                 break;
             case Msg.PlaceWall:
                 if (PlaceWallMsg.Decode(payload) is { } wall) host.PlaceWall(from, wall.Q, wall.R, wall.Level, wall.Dir, wall.Length);
+                break;
+            case Msg.PlaceDoor:
+                if (PlaceDoorMsg.Decode(payload) is { } door) host.PlaceDoor(from, door.Q, door.R, door.Level, door.Dir);
+                break;
+            case Msg.Door:
+                if (DoorMsg.Decode(payload) is { } dm) host.UseDoor(from, dm.Q, dm.R, dm.Level, dm.Dir, dm.Take);
                 break;
             case Msg.Craft:
                 if (CraftMsg.Decode(payload) is { } craft) host.Craft(from, craft.RecipeId, craft.Times);

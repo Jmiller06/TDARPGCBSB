@@ -97,6 +97,7 @@ public sealed partial class WorldRenderer
 
     void DrawWallPiece(SpriteBatch sb, WallPiece w, bool shape = false)
     {
+        if (w.Door is { } leaf) { DrawDoorPiece(sb, leaf, w.Quarter, w.Color, shape); return; }
         Texture2D Look(Texture2D t) => shape ? _art.ShapeOf(t) : t;
         // The face's bottom row sits a pixel below the line between the two centres.
         float top = w.Foot.Y + 1 - Art.WallTexH;

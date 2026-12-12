@@ -33,6 +33,7 @@ public static class RecipeCatalog
         new(10, new[] { new ItemStack(ItemId.Stick, 1), new ItemStack(ItemId.Rock, 5) }, new ItemStack(ItemId.SimpleShovel, 1)),
         new(11, new[] { new ItemStack(ItemId.Stick, 1), new ItemStack(ItemId.Rock, 5) }, new ItemStack(ItemId.SimplePickaxe, 1)),
         new(12, new[] { new ItemStack(ItemId.OakPlanks, 7) }, new ItemStack(ItemId.OakPlatform, 1)),
+        new(13, new[] { new ItemStack(ItemId.OakPlanks, 6) }, new ItemStack(ItemId.OakDoor, 1)),
     };
 
     public static IReadOnlyList<Recipe> All => Recipes;

@@ -30,6 +30,12 @@ public enum EditKind : byte
     RemoveWall = 11,
     /// <summary>Someone swung a weapon at the air or at a creature (effect only, not stored). Peer is who, Data the item, Q the direction in degrees.</summary>
     Swing = 12,
+    /// <summary>An Oak Door was hung on the wall section from hex (Q, R) toward direction Data &amp; 3 (0 to 2), standing Level to Level + 2. Data bit 2: hinged at the neighbour's end, not this one's.</summary>
+    PlaceDoor = 13,
+    /// <summary>That door (Data = direction) was taken down.</summary>
+    RemoveDoor = 14,
+    /// <summary>That door (Data &amp; 3 = direction) swung: Data &gt;&gt; 3 is 1 for shut, 0 or 2 for open to one side or the other.</summary>
+    SetDoor = 15,
 }
 
 /// <summary>One change to the world, as the host sends it.</summary>
@@ -68,7 +74,7 @@ public readonly record struct EditOp(EditKind Kind, int Q, int R, double Day = 0
 /// one that makes edits; it sends them to everyone as EditOps, and sends the
 /// whole set (ToOps) to players who join later.
 /// </summary>
-public sealed class WorldEdits
+public sealed partial class WorldEdits
 {
     readonly HashSet<(int, int)> _removed = new();
     readonly Dictionary<(int, int), double> _saplings = new();
@@ -276,6 +282,11 @@ public sealed class WorldEdits
                 WallCount--;
                 break;
             }
+            case EditKind.PlaceDoor:
+            case EditKind.RemoveDoor:
+            case EditKind.SetDoor:
+                if (!ApplyDoor(op)) return;
+                break;
             case EditKind.DigGround:
             case EditKind.FillGround:
             {
@@ -311,6 +322,7 @@ public sealed class WorldEdits
             foreach (var (dir, level) in l) ops.Add(new EditOp(EditKind.PlaceWall, x, y, Data: dir, Level: level));
         foreach (var ((x, y), col) in _blocks)
             foreach (var (level, b) in col) ops.Add(new EditOp(EditKind.PlaceBlock, x, y, Data: (byte)b, Level: level));
+        DoorOps(ops);
         return ops;
     }
 }

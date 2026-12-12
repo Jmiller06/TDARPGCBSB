@@ -44,6 +44,10 @@ public enum Msg : byte
     Attack = 16,
     /// <summary>Player to host: eat or drink one of this item.</summary>
     Consume = 17,
+    /// <summary>Player to host: hang a door.</summary>
+    PlaceDoor = 18,
+    /// <summary>Player to host: open, shut or take down a door.</summary>
+    Door = 19,
 }
 
 /// <summary>
@@ -223,6 +227,21 @@ public readonly record struct PlaceWallMsg(int Q, int R, int Level, byte Dir, by
     }
     public static PlaceWallMsg? Decode(byte[] payload) =>
         Wire.Read<PlaceWallMsg>(payload, r => new PlaceWallMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadByte(), r.ReadByte()));
+}
+
+public readonly record struct PlaceDoorMsg(int Q, int R, int Level, byte Dir)
+{
+    public byte[] Encode() { var m = this; return Wire.Packet(Msg.PlaceDoor, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Dir); }); }
+    public static PlaceDoorMsg? Decode(byte[] payload) =>
+        Wire.Read<PlaceDoorMsg>(payload, r => new PlaceDoorMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadByte()));
+}
+
+/// <summary>A door named by its home hex, direction and foot level. Take: bring it down (hatchet) instead of opening or shutting it.</summary>
+public readonly record struct DoorMsg(int Q, int R, int Level, byte Dir, bool Take)
+{
+    public byte[] Encode() { var m = this; return Wire.Packet(Msg.Door, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Dir); w.Write(m.Take); }); }
+    public static DoorMsg? Decode(byte[] payload) =>
+        Wire.Read<DoorMsg>(payload, r => new DoorMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadByte(), r.ReadBoolean()));
 }
 
 public readonly record struct CraftMsg(byte RecipeId, ushort Times)

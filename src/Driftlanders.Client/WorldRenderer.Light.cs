@@ -95,6 +95,12 @@ public sealed partial class WorldRenderer
         Array.Clear(_nearDeck);
         _anyDeck = false;
         _nearWalls.Clear();
+        // Doors keep light from crossing them like walls do, shut or open (where the leaf stands now).
+        foreach (var door in _world.Edits.Doors)
+        {
+            var (hx, hy, fx, fy) = door.Leaf;
+            for (int lv = door.Level; lv < door.Level + Door.Height; lv++) _nearWalls.Add((hx, hy, fx, fy, lv));
+        }
         for (int a = 0; a < NearSpan; a++)
             for (int b = 0; b < NearSpan; b++)
             {
@@ -320,6 +326,23 @@ public sealed partial class WorldRenderer
                             else _litWalls.Add((i < 2 ? h : h + dh, piece));
                         }
                     }
+        // Doors near it, a quarter at a time as the world draws them, each as lit as its south side.
+        foreach (var door in _world.Edits.Doors)
+        {
+            var (hx, hy, fx, fy) = door.Leaf;
+            var (dq0, dr0) = Hex.FromPixel(hx, hy);
+            if (Hex.Distance(dq0, dr0, lq, lr) > LightReach + 1) continue;
+            var leaf = LeafOnScreen(door, ShownSwing(door));
+            for (int i = 0; i < 4; i++)
+            {
+                float t = (i + 0.5f) / 4f, mx = hx + (fx - hx) * t, my = hy + (fy - hy) * t;
+                bool endOn = MathF.Abs(fx - hx) < 2f;
+                float ox = endOn ? (l.X < mx ? -6f : 6f) : 0f, oy = endOn ? 0f : 6f;
+                var piece = new WallPiece(leaf.Hinge, 0, i, Share(l, mx + ox, my + oy, door.Level + 1f, none), Door: leaf);
+                var (mq, mr) = Hex.FromPixel(mx, my);
+                _litWalls.Add((Iso.HalfRowOf(mq, mr), piece));
+            }
+        }
         for (int d = lh - 2 * LightReach - 2; d <= lh + 2 * LightReach + 2; d++)
         {
             for (int q = lq - LightReach; q <= lq + LightReach; q++)

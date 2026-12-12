@@ -293,6 +293,22 @@ public sealed class HostSim
         if (inv.Version != before) InventoryChanged?.Invoke(id);
     }
 
+    /// <summary>One player hangs a door on the section from a cell toward a neighbour.</summary>
+    public void PlaceDoor(int id, int q, int r, int level, int dir)
+    {
+        if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
+        int before = inv.Version;
+        ItemUse.PlaceDoor(World, s, inv, q, r, level, dir, _pendingEdits);
+        if (inv.Version != before) InventoryChanged?.Invoke(id);
+    }
+
+    /// <summary>One player opens, shuts or (take) takes down a door.</summary>
+    public void UseDoor(int id, int q, int r, int level, int dir, bool take)
+    {
+        if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
+        ItemUse.UseDoor(World, s, inv, q, r, dir, level, take, _pendingEdits);
+    }
+
     /// <summary>One player crafts a recipe. Checked against what they really hold.</summary>
     public void Craft(int id, byte recipeId, int times = 1)
     {
