@@ -64,12 +64,14 @@ public static partial class ItemUse
         return fresh;
     }
 
-    /// <summary>What laying a floor from a to b costs: one Oak Floor for each tile that had no boards at all. More of a tile that has some is free.</summary>
+    /// <summary>
+    /// What laying a floor from a to b costs: one Oak Floor for each new piece of a tile, so six for a whole tile
+    /// (Miller, 0.2.3: an Oak Floor is one piece, and a platform makes six).
+    /// </summary>
     public static int FloorCost(IslandWorld world, int aq, int ar, int bq, int br, int level)
     {
         int cost = 0;
-        foreach (var (q, r, _) in NewFloor(world, aq, ar, bq, br, level))
-            if (world.Edits.BoardsAt(q, r, level) == 0) cost++;
+        foreach (var (_, _, mask) in NewFloor(world, aq, ar, bq, br, level)) cost += System.Numerics.BitOperations.PopCount(mask);
         return cost;
     }
 
@@ -90,7 +92,7 @@ public static partial class ItemUse
         return 0;
     }
 
-    /// <summary>Why one piece (0 to 5) of the floor of cell (q, r, level) can't be boarded, or null if it can. It costs an Oak Floor only if the tile has no boards yet.</summary>
+    /// <summary>Why one piece (0 to 5) of the floor of cell (q, r, level) can't be boarded, or null if it can. It costs one Oak Floor.</summary>
     public static string? FloorPieceProblem(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int piece)
     {
         if (s.Mode != PlayerMode.Walking) return "You can't build right now.";
@@ -100,7 +102,7 @@ public static partial class ItemUse
         if (!FloorHeld(world, q, r, level)) return "A floor needs a surface to lie on.";
         byte had = world.Edits.BoardsAt(q, r, level);
         if ((had & 1 << piece) != 0) return "Floor is already there.";
-        if (had == 0 && !inv.Has(ItemId.OakFloor)) return "Needs 1 Oak Floor.";
+        if (!inv.Has(ItemId.OakFloor)) return "Needs 1 Oak Floor.";
         return null;
     }
 
@@ -108,15 +110,14 @@ public static partial class ItemUse
     public static UseResult PlaceFloorPiece(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int piece, List<EditOp> edits)
     {
         if (FloorPieceProblem(world, s, inv, q, r, level, piece) != null) return default;
-        bool first = world.Edits.BoardsAt(q, r, level) == 0;
         var op = new EditOp(EditKind.PlaceFloor, q, r, Data: (byte)(1 << piece), Level: level);
         world.Edits.Apply(op);
         edits.Add(op);
-        if (first) inv.Remove(ItemId.OakFloor);
+        inv.Remove(ItemId.OakFloor);
         return new UseResult(UseOutcome.Placed, q, r);
     }
 
-    /// <summary>Why a floor can't be laid from cell a to tile b at a's level, or null if it can. One Oak Floor per tile it is the first boards on.</summary>
+    /// <summary>Why a floor can't be laid from cell a to tile b at a's level, or null if it can. One Oak Floor per new piece.</summary>
     public static string? FloorProblem(IslandWorld world, in PlayerState s, Inventory inv, int aq, int ar, int level, int bq, int br)
     {
         if (s.Mode != PlayerMode.Walking) return "You can't build right now.";
@@ -159,18 +160,19 @@ public static partial class ItemUse
         return world.Edits.BoardsAt(cell.Q, cell.R, cell.Level) != 0 ? cell : null;
     }
 
-    /// <summary>Host: takes up the boards of one tile, which drop as one Oak Floor.</summary>
+    /// <summary>Host: takes up the boards of one tile, which drop as an Oak Floor for each piece that was down.</summary>
     static UseResult TakeFloor(IslandWorld world, int q, int r, int level, List<EditOp> edits)
     {
+        int pieces = System.Numerics.BitOperations.PopCount(world.Edits.BoardsAt(q, r, level));
         var op = new EditOp(EditKind.RemoveFloor, q, r, Level: level);
         world.Edits.Apply(op);
         edits.Add(op);
         var (x, y) = Hex.Center(q, r);
-        world.Drops.Spawn(ItemId.OakFloor, 1, x, y, level + 0.3f, 3f);
+        world.Drops.Spawn(ItemId.OakFloor, Math.Max(1, pieces), x, y, level + 0.3f, 3f);
         return new UseResult(UseOutcome.TookBlock, q, r);
     }
 
-    /// <summary>Host, each tick: boards whose surface has gone (dug out, or the block or platform taken) come up as an Oak Floor.</summary>
+    /// <summary>Host, each tick: boards whose surface has gone (dug out, or the block or platform taken) come up as Oak Floor, one for each piece.</summary>
     public static void SettleFloors(IslandWorld world, List<EditOp> edits)
     {
         if (world.Edits.Boards.Count == 0) return;

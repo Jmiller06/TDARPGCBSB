@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Driftlanders.Core.Tests;
 
-/// <summary>Oak Floor (0.2.3): the recipe, the area between two corners, half tiles along its edges, cost, taking it up.</summary>
+/// <summary>Oak Floor (0.2.3): the recipe, the area between two corners, half tiles along its edges, one floor a piece, taking it up.</summary>
 public class FloorTests
 {
     static (IslandWorld World, PlayerState S, Inventory Inv, int Q, int R, int Top) Start()
@@ -70,12 +70,13 @@ public class FloorTests
         var (world, s, inv, q, r, top) = Start();
         var edits = new List<EditOp>();
         Assert.Equal("Pick a corner that is not in line with the first.", ItemUse.FloorProblem(world, s, inv, q, r, top, q + 2, r));
-        int tiles = ItemUse.NewFloor(world, q, r, q + 2, r - 1, top).Count;
-        Assert.Equal(4, tiles);   // a one by one patch touches four tiles, a corner of each: still one Oak Floor a tile
+        Assert.Equal(4, ItemUse.NewFloor(world, q, r, q + 2, r - 1, top).Count);   // a one by one patch touches four tiles, a corner of each
+        int tiles = ItemUse.FloorCost(world, q, r, q + 2, r - 1, top);
+        Assert.Equal(6, tiles);   // six pieces in all, a whole tile's worth: one Oak Floor a piece
         Assert.Null(ItemUse.FloorProblem(world, s, inv, q, r, top, q + 2, r - 1));
         Assert.Equal(UseOutcome.Placed, ItemUse.PlaceFloor(world, s, inv, q, r, top, q + 2, r - 1, edits).Outcome);
         Assert.Equal(30 - tiles, inv.Count(ItemId.OakFloor));
-        Assert.Equal(tiles, edits.Count);
+        Assert.Equal(4, edits.Count);
         Assert.Equal("Floor is already there.", ItemUse.FloorProblem(world, s, inv, q, r, top, q + 2, r - 1));
         // The patch next to it shares an edge: the tiles along it get more of themselves covered.
         byte before = world.Edits.BoardsAt(q + 1, r, top);
@@ -93,7 +94,7 @@ public class FloorTests
     }
 
     [Fact]
-    public void OnePieceOfATileCanBeLaidAndOnlyTheFirstOnATileCosts()
+    public void OnePieceOfATileCanBeLaidForOneFloor()
     {
         var (world, s, inv, q, r, top) = Start();
         var edits = new List<EditOp>();
@@ -102,16 +103,14 @@ public class FloorTests
         Assert.Equal(1 << 2, world.Edits.BoardsAt(q + 1, r, top));
         Assert.Equal(29, inv.Count(ItemId.OakFloor));
         Assert.Equal("Floor is already there.", ItemUse.FloorPieceProblem(world, s, inv, q + 1, r, top, 2));
-        // The rest of the same tile is free, a piece at a time or as part of an area.
+        // Each piece is one Oak Floor: a whole tile takes six.
         for (int k = 0; k < 6; k++) ItemUse.PlaceFloorPiece(world, s, inv, q + 1, r, top, k, edits);
         Assert.Equal(WorldEdits.WholeFloor, world.Edits.BoardsAt(q + 1, r, top));
-        Assert.Equal(29, inv.Count(ItemId.OakFloor));
-        Assert.Equal(3, ItemUse.FloorCost(world, q, r, q + 2, r - 1, top));   // four tiles, one of them boarded already
-        // With none in the bag a bare tile can't be started, but one already started can be carried on.
+        Assert.Equal(24, inv.Count(ItemId.OakFloor));
+        // An area only charges for the pieces not already down: this patch has six, two of them on the tile just boarded.
+        Assert.Equal(4, ItemUse.FloorCost(world, q, r, q + 2, r - 1, top));
         var none = new Inventory();
         Assert.Equal("Needs 1 Oak Floor.", ItemUse.FloorPieceProblem(world, s, none, q, r - 1, top, 0));
-        ItemUse.PlaceFloorPiece(world, s, inv, q, r - 1, top, 0, edits);
-        Assert.Null(ItemUse.FloorPieceProblem(world, s, none, q, r - 1, top, 1));
         Assert.NotNull(ItemUse.FloorPieceProblem(world, s, inv, q, r - 1, top + 3, 1));   // nothing to lie on up there
         // Which piece a point is in: piece k is between neighbours k and k + 1.
         for (int k = 0; k < 6; k++)
@@ -137,13 +136,13 @@ public class FloorTests
         Assert.True(ItemUse.WouldActAt(world, ItemId.SimpleAxe, s, onTop, new[] { s }));
         ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, onTop, 0, 1, new[] { s }, edits);
         Assert.Equal(0, world.Edits.BoardsAt(q + 1, r, top));
-        Assert.Equal(1, world.Drops.All.Count(d => d.Item == ItemId.OakFloor));
+        Assert.Equal(2, world.Drops.All.Where(d => d.Item == ItemId.OakFloor).Sum(d => d.Count));   // that tile had two pieces down
         // Dig the ground from under another tile of it: the boards there come up too.
         Assert.NotEqual(0, world.Edits.BoardsAt(q + 1, r - 1, top));
         world.Edits.Apply(new EditOp(EditKind.DigGround, q + 1, r - 1, Level: top - 1));
         ItemUse.SettleFloors(world, edits);
         Assert.Equal(0, world.Edits.BoardsAt(q + 1, r - 1, top));
-        Assert.Equal(2, world.Drops.All.Count(d => d.Item == ItemId.OakFloor));
+        Assert.Equal(4, world.Drops.All.Where(d => d.Item == ItemId.OakFloor).Sum(d => d.Count));
     }
 
     [Fact]
