@@ -36,7 +36,7 @@ public sealed partial class WorldRenderer
             if (!onDeck && _world.Edits.FloorAt(q, r, level)) return;
             if (!onDeck && !ItemUse.FloorHeld(_world, q, r, level)) { DrawLooseBoards(sb, q, r, level, level); return; }   // out over nothing
             if (!_under.Shows((q, r, level))) return;
-            DrawBoards(sb, c, level, _world.Edits.BoardsAt(q, r, level), Tint(level));
+            DrawBoards(sb, c, level, _world.Edits.BoardsAt(q, r, level), Tint(level), (q, r));
             if (GhostFloor is { } gf && gf.Level == level && gf.Tiles.TryGetValue((q, r), out var gm)) DrawBoards(sb, c, level, gm, gf.Color * 0.6f);
         }
         void BoardsUpTo(int level)
@@ -182,6 +182,7 @@ public sealed partial class WorldRenderer
                     if (show == 0) continue;
                     var part = Art.FaceRect(f, W, WallH);
                     sb.Draw(walls, wallAt + new Vector2(part.X, 0), part, show == 2 ? cut : tint);
+                    Note(walls, wallAt + new Vector2(part.X, 0), part, tint, new SeenTag(Seen.GroundSide, q, r, level, f == 0 ? Hex.SouthWest : f == 1 ? Hex.South : Hex.SouthEast));
                 }
                 // Root tips hang under the island's lowest cell where it faces open sky.
                 if (level == genBottom)
@@ -199,6 +200,7 @@ public sealed partial class WorldRenderer
                 {
                     var topAt = new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - (level + 1) * Art.LevelPx + jolt);
                     sb.Draw(_art.Tops[(int)kind, variant], topAt, ft == 2 ? cut : tint);
+                    Note(_art.Tops[(int)kind, variant], topAt, null, tint, new SeenTag(Seen.GroundTop, q, r, level));
                     // A thin black rim wherever the surface stops: next door there's no ground at this
                     // level, or more ground on top of it. A level patch of hexes ends up with one outline.
                     if (ft == 1 && !ghost)   // not on see-through blocks: their rims only add clutter
@@ -328,7 +330,7 @@ public sealed partial class WorldRenderer
                 foreach (var rw in _underDeck)
                     if (rw.Q == q && rw.R == r && rw.Level == level) DrawWallPiece(sb, rw.Piece);
             if (!_under.Shows((q, r, level))) return;
-            DrawBoards(sb, c, level, _world.Edits.BoardsAt(q, r, level), Tint(level));
+            DrawBoards(sb, c, level, _world.Edits.BoardsAt(q, r, level), Tint(level), (q, r));
             if (level == ghostLevel) DrawBoards(sb, c, level, ghost, GhostFloor!.Value.Color * 0.6f);
             any = true;
         }
@@ -346,12 +348,16 @@ public sealed partial class WorldRenderer
     }
 
     /// <summary>The boards on the floor of cell <paramref name="level"/> of the hex centred at c: the pieces in <paramref name="mask"/>.</summary>
-    void DrawBoards(SpriteBatch sb, Vector2 c, int level, byte mask, Color color)
+    void DrawBoards(SpriteBatch sb, Vector2 c, int level, byte mask, Color color, (int Q, int R)? cell = null)
     {
         if (mask == 0) return;
         var at = new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - level * Art.LevelPx);
         for (int k = 0; k < 6; k++)
-            if ((mask & 1 << k) != 0) sb.Draw(_art.FloorPieces[k], at, color);
+            if ((mask & 1 << k) != 0)
+            {
+                sb.Draw(_art.FloorPieces[k], at, color);
+                if (cell is { } bc) Note(_art.FloorPieces[k], at, null, color, new SeenTag(Seen.Boards, bc.Q, bc.R, level, k));
+            }
     }
 
     /// <summary>What ground block is in hand, for its ghost (Sky for none).</summary>
@@ -375,10 +381,12 @@ public sealed partial class WorldRenderer
     void DrawLog(SpriteBatch sb, Vector2 c, int level, Color color, BlockKind kind = BlockKind.OakLog)
     {
         var def = BlockCatalog.Find(kind);
+        var seen = _noteCell is { } nc ? new SeenTag(Seen.Block, nc.Q, nc.R, level) : default;
         if (kind.LiesLoose())
         {
             var (sprite, _, at) = LoosePose(c, level, kind);
             sb.Draw(sprite, at, color);
+            Note(sprite, at, null, color, seen);
             if (def!.Light == BlockLight.Glow && color.A > 200) _glows.Add(WorldToView(at + new Vector2(sprite.Width / 2f, sprite.Height / 2f)));
             return;
         }
@@ -392,6 +400,11 @@ public sealed partial class WorldRenderer
                 cut = Math.Clamp((int)MathF.Ceiling(c.Y - (level + 1) * Art.LevelPx - Iso.HexH / 2 - (foot.Y + TorchTip(lean).Y)) + 2, 0, _art.TorchSprite.Height - 1);
             // Left out by the indoor lens: not drawn, but it still gives its light.
             if (color.A <= 200 || !_under.LensHidesTorch(tq, tr, level, kind))   // a see-through preview of one being placed still shows
+            {
+                var tipAt = foot + TorchTip(lean);
+                NoteBox(new Rectangle((int)MathF.Min(foot.X, tipAt.X) - 3, (int)tipAt.Y - 2, (int)MathF.Abs(foot.X - tipAt.X) + 6, (int)(foot.Y - tipAt.Y) + 3), color, seen);
+            }
+            if (color.A <= 200 || !_under.LensHidesTorch(tq, tr, level, kind))
             sb.Draw(_art.TorchSprite, foot, new Rectangle(0, cut, _art.TorchSprite.Width, _art.TorchSprite.Height - cut), color, lean, TorchOrigin - new Vector2(0, cut), 1f, SpriteEffects.None, 0);
             if (def!.Light == BlockLight.Lamp && color.A > 200) 
             {
@@ -405,11 +418,13 @@ public sealed partial class WorldRenderer
         if (kind.IsStairs())
         {
             sb.Draw(_art.Stairs[kind.StairDir()], new Vector2(c.X - Iso.HexW / 2, c.Y - (level + 1) * Art.LevelPx - Iso.HexH / 2), color);
+            Note(_art.Stairs[kind.StairDir()], new Vector2(c.X - Iso.HexW / 2, c.Y - (level + 1) * Art.LevelPx - Iso.HexH / 2), null, color, seen);
             return;
         }
         if (kind.IsPlatform())
         {
             sb.Draw(_art.Platform, new Vector2(c.X - Iso.HexW / 2, c.Y - level * Art.LevelPx - Iso.HexH / 2), color);
+            Note(_art.Platform, new Vector2(c.X - Iso.HexW / 2, c.Y - level * Art.LevelPx - Iso.HexH / 2), null, color, seen);
             return;
         }
         // Solid blocks are all the same half-width hex block with their own sides and top.
@@ -417,6 +432,8 @@ public sealed partial class WorldRenderer
         float topY = c.Y - (level + 1) * Art.LevelPx;
         sb.Draw(walls, new Vector2(c.X - Art.LogW / 2, topY), color);
         sb.Draw(top, new Vector2(c.X - Art.LogW / 2, topY - Art.LogH / 2), color);
+        Note(walls, new Vector2(c.X - Art.LogW / 2, topY), null, color, seen);
+        Note(top, new Vector2(c.X - Art.LogW / 2, topY - Art.LogH / 2), null, color, seen);
     }
 
     /// <summary>

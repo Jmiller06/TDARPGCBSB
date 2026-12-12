@@ -16,8 +16,9 @@ public sealed partial class WorldRenderer
     /// log or beam standing in an end tile is left out, so the wall meets the
     /// block's face; at an empty end it runs to the tile's centre.
     /// </summary>
-    void AddWall(int q, int r, int dir, int level, Color color, float bias, int dMin, int dMax, WallKind? kind = null)
+    void AddWall(int q, int r, int dir, int level, Color color, float bias, int dMin, int dMax, WallKind? kind = null, bool real = false)
     {
+        var tag = real ? new SeenTag(Seen.Wall, q, r, level, dir) : default;
         var made = kind ?? _world.Edits.WallKindAt(q, r, dir, level);
         bool isFence = made == WallKind.OakFence, isWindow = made == WallKind.WoodWindowFrame;
         var (dq, dr) = Hex.Neighbors[dir];
@@ -49,13 +50,13 @@ public sealed partial class WorldRenderer
             // An Oak Post is thinner than a quarter: the end quarter runs on to it (Miller, 0.2.3), and is drawn just before the
             // post whichever way it leaves, so the post stands in front of the wall's end and the wall reads as joined to it.
             if ((i == 0 && blockA && !postA) || (i == 3 && blockB && !postB)) continue;
-            if (i == 0 && postA) { _rearWalls.Add((q, r, level, new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence, Bare: Bare(i), Window: isWindow))); continue; }
-            if (i == 3 && postB) { _rearWalls.Add((q + dq, r + dr, level, new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence, Bare: Bare(i), Window: isWindow))); continue; }
+            if (i == 0 && postA) { _rearWalls.Add((q, r, level, new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence, Bare: Bare(i), Window: isWindow, Tag: tag))); continue; }
+            if (i == 3 && postB) { _rearWalls.Add((q + dq, r + dr, level, new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence, Bare: Bare(i), Window: isWindow, Tag: tag))); continue; }
             // A wall leaving a block by one of its rear sides (north-east or north) is behind that block:
             // its nearest quarter is drawn with the tile, just before the block itself.
-            if (i == 1 && blockA && dir != 0) { _rearWalls.Add((q, r, level, new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence, Bare: Bare(i), Window: isWindow))); continue; }
+            if (i == 1 && blockA && dir != 0) { _rearWalls.Add((q, r, level, new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence, Bare: Bare(i), Window: isWindow, Tag: tag))); continue; }
             // Likewise at the far end: a wall reaching a block from its north-west is behind it.
-            if (i == 2 && blockB && dir == 0) { _rearWalls.Add((q + dq, r + dr, level, new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence, Bare: Bare(i), Window: isWindow))); continue; }
+            if (i == 2 && blockB && dir == 0) { _rearWalls.Add((q + dq, r + dr, level, new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence, Bare: Bare(i), Window: isWindow, Tag: tag))); continue; }
             // Under a platform (any height over it, in the hex this quarter stands in): drawn with that
             // tile, just before the platform, which then lies over it.
             {
@@ -69,14 +70,14 @@ public sealed partial class WorldRenderer
                 if (over != int.MaxValue && !_under.DeckHidden((hq, hr, over)))
                 {
                     int rh = Iso.HalfRowOf(q, r), rdh = Iso.HalfRowOf(dq, dr);
-                    _underDeck.Add((hq, hr, over, rh + rdh * (i + 0.5f) / 4f + bias, new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence, Bare: Bare(i), Window: isWindow)));
+                    _underDeck.Add((hq, hr, over, rh + rdh * (i + 0.5f) / 4f + bias, new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence, Bare: Bare(i), Window: isWindow, Tag: tag)));
                     continue;
                 }
             }
             // Half rows: the first two quarters stand in this hex, the other two in the neighbour.
             int h = Iso.HalfRowOf(q, r), dh = Iso.HalfRowOf(dq, dr);
             float depth = h + dh * (i + 0.5f) / 4f + bias;
-            _actors.Add(new Actor(Math.Clamp(i < 2 ? h : h + dh, dMin - 1, dMax + 1), depth, null, null, Wall: new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence, Bare: Bare(i), Window: isWindow)));
+            _actors.Add(new Actor(Math.Clamp(i < 2 ? h : h + dh, dMin - 1, dMax + 1), depth, null, null, Wall: new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence, Bare: Bare(i), Window: isWindow, Tag: tag)));
         }
     }
 
@@ -84,8 +85,9 @@ public sealed partial class WorldRenderer
     /// Oak Wall Stairs on a wall section: four steps, each sorted on its own like the wall's quarters. On the side
     /// of the wall that faces the camera they go just after the wall behind them; on the far side, before it.
     /// </summary>
-    void AddWallStairs(WallStair st, Color color, float bias, int dMin, int dMax, bool overlay = false)
+    void AddWallStairs(WallStair st, Color color, float bias, int dMin, int dMax, bool overlay = false, bool real = false)
     {
+        var tag = real ? new SeenTag(Seen.Stairs, st.Q, st.R, st.Level, st.Dir) : default;
         var (dq, dr) = Hex.Neighbors[st.Dir];
         if (!_under.Shows((st.Q, st.R, st.Level)) && !_under.Shows((st.Q + dq, st.R + dr, st.Level))) return;
         if (_under.LensHidesWall(st.Q, st.R, st.Dir, st.Level)) return;
@@ -116,11 +118,11 @@ public sealed partial class WorldRenderer
                 if (oOver != int.MaxValue && (wOver == int.MaxValue || Iso.HalfRowOf(oq, or) < Iso.HalfRowOf(wq, wr))) { (wq, wr) = (oq, or); wOver = oOver; }
                 if (wOver != int.MaxValue)
                 {
-                    _underDeck.Add((wq, wr, wOver, depth, new WallPiece(default, st.Dir, k, color, Sprite: (_art.WallStairSteps[st.Dir, st.Flags, k], at))));
+                    _underDeck.Add((wq, wr, wOver, depth, new WallPiece(default, st.Dir, k, color, Sprite: (_art.WallStairSteps[st.Dir, st.Flags, k], at), Tag: tag)));
                     continue;
                 }
             }
-            _actors.Add(new Actor(Math.Clamp(slot, dMin - 1, dMax + 1), depth, null, null, Sprite: (overlay ? _art.ShapeOf(_art.WallStairSteps[st.Dir, st.Flags, k]) : _art.WallStairSteps[st.Dir, st.Flags, k], at, color)));
+            _actors.Add(new Actor(Math.Clamp(slot, dMin - 1, dMax + 1), depth, null, null, Sprite: (overlay ? _art.ShapeOf(_art.WallStairSteps[st.Dir, st.Flags, k]) : _art.WallStairSteps[st.Dir, st.Flags, k], at, color), Tag: tag));
         }
     }
 
@@ -223,8 +225,8 @@ public sealed partial class WorldRenderer
 
     void DrawWallPiece(SpriteBatch sb, WallPiece w, bool shape = false)
     {
-        if (w.Door is { } leaf) { DrawDoorPiece(sb, leaf, w.Quarter, w.Color, shape); return; }
-        if (w.Sprite is { } sprite) { sb.Draw(shape ? _art.ShapeOf(sprite.Tex) : sprite.Tex, sprite.At, w.Color); return; }   // a step of wall stairs under a floor
+        if (w.Door is { } leaf) { DrawDoorPiece(sb, leaf, w.Quarter, w.Color, shape, w.Tag); return; }
+        if (w.Sprite is { } sprite) { sb.Draw(shape ? _art.ShapeOf(sprite.Tex) : sprite.Tex, sprite.At, w.Color); if (!shape) Note(sprite.Tex, sprite.At, null, w.Color, w.Tag); return; }   // a step of wall stairs under a floor
         Texture2D Look(Texture2D t) => shape ? _art.ShapeOf(t) : t;
         // A fence is drawn from its own pictures, laid out the same as a wall's.
         Texture2D se = w.Fence ? (w.Bare ? _art.FenceSouthEastBare : _art.FenceSouthEast) : _art.WallSouthEast, ne = w.Fence ? (w.Bare ? _art.FenceNorthEastBare : _art.FenceNorthEast) : _art.WallNorthEast, north = w.Fence ? _art.FenceNorth : _art.WallNorth;
@@ -236,9 +238,11 @@ public sealed partial class WorldRenderer
         {
             case 0:   // down to the south-east
                 sb.Draw(Look(se), new Vector2(w.Foot.X + w.Quarter * Q, top), new Rectangle(w.Quarter * Q, 0, Q, Art.WallRise + Art.WallTexH), w.Color);
+                if (!shape) Note(se, new Vector2(w.Foot.X + w.Quarter * Q, top), new Rectangle(w.Quarter * Q, 0, Q, Art.WallRise + Art.WallTexH), w.Color, w.Tag);
                 break;
             case 1:   // up to the north-east
                 sb.Draw(Look(ne), new Vector2(w.Foot.X + w.Quarter * Q, top - (Art.WallRise - 1)), new Rectangle(w.Quarter * Q, 0, Q, Art.WallRise + Art.WallTexH), w.Color);
+                if (!shape) Note(ne, new Vector2(w.Foot.X + w.Quarter * Q, top - (Art.WallRise - 1)), new Rectangle(w.Quarter * Q, 0, Q, Art.WallRise + Art.WallTexH), w.Color, w.Tag);
                 break;
             default:  // north: end on, each quarter a step further up the screen
                 float y = top - Art.WallNorthStep - w.Quarter * Art.WallNorthStep;
@@ -246,6 +250,7 @@ public sealed partial class WorldRenderer
                 // With a wall standing on it, its top doesn't show: only the end, below the cap.
                 if (w.Covered) skip = Math.Max(skip, Art.WallNorthStep + Art.WallCap);
                 sb.Draw(Look(north), new Vector2(w.Foot.X - Art.WallNorthW / 2, y + skip), new Rectangle(0, skip, Art.WallNorthW, north.Height - skip), w.Color);
+                if (!shape) Note(north, new Vector2(w.Foot.X - Art.WallNorthW / 2, y + skip), new Rectangle(0, skip, Art.WallNorthW, north.Height - skip), w.Color, w.Tag);
                 break;
         }
     }

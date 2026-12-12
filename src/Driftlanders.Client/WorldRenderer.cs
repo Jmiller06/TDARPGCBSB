@@ -45,13 +45,13 @@ public sealed partial class WorldRenderer
     /// <summary>How strongly a player shows through what stands in front of them.</summary>
     public const float BodyGhostAlpha = 0.4f;
 
-    readonly record struct Actor(int Slot, float Depth, PlayerVisual? Player, Tree? Tree, (int Q, int R)? Sapling = null, Drop? Drop = null, WallPiece? Wall = null, MobVisual? Mob = null, (Texture2D Tex, Vector2 At, Color Color)? Sprite = null);
+    readonly record struct Actor(int Slot, float Depth, PlayerVisual? Player, Tree? Tree, (int Q, int R)? Sapling = null, Drop? Drop = null, WallPiece? Wall = null, MobVisual? Mob = null, (Texture2D Tex, Vector2 At, Color Color)? Sprite = null, SeenTag Tag = default);
 
     /// <summary>The creatures to draw, set before <see cref="DrawWorld"/>.</summary>
     public IReadOnlyList<MobVisual> Mobs = Array.Empty<MobVisual>();
 
     /// <summary>A quarter of a wall section (0 is nearest its home hex), cut up so players sort in front of or behind each part.</summary>
-    readonly record struct WallPiece(Vector2 Foot, int Dir, int Quarter, Color Color, float ClipTop = float.MinValue, bool Covered = false, DoorLeaf? Door = null, bool Fence = false, bool Bare = false, bool Window = false, (Texture2D Tex, Vector2 At)? Sprite = null);
+    readonly record struct WallPiece(Vector2 Foot, int Dir, int Quarter, Color Color, float ClipTop = float.MinValue, bool Covered = false, DoorLeaf? Door = null, bool Fence = false, bool Bare = false, bool Window = false, (Texture2D Tex, Vector2 At)? Sprite = null, SeenTag Tag = default);
 
     /// <summary>A wall that would be built: from a cell, toward a neighbour direction (0 to 5), so many steps. Drawn see-through.</summary>
     public (int Q, int R, int Level, int Dir, int Length, Color Color)? GhostWall;
@@ -228,6 +228,7 @@ public sealed partial class WorldRenderer
     public void DrawWorld(SpriteBatch sb, IReadOnlyList<PlayerVisual> players, float darkness)
     {
         var m = DrawMatrix();
+        _drawn.Clear();
         float halfW = ViewW / 2f / Zoom, halfH = ViewH / 2f / Zoom;
         float left = Camera.X - halfW, right = Camera.X + halfW, top = Camera.Y - halfH, bottom = Camera.Y + halfH;
 
@@ -282,11 +283,11 @@ public sealed partial class WorldRenderer
                 if (_world.Edits.WallCount > 0)
                     foreach (var (dir, level) in _world.Edits.WallsFrom(tx, ty))
                     {
-                        AddWall(tx, ty, dir, level, Tint(level + 1), 0f, dMin, dMax);
+                        AddWall(tx, ty, dir, level, Tint(level + 1), 0f, dMin, dMax, real: true);
                         if (Target is { Pick: { IsWall: true } wp, Color: var wc } && wp.Q == tx && wp.R == ty && wp.WallDir == dir && wp.Level == level)
                             AddWall(tx, ty, dir, level, wc * 0.45f, 0.01f, dMin, dMax);
                     }
-                foreach (var flight in _world.Edits.WallStairsFrom(tx, ty)) AddWallStairs(flight, Tint(flight.Level + 1), 0f, dMin, dMax);
+                foreach (var flight in _world.Edits.WallStairsFrom(tx, ty)) AddWallStairs(flight, Tint(flight.Level + 1), 0f, dMin, dMax, real: true);
             }
         }
         AddDoors(dMin, dMax);
@@ -319,7 +320,9 @@ public sealed partial class WorldRenderer
             {
                 if (((d - tx) & 1) != 0) continue;
                 int ty = (d - tx) >> 1;
+                _noteCell = (tx, ty);
                 if (DrawTile(sb, tx, ty)) drawn++;
+                _noteCell = null;
                 if (Marker is { } mk && mk.Q == tx && mk.R == ty && !MarkerOnWallTop)
                 {
                     bool onBlock = _world.Edits.BlockAt(mk.Q, mk.R, mk.Level).IsSolid();

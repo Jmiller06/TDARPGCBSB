@@ -67,7 +67,7 @@ public sealed partial class WorldRenderer
     static bool Thick(BlockKind b) => b.IsSolid() && b != BlockKind.OakPost;
 
     /// <summary>Queues a door for drawing a piece at a time along each leaf, hinge first: a door in four, each half of a gate in two.</summary>
-    void AddDoor(Door d, Color color, float bias, int dMin, int dMax, float? swing = null, bool glow = false)
+    void AddDoor(Door d, Color color, float bias, int dMin, int dMax, float? swing = null, bool glow = false, bool real = false)
     {
         var (dq, dr) = Hex.Neighbors[d.Dir];
         bool shows = false;
@@ -98,7 +98,7 @@ public sealed partial class WorldRenderer
                 float t = (i + 0.5f) / n, mx = hx + (fx - hx) * t, my = hy + (fy - hy) * t;
                 var (mq, mr) = Hex.FromPixel(mx, my);
                 int slot = Math.Clamp(Iso.HalfRowOf(mq, mr), dMin - 1, dMax + 1);
-                var piece = new WallPiece(leaf.Hinge, 0, i, color, Door: leaf);
+                var piece = new WallPiece(leaf.Hinge, 0, i, color, Door: leaf, Tag: real ? new SeenTag(Seen.Door, d.Q, d.R, d.Level, d.Dir) : default);
                 // Under a platform, walls are drawn with that tile, before the platform. A leaf there goes the same way,
                 // in depth order with them, or an open door would be drawn over the walls and windows it swung behind (Miller, 0.2.3).
                 int over = int.MaxValue;
@@ -121,7 +121,7 @@ public sealed partial class WorldRenderer
             var c = Iso.HexCenter(d.Q, d.R);
             float h = c.Y / Iso.HalfRow;
             if (h < dMin - 4 || h > dMax + 4) continue;
-            AddDoor(d, Tint(d.Level + 2), 0f, dMin, dMax);
+            AddDoor(d, Tint(d.Level + 2), 0f, dMin, dMax, real: true);
             if (DoorTarget is { } dt && dt.Door.Q == d.Q && dt.Door.R == d.R && dt.Door.Dir == d.Dir && dt.Door.Level == d.Level)
                 AddDoor(d, dt.Color * 0.4f, 0.01f, dMin, dMax, glow: true);
         }
@@ -133,8 +133,9 @@ public sealed partial class WorldRenderer
     }
 
     /// <summary>One quarter of a door's leaf: a column of the door picture for each pixel across it.</summary>
-    void DrawDoorPiece(SpriteBatch sb, DoorLeaf leaf, int quarter, Color color, bool shape)
+    void DrawDoorPiece(SpriteBatch sb, DoorLeaf leaf, int quarter, Color color, bool shape, SeenTag tag = default)
     {
+        bool noting = !shape && !leaf.Glow;
         // Selected: a flat glow over its shape, so it shows on wood.
         if (leaf.Glow) shape = true;
         var face = leaf.Gate ? _art.GateFace : _art.DoorFace;
@@ -160,6 +161,7 @@ public sealed partial class WorldRenderer
             var cap = shape ? color : new Color(new Color(240, 208, 152).ToVector4() * color.ToVector4());
             int x0 = (int)MathF.Round(h.X) - 2;
             sb.Draw(edge, new Rectangle(x0, (int)MathF.Round(top), 4, (int)MathF.Round(bottom - top) + 1), wood);
+            if (noting) NoteBox(new Rectangle(x0 - 1, (int)MathF.Round(top), 6, (int)MathF.Round(bottom - top) + 1), color, tag);
             sb.Draw(edge, new Rectangle(x0, (int)MathF.Round(top), 4, 2), cap);
             return;
         }
@@ -172,6 +174,7 @@ public sealed partial class WorldRenderer
             int u = Math.Clamp((int)(t * texW), 0, texW - 1);
             float y = MathF.Round(h.Y + dy * t);
             sb.Draw(tex, new Vector2(x, y + 1 - texH), new Rectangle(u, 0, 1, texH), c);
+            if (noting) Note(face, new Vector2(x, y + 1 - texH), new Rectangle(u, 0, 1, texH), color, tag);
         }
     }
 

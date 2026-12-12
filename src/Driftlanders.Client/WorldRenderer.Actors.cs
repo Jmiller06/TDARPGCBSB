@@ -47,7 +47,7 @@ public sealed partial class WorldRenderer
         else if (a.Drop is { } drop) DrawDrop(sb, drop);
         else if (a.Mob is { } mob) DrawMob(sb, mob);
         else if (a.Wall is { } wall) DrawWallPiece(sb, wall);
-        else if (a.Sprite is { } sprite) sb.Draw(sprite.Tex, sprite.At, sprite.Color);
+        else if (a.Sprite is { } sprite) { sb.Draw(sprite.Tex, sprite.At, sprite.Color); Note(sprite.Tex, sprite.At, null, sprite.Color, a.Tag); }
         else if (a.Sapling is { } sp)
         {
             var b = Iso.HexCenter(sp.Q, sp.R) - new Vector2(0, _tiles.NaturalHeight(sp.Q, sp.R) * Art.LevelPx);
@@ -176,6 +176,7 @@ public sealed partial class WorldRenderer
             foreach (var off in OutlineSteps) sb.Draw(mask, pos + off, null, tt.Color, 0, origin, 1f, fx, 0);
         }
         sb.Draw(tex, pos, null, Color.White * alpha, 0, origin, 1f, fx, 0);
+        Note(tex, pos - origin, null, Color.White * alpha, new SeenTag(Seen.Tree, t.Q, t.R, 0), fx == SpriteEffects.FlipHorizontally);
     }
 
     static readonly RasterizerState ClipState = new() { ScissorTestEnable = true, CullMode = CullMode.None };

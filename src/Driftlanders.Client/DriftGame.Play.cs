@@ -102,7 +102,7 @@ public sealed partial class DriftGame
         if (session.World is { } dw && session.MyState is { Mode: PlayerMode.Walking } dst)
         {
             Door? underMouse = _renderer != null && !overUi && (_options.Bot == null && IsActive || _options.FakeMouse != null)
-                ? _renderer.PickDoor(m.ToVector2(), d => ItemUse.CanReachDoor(dst, d)) : null;
+                ? (_frontKnown ? _frontDoor : _renderer.PickDoor(m.ToVector2(), d => ItemUse.CanReachDoor(dst, d))) : null;
             _doorTarget = underMouse ?? NearestDoor(dw, dst);
             // A door under the mouse is what's selected, not the block or tree behind it (Miller, 0.2.3).
             // (Not while a wall or door is being run out: that needs the tiles.)
@@ -133,7 +133,7 @@ public sealed partial class DriftGame
         if (ItemCatalog.ToolOf(item) == ToolKind.Axe && session.MyInventory.Has(item) && !doorUsed && !_doorUnderMouse && _renderer != null && !overUi
             && (_options.Bot == null && IsActive || _options.FakeMouse != null)
             && session.World is { } stw && session.MyState is { Mode: PlayerMode.Walking } sst
-            && _renderer.PickWallStairs(m.ToVector2(), f => ItemUse.InReach(stw, sst, new Pick(f.Q, f.R, f.Level, (sbyte)(Pick.WallSide + f.Dir)))) is { } flight)
+            && (_frontKnown ? _frontStairs : _renderer.PickWallStairs(m.ToVector2(), f => ItemUse.InReach(stw, sst, new Pick(f.Q, f.R, f.Level, (sbyte)(Pick.WallSide + f.Dir))))) is { } flight)
         {
             overStairs = true;
             _stairsTarget = flight;
@@ -377,6 +377,8 @@ public sealed partial class DriftGame
         Pick? Section(Func<Pick, bool> ok)
         {
             if (!mouseOn) return null;
+            // The wall has to be the front-most thing under the mouse, like any selection.
+            if (FrontPick(world, st, mouseView, ok, true, false, false) is { } front) return front.Pick is { IsWall: true } ? front.Pick : null;
             bool was = _renderer.PickWalls;
             _renderer.PickWalls = true;
             var found = _renderer.PickFace(mouseView.ToVector2(), Nearby(st), ok);
@@ -463,12 +465,25 @@ public sealed partial class DriftGame
         bool sightOnly = _renderer.Underground;
         const float Eye = 1.2f;
         bool Ok(Pick p) => ItemUse.InReach(world, s, p) && (!sightOnly || p.IsWall || _renderer.IsRaisedWall(p.Q, p.R, p.Level) || world.CanSeeCell(s.X, s.Y, s.Z + Eye, p.Q, p.R, p.Level));
-        var pick = _renderer.PickFace(mouseView.ToVector2(), Nearby(s), Ok, shift);
-        _ghostUnderMouse = !shift && _renderer.PickFace(mouseView.ToVector2(), Nearby(s), Ok, true) is { IsWall: false } g
-            && _renderer.IsGhost(g.Q, g.R, g.Level);
-        // With an axe out, a tree under the mouse is what's selected (unless a block or wall the axe takes is).
         _treeTarget = null;
         bool axe = _ui != null && ItemCatalog.ToolOf(_ui.Toolbar.SelectedItem) == ToolKind.Axe;
+        _ghostUnderMouse = !shift && _renderer.PickFace(mouseView.ToVector2(), Nearby(s), Ok, true) is { IsWall: false } g
+            && _renderer.IsGhost(g.Q, g.R, g.Level);
+        // What is selected is the front-most thing drawn under the mouse (Miller, 0.2.3). Before a frame has been drawn,
+        // or over open sky, the faces are worked out from the layout alone, as before.
+        _frontKnown = false;
+        _frontDoor = null;
+        _frontStairs = null;
+        if (FrontPick(world, s, mouseView, Ok, _renderer.PickWalls, axe, shift) is { } front)
+        {
+            _frontKnown = true;
+            _frontDoor = front.Door;
+            _frontStairs = front.Stairs;
+            if (front.Tree is { } aimedTree) { _treeTarget = aimedTree; _ghostUnderMouse = false; }
+            return front.Pick;
+        }
+        var pick = _renderer.PickFace(mouseView.ToVector2(), Nearby(s), Ok, shift);
+        // With an axe out, a tree under the mouse is what's selected (unless a block or wall the axe takes is).
         bool onBlock = pick is { } pk && (pk.IsWall || world.Edits.BlockAt(pk.Q, pk.R, pk.Level) != BlockKind.None);
         if (axe && !onBlock && _renderer.PickTree(mouseView.ToVector2(), Nearby(s)) is { } tree)
         {
@@ -476,6 +491,87 @@ public sealed partial class DriftGame
             if (Ok(under)) { _treeTarget = tree; _ghostUnderMouse = false; return under; }
         }
         return pick;
+    }
+
+    /// <summary>Was the last selection found from what was drawn (so a door or stairs in front is known too)?</summary>
+    bool _frontKnown;
+    Door? _frontDoor;
+    WallStair? _frontStairs;
+
+    /// <summary>
+    /// The selection from what was actually drawn under the mouse, front-most first: the first thing the held item
+    /// can select is it, and a thing in front that it cannot select hides what is behind it, unless that thing is
+    /// drawn see-through (then the mouse goes on through it; Shift selects see-through ground). Null when nothing
+    /// pickable is drawn there at all, or no frame has been drawn yet.
+    /// </summary>
+    (Pick? Pick, (int Q, int R)? Tree, Door? Door, WallStair? Stairs)? FrontPick(IslandWorld world, PlayerState s, Point mouseView, Func<Pick, bool> ok, bool pickWalls, bool axe, bool shift)
+    {
+        if (_renderer == null || !_renderer.HasDrawn) return null;
+        var things = _renderer.ThingsAt(mouseView.ToVector2());
+        bool any = false;
+        foreach (var (tag, faint) in things)
+        {
+            switch (tag.Kind)
+            {
+                case Seen.Tree:
+                {
+                    if (!axe) continue;   // only a hatchet has business with a tree; anything else points past it
+                    any = true;
+                    var under = new Pick(tag.Q, tag.R, world.NaturalHeight(tag.Q, tag.R) - 1);
+                    if (ok(under)) return (under, (tag.Q, tag.R), null, null);
+                    if (faint) continue;
+                    return (null, null, null, null);
+                }
+                case Seen.Door:
+                {
+                    any = true;
+                    if (_renderer.DoorOf(tag) is { } door && ItemUse.CanReachDoor(s, door)) return (null, null, door, null);
+                    if (faint) continue;
+                    return (null, null, null, null);
+                }
+                case Seen.Stairs:
+                {
+                    any = true;
+                    var onWall = new Pick(tag.Q, tag.R, tag.Level, (sbyte)(Pick.WallSide + tag.Side));
+                    if (_renderer.StairsOf(tag) is { } flight && ItemUse.InReach(world, s, onWall))
+                    {
+                        if (axe) return (onWall, null, null, flight);
+                        if (pickWalls && ok(onWall)) return (onWall, null, null, null);
+                    }
+                    if (faint) continue;
+                    return (null, null, null, null);
+                }
+            }
+            any = true;
+            if (faint && !shift && tag.Kind is Seen.GroundTop or Seen.GroundSide) continue;   // see-through ground: Shift picks it
+            bool Fits(Pick p) => tag.Kind switch
+            {
+                Seen.GroundTop or Seen.GroundSide or Seen.Block => !p.IsWall && p.Q == tag.Q && p.R == tag.R && p.Level == tag.Level,
+                Seen.Boards => !p.IsWall && p.IsTop && ItemUse.BlockCell(world, p) == (tag.Q, tag.R, tag.Level),
+                Seen.Wall => p.IsWall ? p.Q == tag.Q && p.R == tag.R && p.WallDir == tag.Side && p.Level == tag.Level
+                    : p.IsTop && p.Level == tag.Level && (p.Q == tag.Q && p.R == tag.R || p.Q == tag.Q + Hex.Neighbors[tag.Side].Dq && p.R == tag.R + Hex.Neighbors[tag.Side].Dr),
+                _ => false,
+            };
+            bool was = _renderer.PickWalls;
+            _renderer.PickWalls = pickWalls;
+            var pick = _renderer.PickFace(mouseView.ToVector2(), Nearby(s), p => Fits(p) && ok(p), true);
+            _renderer.PickWalls = was;
+            if (pick != null) return (pick, null, null, null);
+            // The picture reaches a little past the face's outline here and there: the thing is still the thing.
+            Pick? plain = tag.Kind switch
+            {
+                Seen.GroundTop => new Pick(tag.Q, tag.R, tag.Level),
+                Seen.GroundSide => new Pick(tag.Q, tag.R, tag.Level, (sbyte)tag.Side),
+                Seen.Block => world.Edits.BlockAt(tag.Q, tag.R, tag.Level) == BlockKind.None && world.Edits.FloorAt(tag.Q, tag.R, tag.Level) ? new Pick(tag.Q, tag.R, tag.Level, Pick.Floor) : new Pick(tag.Q, tag.R, tag.Level),
+                Seen.Boards => world.Edits.FloorAt(tag.Q, tag.R, tag.Level) ? new Pick(tag.Q, tag.R, tag.Level, Pick.Floor) : new Pick(tag.Q, tag.R, tag.Level - 1),
+                Seen.Wall when pickWalls => new Pick(tag.Q, tag.R, tag.Level, (sbyte)(Pick.WallSide + tag.Side)),
+                _ => null,
+            };
+            if (plain is { } pp && ok(pp)) return (pp, null, null, null);
+            if (faint) continue;
+            return (null, null, null, null);   // something you can't select is in front: nothing behind it is selected
+        }
+        return any ? (null, null, null, null) : null;
     }
 
     /// <summary>The tree under the mouse while an axe is held; the selection is then the ground it stands on.</summary>
