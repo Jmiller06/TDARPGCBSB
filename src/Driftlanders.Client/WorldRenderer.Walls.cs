@@ -84,7 +84,7 @@ public sealed partial class WorldRenderer
     /// Oak Wall Stairs on a wall section: four steps, each sorted on its own like the wall's quarters. On the side
     /// of the wall that faces the camera they go just after the wall behind them; on the far side, before it.
     /// </summary>
-    void AddWallStairs(WallStair st, Color color, float bias, int dMin, int dMax)
+    void AddWallStairs(WallStair st, Color color, float bias, int dMin, int dMax, bool overlay = false)
     {
         var (dq, dr) = Hex.Neighbors[st.Dir];
         if (!_under.Shows((st.Q, st.R, st.Level)) && !_under.Shows((st.Q + dq, st.R + dr, st.Level))) return;
@@ -120,8 +120,56 @@ public sealed partial class WorldRenderer
                     continue;
                 }
             }
-            _actors.Add(new Actor(Math.Clamp(slot, dMin - 1, dMax + 1), depth, null, null, Sprite: (_art.WallStairSteps[st.Dir, st.Flags, k], at, color)));
+            _actors.Add(new Actor(Math.Clamp(slot, dMin - 1, dMax + 1), depth, null, null, Sprite: (overlay ? _art.ShapeOf(_art.WallStairSteps[st.Dir, st.Flags, k]) : _art.WallStairSteps[st.Dir, st.Flags, k], at, color)));
         }
+    }
+
+    readonly Dictionary<Texture2D, bool[]> _solidPixels = new();
+
+    /// <summary>Is this pixel of a picture drawn (not see-through)? For picking a thing by its own shape.</summary>
+    bool SolidAt(Texture2D tex, int x, int y)
+    {
+        if (x < 0 || y < 0 || x >= tex.Width || y >= tex.Height) return false;
+        if (!_solidPixels.TryGetValue(tex, out var solid))
+        {
+            var data = new Color[tex.Width * tex.Height];
+            tex.GetData(data);
+            solid = new bool[data.Length];
+            for (int i = 0; i < data.Length; i++) solid[i] = data[i].A > 40;
+            _solidPixels[tex] = solid;
+        }
+        return solid[y * tex.Width + x];
+    }
+
+    /// <summary>
+    /// The Oak Wall Stairs under a point of the view, by the steps' own drawn shape (Miller, 0.2.3: select what the
+    /// mouse is over, not the wall behind it). Steps lying under a floor or platform that is drawn over them, and
+    /// ones the indoor view leaves out, are not there to point at. The flight drawn last wins.
+    /// </summary>
+    public WallStair? PickWallStairs(Vector2 viewPoint, Func<WallStair, bool> accept)
+    {
+        var p = Vector2.Transform(viewPoint, Matrix.Invert(CameraMatrix()));
+        WallStair? best = null;
+        float bestDepth = float.MinValue;
+        foreach (var st in _world.Edits.WallStairs)
+        {
+            var (dq, dr) = Hex.Neighbors[st.Dir];
+            var c = Iso.HexCenter(st.Q, st.R);
+            if (MathF.Abs(p.X - c.X) > 80 || MathF.Abs(p.Y - (c.Y - st.Level * Art.LevelPx)) > 80) continue;
+            if (!_under.Shows((st.Q, st.R, st.Level)) && !_under.Shows((st.Q + dq, st.R + dr, st.Level))) continue;
+            if (_under.LensHidesWall(st.Q, st.R, st.Dir, st.Level)) continue;
+            var at = c - new Vector2(Art.WallStairOrigin.X, Art.WallStairOrigin.Y + st.Level * Art.LevelPx);
+            int px = (int)MathF.Floor(p.X - at.X), py = (int)MathF.Floor(p.Y - at.Y);
+            for (int k = 0; k < 4; k++)
+            {
+                if (!SolidAt(_art.WallStairSteps[st.Dir, st.Flags, k], px, py)) continue;
+                var (wq, wr) = k < 2 ? (st.Q, st.R) : (st.Q + dq, st.R + dr);
+                if (RoofOver(wq, wr, st.Level) != int.MaxValue) continue;   // covered
+                float depth = Iso.HalfRowOf(st.Q, st.R) + Iso.HalfRowOf(dq, dr) * (k + 0.5f) / 4f + st.Level * 0.0005f;
+                if (depth > bestDepth && accept(st)) { bestDepth = depth; best = st; }
+            }
+        }
+        return best;
     }
 
     /// <summary>

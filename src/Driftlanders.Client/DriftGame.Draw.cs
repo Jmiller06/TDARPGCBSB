@@ -86,6 +86,13 @@ public sealed partial class DriftGame
         // With the mouse on a door, the door is the selection: no face or tree is marked as well.
         _renderer.Target = _doorUnderMouse || _floorHover != null || _floorStart != null || _wallStairsAim != null || _swap != null ? null : AimTarget(session, world);   // (nor with a floor in hand: its own preview shows where it goes)
         // A face under the mouse: its border in green, the block it belongs to in yellow.
+        if (_stairsTarget is { } aimedStairs)
+        {
+            // The stairs the hatchet is on, lit up themselves, in place of the wall's or the tile's highlight.
+            _renderer.Target = null;
+            _renderer.StairsTarget = (aimedStairs, new Color(255, 235, 120));
+        }
+        else _renderer.StairsTarget = null;
         if (_floorTake is { } take)
         {
             // The one floor piece the hatchet is on, in place of the whole tile's highlight.

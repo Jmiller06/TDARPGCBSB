@@ -126,12 +126,28 @@ public sealed partial class DriftGame
         // Blocks: one per press, so a held button doesn't build a tower by accident. Tools: keep going while held.
         if (_wallStairsAim is { } build && input.ClickPressed && !doorUsed)
             session.PlaceWallStairs(build.Q, build.R, build.Dir, build.Level, build.Up, build.Left);
+        // A hatchet over Oak Wall Stairs points at the stairs themselves, by their drawn shape, not at the wall or the
+        // ground seen behind them (Miller, 0.2.3). A click takes them off the wall.
+        _stairsTarget = null;
+        bool overStairs = false;
+        if (ItemCatalog.ToolOf(item) == ToolKind.Axe && session.MyInventory.Has(item) && !doorUsed && !_doorUnderMouse && _renderer != null && !overUi
+            && (_options.Bot == null && IsActive || _options.FakeMouse != null)
+            && session.World is { } stw && session.MyState is { Mode: PlayerMode.Walking } sst
+            && _renderer.PickWallStairs(m.ToVector2(), f => ItemUse.InReach(stw, sst, new Pick(f.Q, f.R, f.Level, (sbyte)(Pick.WallSide + f.Dir)))) is { } flight)
+        {
+            overStairs = true;
+            _stairsTarget = flight;
+            _placeTarget = new Pick(flight.Q, flight.R, flight.Level, (sbyte)(Pick.WallSide + flight.Dir));
+            _treeTarget = null;
+            _ghostUnderMouse = false;
+            if (input.ClickPressed) session.UseItemAt(item, _placeTarget.Value);
+        }
         // A hatchet over a floor points at the one piece under the mouse, and a click takes just that piece up (Miller, 0.2.3).
         _floorTake = null;
         bool overFloor = false;
         if (ItemCatalog.ToolOf(item) == ToolKind.Axe && session.MyInventory.Has(item) && !doorUsed && _renderer != null && _placeTarget is { } fp
             && session.World is { } fw && session.MyState is { Mode: PlayerMode.Walking } fst
-            && ItemUse.FloorPicked(fw, fp) is { } boarded && ItemUse.Picked(fw, fp) == BlockKind.None)
+            && !overStairs && ItemUse.FloorPicked(fw, fp) is { } boarded && ItemUse.Picked(fw, fp) == BlockKind.None)
         {
             overFloor = true;
             var at = _renderer.FloorPieceAtLevel(m.ToVector2(), boarded.Level);
@@ -141,12 +157,12 @@ public sealed partial class DriftGame
                 if (input.ClickPressed) session.TakeFloorPiece(item, at.Q, at.R, boarded.Level, at.Piece);
             }
         }
-        bool act = walling || dooring || flooring || wallStairs || doorUsed || overFloor ? false : placing ? input.ClickPressed || _botWantsUse
+        bool act = walling || dooring || flooring || wallStairs || doorUsed || overFloor || overStairs ? false : placing ? input.ClickPressed || _botWantsUse
                            : input.ClickHeld || _botWantsUse;
         // A hatchet breaks one thing per click (Miller, 0.2.3): held down, it keeps at what it was aimed at when the button
         // went down (a tree takes several blows) and stops when that is gone, so it does not carry on into what was behind it.
         bool axing = ItemCatalog.ToolOf(item) == ToolKind.Axe;
-        if (input.ClickPressed) { _axeAim = _placeTarget; _axeSpent = overFloor || doorUsed; }
+        if (input.ClickPressed) { _axeAim = _placeTarget; _axeSpent = overFloor || overStairs || doorUsed; }
         if (!input.ClickHeld) _axeSpent = false;
         if (axing && input.ClickHeld && !_botWantsUse && (_axeSpent || _placeTarget != _axeAim))
         {
@@ -398,6 +414,9 @@ public sealed partial class DriftGame
     /// <summary>What the hatchet was aimed at when the button went down, and whether this press has done its one thing.</summary>
     Pick? _axeAim;
     bool _axeSpent;
+
+    /// <summary>The Oak Wall Stairs a hatchet is pointing at.</summary>
+    WallStair? _stairsTarget;
 
     /// <summary>The floor piece a hatchet would take up.</summary>
     (int Q, int R, int Level, int Piece)? _floorTake;

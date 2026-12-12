@@ -58,6 +58,8 @@ public sealed partial class WorldRenderer
 
     /// <summary>Oak Wall Stairs that would be built, drawn see-through.</summary>
     public (WallStair Stair, Color Color)? GhostWallStairs;
+    /// <summary>Oak Wall Stairs picked out (the hatchet is on them): drawn over with this tint.</summary>
+    public (WallStair Stair, Color Color)? StairsTarget;
 
     /// <summary>What the wall being placed is made of.</summary>
     public WallKind GhostWallKind;
@@ -289,6 +291,7 @@ public sealed partial class WorldRenderer
         }
         AddDoors(dMin, dMax);
         if (GhostWallStairs is { } gs) AddWallStairs(gs.Stair, gs.Color * 0.6f, 0.02f, dMin, dMax);
+        if (StairsTarget is { } aimed) AddWallStairs(aimed.Stair, aimed.Color * 0.55f, 0.02f, dMin, dMax, overlay: true);
         if (GhostWall is { } gw)
         {
             var (gdq, gdr) = Hex.Neighbors[gw.Dir];
