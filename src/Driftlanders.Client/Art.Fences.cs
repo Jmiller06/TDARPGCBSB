@@ -118,13 +118,13 @@ public sealed partial class Art
         WindowNorth = Make(gd, WallNorthW, WallNorthStep + WallTexH, (x, y) =>
         {
             // End on: the top stick running away, then the frame's end stick with the ends of the three cross sticks on it.
-            if (y < WallNorthStep) return x == WallNorthW / 2 || x == WallNorthW / 2 - 1 ? new Color(206, 170, 112) : Color.Transparent;
+            if (y < WallNorthStep) return x == WallNorthW / 2 || x == WallNorthW / 2 - 1 ? new Color(172, 124, 76) : Color.Transparent;
             int v = y - WallNorthStep;
             bool stick = x == WallNorthW / 2 || x == WallNorthW / 2 - 1;
-            if (v < WallCap) return stick ? new Color(232, 196, 138) : Color.Transparent;
+            if (v < WallCap) return stick ? new Color(186, 140, 88) : Color.Transparent;
             int f = v - WallCap;
-            if (WindowBar(f)) return Shade(new Color(190, 146, 92), x == 0 || x == WallNorthW - 1 ? 0.8f : 1f);
-            return stick ? Shade(new Color(160, 116, 70), 0.9f) : Color.Transparent;
+            if (WindowBar(f)) return Shade(new Color(150, 104, 62), x == 0 || x == WallNorthW - 1 ? 0.8f : 1f);
+            return stick ? Shade(new Color(122, 84, 50), 0.9f) : Color.Transparent;
         });
         Icons[ItemId.WoodWindowFrame] = TryLoad("icon_wood_window_frame.png") ?? Make(gd, 16, 16, (x, y) =>
         {
@@ -133,8 +133,8 @@ public sealed partial class Art
             if (!frame && !cross) return Color.Transparent;
             if (x == 2 || x == 13 || y == 2 || y == 13) return Ink;
             // Fiber lashings where the sticks cross.
-            if ((x is 7 or 8) && (y is 7 or 8) || (x is 3 or 12) && (y is 3 or 12)) return new Color(204, 192, 126);
-            return cross && !frame ? new Color(150, 108, 64) : (x + y) % 2 == 0 ? new Color(190, 146, 92) : new Color(170, 126, 78);
+            if ((x is 7 or 8) && (y is 7 or 8) || (x is 3 or 12) && (y is 3 or 12)) return new Color(200, 186, 120);
+            return cross && !frame ? new Color(112, 78, 46) : (x + y) % 2 == 0 ? new Color(150, 104, 62) : new Color(122, 84, 50);
         });
         for (int d = 0; d < 6; d++) Stairs[d] = MakeStairs(gd, d);
         Icons[ItemId.OakStairs] = TryLoad("icon_oak_stairs.png") ?? Make(gd, 16, 16, (x, y) =>
@@ -252,14 +252,14 @@ public sealed partial class Art
     static Color WindowPixel(int u, int v, float light)
     {
         if (v < 0 || v >= WallTexH) return Color.Transparent;
-        if (v < WallCap) return v == 0 ? new Color(244, 214, 160) : new Color(226, 190, 132);   // the top stick, seen from above
+        if (v < WallCap) return v == 0 ? new Color(186, 140, 88) : new Color(168, 120, 72);   // the top stick, seen from above
         int f = v - WallCap;
         bool upright = u is <= 1 or >= 30 or 15 or 16, bar = WindowBar(f);
         if (!upright && !bar) return Color.Transparent;
-        if (f >= LevelPx - 1) return Shade(new Color(112, 80, 50), light);
-        if (upright && bar && f < LevelPx - 2) return Shade(new Color(204, 192, 126), light);       // fiber lashing
-        if (upright) return Shade(u is 1 or 16 or 31 ? new Color(150, 108, 64) : new Color(186, 140, 88), light);
-        return Shade(f is 0 or 5 ? new Color(206, 166, 108) : new Color(166, 124, 78), light);
+        if (f >= LevelPx - 1) return Shade(new Color(80, 56, 34), light);
+        if (upright && bar && f < LevelPx - 2) return Shade(new Color(200, 186, 120), light);       // fiber lashing
+        if (upright) return Shade(u is 1 or 16 or 31 ? new Color(112, 78, 46) : new Color(150, 104, 62), light);
+        return Shade(f is 0 or 5 ? new Color(164, 116, 70) : new Color(122, 84, 50), light);
     }
 
     /// <summary>Rows of a fence's face (counted from under its top edge) that are rails.</summary>
