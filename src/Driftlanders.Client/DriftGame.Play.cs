@@ -81,6 +81,8 @@ public sealed partial class DriftGame
         bool walling = ItemUse.WallKindOf(item) != null && session.MyInventory.Has(item);
         bool dooring = ItemUse.DoorKindOf(item) != null && session.MyInventory.Has(item);
         UpdateWallPlacing(session, walling || dooring, input, m, dooring);
+        bool flooring = item == ItemId.OakFloor && session.MyInventory.Has(item);
+        UpdateFloorPlacing(session, flooring, input, m);
 
         // E interacts whatever is held, and never places or uses the held item; that is the left click's job
         // (Miller, 0.2.3). Doors: E works the one under the mouse, or failing that the nearest in reach.
@@ -95,7 +97,7 @@ public sealed partial class DriftGame
             _doorTarget = underMouse ?? NearestDoor(dw, dst);
             // A door under the mouse is what's selected, not the block or tree behind it (Miller, 0.2.3).
             // (Not while a wall or door is being run out: that needs the tiles.)
-            _doorUnderMouse = underMouse != null && !walling && !dooring;
+            _doorUnderMouse = underMouse != null && !walling && !dooring && !flooring;
             if (_doorUnderMouse) { _placeTarget = null; _treeTarget = null; _ghostUnderMouse = false; }
             bool axeOut = ItemCatalog.ToolOf(item) == ToolKind.Axe && session.MyInventory.Has(item);
             if (input.UsePressed && _doorTarget is { } ed) session.UseDoor(ed, take: false);
@@ -113,7 +115,7 @@ public sealed partial class DriftGame
 
         // Use the selected item: left click on the world (not on the UI).
         // Blocks: one per press, so a held button doesn't build a tower by accident. Tools: keep going while held.
-        bool act = walling || dooring || doorUsed ? false : placing ? input.ClickPressed || _botWantsUse
+        bool act = walling || dooring || flooring || doorUsed ? false : placing ? input.ClickPressed || _botWantsUse
                            : input.ClickHeld || _botWantsUse;
         bool weapon = item != ItemId.None && ItemCatalog.Get(item).Damage > 0;
         bool food = item != ItemId.None && ItemCatalog.Get(item).IsConsumable;
@@ -183,6 +185,34 @@ public sealed partial class DriftGame
             _wallRun = null;
         }
     }
+
+    /// <summary>Oak Floor takes two picks: the tile at one corner, then the tile at the opposite corner. Right click calls it off.</summary>
+    void UpdateFloorPlacing(GameSession session, bool flooring, PlayInput input, Point mouseView)
+    {
+        _floorEnd = null;
+        if (!flooring || session.World == null || session.MyState is not { Mode: PlayerMode.Walking }) { _floorStart = null; return; }
+        if (input.RightHeld) _floorStart = null;
+        (int Q, int R, int Level)? hover = _placeTarget is { } hp ? ItemUse.BlockCell(session.World, hp) : null;
+        if (_floorStart is not { } fs) { if (input.ClickPressed && hover != null) _floorStart = hover; return; }
+        // The far corner is a tile at the first corner's height, whatever the mouse is over there.
+        if (_renderer != null && !_ui!.MouseOverUi(mouseView) && (_options.Bot == null && IsActive || _options.FakeMouse != null) && (hover == null || hover.Value.Level != fs.Level))
+        {
+            var (aq, ar) = _renderer.HexAtLevel(mouseView.ToVector2(), fs.Level);
+            hover = (aq, ar, fs.Level);
+        }
+        if (hover is not { } h) return;
+        _floorEnd = (h.Q, h.R);
+        if (!input.ClickPressed) return;
+        if (h.Q == fs.Q && h.R == fs.R) { _floorStart = null; _floorEnd = null; return; }   // the same tile again: never mind
+        if (ItemUse.FloorProblem(session.World, session.MyState.Value, session.MyInventory, fs.Q, fs.R, fs.Level, h.Q, h.R) != null) return;
+        session.PlaceFloor(fs.Q, fs.R, fs.Level, h.Q, h.R);
+        _floorStart = null;
+        _floorEnd = null;
+    }
+
+    /// <summary>Laying a floor: the cell picked for the first corner, and the tile the mouse would put the far corner in.</summary>
+    (int Q, int R, int Level)? _floorStart;
+    (int Q, int R)? _floorEnd;
 
     /// <summary>The world direction from the player to the mouse; zero when the mouse is right on them.</summary>
     Vector2 AimFromMouse(GameSession session, Point mouseView)

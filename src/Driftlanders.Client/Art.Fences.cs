@@ -20,6 +20,11 @@ public sealed partial class Art
     public Texture2D PostWalls = null!, PostTop = null!;
     /// <summary>Half of an Oak Fence Gate, hinge edge at the left: GateTexW along it, one level tall plus its top edge.</summary>
     public Texture2D GateFace = null!;
+    /// <summary>
+    /// Oak Floor boards on a hex top, one picture for each of the six pieces a floor can cover of a tile
+    /// (piece k lies between the lines from the centre to neighbours k and k + 1). Each is a whole top in size.
+    /// </summary>
+    public Texture2D[] FloorPieces = new Texture2D[6];
     public const int GateTexW = 12;
 
     /// <summary>The post's width on screen (a log is LogW).</summary>
@@ -74,6 +79,30 @@ public sealed partial class Art
             if (px < 0 || px >= PostW || py < 0 || py >= PostW / 2 || !InFlatHex(px, py, PostW)) return Color.Transparent;
             return (px + py) % 3 == 0 ? new Color(150, 104, 62) : new Color(206, 164, 104);
         });
+        for (int k = 0; k < 6; k++)
+        {
+            var a = Iso.HexCenter(Hex.Neighbors[k].Dq, Hex.Neighbors[k].Dr);
+            var b = Iso.HexCenter(Hex.Neighbors[(k + 1) % 6].Dq, Hex.Neighbors[(k + 1) % 6].Dr);
+            float det = a.X * b.Y - a.Y * b.X;
+            FloorPieces[k] = Make(gd, Iso.HexW, Iso.HexH, (x, y) =>
+            {
+                if (!InHex(x, y)) return Color.Transparent;
+                // In piece k: between the two neighbours' directions, seen from the middle of the top.
+                float px = x + 0.5f - Iso.HexW / 2f, py = y + 0.5f - Iso.HexH / 2f;
+                float s = (px * b.Y - py * b.X) / det, t = (a.X * py - a.Y * px) / det;
+                if (s < 0 || t < 0) return Color.Transparent;
+                return FloorPixel(x, y);
+            });
+        }
+        Icons[ItemId.OakFloor] = TryLoad("icon_oak_floor.png") ?? Make(gd, 16, 16, (x, y) =>
+        {
+            // A slab of boards seen from above and in front: a four-sided patch with a thin front edge.
+            int lx = x - 1, ly = y - 4;
+            if (lx < 0 || lx > 13 || ly < 0 || ly > 8) return Color.Transparent;
+            if (ly == 8) return new Color(120, 86, 52);
+            if (lx == 0 || lx == 13 || ly == 0) return Ink;
+            return FloorPixel(lx * 2, ly);
+        });
         GateFace = TryLoad("gate_oak.png") ?? Make(gd, GateTexW, WallTexH, (u, v) =>
         {
             bool stile = u <= 1 || u >= GateTexW - 2;
@@ -113,6 +142,17 @@ public sealed partial class Art
         foreach (var t in GrassSprites) t.Dispose();
         foreach (var t in GrassMasks) t.Dispose();
         FenceSouthEast.Dispose(); FenceNorthEast.Dispose(); FenceNorth.Dispose(); FenceSouthEastBare.Dispose(); FenceNorthEastBare.Dispose(); PostWalls.Dispose(); PostTop.Dispose(); GateFace.Dispose();
+        foreach (var t in FloorPieces) t.Dispose();
+    }
+
+    /// <summary>One pixel of floorboards on a hex top: boards four pixels deep running across the screen, their ends staggered.</summary>
+    static Color FloorPixel(int x, int y)
+    {
+        int row = y / 4;
+        if (y % 4 == 3) return new Color(150, 108, 64);                                   // the gap between two boards
+        if ((x + row * 13) % 22 == 0) return new Color(162, 118, 72);                    // where two boards butt end to end
+        var c = y % 4 == 0 ? new Color(226, 188, 128) : new Color(208, 168, 108);
+        return (x * 7 + row * 5) % 11 == 0 ? Shade(c, 0.93f) : c;                        // a little grain
     }
 
     /// <summary>Rows of a fence's face (counted from under its top edge) that are rails.</summary>

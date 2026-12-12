@@ -27,6 +27,24 @@ public sealed partial class WorldRenderer
         var c = Iso.HexCenter(q, r);
         int bi = 0;
 
+        // Oak Floor boards lie on the floor of their cell: over the ground top or block under it, under whatever stands in it.
+        // (On a platform in the same cell they go on with the platform: see Block.)
+        bool boards = _world.Edits.Boards.Count > 0 || GhostFloor != null;
+        int nextBoards = int.MinValue;
+        void BoardsIn(int level, bool onDeck = false)
+        {
+            if (!onDeck && _world.Edits.FloorAt(q, r, level)) return;
+            if (!_under.Shows((q, r, level))) return;
+            DrawBoards(sb, c, level, _world.Edits.BoardsAt(q, r, level), Tint(level));
+            if (GhostFloor is { } gf && gf.Level == level && gf.Tiles.TryGetValue((q, r), out var gm)) DrawBoards(sb, c, level, gm, gf.Color * 0.6f);
+        }
+        void BoardsUpTo(int level)
+        {
+            if (!boards) return;
+            if (nextBoards == int.MinValue) nextBoards = Math.Min(level, col.Any ? col.Lo : level);
+            for (; nextBoards <= level; nextBoards++) BoardsIn(nextBoards);
+        }
+
         void Block(int i)
         {
             int level = blocks[i].Key;
@@ -50,6 +68,7 @@ public sealed partial class WorldRenderer
                     if (rw.Q == q && rw.R == r && rw.Level == level) DrawWallPiece(sb, rw.Piece);
                 if (_under.DeckHidden((q, r, level))) return;   // you are under this deck: it is left out
                 DrawLog(sb, c, level, Tint(level), blocks[i].Value);
+                if (boards) BoardsIn(level, onDeck: true);
                 DrawWallFootShade(sb, q, r, level, new Vector2(c.X - Iso.HexW / 2, c.Y - level * Art.LevelPx - Iso.HexH / 2));
                 return;
             }
@@ -108,7 +127,8 @@ public sealed partial class WorldRenderer
 
             for (int level = col.Lo; level < col.Hi; level++)
             {
-                while (bi < blocks.Count && blocks[bi].Key < level) Block(bi++);
+                while (bi < blocks.Count && blocks[bi].Key < level) { BoardsUpTo(blocks[bi].Key); Block(bi++); }
+                BoardsUpTo(level);
                 if (!_tiles.GroundAt(col, q, r, level)) continue;
                 if (!_under.Shows((q, r, level))) continue;   // underground, only the space you are in and what bounds it
                 if (_under.Ceiling((q, r, level)) && level != hotLevel) continue;   // ...and of that, not the ceiling
@@ -190,7 +210,8 @@ public sealed partial class WorldRenderer
                     _glows.Add(WorldToView(new Vector2(c.X, c.Y - (level + 0.5f) * Art.LevelPx)));
             }
         }
-        while (bi < blocks.Count) Block(bi++);
+        while (bi < blocks.Count) { BoardsUpTo(blocks[bi].Key); Block(bi++); }
+        BoardsUpTo(Math.Max(col.Any ? col.Hi : int.MinValue, blocks.Count > 0 ? blocks[^1].Key + 1 : int.MinValue));
         return true;
     }
 
@@ -274,6 +295,18 @@ public sealed partial class WorldRenderer
     static Vector2 TorchTip(float lean) => TorchLayout.Tip(lean);
 
     (Vector2 Foot, float Lean) TorchPose(Vector2 c, int level, BlockKind kind, (int Q, int R)? cell = null) => TorchLayout.Pose(_world, c, level, kind, cell);
+
+    /// <summary>Oak Floor being laid: the pieces of each tile it would cover at a level, shown see-through in this colour.</summary>
+    public (int Level, Dictionary<(int Q, int R), byte> Tiles, Color Color)? GhostFloor;
+
+    /// <summary>The boards on the floor of cell <paramref name="level"/> of the hex centred at c: the pieces in <paramref name="mask"/>.</summary>
+    void DrawBoards(SpriteBatch sb, Vector2 c, int level, byte mask, Color color)
+    {
+        if (mask == 0) return;
+        var at = new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - level * Art.LevelPx);
+        for (int k = 0; k < 6; k++)
+            if ((mask & 1 << k) != 0) sb.Draw(_art.FloorPieces[k], at, color);
+    }
 
     /// <summary>What ground block is in hand, for its ghost (Sky for none).</summary>
     public TileKind GhostFill;

@@ -62,7 +62,11 @@ public class BlockCatalogTests
         // 0.2.3 Oak Fence Gate (a kind of door).
         Assert.Equal(28, (int)ItemId.OakFenceGate);
         Assert.Equal(new[] { 0, 1 }, new[] { (int)DoorKind.OakDoor, (int)DoorKind.OakFenceGate });
-        Assert.Equal(Enumerable.Range(0, 29).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
+        // 0.2.3 Oak Floor, its edits and message.
+        Assert.Equal(29, (int)ItemId.OakFloor);
+        Assert.Equal(new[] { 17, 18 }, new[] { (int)EditKind.PlaceFloor, (int)EditKind.RemoveFloor });
+        Assert.Equal(20, (int)Driftlanders.Core.Net.Msg.PlaceFloor);
+        Assert.Equal(Enumerable.Range(0, 30).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
     }
 
     [Fact]

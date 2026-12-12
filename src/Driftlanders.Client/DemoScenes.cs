@@ -27,6 +27,7 @@ public sealed class DemoScenes
         if (options.DemoTorches) demo.Torches();
         if (options.DemoWalls) demo.Walls();
         if (options.DemoFences) demo.Fences();
+        if (options.DemoFloor) demo.Floor();
         if (options.DemoDoors != null) demo.Doors(options.DemoDoors == "open");
         if (options.DemoPlatforms && options.DemoRoom) demo.Room();
         else if (options.DemoPlatforms) demo.Platforms(options.DemoUnderDeck, options.DemoRoof);
@@ -296,6 +297,34 @@ public sealed class DemoScenes
         Run(sq - 3, sr + 3, 2, 4, 1, open ? -1 : 0);           // to the left, running north (seen end on)
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakDoor, 3);
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakPlanks, 12);
+    }
+
+    /// <summary>An Oak Floor behind the start with walls along two of its edges, a smaller patch beside you, and some to lay.</summary>
+    void Floor()
+    {
+        var (sq, sr) = World.SpawnTile;
+        int lv = World.NaturalHeight(sq, sr);
+        void Lay(int aq, int ar, int bq, int br)
+        {
+            foreach (var (q, r, mask) in ItemUse.FloorArea(aq, ar, bq, br))
+                if (ItemUse.FloorHeld(World, q, r, lv)) _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, q, r, Data: mask, Level: lv));
+        }
+        void Wall(int q, int r, int dir, int steps)
+        {
+            var (dq, dr) = Hex.Neighbors[dir];
+            for (int i = 0; i < steps; i++)
+            {
+                var (hq, hr, hd) = WorldEdits.WallHome(q + dq * i, r + dr * i, dir);
+                _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)hd, Level: lv));
+            }
+        }
+        // Three steps south-east by two steps north-east, from a corner behind and to the left of you.
+        Lay(sq - 3, sr - 1, sq + 2, sr - 3);
+        Wall(sq - 3, sr - 1, 1, 2);
+        Wall(sq - 1, sr - 3, 0, 3);
+        Lay(sq + 2, sr + 1, sq + 4, sr + 1 - 1 + 1 + 1);
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakFloor, 20);
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakPlatform, 2);
     }
 
     /// <summary>Oak Fences between Oak Posts in each wall direction, a row of posts and a log to compare, and some to build with.</summary>

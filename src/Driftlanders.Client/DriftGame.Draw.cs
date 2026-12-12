@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using Driftlanders.Core.Items;
@@ -109,6 +110,7 @@ public sealed partial class DriftGame
         _renderer.GhostFill = _ui?.Toolbar.SelectedItem is { } fillItem && fillItem != ItemId.None ? ItemCatalog.Get(fillItem).Fills : TileKind.Sky;
         _renderer.GhostWall = null;
         _renderer.GhostDoor = null;
+        _renderer.GhostFloor = null;
         _renderer.DoorTarget = _doorTarget is { } aimDoor ? (aimDoor, new Color(255, 230, 120)) : null;
         _renderer.Marker = null;
         _wallNote = "";
@@ -162,6 +164,34 @@ public sealed partial class DriftGame
                 if (_placeTarget is { } hp)
                 {
                     var cell = ItemUse.WallCell(world, hp);
+                    _renderer.Marker = (cell.Q, cell.R, cell.Level, good);
+                }
+            }
+        }
+        else if (_ui?.Toolbar.SelectedItem == ItemId.OakFloor && session.MyInventory.Has(ItemId.OakFloor) && session.MyState is { Mode: PlayerMode.Walking } fst)
+        {
+            Color good = new(140, 255, 140), bad = new(255, 110, 110);
+            if (_floorStart is { } from)
+            {
+                _renderer.Marker = (from.Q, from.R, from.Level, Color.White);
+                _wallNote = "Pick the tile at the opposite corner. Right click cancels.";
+                if (_floorEnd is { } to && (to.Q != from.Q || to.R != from.R))
+                {
+                    string? problem = ItemUse.FloorProblem(world, fst, session.MyInventory, from.Q, from.R, from.Level, to.Q, to.R);
+                    var tiles = new Dictionary<(int Q, int R), byte>();
+                    foreach (var (q, r, mask) in ItemUse.FloorArea(from.Q, from.R, to.Q, to.R))
+                        if (ItemUse.FloorHeld(world, q, r, from.Level)) tiles[(q, r)] = mask;
+                    if (tiles.Count > 0) _renderer.GhostFloor = (from.Level, tiles, problem == null ? good : bad);
+                    int cost = ItemUse.NewFloor(world, from.Q, from.R, to.Q, to.R, from.Level).Count;
+                    _wallNote = problem ?? $"Click to lay it: uses {cost} Oak Floor. Right click cancels.";
+                }
+            }
+            else
+            {
+                _wallNote = "Oak Floor: pick the tile at one corner.";
+                if (_placeTarget is { } hp)
+                {
+                    var cell = ItemUse.BlockCell(world, hp);
                     _renderer.Marker = (cell.Q, cell.R, cell.Level, good);
                 }
             }
@@ -303,7 +333,7 @@ public sealed partial class DriftGame
             var brightGreen = new Color(70, 255, 70);
             if (WouldActHere(item, pt)) return (pt, brightGreen, placing);
             // Something to place that can't go here shows red; otherwise the face is simply marked.
-            bool puts = item != ItemId.None && ItemCatalog.Get(item).IsPlaceable;
+            bool puts = item != ItemId.None && item != ItemId.OakFloor && ItemCatalog.Get(item).IsPlaceable;   // (a floor is laid corner to corner: its own preview says where it can go)
             return (pt, puts && has ? new Color(255, 110, 110) : brightGreen, false);
         }
         switch (item)

@@ -38,6 +38,10 @@ public enum EditKind : byte
     SetDoor = 15,
     /// <summary>Tall grass will sprout in cell (Q, R, Level), on Lush Grass, once it is day Day (0.2.3). Host bookkeeping, kept in saves.</summary>
     SproutGrass = 16,
+    /// <summary>Oak Floor boards laid in cell (Q, R, Level): Data has a bit for each of the tile's six pieces newly covered (0.2.3).</summary>
+    PlaceFloor = 17,
+    /// <summary>The boards of cell (Q, R, Level) were taken up.</summary>
+    RemoveFloor = 18,
 }
 
 /// <summary>One change to the world, as the host sends it.</summary>
@@ -326,6 +330,10 @@ public sealed partial class WorldEdits
             case EditKind.SproutGrass:
                 _sprouts[(op.Q, op.R, op.Level)] = op.Day;
                 break;
+            case EditKind.PlaceFloor:
+            case EditKind.RemoveFloor:
+                if (!ApplyFloor(op)) return;
+                break;
             case EditKind.PlaceDoor:
             case EditKind.RemoveDoor:
             case EditKind.SetDoor:
@@ -373,6 +381,7 @@ public sealed partial class WorldEdits
         foreach (var ((x, y), col) in _blocks)
             foreach (var (level, b) in col) ops.Add(new EditOp(EditKind.PlaceBlock, x, y, Data: (byte)b, Level: level));
         DoorOps(ops);
+        FloorOps(ops);
         foreach (var ((x, y, level), day) in _sprouts) ops.Add(new EditOp(EditKind.SproutGrass, x, y, day, Level: level));
         return ops;
     }

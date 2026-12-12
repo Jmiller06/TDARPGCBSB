@@ -104,7 +104,7 @@ public static partial class ItemUse
         switch (ItemCatalog.ToolOf(item))
         {
             case ToolKind.Axe:
-                return p.IsWall || Picked(world, p) != BlockKind.None || (IsGroundTop(world, p) && world.TreeAt(p.Q, p.R) != null);
+                return p.IsWall || FloorPicked(world, p) != null || Picked(world, p) != BlockKind.None || (IsGroundTop(world, p) && world.TreeAt(p.Q, p.R) != null);
             case ToolKind.Shovel or ToolKind.Pickaxe:
                 return DigCell(world, item, s, p) is { } cell && CanDig(world, item, cell.Q, cell.R, cell.Level);
         }
@@ -138,6 +138,7 @@ public static partial class ItemUse
         {
             case ToolKind.Axe:
                 if (p.IsWall) return TakeWall(world, p, edits);
+                if (FloorPicked(world, p) is { } boards) return TakeFloor(world, boards.Q, boards.R, boards.Level, edits);
                 if (Picked(world, p) != BlockKind.None) return TakeBlock(world, p.Q, p.R, p.Level, inv, edits, peer, PicksFloor(world, p) ? BlockKind.OakPlatform : BlockKind.None);
                 if (IsGroundTop(world, p) && world.TreeAt(p.Q, p.R) is { } tree) return Fell(world, tree, inv, peer, edits);
                 return default;
