@@ -45,10 +45,11 @@ public sealed partial class WorldRenderer
         else if (!isFence && WallHides(foot, dir, level)) color *= SeeThrough;
         for (int i = 0; i < 4; i++)
         {
-            // An Oak Post is thinner than a quarter: the end quarter runs on to it (Miller, 0.2.3), sorted like the next one in.
+            // An Oak Post is thinner than a quarter: the end quarter runs on to it (Miller, 0.2.3), and is drawn just before the
+            // post whichever way it leaves, so the post stands in front of the wall's end and the wall reads as joined to it.
             if ((i == 0 && blockA && !postA) || (i == 3 && blockB && !postB)) continue;
-            if (i == 0 && postA && dir != 0) { _rearWalls.Add((q, r, level, new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence, Bare: Bare(i)))); continue; }
-            if (i == 3 && postB && dir == 0) { _rearWalls.Add((q + dq, r + dr, level, new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence, Bare: Bare(i)))); continue; }
+            if (i == 0 && postA) { _rearWalls.Add((q, r, level, new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence, Bare: Bare(i)))); continue; }
+            if (i == 3 && postB) { _rearWalls.Add((q + dq, r + dr, level, new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence, Bare: Bare(i)))); continue; }
             // A wall leaving a block by one of its rear sides (north-east or north) is behind that block:
             // its nearest quarter is drawn with the tile, just before the block itself.
             if (i == 1 && blockA && dir != 0) { _rearWalls.Add((q, r, level, new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence, Bare: Bare(i)))); continue; }

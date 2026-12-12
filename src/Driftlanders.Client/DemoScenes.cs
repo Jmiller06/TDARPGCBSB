@@ -295,6 +295,15 @@ public sealed class DemoScenes
         Run(sq - 3, sr - 2, 0, 5, 2, 0);                       // behind you, running south-east
         Run(sq + 2, sr + 1, 1, 4, 1, open ? 1 : 0);            // to the right, running north-east
         Run(sq - 3, sr + 3, 2, 4, 1, open ? -1 : 0);           // to the left, running north (seen end on)
+        // A door, then an Oak Post, then a one-storey wall on from it, in front of you: how the three meet.
+        {
+            int q = sq - 1, r = sr + 2;
+            var door = new Door(q, r, 0, lv, true, 0);
+            _host.ApplyEdit(new EditOp(EditKind.PlaceDoor, q, r, Data: door.PlaceData, Level: lv));
+            _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q + 1, r, Data: (byte)BlockKind.OakPost, Level: lv));
+            _host.ApplyEdit(new EditOp(EditKind.PlaceWall, q + 1, r, Data: 0, Level: lv));
+            _host.ApplyEdit(new EditOp(EditKind.PlaceWall, q + 2, r, Data: 0, Level: lv));
+        }
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakDoor, 3);
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakPlanks, 12);
     }
