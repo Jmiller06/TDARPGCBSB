@@ -252,7 +252,18 @@ public sealed partial class WorldRenderer
             if (!me && p.State.Mode is PlayerMode.Walking or PlayerMode.Dead && !_under.InSpaceAt(p.WorldPos.X, p.WorldPos.Y, p.State.Z)) continue;
             if (!me && p.State.Mode is not (PlayerMode.Walking or PlayerMode.Dead) && _under.IsUnderground) continue;
             float depth = Iso.Depth(p.WorldPos.X, p.WorldPos.Y);
-            int slot = Math.Clamp(SlotAt(p.WorldPos.X, p.WorldPos.Y, p.State.Mode is PlayerMode.Walking or PlayerMode.Dead ? p.State.Z : null), dMin - 1, dMax + 1);
+            int slot = SlotAt(p.WorldPos.X, p.WorldPos.Y, p.State.Mode is PlayerMode.Walking or PlayerMode.Dead ? p.State.Z : null);
+            // Lying dead (0.2.4) the body reaches a hex or so to one side: it goes after the ground of every hex it lies over.
+            if (p.State.Mode == PlayerMode.Dead)
+            {
+                float side = Iso.ToScreen(p.State.FaceX, p.State.FaceY).X < -0.001f ? -1f : 1f;
+                for (int px = 8; px <= 28; px += 10)
+                {
+                    var w = Iso.ToWorld(side * px, 2f);
+                    slot = Math.Max(slot, SlotAt(p.WorldPos.X + w.X, p.WorldPos.Y + w.Y, p.State.Z));
+                }
+            }
+            slot = Math.Clamp(slot, dMin - 1, dMax + 1);
             _actors.Add(new Actor(slot, depth, p, null));
             if (p.State.Mode == PlayerMode.Walking)
                 _playerScreens.Add((Iso.ToScreen(p.WorldPos.X, p.WorldPos.Y) - new Vector2(0, p.State.Z * Art.LevelPx), depth, p.State.Z, slot));
