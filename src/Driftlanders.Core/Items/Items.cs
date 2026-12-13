@@ -40,10 +40,11 @@ public enum ItemId : byte
     OakStairs = 31,
     OakWallStairs = 32,
     DoomCore = 33,
+    SimpleCot = 34,
 }
 
 /// <summary>Inventory filter groups.</summary>
-public enum ItemCategory : byte { Tool, Material, Seed }
+public enum ItemCategory : byte { Tool, Material, Seed, Furniture }
 
 /// <summary>
 /// Broad kinds an item belongs to, on top of its category. An item can have
@@ -102,6 +103,7 @@ public static class ItemCatalog
         new(ItemId.WoodWindowFrame, "Wood Window Frame", Material, "An empty four-pane window frame of sticks bound with fiber. Run it like a wall, in line with walls. Light comes through; you don't.", Supertypes: P),
         new(ItemId.OakStairs, "Oak Stair Block", Material, "A solid flight of stairs that fills a tile and climbs one block. Press R to turn it before you put it down. Walk up and down it without jumping. It needs a tile of its own, clear of walls.", BlockKind.OakStairs0, P),
         new(ItemId.OakWallStairs, "Oak Wall Stairs", Material, "Plank steps built into the side of an Oak Wall, with a brace along their outer edge. Point at a wall, press R to turn them, click to build. They climb one block along the wall.", Supertypes: P),
+        new(ItemId.SimpleCot, "Simple Cot", ItemCategory.Furniture, "A low cot of sticks lashed together, with fiber woven across it. Press R to turn it before you put it down on a floor. Press E on it to sleep until dawn.", BlockKind.SimpleCot0, P),
         new(ItemId.OakPost, "Oak Post", Material, "A slim post of sticks bound with fiber. Place it like a log; it takes up less room.", BlockKind.OakPost, P),
         new(ItemId.Fiber, "Fiber", Material, "Tough strands from tall grass. Binds tools and fences together."),
         new(ItemId.Stick, "Stick", Material, "A straight bit of branch. Handy for handles and torches."),

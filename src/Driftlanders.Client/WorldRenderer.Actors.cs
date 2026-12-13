@@ -320,6 +320,13 @@ public sealed partial class WorldRenderer
     {
         var ground = Iso.ToScreen(p.WorldPos.X, p.WorldPos.Y);
         var feet = ground - new Vector2(0, p.State.Z * Art.LevelPx);
+        // Asleep (0.2.4): lying on their back along the cot, drawn over it.
+        if (p.State.Mode == PlayerMode.Sleeping && PlayerSim.CotUnder(_world, p.State) is { } cot)
+        {
+            var at = Iso.HexCenter(cot.Q, cot.R) - new Vector2(0, cot.Level * Art.LevelPx) - Art.FurnitureAnchor;
+            sb.Draw(_art.Sleepers[cot.Axis], at, (again ? Color.White * 0.5f : Color.White) * alpha);
+            return;
+        }
         if (p.State.Mode == PlayerMode.Falling)
         {
             float t = p.State.FallTime;

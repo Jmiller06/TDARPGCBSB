@@ -46,6 +46,8 @@ public enum EditKind : byte
     PlaceWallStairs = 19,
     /// <summary>The wall stairs on that section (Data &amp; 3 = direction) were taken off.</summary>
     RemoveWallStairs = 20,
+    /// <summary>Enough players slept: the night was skipped to dawn and the sleepers woke (effect only, not stored; 0.2.4).</summary>
+    Dawn = 21,
 }
 
 /// <summary>One change to the world, as the host sends it.</summary>

@@ -33,6 +33,7 @@ public sealed class DemoScenes
         if (options.DemoDoors != null) { demo.FarHinges = options.DemoDoors.Contains("-far"); demo.DoorsRoofed = options.DemoDoors.Contains("-roof"); string dm = options.DemoDoors.Replace("-far", "").Replace("-roof", ""); demo.Doors(dm is "open" or "back", dm == "back"); }
         if (options.DemoPlatforms && options.DemoRoom) demo.Room();
         else if (options.DemoPlatforms) demo.Platforms(options.DemoUnderDeck, options.DemoRoof);
+        if (options.DemoCot != null) demo.Cots(options.DemoCot == "asleep");
         if (options.StartDrops > 0) demo.Drops(options.StartDrops);
         return demo;
     }
@@ -372,6 +373,26 @@ public sealed class DemoScenes
         }
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakWallStairs, 6);
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakWall, 6);
+    }
+
+    /// <summary>
+    /// Simple Cots (0.2.4) turned each of their three ways in a row in front of you: on the grass, on a platform,
+    /// on Oak Floor boards. Some to place, and what makes them. With asleep you start lying on the middle one.
+    /// </summary>
+    void Cots(bool asleep)
+    {
+        var (sq, sr) = World.SpawnTile;
+        int lv = World.NaturalHeight(sq, sr);
+        void Put(int q, int r, BlockKind kind, int level) => _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)kind, Level: level));
+        Put(sq - 2, sr + 2, BlockKindExtensions.Cot(0), lv);
+        Put(sq, sr + 2, BlockKind.OakPlatform, lv);
+        Put(sq, sr + 2, BlockKindExtensions.Cot(1), lv);
+        _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, sq + 2, sr + 1, Data: WorldEdits.WholeFloor, Level: lv));
+        Put(sq + 2, sr + 1, BlockKindExtensions.Cot(2), lv);
+        if (asleep) _host.Sleep(HostSim.HostId, sq, sr + 2, lv);
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.SimpleCot, 3);
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.Stick, 10);
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.Fiber, 10);
     }
 
     void Stairs(bool onThem = false)

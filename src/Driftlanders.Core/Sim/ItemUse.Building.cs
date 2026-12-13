@@ -334,14 +334,19 @@ public static partial class ItemUse
     }
 
     /// <summary>Host: puts the item's block in cell (q, r, level), if allowed.</summary>
-    /// <summary>Host: puts Oak Stairs in a cell, climbing toward neighbour <paramref name="dir"/> (0 to 5), under the rules for any block.</summary>
+    /// <summary>
+    /// Host: puts something that is turned before it goes down in a cell: Oak Stairs climbing toward neighbour
+    /// <paramref name="dir"/> (0 to 5), or a Simple Cot turned that many sixths (0.2.4), under the rules for any block.
+    /// </summary>
     public static UseResult PlaceStairs(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int dir,
-        IEnumerable<PlayerState> players, List<EditOp> edits)
+        IEnumerable<PlayerState> players, List<EditOp> edits, ItemId item = ItemId.OakStairs)
     {
-        if (dir < 0 || dir > 5 || !inv.Has(ItemId.OakStairs) || !CanPlaceAt(world, s, q, r, level, players)) return default;
+        if (dir < 0 || dir > 5 || item is not (ItemId.OakStairs or ItemId.SimpleCot) || !inv.Has(item) || !CanPlaceAt(world, s, q, r, level, players)) return default;
         if (world.Edits.WallTouches(q, r, level)) return default;   // not in a tile a wall runs into (Miller, 0.2.3); logs, beams and posts already fill theirs
-        inv.Remove(ItemId.OakStairs);
-        var op = new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)BlockKindExtensions.Stairs(dir), Level: level);
+        if (item == ItemId.SimpleCot && !world.FurnitureFloor(q, r, level)) return default;
+        inv.Remove(item);
+        var block = item == ItemId.SimpleCot ? BlockKindExtensions.Cot(dir) : BlockKindExtensions.Stairs(dir);
+        var op = new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)block, Level: level);
         world.Edits.Apply(op);
         edits.Add(op);
         return new UseResult(UseOutcome.Placed, q, r);

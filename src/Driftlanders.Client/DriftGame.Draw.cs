@@ -120,7 +120,7 @@ public sealed partial class DriftGame
         float shadeTarget = session.FocusZ;
         _renderer.ShadeRef += (shadeTarget - _renderer.ShadeRef) * (1f - MathF.Exp(-5f * (float)dt));
         if (_ui?.Toolbar.SelectedItem is { } held && held != ItemId.None && ItemCatalog.Get(held).Places is var gk && gk != BlockKind.None)
-            _renderer.GhostKind = gk.IsStairs() ? BlockKindExtensions.Stairs(_stairDir)
+            _renderer.GhostKind = gk.IsStairs() ? BlockKindExtensions.Stairs(_stairDir) : gk.IsCot() ? BlockKindExtensions.Cot(_cotTurn)
                 : gk.IsTorch() && _placeTarget is { } onFace && ItemUse.TorchSpot(world, onFace) is { } spot ? spot.Kind : gk;
         _renderer.GhostFill = _ui?.Toolbar.SelectedItem is { } fillItem && fillItem != ItemId.None ? ItemCatalog.Get(fillItem).Fills : TileKind.Sky;
         _renderer.GhostWall = null;
@@ -217,6 +217,8 @@ public sealed partial class DriftGame
         }
         else if (_ui?.Toolbar.SelectedItem == ItemId.OakStairs && session.MyInventory.Has(ItemId.OakStairs))
             _wallNote = "Oak Stair Block: R turns it. Click to put it down.";
+        else if (_ui?.Toolbar.SelectedItem == ItemId.SimpleCot && session.MyInventory.Has(ItemId.SimpleCot) && _cotTarget == null)
+            _wallNote = "Simple Cot: R turns it. Click to put it down on a floor.";
         else if (_ui?.Toolbar.SelectedItem == ItemId.OakWallStairs && session.MyInventory.Has(ItemId.OakWallStairs))
         {
             _wallNote = "Oak Wall Stairs: point at an Oak Wall. R turns them. Click to build.";
@@ -227,6 +229,14 @@ public sealed partial class DriftGame
                 if (problem != null) _wallNote = problem;
             }
         }
+        if (session.MyState is { Mode: PlayerMode.Sleeping })
+        {
+            var (asleep, all) = session.SleepCount();
+            _wallNote = ItemUse.EnoughAsleep(asleep, all) ? "Sleeping until dawn..."
+                : $"Asleep: {asleep} of {all} players. Half must sleep to pass the night. Move to get up.";
+        }
+        else if (_cotTarget != null && _wallNote.Length == 0)
+            _wallNote = _cotProblem ?? "E: sleep on the cot until dawn.";
         else if (_doorTarget is { } nd && _wallNote.Length == 0)
             _wallNote = (nd.IsOpen ? "E: shut the " : "E: open the ") + (nd.IsGate ? "gate." : "door.");
 
@@ -393,6 +403,12 @@ public sealed partial class DriftGame
         string hp = session.MyState is { } st ? $"HP {Math.Max(0, st.Health)}/{SimConfig.MaxHealth}" : "";
         string players = session.IsOffline ? "" : $" | {n} player{(n == 1 ? "" : "s")}";
         string status = $"{role}{players} | {hp} | {session.Clock.ClockText}{(session.Clock.IsNight ? " night" : "")}";
+        // Sleep's fade (0.2.4) goes over the world, under the words.
+        if (_sleepFade > 0.001f)
+        {
+            float k = _sleepFade * _sleepFade * (3f - 2f * _sleepFade);
+            _sb.Draw(_art.Pixel, new Rectangle(0, 0, WorldRenderer.ViewW, WorldRenderer.ViewH), new Color(4, 6, 16) * k);
+        }
         _sb.Draw(_art.Pixel, new Rectangle(0, 0, WorldRenderer.ViewW, 13), new Color(0, 0, 0, 110));
         _font.Draw(_sb, status, new Vector2(4, 3), Color.White);
         _chat.Draw(_sb, _art.Pixel, _font, session.ChatLines, _elapsed, _mouseView);

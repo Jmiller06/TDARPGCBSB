@@ -84,7 +84,7 @@ public sealed class InventoryUi
 
     static readonly (string Label, ItemCategory? Category)[] Filters =
     {
-        ("All", null), ("Tools", ItemCategory.Tool), ("Materials", ItemCategory.Material), ("Seeds", ItemCategory.Seed),
+        ("All", null), ("Tools", ItemCategory.Tool), ("Materials", ItemCategory.Material), ("Seeds", ItemCategory.Seed), ("Furniture", ItemCategory.Furniture),
     };
 
     readonly Art _art;
@@ -505,9 +505,10 @@ public sealed class InventoryUi
 
     Rectangle FilterRect(int i)
     {
-        int x = PanelX + 6;
-        for (int j = 0; j < i; j++) x += _font.Measure(Filters[j].Label) + 10;
-        return new Rectangle(x, PanelY + 18, _font.Measure(Filters[i].Label) + 6, 11);
+        // Packed a little tighter since Furniture joined them (0.2.4), so all five fit across the panel.
+        int x = PanelX + 4;
+        for (int j = 0; j < i; j++) x += _font.Measure(Filters[j].Label) + 6;
+        return new Rectangle(x, PanelY + 18, _font.Measure(Filters[i].Label) + 5, 11);
     }
 
     public void Draw(SpriteBatch sb, Inventory inv)

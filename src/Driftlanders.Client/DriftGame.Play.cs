@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text;
 using Driftlanders.Core.Items;
 using Driftlanders.Core.Sim;
@@ -60,6 +61,7 @@ public sealed partial class DriftGame
         bool sprint = keys.IsKeyDown(Keys.LeftShift) || keys.IsKeyDown(Keys.RightShift) || pad.IsButtonDown(Buttons.LeftStick) || _options.Sprint;
         bool crouch = keys.IsKeyDown(Keys.LeftControl) || keys.IsKeyDown(Keys.RightControl) || pad.IsButtonDown(Buttons.B) || _options.Crouch;
         session.Update(dt, move, jump, fastTime: keys.IsKeyDown(Keys.T), sprint, crouch);
+        UpdateSleepFade(session, (float)dt);
 
         // Test aid: with --logs, hold the logs (or the --select item) once there are some.
         var hold = Enum.TryParse<ItemId>(_options.Select, true, out var sel) ? sel : ItemId.OakLog;
@@ -86,6 +88,9 @@ public sealed partial class DriftGame
         // R turns the stairs in hand a sixth of a turn (Miller, 0.2.3).
         if (_stairDir < 0) _stairDir = int.TryParse(_options.DemoStairsMode, out int turned) ? ((turned % 6) + 6) % 6 : 0;
         if (item == ItemId.OakStairs && Pressed(keys, Keys.R)) _stairDir = (_stairDir + 1) % 6;
+        // And a Simple Cot a sixth of a turn (Miller, 0.2.4): it looks the same end for end, so three ways show.
+        if (_cotTurn < 0) _cotTurn = _options.DemoCotTurn;
+        if (item == ItemId.SimpleCot && Pressed(keys, Keys.R)) _cotTurn = (_cotTurn + 1) % 6;
         // Wall stairs: R goes through the four ways they fit a wall (climbing either way, on either side). They start on your side.
         if (_wallStairTurn < 0) _wallStairTurn = _options.DemoStairsMode is { } wsm && wsm.StartsWith("wall-") && int.TryParse(wsm[5..], out int wt) ? wt & 3 : 0;
         if (wallStairs && Pressed(keys, Keys.R)) _wallStairTurn = (_wallStairTurn + 1) % 4;
@@ -97,6 +102,25 @@ public sealed partial class DriftGame
         // (Miller, 0.2.3). Doors: E works the one under the mouse, or failing that the nearest in reach.
         // A click with a hatchet out takes the door under the mouse down, as the hatchet's own use.
         bool doorUsed = false;
+        // E on a Simple Cot lies down on it (Miller, 0.2.4): the one under the mouse, or failing that the nearest in
+        // reach when no door is nearer to hand.
+        bool slept = false;
+        _cotTarget = null;
+        if (session.World is { } cw && session.MyState is { Mode: PlayerMode.Walking } cst)
+        {
+            var others = session.AllPlayers().Where(p => p.Mode == PlayerMode.Sleeping).ToList();
+            (int Q, int R, int Level)? underMouse = _placeTarget is { } cp && ItemUse.Picked(cw, cp).IsCot() ? (cp.Q, cp.R, cp.Level) : null;
+            _cotTarget = underMouse ?? (NearestDoor(cw, cst) == null ? NearestCot(cw, cst) : null);
+            if (_cotTarget is { } bed && ItemUse.SleepProblem(cw, cst, bed.Q, bed.R, bed.Level, others) is { } why) { _cotProblem = why; }
+            else _cotProblem = null;
+            bool want = input.UsePressed || _options.SleepAt > 0 && _elapsed >= _options.SleepAt;
+            if (want && _cotTarget is { } lie)
+            {
+                _options.SleepAt = 0;
+                if (_cotProblem == null) session.Sleep(lie.Q, lie.R, lie.Level);
+                slept = true;
+            }
+        }
         _doorTarget = null;
         _doorUnderMouse = false;
         if (session.World is { } dw && session.MyState is { Mode: PlayerMode.Walking } dst)
@@ -109,7 +133,7 @@ public sealed partial class DriftGame
             _doorUnderMouse = underMouse != null && !walling && !dooring && !flooring;
             if (_doorUnderMouse) { _placeTarget = null; _treeTarget = null; _ghostUnderMouse = false; }
             bool axeOut = ItemCatalog.ToolOf(item) == ToolKind.Axe && session.MyInventory.Has(item);
-            if (input.UsePressed && _doorTarget is { } ed) session.UseDoor(ed, take: false);
+            if (input.UsePressed && !slept && _doorTarget is { } ed) session.UseDoor(ed, take: false);
             else if (axeOut && input.ClickPressed && underMouse is { } cd) { session.UseDoor(cd, take: true); doorUsed = true; }
             if (_doorUnderMouse && (input.ClickHeld || input.ClickPressed)) doorUsed = true;   // a click on a door never goes on to what's behind it
             if (_options.DoorAt > 0 && _elapsed >= _options.DoorAt && (_doorTarget ?? NearestDoor(dw, dst, 999f)) is { } bd) { _options.DoorAt = 0; session.UseDoor(bd, take: false); }
@@ -182,6 +206,7 @@ public sealed partial class DriftGame
             {
                 // Stairs go down turned the way their preview shows.
                 if (item == ItemId.OakStairs && session.World is { } sw) { var cell = ItemUse.BlockCell(sw, pt); session.PlaceStairs(cell.Q, cell.R, cell.Level, _stairDir); }
+                else if (item == ItemId.SimpleCot && session.World is { } cw2) { var cell = ItemUse.BlockCell(cw2, pt); session.PlaceStairs(cell.Q, cell.R, cell.Level, _cotTurn, ItemId.SimpleCot); }
                 else session.UseItemAt(item, pt);
             }
             else if (weapon)
@@ -324,6 +349,60 @@ public sealed partial class DriftGame
 
     /// <summary>Which neighbour (0 to 5) Oak Stairs in hand climb toward.</summary>
     int _stairDir = -1;
+    /// <summary>How many sixths of a turn the Simple Cot in hand is turned.</summary>
+    int _cotTurn = -1;
+    /// <summary>The cot E would lie down on, and why it can't, if it can't.</summary>
+    (int Q, int R, int Level)? _cotTarget;
+    string? _cotProblem;
+
+    /// <summary>How dark the screen is for sleep (0.2.4): 0 awake, 1 black.</summary>
+    float _sleepFade;
+    double _dawnSeen = -100;
+
+    /// <summary>
+    /// Asleep, the screen dims while you wait for others and goes black once enough are asleep (Miller, 0.2.4: "a little
+    /// fade out"). When the night is slept away it comes back up slowly, for everyone, as the lullaby plays.
+    /// </summary>
+    void UpdateSleepFade(GameSession session, float dt)
+    {
+        if (session.DawnAt != _dawnSeen)
+        {
+            _dawnSeen = session.DawnAt;
+            if (session.Now - session.DawnAt < 1.0) _sleepFade = MathF.Max(_sleepFade, 0.85f);
+        }
+        var (asleep, all) = session.SleepCount();
+        bool me = session.MyState is { Mode: PlayerMode.Sleeping };
+        float want = !me ? 0f : ItemUse.EnoughAsleep(asleep, all) ? 1f : DrowsyFade;
+        // Down to black a little quicker than the host waits, so the jump in time happens out of sight.
+        if (want > _sleepFade) _sleepFade = MathF.Min(want, _sleepFade + dt / (SimConfig.SleepFadeSeconds * 0.8f));
+        else if (want < _sleepFade) _sleepFade = MathF.Max(want, _sleepFade - dt / (me ? 0.8f : WakeFadeSeconds));
+    }
+
+    /// <summary>How dark it gets lying awake waiting for others; and how long the screen takes to come back up at dawn.</summary>
+    const float DrowsyFade = 0.45f, WakeFadeSeconds = 3f;
+
+    /// <summary>The nearest Simple Cot within reach to lie down on.</summary>
+    static (int Q, int R, int Level)? NearestCot(IslandWorld world, PlayerState s)
+    {
+        var (pq, pr) = Hex.FromPixel(s.X, s.Y);
+        (int, int, int)? best = null;
+        float bestDist = float.MaxValue;
+        int feet = (int)MathF.Round(s.Z);
+        for (int dq = -SimConfig.SleepReach; dq <= SimConfig.SleepReach; dq++)
+            for (int dr = -SimConfig.SleepReach; dr <= SimConfig.SleepReach; dr++)
+            {
+                int q = pq + dq, r = pr + dr;
+                if (Hex.Distance(pq, pr, q, r) > SimConfig.SleepReach) continue;
+                for (int level = feet - 1; level <= feet + 1; level++)
+                {
+                    if (!world.Edits.BlockAt(q, r, level).IsCot()) continue;
+                    var (cx, cy) = Hex.Center(q, r);
+                    float d = (cx - s.X) * (cx - s.X) + (cy - s.Y) * (cy - s.Y);
+                    if (d < bestDist) { bestDist = d; best = (q, r, level); }
+                }
+            }
+        return best;
+    }
     int _wallStairTurn = -1;
     /// <summary>The wall stairs a click would build: on the wall section under the mouse, turned as R has left them.</summary>
     WallStair? _wallStairsAim;

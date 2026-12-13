@@ -4,6 +4,8 @@ public enum PlayerMode : byte
 {
     Walking = 0,
     Falling = 1,
+    /// <summary>Lying asleep on a cot (0.2.4). Moving or jumping gets you up, standing on it.</summary>
+    Sleeping = 2,
 }
 
 /// <summary>

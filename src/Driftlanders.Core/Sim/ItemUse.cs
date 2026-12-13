@@ -93,7 +93,8 @@ public static partial class ItemUse
         if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places != BlockKind.None)
         {
             var (q, r, level) = BlockCell(world, p);
-            if (item == ItemId.OakStairs && world.Edits.WallTouches(q, r, level)) return false;   // a stair block keeps out of wall tiles
+            if (item is ItemId.OakStairs or ItemId.SimpleCot && world.Edits.WallTouches(q, r, level)) return false;   // a stair block or a cot keeps out of wall tiles
+            if (item == ItemId.SimpleCot && !world.FurnitureFloor(q, r, level)) return false;   // a cot needs a floor under it
             return CanPlaceAt(world, s, q, r, level, players);
         }
         if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Fills != TileKind.Sky)
@@ -124,6 +125,11 @@ public static partial class ItemUse
         if (ItemCatalog.Get(item).Places.IsLoose()) return PlaceTorch(world, item, s, inv, p, edits);
         if (ItemCatalog.Get(item).Places.IsPlatform())
             return PlatformCell(world, p) is { } at ? Place(world, item, s, inv, at.Q, at.R, at.Level, players, edits) : default;
+        if (ItemCatalog.Get(item).Places.IsCot())
+        {
+            var (q, r, level) = BlockCell(world, p);
+            return PlaceStairs(world, s, inv, q, r, level, 0, players, edits, ItemId.SimpleCot);
+        }
         if (ItemCatalog.Get(item).Places != BlockKind.None)
         {
             var (q, r, level) = BlockCell(world, p);

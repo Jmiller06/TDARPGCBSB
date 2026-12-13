@@ -31,6 +31,11 @@ public enum BlockKind : byte
     /// from the floor of the cell at the far edge to the top of it at that neighbour's edge.
     /// </summary>
     OakStairs0 = 21, OakStairs1 = 22, OakStairs2 = 23, OakStairs3 = 24, OakStairs4 = 25, OakStairs5 = 26,
+    /// <summary>
+    /// A Simple Cot (Furniture, 0.2.4): a low bed of sticks and woven fiber lying across its cell, turned one of
+    /// three ways (its long side 0, 60 or 120 degrees round from world east). Press E on it to sleep.
+    /// </summary>
+    SimpleCot0 = 27, SimpleCot1 = 28, SimpleCot2 = 29,
 }
 
 /// <summary>How a block sits in its cell.</summary>
@@ -49,6 +54,11 @@ public enum BlockForm : byte
     Platform,
     /// <summary>A slope you walk up and down (see <see cref="BlockKind.OakStairs0"/>). It never stops you: your feet ride up it.</summary>
     Stairs,
+    /// <summary>
+    /// Furniture (0.2.4): something low that stands on the floor of its cell. It takes the cell for itself; its top
+    /// is a little step you can stand on, and nothing rests on it.
+    /// </summary>
+    Furniture,
 }
 
 /// <summary>What a block gives off in the dark.</summary>
@@ -104,7 +114,10 @@ public static class BlockCatalog
         new(BlockKind.OakStairs2, "Oak Stair Block", BlockForm.Stairs, ItemId.OakStairs),
         new(BlockKind.OakStairs3, "Oak Stair Block", BlockForm.Stairs, ItemId.OakStairs),
         new(BlockKind.OakStairs4, "Oak Stair Block", BlockForm.Stairs, ItemId.OakStairs),
-        new(BlockKind.OakStairs5, "Oak Stair Block", BlockForm.Stairs, ItemId.OakStairs));
+        new(BlockKind.OakStairs5, "Oak Stair Block", BlockForm.Stairs, ItemId.OakStairs),
+        new(BlockKind.SimpleCot0, "Simple Cot", BlockForm.Furniture, ItemId.SimpleCot),
+        new(BlockKind.SimpleCot1, "Simple Cot", BlockForm.Furniture, ItemId.SimpleCot),
+        new(BlockKind.SimpleCot2, "Simple Cot", BlockForm.Furniture, ItemId.SimpleCot));
 
     static Dictionary<BlockKind, BlockDef> Build(params BlockDef[] defs)
     {
@@ -149,6 +162,16 @@ public static class BlockKindExtensions
 
     /// <summary>The stairs that climb toward neighbour <paramref name="dir"/> (0 to 5).</summary>
     public static BlockKind Stairs(int dir) => (BlockKind)((int)BlockKind.OakStairs0 + ((dir % 6) + 6) % 6);
+
+    public static bool IsFurniture(this BlockKind kind) => BlockCatalog.Find(kind)?.Form == BlockForm.Furniture;
+
+    public static bool IsCot(this BlockKind kind) => kind is >= BlockKind.SimpleCot0 and <= BlockKind.SimpleCot2;
+
+    /// <summary>For a cot: which way its long side runs, 0 to 2 (0, 60 or 120 degrees round from world east). Else -1.</summary>
+    public static int CotAxis(this BlockKind kind) => kind.IsCot() ? kind - BlockKind.SimpleCot0 : -1;
+
+    /// <summary>The cot turned <paramref name="turn"/> sixths of a turn: a cot looks the same end for end, so only three ways differ.</summary>
+    public static BlockKind Cot(int turn) => (BlockKind)((int)BlockKind.SimpleCot0 + ((turn % 3) + 3) % 3);
 
     /// <summary>The torch hung on side <paramref name="face"/> (0 to 5) of the block in its own cell.</summary>
     public static BlockKind TorchOn(int face) => (BlockKind)((int)BlockKind.TorchOn0 + face);

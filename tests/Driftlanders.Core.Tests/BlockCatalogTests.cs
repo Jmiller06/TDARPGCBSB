@@ -79,7 +79,12 @@ public class BlockCatalogTests
         // 0.2.3 Doom Core and the Doom Dropper.
         Assert.Equal(33, (int)ItemId.DoomCore);
         Assert.Equal(2, (int)Driftlanders.Core.Sim.MobKind.DoomDropper);
-        Assert.Equal(Enumerable.Range(0, 34).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
+        // 0.2.4 Simple Cot (Furniture): three blocks, one for each way it lies; lying down on it; the dawn after sleeping.
+        Assert.Equal(34, (int)ItemId.SimpleCot);
+        Assert.Equal(new[] { 27, 29 }, new[] { (int)BlockKind.SimpleCot0, (int)BlockKind.SimpleCot2 });
+        Assert.Equal(26, (int)Driftlanders.Core.Net.Msg.Sleep);
+        Assert.Equal(21, (int)EditKind.Dawn);
+        Assert.Equal(Enumerable.Range(0, 35).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
     }
 
     [Fact]

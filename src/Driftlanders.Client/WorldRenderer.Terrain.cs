@@ -431,6 +431,14 @@ public sealed partial class WorldRenderer
             }
             return;
         }
+        if (kind.IsCot())
+        {
+            // A Simple Cot (0.2.4) standing on the floor of its cell.
+            var at = new Vector2(c.X, c.Y - level * Art.LevelPx) - Art.FurnitureAnchor;
+            sb.Draw(_art.Cots[kind.CotAxis()], at, color);
+            Note(_art.Cots[kind.CotAxis()], at, null, color, seen);
+            return;
+        }
         if (kind.IsStairs())
         {
             sb.Draw(_art.Stairs[kind.StairDir()], new Vector2(c.X - Iso.HexW / 2, c.Y - (level + 1) * Art.LevelPx - Iso.HexH / 2), color);

@@ -170,6 +170,7 @@ public sealed partial class Art : IDisposable
         Icons[ItemId.SimpleAxe] = TryLoad("icon_simple_axe.png") ?? MakeAxeIcon(gd);
         BuildTerrainArt(gd);
         BuildFenceArt(gd);
+        LoadFurniture(gd);
         Icons[ItemId.OakLog] = TryLoad("icon_oak_log.png") ?? MakeLogIcon(gd);
         BeamTop = TryLoad("block_oak_beam_top.png") ?? MakeBeamTop(gd);
         BeamWalls = MakeLogWall(gd, planed: true);
@@ -830,6 +831,7 @@ public sealed partial class Art : IDisposable
         foreach (var t in Icons.Values) t.Dispose();
         DisposeTerrainArt();
         DisposeFenceArt();
+        DisposeFurniture();
         Sapling.Dispose(); TileOutline.Dispose(); LogOutline.Dispose(); foreach (var t in FaceOutlines) t.Dispose(); foreach (var t in LogFaceOutlines) t.Dispose(); LogShadow.Dispose(); foreach (var t in BlockOutlines) t?.Dispose(); foreach (var t in OakMasks) t.Dispose(); LogBlockOutline.Dispose(); foreach (var t in TopEdges) t.Dispose(); LogTop.Dispose(); BeamTop.Dispose(); BeamWalls.Dispose(); Platform.Dispose(); WallSouthEast.Dispose(); WallNorthEast.Dispose(); WallNorth.Dispose(); LogWalls.Dispose();
         TreeShadow.Dispose();
         foreach (var t in _shapes.Values) t.Dispose();

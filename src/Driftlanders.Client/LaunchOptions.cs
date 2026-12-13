@@ -94,6 +94,12 @@ public sealed class LaunchOptions
     public bool DemoStairs;
     /// <summary>Test aid with --demo-stairs: =on starts you half way up the long flight; =N holds the stairs turned N sixths.</summary>
     public string? DemoStairsMode;
+    /// <summary>Test aid: Simple Cots turned each of their three ways by the start, on grass, a platform and floorboards; =asleep lies you down on one; =N holds a cot turned N sixths.</summary>
+    public string? DemoCot;
+    /// <summary>Test aid: how far the cot in hand starts turned (from --demo-cot=N).</summary>
+    public int DemoCotTurn => int.TryParse(DemoCot, out int n) ? ((n % 6) + 6) % 6 : 0;
+    /// <summary>Test aid: press E on the nearest cot this many seconds in.</summary>
+    public float SleepAt;
     /// <summary>Test aid: press E on the nearest door this many seconds in.</summary>
     public float DoorAt;
     /// <summary>Test aid: Oak Platforms near the start (flooring, a raised deck, a step) and some in the pack.</summary>
@@ -206,6 +212,8 @@ public sealed class LaunchOptions
                 case "demo-fences": o.DemoFences = true; break;
                 case "demo-floor": o.DemoFloor = true; o.DemoFloorMode = val; break;
                 case "demo-stairs": o.DemoStairs = true; o.DemoStairsMode = val; break;
+                case "demo-cot": o.DemoCot = val ?? ""; break;
+                case "sleep-at": float.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.SleepAt); break;
                 case "door-at": float.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.DoorAt); break;
                 case "demo-platforms": o.DemoPlatforms = true; o.DemoUnderDeck = val == "under"; o.DemoRoof = val == "roof"; o.DemoRoom = val == "room"; break;
                 case "demo-torches": o.DemoTorches = true; break;

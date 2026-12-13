@@ -20,6 +20,16 @@ public static class PlayerSim
             return;
         }
 
+        // Asleep on a cot (0.2.4): you lie still until you move or jump, or the cot goes, and then you are up, standing on it.
+        if (s.Mode == PlayerMode.Sleeping)
+        {
+            s.VZ = 0;
+            s.OnGround = true;
+            bool stir = input.Jump || MathF.Abs(input.MoveX) > 0.1f || MathF.Abs(input.MoveY) > 0.1f;
+            if (stir || !OnCot(world, s)) s.Mode = PlayerMode.Walking;
+            return;
+        }
+
         // Buried in fallen gravel: you can't move until you dig your feet out.
         if (GravelFall.BuriedCell(world, s) != null)
         {
@@ -146,6 +156,7 @@ public static class PlayerSim
         float floor = world.FloorBelowAtPixel(x, y, z, stepUp);
         if (world.StairsBelowAtPixel(x, y, z, stepUp) is { } tread && tread > floor) floor = tread;
         if (world.WallStairsBelowAtPixel(x, y, z, stepUp) is { } step && step > floor) floor = step;
+        if (world.CotBelowAtPixel(x, y, z, stepUp) is { } cot && cot > floor) floor = cot;
         // The top of a wall or fence holds you too, but it is too thin to walk up onto: only the small lip you clear in the air.
         int wallTop = world.WallTopBelowAtPixel(x, y, z, MathF.Min(stepUp, SimConfig.StepUp));
         return wallTop != IslandWorld.NoGround && wallTop > floor ? wallTop : floor;
@@ -169,6 +180,17 @@ public static class PlayerSim
         }
         return !world.HitsTree(x, y, SimConfig.BodyRadius, z);
     }
+
+    /// <summary>The cot a sleeper lies on: in their hex, its top at their feet. Null if it is gone.</summary>
+    public static (int Q, int R, int Level, int Axis)? CotUnder(IslandWorld world, in PlayerState s)
+    {
+        var (q, r) = Hex.FromPixel(s.X, s.Y);
+        int level = (int)MathF.Round(s.Z - IslandWorld.CotTop);
+        var kind = world.Edits.BlockAt(q, r, level);
+        return kind.IsCot() ? (q, r, level, kind.CotAxis()) : null;
+    }
+
+    static bool OnCot(IslandWorld world, in PlayerState s) => CotUnder(world, s) != null;
 
     static void FinishFall(ref PlayerState s, IslandWorld world)
     {

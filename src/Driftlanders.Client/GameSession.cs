@@ -340,12 +340,31 @@ public sealed partial class GameSession : IDisposable
         else _net!.Send(new PlaceWallStairsMsg(q, r, level, (byte)dir, (byte)((up ? 1 : 0) | (left ? 2 : 0))).Encode(), DeliveryMethod.ReliableOrdered);
     }
 
-    /// <summary>Put Oak Stairs in cell (q, r, level), climbing toward neighbour dir (0 to 5).</summary>
-    public void PlaceStairs(int q, int r, int level, int dir)
+    /// <summary>Put Oak Stairs in cell (q, r, level), climbing toward neighbour dir (0 to 5); or a Simple Cot turned dir sixths.</summary>
+    public void PlaceStairs(int q, int r, int level, int dir, ItemId item = ItemId.OakStairs)
     {
         if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
-        if (_host != null) _host.PlaceStairs(HostId, q, r, level, dir);
-        else _net!.Send(new PlaceStairsMsg(q, r, level, (byte)dir).Encode(), DeliveryMethod.ReliableOrdered);
+        if (_host != null) _host.PlaceStairs(HostId, q, r, level, dir, item);
+        else _net!.Send(new PlaceStairsMsg(q, r, level, (byte)dir, item).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>Lie down to sleep on the cot in cell (q, r, level) (0.2.4).</summary>
+    public void Sleep(int q, int r, int level)
+    {
+        if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
+        if (_host != null) _host.Sleep(HostId, q, r, level);
+        else _net!.Send(new SleepMsg(q, r, level).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>When the last night was slept away (session seconds), for the fade back in; negative before any.</summary>
+    public double DawnAt { get; private set; } = -100;
+
+    /// <summary>How many players are asleep, and how many there are, as last seen.</summary>
+    public (int Asleep, int Players) SleepCount()
+    {
+        int asleep = 0, all = 0;
+        foreach (var p in AllPlayers()) { all++; if (p.Mode == PlayerMode.Sleeping) asleep++; }
+        return (asleep, all);
     }
 
     /// <summary>Lay Oak Floor over the area from cell (aq, ar, level) to tile (bq, br).</summary>
@@ -405,6 +424,7 @@ public sealed partial class GameSession : IDisposable
             if (op.Peer != _myId) StartSwing(op.Peer, (ItemId)op.Data);
         }
         else if (op.Kind == EditKind.RemoveTree) TreeShakeUntil.Remove((op.Q, op.R));
+        else if (op.Kind == EditKind.Dawn) DawnAt = _now;
     }
 
     // ---------------------------------------------------------------- host: sending
@@ -564,7 +584,10 @@ public sealed partial class GameSession : IDisposable
                 if (PlaceWallStairsMsg.Decode(payload) is { } ws) host.PlaceWallStairs(from, ws.Q, ws.R, ws.Dir, ws.Level, (ws.Flags & 1) != 0, (ws.Flags & 2) != 0);
                 break;
             case Msg.PlaceStairs:
-                if (PlaceStairsMsg.Decode(payload) is { } st) host.PlaceStairs(from, st.Q, st.R, st.Level, st.Dir);
+                if (PlaceStairsMsg.Decode(payload) is { } st) host.PlaceStairs(from, st.Q, st.R, st.Level, st.Dir, st.Item);
+                break;
+            case Msg.Sleep:
+                if (SleepMsg.Decode(payload) is { } sl) host.Sleep(from, sl.Q, sl.R, sl.Level);
                 break;
             case Msg.PlaceFloor:
                 if (PlaceFloorMsg.Decode(payload) is { } fl) host.PlaceFloor(from, fl.Q, fl.R, fl.Level, fl.Q2, fl.R2, fl.Piece);

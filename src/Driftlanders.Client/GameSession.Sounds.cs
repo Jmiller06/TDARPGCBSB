@@ -22,6 +22,7 @@ public sealed partial class GameSession
         WindVolume = 0.22f, FireVolume = 0.4f, BirdVolume = 0.3f, CricketVolume = 0.25f;
     /// <summary>An edit list longer than this arrives in one go (a late join): played silently.</summary>
     const int QuietEditCount = 32;
+    const float LullabyVolume = 0.7f;
     /// <summary>In the air at least this long and the landing thumps.</summary>
     const double LandAfterAir = 0.22;
     /// <summary>A fleeing Spork squeals about this often.</summary>
@@ -147,6 +148,10 @@ public sealed partial class GameSession
                 break;
             case EditKind.Swing:
                 if (PosOf(op.Peer) is { } who) Sfx.Play("slash", who, SlashVolume, 0.1f);
+                break;
+            case EditKind.Dawn:
+                // The night was slept away: a soft lullaby as the screen comes back up (Miller, 0.2.4). Everyone hears it.
+                Sfx.Play("lullaby", LullabyVolume, 0f);
                 break;
         }
     }

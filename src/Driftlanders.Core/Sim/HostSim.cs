@@ -50,6 +50,7 @@ public sealed class HostSim
     int _joinCount;
     int _hostInputSeq;
     int _dropsSeen;
+    float _asleepFor;
 
     /// <summary>Everyone in the world now, by player id, as of the latest tick.</summary>
     public IReadOnlyDictionary<int, PlayerState> States => _states;
@@ -347,12 +348,12 @@ public sealed class HostSim
         if (inv.Version != before) InventoryChanged?.Invoke(id);
     }
 
-    /// <summary>One player puts Oak Stairs in a cell, climbing toward a neighbour.</summary>
-    public void PlaceStairs(int id, int q, int r, int level, int dir)
+    /// <summary>One player puts Oak Stairs in a cell, climbing toward a neighbour, or a Simple Cot turned that many sixths.</summary>
+    public void PlaceStairs(int id, int q, int r, int level, int dir, ItemId item = ItemId.OakStairs)
     {
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
         int before = inv.Version;
-        ItemUse.PlaceStairs(World, s, inv, q, r, level, dir, _states.Values, _pendingEdits);
+        ItemUse.PlaceStairs(World, s, inv, q, r, level, dir, _states.Values, _pendingEdits, item);
         if (inv.Version != before) InventoryChanged?.Invoke(id);
     }
 
@@ -380,6 +381,40 @@ public sealed class HostSim
     {
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
         ItemUse.UseDoor(World, s, inv, q, r, dir, level, take, _pendingEdits);
+    }
+
+    /// <summary>One player lies down to sleep on the cot in cell (q, r, level).</summary>
+    public void Sleep(int id, int q, int r, int level)
+    {
+        if (!_states.TryGetValue(id, out var s)) return;
+        if (!ItemUse.Sleep(World, ref s, q, r, level, _states.Where(kv => kv.Key != id).Select(kv => kv.Value))) return;
+        _states[id] = s;
+        _prevStates[id] = s;
+    }
+
+    /// <summary>How many players are asleep now.</summary>
+    public int SleepingCount => _states.Values.Count(p => p.Mode == PlayerMode.Sleeping);
+
+    /// <summary>
+    /// Once at least half of everyone has been asleep for <see cref="SimConfig.SleepFadeSeconds"/> (the screen
+    /// fades out meanwhile), the clock jumps to the next dawn and the sleepers wake (Miller, 0.2.4).
+    /// </summary>
+    void SleepThroughNight()
+    {
+        if (!ItemUse.EnoughAsleep(SleepingCount, _states.Count)) { _asleepFor = 0; return; }
+        _asleepFor += SimConfig.TickSeconds;
+        if (_asleepFor < SimConfig.SleepFadeSeconds) return;
+        _asleepFor = 0;
+        Clock.Advance(ItemUse.UntilDawn(Clock.TimeOfDay) * SimConfig.DayLengthSeconds);
+        Clock.TimeOfDay = SimConfig.DawnTime;   // exactly, whatever the float sums came to
+        foreach (var id in _states.Keys.ToList())
+        {
+            var s = _states[id];
+            if (s.Mode != PlayerMode.Sleeping) continue;
+            s.Mode = PlayerMode.Walking;
+            _states[id] = s;
+        }
+        _pendingEdits.Add(new EditOp(EditKind.Dawn, 0, 0));
     }
 
     /// <summary>One player crafts a recipe. Checked against what they really hold.</summary>
@@ -424,6 +459,7 @@ public sealed class HostSim
         }
 
         if (clockScale > 0f) Clock.Advance(SimConfig.TickSeconds * clockScale);
+        SleepThroughNight();
         Tick++;
 
         // Creatures turn up by day, amble, root and run.

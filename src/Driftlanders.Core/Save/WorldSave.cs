@@ -132,6 +132,7 @@ public sealed class WorldSave
     public static PlayerSave PlayerOf(string name, bool isHost, PlayerState s, Inventory inv)
     {
         if (s.Mode == PlayerMode.Falling) { s.X = s.SafeX; s.Y = s.SafeY; s.Z = 0; }
+        if (s.Mode == PlayerMode.Sleeping) s.Mode = PlayerMode.Walking;   // back up, standing on the cot
         var copy = new Inventory();
         copy.CopyFrom(inv);
         return new PlayerSave(name, isHost, s, copy);

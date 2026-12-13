@@ -455,6 +455,29 @@ def wind_loop(rng, d=12.0):
     y = bandpass(x, 200, 700) * swell + bandpass(x, 700, 1600) * 0.3 * swell ** 2
     return seamless(y, d, over)
 
+def lullaby():
+    """Waking at dawn after sleeping (0.2.4): a gentle music-box lullaby in 3/4, over a soft low hum, about five seconds."""
+    def midi(n): return 440.0 * 2 ** ((n - 69) / 12)
+    beat = 0.42
+    # (start in beats, note, loudness): a rocking phrase that rises, sighs, and settles home.
+    tune = [(0, 76, 1.0), (1, 72, 0.7), (2, 67, 0.6), (3, 77, 0.9), (4, 74, 0.7), (5, 71, 0.6),
+            (6, 76, 0.9), (7, 72, 0.7), (8, 79, 0.8), (9, 77, 0.8), (9.5, 76, 0.6), (10, 74, 0.7), (11, 72, 1.0)]
+    total = beat * 11 + 2.2
+    out = np.zeros(int(SR * total))
+    for b, n, amp in tune:
+        d = 2.0 if n != 72 or b < 11 else 2.2
+        t = t_of(d); f = midi(n)
+        # A music-box tine: the note, a quiet octave, and a short bell-like partial that dies away fast.
+        tone = (np.sin(2 * np.pi * f * t) + 0.18 * np.sin(2 * np.pi * 2 * f * t) * np.exp(-t * 3)
+                + 0.12 * np.sin(2 * np.pi * 2.76 * f * t) * np.exp(-t * 9))
+        out = mix(out, at(tone * env(len(t), 0.004, 0.55, curve=2.2) * amp * 0.5, b * beat, total))
+    # A soft hum of the home chord underneath, swelling in and out.
+    t = t_of(total)
+    hum = sum(np.sin(2 * np.pi * midi(n) * t) for n in (48, 55, 60)) / 3
+    swell = np.minimum(1, t / 1.2) * np.minimum(1, (total - t) / 1.6)
+    out = mix(out, lowpass(hum, 600) * swell * 0.18)
+    return out
+
 GAME = {
     # name: (function of rng, number of variants, peak). Files already on disk are kept unless named in --redo.
     'step': (step, 4, 0.9), 'land': (land, 2, 0.9), 'chop': (chop, 3, 0.9),
@@ -471,6 +494,7 @@ GAME = {
     'ambient_wind': (wind_loop, 1, 0.5), 'ambient_night_crickets': (crickets, 1, 0.5),
     'doom_whistle': (lambda r: doom_whistle(), 1, 0.7), 'doom_land': (doom_land, 2, 0.95),
     'doom_crack': (doom_crack, 2, 0.8), 'doom_break': (doom_break, 1, 0.85),
+    'lullaby': (lambda r: lullaby(), 1, 0.6),
     'ambient_day_birds': (birds, 1, 0.5), 'spork_grunt': (grunt, 1, 0.7), 'spork_rooting': (snuffle, 1, 0.7),
 }
 

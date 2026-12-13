@@ -60,6 +60,8 @@ public enum Msg : byte
     TakeFloorPiece = 24,
     /// <summary>Player to host: a line I typed in the chat. Host to players: a line to show, and who said it (0 = the game).</summary>
     Chat = 25,
+    /// <summary>Player to host: lie down on the cot in this cell (0.2.4).</summary>
+    Sleep = 26,
 }
 
 /// <summary>
@@ -278,12 +280,32 @@ public readonly record struct TakeFloorPieceMsg(int Q, int R, int Level, byte Pi
         Wire.Read<TakeFloorPieceMsg>(payload, r => new TakeFloorPieceMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadByte(), r.ReadUInt16()));
 }
 
-/// <summary>Oak Stairs in cell (Q, R, Level), climbing toward neighbour Dir (0 to 5).</summary>
-public readonly record struct PlaceStairsMsg(int Q, int R, int Level, byte Dir)
+/// <summary>
+/// Oak Stairs in cell (Q, R, Level), climbing toward neighbour Dir (0 to 5); or, with Item a Simple Cot (0.2.4),
+/// that cot turned Dir sixths. Item is a trailing byte, left off for stairs.
+/// </summary>
+public readonly record struct PlaceStairsMsg(int Q, int R, int Level, byte Dir, ItemId Item = ItemId.OakStairs)
 {
-    public byte[] Encode() { var m = this; return Wire.Packet(Msg.PlaceStairs, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Dir); }); }
+    public byte[] Encode()
+    {
+        var m = this;
+        return Wire.Packet(Msg.PlaceStairs, w =>
+        {
+            w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Dir);
+            if (m.Item != ItemId.OakStairs) w.Write((byte)m.Item);
+        });
+    }
     public static PlaceStairsMsg? Decode(byte[] payload) =>
-        Wire.Read<PlaceStairsMsg>(payload, r => new PlaceStairsMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadByte()));
+        Wire.Read<PlaceStairsMsg>(payload, r => new PlaceStairsMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadByte(),
+            r.BaseStream.Position < r.BaseStream.Length ? (ItemId)r.ReadByte() : ItemId.OakStairs));
+}
+
+/// <summary>Lie down on the cot in cell (Q, R, Level) (0.2.4).</summary>
+public readonly record struct SleepMsg(int Q, int R, int Level)
+{
+    public byte[] Encode() { var m = this; return Wire.Packet(Msg.Sleep, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); }); }
+    public static SleepMsg? Decode(byte[] payload) =>
+        Wire.Read<SleepMsg>(payload, r => new SleepMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32()));
 }
 
 /// <summary>A door named by its home hex, direction and foot level. Take: bring it down (hatchet) instead of opening or shutting it.</summary>

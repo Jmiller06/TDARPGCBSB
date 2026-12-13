@@ -62,4 +62,11 @@ public static class SimConfig
 
     /// <summary>Length of one full day and night cycle.</summary>
     public const float DayLengthSeconds = 24f * 60f;
+
+    /// <summary>Time of day sleepers wake at: dawn (0.2.4).</summary>
+    public const float DawnTime = 0.25f;
+    /// <summary>Seconds the screen takes to fade out once enough players are asleep, before the night is skipped.</summary>
+    public const float SleepFadeSeconds = 2.5f;
+    /// <summary>How far from a cot (in hexes) you can lie down on it.</summary>
+    public const int SleepReach = 2;
 }
