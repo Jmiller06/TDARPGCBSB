@@ -36,6 +36,8 @@ public enum BlockKind : byte
     /// three ways (its long side 0, 60 or 120 degrees round from world east). Press E on it to sleep.
     /// </summary>
     SimpleCot0 = 27, SimpleCot1 = 28, SimpleCot2 = 29,
+    /// <summary>A Workbench (Furniture and a crafting station, 0.2.4), turned one of three ways like a cot.</summary>
+    Workbench0 = 30, Workbench1 = 31, Workbench2 = 32,
 }
 
 /// <summary>How a block sits in its cell.</summary>
@@ -117,7 +119,10 @@ public static class BlockCatalog
         new(BlockKind.OakStairs5, "Oak Stair Block", BlockForm.Stairs, ItemId.OakStairs),
         new(BlockKind.SimpleCot0, "Simple Cot", BlockForm.Furniture, ItemId.SimpleCot),
         new(BlockKind.SimpleCot1, "Simple Cot", BlockForm.Furniture, ItemId.SimpleCot),
-        new(BlockKind.SimpleCot2, "Simple Cot", BlockForm.Furniture, ItemId.SimpleCot));
+        new(BlockKind.SimpleCot2, "Simple Cot", BlockForm.Furniture, ItemId.SimpleCot),
+        new(BlockKind.Workbench0, "Workbench", BlockForm.Furniture, ItemId.Workbench),
+        new(BlockKind.Workbench1, "Workbench", BlockForm.Furniture, ItemId.Workbench),
+        new(BlockKind.Workbench2, "Workbench", BlockForm.Furniture, ItemId.Workbench));
 
     static Dictionary<BlockKind, BlockDef> Build(params BlockDef[] defs)
     {
@@ -167,11 +172,33 @@ public static class BlockKindExtensions
 
     public static bool IsCot(this BlockKind kind) => kind is >= BlockKind.SimpleCot0 and <= BlockKind.SimpleCot2;
 
-    /// <summary>For a cot: which way its long side runs, 0 to 2 (0, 60 or 120 degrees round from world east). Else -1.</summary>
-    public static int CotAxis(this BlockKind kind) => kind.IsCot() ? kind - BlockKind.SimpleCot0 : -1;
+    public static bool IsWorkbench(this BlockKind kind) => kind is >= BlockKind.Workbench0 and <= BlockKind.Workbench2;
 
-    /// <summary>The cot turned <paramref name="turn"/> sixths of a turn: a cot looks the same end for end, so only three ways differ.</summary>
-    public static BlockKind Cot(int turn) => (BlockKind)((int)BlockKind.SimpleCot0 + ((turn % 3) + 3) % 3);
+    /// <summary>
+    /// Furniture comes in three positions (Miller, 0.2.4: the standard for furniture): the first of a piece's three
+    /// kinds. None for anything that isn't furniture.
+    /// </summary>
+    public static BlockKind FurnitureBase(this BlockKind kind) =>
+        kind.IsCot() ? BlockKind.SimpleCot0 : kind.IsWorkbench() ? BlockKind.Workbench0 : BlockKind.None;
+
+    /// <summary>For furniture: which way its long side runs, 0 to 2 (0, 60 or 120 degrees round from world east). Else -1.</summary>
+    public static int FurnitureAxis(this BlockKind kind) => kind.FurnitureBase() is var b && b != BlockKind.None ? kind - b : -1;
+
+    /// <summary>For a cot: which way its long side runs (see <see cref="FurnitureAxis"/>). Else -1.</summary>
+    public static int CotAxis(this BlockKind kind) => kind.IsCot() ? kind.FurnitureAxis() : -1;
+
+    /// <summary>
+    /// A piece of furniture (any of its kinds) turned <paramref name="turn"/> sixths of a turn: it looks the same end
+    /// for end, so only three ways differ. None for anything that isn't furniture.
+    /// </summary>
+    public static BlockKind Furniture(BlockKind any, int turn) =>
+        any.FurnitureBase() is var b && b != BlockKind.None ? (BlockKind)((int)b + ((turn % 3) + 3) % 3) : BlockKind.None;
+
+    /// <summary>The cot turned <paramref name="turn"/> sixths of a turn.</summary>
+    public static BlockKind Cot(int turn) => Furniture(BlockKind.SimpleCot0, turn);
+
+    /// <summary>The crafting station a block is, if any.</summary>
+    public static CraftStation StationOf(this BlockKind kind) => kind.IsWorkbench() ? CraftStation.Workbench : CraftStation.None;
 
     /// <summary>The torch hung on side <paramref name="face"/> (0 to 5) of the block in its own cell.</summary>
     public static BlockKind TorchOn(int face) => (BlockKind)((int)BlockKind.TorchOn0 + face);

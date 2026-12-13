@@ -156,7 +156,7 @@ public static class PlayerSim
         float floor = world.FloorBelowAtPixel(x, y, z, stepUp);
         if (world.StairsBelowAtPixel(x, y, z, stepUp) is { } tread && tread > floor) floor = tread;
         if (world.WallStairsBelowAtPixel(x, y, z, stepUp) is { } step && step > floor) floor = step;
-        if (world.CotBelowAtPixel(x, y, z, stepUp) is { } cot && cot > floor) floor = cot;
+        if (world.FurnitureBelowAtPixel(x, y, z, stepUp) is { } top && top > floor) floor = top;
         // The top of a wall or fence holds you too, but it is too thin to walk up onto: only the small lip you clear in the air.
         int wallTop = world.WallTopBelowAtPixel(x, y, z, MathF.Min(stepUp, SimConfig.StepUp));
         return wallTop != IslandWorld.NoGround && wallTop > floor ? wallTop : floor;

@@ -3,11 +3,14 @@ using System.Collections.Generic;
 
 namespace Driftlanders.Core.Items;
 
+/// <summary>Where a recipe can be made: anywhere, or only near a crafting station of that kind (0.2.4).</summary>
+public enum CraftStation : byte { None = 0, Workbench = 1 }
+
 /// <summary>
-/// One thing you can craft: the inputs it uses up and what it makes.
+/// One thing you can craft: the inputs it uses up, what it makes, and the crafting station it needs, if any.
 /// Id is sent over the network: never reuse or renumber one.
 /// </summary>
-public sealed record Recipe(byte Id, ItemStack[] Inputs, ItemStack Output)
+public sealed record Recipe(byte Id, ItemStack[] Inputs, ItemStack Output, CraftStation Station = CraftStation.None)
 {
     public bool Uses(ItemId item)
     {
@@ -19,6 +22,9 @@ public sealed record Recipe(byte Id, ItemStack[] Inputs, ItemStack Output)
 /// <summary>The recipe book. Add new recipes here.</summary>
 public static class RecipeCatalog
 {
+    /// <summary>Made only near a Workbench: every recipe that needs fiber, for now (Miller, 0.2.4).</summary>
+    const CraftStation W = CraftStation.Workbench;
+
     static readonly Recipe[] Recipes =
     {
         new(1, new[] { new ItemStack(ItemId.OakLog, 1) }, new ItemStack(ItemId.OakBeam, 1)),
@@ -30,19 +36,20 @@ public static class RecipeCatalog
         new(7, new[] { new ItemStack(ItemId.OakLog, 1) }, new ItemStack(ItemId.OakPlanks, 4)),
         new(8, new[] { new ItemStack(ItemId.OakPlanks, 2) }, new ItemStack(ItemId.OakWall, 1)),
         new(9, new[] { new ItemStack(ItemId.Gravel, 1) }, new ItemStack(ItemId.Rock, 10)),
-        new(10, new[] { new ItemStack(ItemId.Stick, 1), new ItemStack(ItemId.Rock, 5), new ItemStack(ItemId.Fiber, 3) }, new ItemStack(ItemId.SimpleShovel, 1)),
-        new(11, new[] { new ItemStack(ItemId.Stick, 1), new ItemStack(ItemId.Rock, 5), new ItemStack(ItemId.Fiber, 3) }, new ItemStack(ItemId.SimplePickaxe, 1)),
+        new(10, new[] { new ItemStack(ItemId.Stick, 1), new ItemStack(ItemId.Rock, 5), new ItemStack(ItemId.Fiber, 3) }, new ItemStack(ItemId.SimpleShovel, 1), W),
+        new(11, new[] { new ItemStack(ItemId.Stick, 1), new ItemStack(ItemId.Rock, 5), new ItemStack(ItemId.Fiber, 3) }, new ItemStack(ItemId.SimplePickaxe, 1), W),
         new(12, new[] { new ItemStack(ItemId.OakPlanks, 7) }, new ItemStack(ItemId.OakPlatform, 1)),
         new(13, new[] { new ItemStack(ItemId.OakPlanks, 6) }, new ItemStack(ItemId.OakDoor, 1)),
-        new(14, new[] { new ItemStack(ItemId.OakPlanks, 1), new ItemStack(ItemId.Fiber, 2), new ItemStack(ItemId.Stick, 2) }, new ItemStack(ItemId.OakFence, 1)),
-        new(15, new[] { new ItemStack(ItemId.Stick, 3), new ItemStack(ItemId.Fiber, 2) }, new ItemStack(ItemId.OakPost, 1)),
-        new(16, new[] { new ItemStack(ItemId.OakFence, 1), new ItemStack(ItemId.Stick, 2), new ItemStack(ItemId.Fiber, 2) }, new ItemStack(ItemId.OakFenceGate, 1)),
+        new(14, new[] { new ItemStack(ItemId.OakPlanks, 1), new ItemStack(ItemId.Fiber, 2), new ItemStack(ItemId.Stick, 2) }, new ItemStack(ItemId.OakFence, 1), W),
+        new(15, new[] { new ItemStack(ItemId.Stick, 3), new ItemStack(ItemId.Fiber, 2) }, new ItemStack(ItemId.OakPost, 1), W),
+        new(16, new[] { new ItemStack(ItemId.OakFence, 1), new ItemStack(ItemId.Stick, 2), new ItemStack(ItemId.Fiber, 2) }, new ItemStack(ItemId.OakFenceGate, 1), W),
         new(17, new[] { new ItemStack(ItemId.OakPlatform, 1) }, new ItemStack(ItemId.OakFloor, 6)),
-        new(18, new[] { new ItemStack(ItemId.Stick, 6), new ItemStack(ItemId.Fiber, 5) }, new ItemStack(ItemId.WoodWindowFrame, 1)),
+        new(18, new[] { new ItemStack(ItemId.Stick, 6), new ItemStack(ItemId.Fiber, 5) }, new ItemStack(ItemId.WoodWindowFrame, 1), W),
         new(19, new[] { new ItemStack(ItemId.OakLog, 4) }, new ItemStack(ItemId.OakStairs, 1)),
         new(20, new[] { new ItemStack(ItemId.OakBeam, 4) }, new ItemStack(ItemId.OakStairs, 1)),
         new(21, new[] { new ItemStack(ItemId.OakPlanks, 4) }, new ItemStack(ItemId.OakWallStairs, 1)),
-        new(22, new[] { new ItemStack(ItemId.Stick, 10), new ItemStack(ItemId.Fiber, 10) }, new ItemStack(ItemId.SimpleCot, 1)),
+        new(22, new[] { new ItemStack(ItemId.Stick, 10), new ItemStack(ItemId.Fiber, 10) }, new ItemStack(ItemId.SimpleCot, 1), W),
+        new(23, new[] { new ItemStack(ItemId.OakPlanks, 8), new ItemStack(ItemId.Stick, 4) }, new ItemStack(ItemId.Workbench, 1)),
     };
 
     public static IReadOnlyList<Recipe> All => Recipes;

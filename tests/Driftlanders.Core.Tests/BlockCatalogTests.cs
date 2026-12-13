@@ -84,7 +84,11 @@ public class BlockCatalogTests
         Assert.Equal(new[] { 27, 29 }, new[] { (int)BlockKind.SimpleCot0, (int)BlockKind.SimpleCot2 });
         Assert.Equal(26, (int)Driftlanders.Core.Net.Msg.Sleep);
         Assert.Equal(21, (int)EditKind.Dawn);
-        Assert.Equal(Enumerable.Range(0, 35).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
+        // 0.2.4 Workbench (Furniture, a crafting station).
+        Assert.Equal(35, (int)ItemId.Workbench);
+        Assert.Equal(new[] { 30, 32 }, new[] { (int)BlockKind.Workbench0, (int)BlockKind.Workbench2 });
+        Assert.Equal(1, (int)CraftStation.Workbench);
+        Assert.Equal(Enumerable.Range(0, 36).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
     }
 
     [Fact]

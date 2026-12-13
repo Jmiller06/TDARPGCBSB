@@ -88,9 +88,9 @@ public sealed partial class DriftGame
         // R turns the stairs in hand a sixth of a turn (Miller, 0.2.3).
         if (_stairDir < 0) _stairDir = int.TryParse(_options.DemoStairsMode, out int turned) ? ((turned % 6) + 6) % 6 : 0;
         if (item == ItemId.OakStairs && Pressed(keys, Keys.R)) _stairDir = (_stairDir + 1) % 6;
-        // And a Simple Cot a sixth of a turn (Miller, 0.2.4): it looks the same end for end, so three ways show.
+        // And furniture a sixth of a turn (Miller, 0.2.4): each piece looks the same end for end, so three positions show.
         if (_cotTurn < 0) _cotTurn = _options.DemoCotTurn;
-        if (item == ItemId.SimpleCot && Pressed(keys, Keys.R)) _cotTurn = (_cotTurn + 1) % 6;
+        if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsFurniture() && Pressed(keys, Keys.R)) _cotTurn = (_cotTurn + 1) % 6;
         // Wall stairs: R goes through the four ways they fit a wall (climbing either way, on either side). They start on your side.
         if (_wallStairTurn < 0) _wallStairTurn = _options.DemoStairsMode is { } wsm && wsm.StartsWith("wall-") && int.TryParse(wsm[5..], out int wt) ? wt & 3 : 0;
         if (wallStairs && Pressed(keys, Keys.R)) _wallStairTurn = (_wallStairTurn + 1) % 4;
@@ -102,22 +102,24 @@ public sealed partial class DriftGame
         // (Miller, 0.2.3). Doors: E works the one under the mouse, or failing that the nearest in reach.
         // A click with a hatchet out takes the door under the mouse down, as the hatchet's own use.
         bool doorUsed = false;
-        // E on a Simple Cot lies down on it (Miller, 0.2.4): the one under the mouse, or failing that the nearest in
-        // reach when no door is nearer to hand.
+        // E on furniture (Miller, 0.2.4): the piece under the mouse, or failing that the nearest in reach when no door
+        // is nearer to hand. On a Simple Cot you lie down; at a Workbench the crafting panel opens.
         bool slept = false;
         _cotTarget = null;
+        _cotProblem = null;
         if (session.World is { } cw && session.MyState is { Mode: PlayerMode.Walking } cst)
         {
             var others = session.AllPlayers().Where(p => p.Mode == PlayerMode.Sleeping).ToList();
-            (int Q, int R, int Level)? underMouse = _placeTarget is { } cp && ItemUse.Picked(cw, cp).IsCot() ? (cp.Q, cp.R, cp.Level) : null;
-            _cotTarget = underMouse ?? (NearestDoor(cw, cst) == null ? NearestCot(cw, cst) : null);
-            if (_cotTarget is { } bed && ItemUse.SleepProblem(cw, cst, bed.Q, bed.R, bed.Level, others) is { } why) { _cotProblem = why; }
-            else _cotProblem = null;
+            (int Q, int R, int Level)? underMouse = _placeTarget is { } cp && ItemUse.Picked(cw, cp).IsFurniture() ? (cp.Q, cp.R, cp.Level) : null;
+            _cotTarget = underMouse ?? (NearestDoor(cw, cst) == null ? NearestFurniture(cw, cst) : null);
+            var kind = _cotTarget is { } at ? cw.Edits.BlockAt(at.Q, at.R, at.Level) : BlockKind.None;
+            if (kind.IsCot() && _cotTarget is { } bed) _cotProblem = ItemUse.SleepProblem(cw, cst, bed.Q, bed.R, bed.Level, others);
             bool want = input.UsePressed || _options.SleepAt > 0 && _elapsed >= _options.SleepAt;
             if (want && _cotTarget is { } lie)
             {
                 _options.SleepAt = 0;
-                if (_cotProblem == null) session.Sleep(lie.Q, lie.R, lie.Level);
+                if (kind.IsCot() && _cotProblem == null) session.Sleep(lie.Q, lie.R, lie.Level);
+                else if (kind.IsWorkbench() && !ui.Open) { ui.Open = true; Sfx.Play("inventory_open", 0.5f, 0.05f); }
                 slept = true;
             }
         }
@@ -206,7 +208,7 @@ public sealed partial class DriftGame
             {
                 // Stairs go down turned the way their preview shows.
                 if (item == ItemId.OakStairs && session.World is { } sw) { var cell = ItemUse.BlockCell(sw, pt); session.PlaceStairs(cell.Q, cell.R, cell.Level, _stairDir); }
-                else if (item == ItemId.SimpleCot && session.World is { } cw2) { var cell = ItemUse.BlockCell(cw2, pt); session.PlaceStairs(cell.Q, cell.R, cell.Level, _cotTurn, ItemId.SimpleCot); }
+                else if (ItemCatalog.Get(item).Places.IsFurniture() && session.World is { } cw2) { var cell = ItemUse.BlockCell(cw2, pt); session.PlaceStairs(cell.Q, cell.R, cell.Level, _cotTurn, item); }
                 else session.UseItemAt(item, pt);
             }
             else if (weapon)
@@ -349,9 +351,9 @@ public sealed partial class DriftGame
 
     /// <summary>Which neighbour (0 to 5) Oak Stairs in hand climb toward.</summary>
     int _stairDir = -1;
-    /// <summary>How many sixths of a turn the Simple Cot in hand is turned.</summary>
+    /// <summary>How many sixths of a turn the furniture in hand is turned.</summary>
     int _cotTurn = -1;
-    /// <summary>The cot E would lie down on, and why it can't, if it can't.</summary>
+    /// <summary>The furniture E works (a cot to lie down on, a Workbench to craft at), and why it can't, if it can't.</summary>
     (int Q, int R, int Level)? _cotTarget;
     string? _cotProblem;
 
@@ -381,8 +383,8 @@ public sealed partial class DriftGame
     /// <summary>How dark it gets lying awake waiting for others; and how long the screen takes to come back up at dawn.</summary>
     const float DrowsyFade = 0.45f, WakeFadeSeconds = 3f;
 
-    /// <summary>The nearest Simple Cot within reach to lie down on.</summary>
-    static (int Q, int R, int Level)? NearestCot(IslandWorld world, PlayerState s)
+    /// <summary>The nearest piece of furniture within reach to use.</summary>
+    static (int Q, int R, int Level)? NearestFurniture(IslandWorld world, PlayerState s)
     {
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
         (int, int, int)? best = null;
@@ -395,7 +397,7 @@ public sealed partial class DriftGame
                 if (Hex.Distance(pq, pr, q, r) > SimConfig.SleepReach) continue;
                 for (int level = feet - 1; level <= feet + 1; level++)
                 {
-                    if (!world.Edits.BlockAt(q, r, level).IsCot()) continue;
+                    if (!world.Edits.BlockAt(q, r, level).IsFurniture()) continue;
                     var (cx, cy) = Hex.Center(q, r);
                     float d = (cx - s.X) * (cx - s.X) + (cy - s.Y) * (cy - s.Y);
                     if (d < bestDist) { bestDist = d; best = (q, r, level); }

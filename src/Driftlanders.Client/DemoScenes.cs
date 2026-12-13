@@ -377,7 +377,7 @@ public sealed class DemoScenes
 
     /// <summary>
     /// Simple Cots (0.2.4) turned each of their three ways in a row in front of you: on the grass, on a platform,
-    /// on Oak Floor boards. Some to place, and what makes them. With asleep you start lying on the middle one.
+    /// on Oak Floor boards; a Workbench behind you. Some to place, and what makes them. With asleep you start lying on the middle one.
     /// </summary>
     void Cots(bool asleep)
     {
@@ -389,6 +389,10 @@ public sealed class DemoScenes
         Put(sq, sr + 2, BlockKindExtensions.Cot(1), lv);
         _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, sq + 2, sr + 1, Data: WorldEdits.WholeFloor, Level: lv));
         Put(sq + 2, sr + 1, BlockKindExtensions.Cot(2), lv);
+        // A Workbench behind you (0.2.4), and what its recipes take.
+        Put(sq + 1, sr - 2, BlockKindExtensions.Furniture(BlockKind.Workbench0, 0), lv);
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.Workbench, 1);
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.Rock, 10);
         if (asleep) _host.Sleep(HostSim.HostId, sq, sr + 2, lv);
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.SimpleCot, 3);
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.Stick, 10);

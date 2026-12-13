@@ -281,8 +281,8 @@ public readonly record struct TakeFloorPieceMsg(int Q, int R, int Level, byte Pi
 }
 
 /// <summary>
-/// Oak Stairs in cell (Q, R, Level), climbing toward neighbour Dir (0 to 5); or, with Item a Simple Cot (0.2.4),
-/// that cot turned Dir sixths. Item is a trailing byte, left off for stairs.
+/// Oak Stairs in cell (Q, R, Level), climbing toward neighbour Dir (0 to 5); or, with Item a piece of furniture
+/// (0.2.4), that turned Dir sixths. Item is a trailing byte, left off for stairs.
 /// </summary>
 public readonly record struct PlaceStairsMsg(int Q, int R, int Level, byte Dir, ItemId Item = ItemId.OakStairs)
 {

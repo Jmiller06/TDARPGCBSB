@@ -17,6 +17,8 @@ public sealed partial class Art
     public readonly Texture2D[] Cots = new Texture2D[3];
     /// <summary>A player asleep on a cot of each axis, drawn over the cot with the same anchor.</summary>
     public readonly Texture2D[] Sleepers = new Texture2D[3];
+    /// <summary>A Workbench for each axis, laid out like the cots.</summary>
+    public readonly Texture2D[] Workbenches = new Texture2D[3];
 
     public const int FurnitureW = 40, FurnitureH = 34;
     public static readonly Vector2 FurnitureAnchor = new(20, 24);
@@ -122,6 +124,28 @@ public sealed partial class Art
                 }
         }
 
+        /// <summary>A solid box from (u0, v0, z0) to (u1, v1, z1): its top and its four sides. color gets the face's normal and the point.</summary>
+        public void Box(float u0, float u1, float v0, float v1, float z0, float z1, Func<Vector3, Vector3, Color> color)
+        {
+            const float d = 0.1f;
+            for (float u = u0; u <= u1; u += d)
+                for (float v = v0; v <= v1; v += d)
+                    Point(u, v, z1, 0, 0, 1, color(Vector3.UnitZ, new Vector3(u, v, z1)));
+            for (float z = z0; z <= z1; z += d)
+            {
+                for (float u = u0; u <= u1; u += d)
+                {
+                    Point(u, v0, z, 0, -1, 0, color(-Vector3.UnitY, new Vector3(u, v0, z)));
+                    Point(u, v1, z, 0, 1, 0, color(Vector3.UnitY, new Vector3(u, v1, z)));
+                }
+                for (float v = v0; v <= v1; v += d)
+                {
+                    Point(u0, v, z, -1, 0, 0, color(-Vector3.UnitX, new Vector3(u0, v, z)));
+                    Point(u1, v, z, 1, 0, 0, color(Vector3.UnitX, new Vector3(u1, v, z)));
+                }
+            }
+        }
+
         /// <summary>A dark line round everything painted, one pixel wide, on the outside.</summary>
         public void Outline(Color ink)
         {
@@ -219,6 +243,46 @@ public sealed partial class Art
         s.Blob(new Vector3(-7.0f, 0, top + 3.4f), new Vector3(2.4f, 2.5f, 2.8f), _ => Skin);
     }
 
+    // Plank tans for things made of boards.
+    static readonly Color PlankLight = new(226, 188, 128), PlankMid = new(208, 168, 108), PlankSeam = new(150, 108, 64);
+    static readonly Color Iron = new(118, 120, 128), IronDark = new(78, 80, 88), Blade = new(176, 182, 190);
+
+    /// <summary>
+    /// The Workbench (Miller, 0.2.4: "a wooden table with some basic hand tools on it"): a thick plank top on four
+    /// square legs with rails between them, and on top a hammer, a saw and a couple of offcuts.
+    /// </summary>
+    static void PaintWorkbench(Splat s)
+    {
+        const float L = IslandWorld.WorkbenchHalfLength, W = IslandWorld.WorkbenchHalfWidth;
+        float top = IslandWorld.WorkbenchTop * LevelPx;
+        // Legs, and the rails low down along both long sides.
+        foreach (float u in new[] { -L + 1.2f, L - 2.4f })
+            foreach (float v in new[] { -W + 0.6f, W - 1.6f })
+                s.Box(u, u + 1.2f, v, v + 1.0f, 0, top - 1.5f, (n, p) => n.Z > 0 ? StickLight : StickDark);
+        foreach (float v in new[] { -W + 0.7f, W - 1.5f })
+            s.Box(-L + 2f, L - 2.4f, v, v + 0.8f, 2.2f, 3.2f, (n, p) => StickLight);
+        // The top: boards along its length, thick at the edge.
+        s.Box(-L, L, -W, W, top - 1.6f, top, (n, p) =>
+        {
+            if (n.Z <= 0) return MathF.Abs(n.Y) > 0 ? PlankMid : PlankSeam;
+            float across = p.Y + W;
+            if ((int)MathF.Floor(across / 2.5f) != (int)MathF.Floor((across - 0.12f) / 2.5f)) return PlankSeam;
+            return ((int)MathF.Floor(across / 2.5f) % 2 == 0) ? PlankLight : PlankMid;
+        });
+        // A hammer: a stick handle and an iron head across its end.
+        s.Part = 1;
+        s.Stick(new Vector3(-6.5f, -2.6f, top + 0.5f), new Vector3(-1.8f, -1.2f, top + 0.5f), 0.5f, _ => StickDark);
+        s.Box(-2.2f, -1.2f, -2.8f, 0.4f, top, top + 1.4f, (n, p) => n.Z > 0 ? Iron : IronDark);
+        // A saw: a flat grey blade with a wooden grip.
+        s.Part = 2;
+        s.Box(0.5f, 6.8f, 1.0f, 3.4f, top, top + 0.35f, (n, p) => p.Y < 1.25f ? IronDark : Blade);
+        s.Box(6.8f, 8.4f, 1.4f, 3.2f, top, top + 1.2f, (n, p) => n.Z > 0 ? StickLight : StickDark);
+        // An offcut of plank by the hammer.
+        s.Part = 3;
+        s.Box(-7.6f, -4.4f, 1.4f, 3.6f, top, top + 0.8f, (n, p) => n.Z > 0 ? PlankLight : PlankSeam);
+        s.Part = 0;
+    }
+
     void LoadFurniture(GraphicsDevice gd)
     {
         for (int axis = 0; axis < 3; axis++)
@@ -232,6 +296,11 @@ public sealed partial class Art
             sleeper.PartLines(Outline);
             sleeper.Outline(Outline);
             Sleepers[axis] = sleeper.ToTexture(gd);
+            var bench = new Splat(FurnitureW, FurnitureH, FurnitureAnchor, axis);
+            PaintWorkbench(bench);
+            bench.PartLines(new Color(64, 44, 30));
+            bench.Outline(new Color(64, 44, 30));
+            Workbenches[axis] = bench.ToTexture(gd);
         }
         // Dev aid: DRIFT_DUMP_FURNITURE=dir writes the pictures out to look at.
         if (Environment.GetEnvironmentVariable("DRIFT_DUMP_FURNITURE") is { Length: > 0 } dump)
@@ -239,7 +308,9 @@ public sealed partial class Art
             {
                 using (var f = System.IO.File.Create(System.IO.Path.Combine(dump, $"cot_{axis}.png"))) Cots[axis].SaveAsPng(f, FurnitureW, FurnitureH);
                 using (var f = System.IO.File.Create(System.IO.Path.Combine(dump, $"sleeper_{axis}.png"))) Sleepers[axis].SaveAsPng(f, FurnitureW, FurnitureH);
+                using (var f = System.IO.File.Create(System.IO.Path.Combine(dump, $"workbench_{axis}.png"))) Workbenches[axis].SaveAsPng(f, FurnitureW, FurnitureH);
             }
+        LoadWorkbenchIcon(gd);
         if (TryLoad("icon_simple_cot.png") is { } icon) Icons[ItemId.SimpleCot] = icon;
         else
         {
@@ -251,8 +322,18 @@ public sealed partial class Art
         }
     }
 
+    void LoadWorkbenchIcon(GraphicsDevice gd)
+    {
+        if (TryLoad("icon_workbench.png") is { } icon) { Icons[ItemId.Workbench] = icon; return; }
+        var small = new Splat(16, 16, new Vector2(8, 13), 0, 0.55f);
+        PaintWorkbench(small);
+        small.Outline(Ink);
+        Icons[ItemId.Workbench] = small.ToTexture(gd);
+    }
+
     void DisposeFurniture()
     {
+        foreach (var t in Workbenches) t?.Dispose();
         foreach (var t in Cots) t?.Dispose();
         foreach (var t in Sleepers) t?.Dispose();
     }

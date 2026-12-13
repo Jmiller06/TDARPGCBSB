@@ -431,12 +431,13 @@ public sealed partial class WorldRenderer
             }
             return;
         }
-        if (kind.IsCot())
+        if (kind.IsFurniture())
         {
-            // A Simple Cot (0.2.4) standing on the floor of its cell.
+            // Furniture (0.2.4) standing on the floor of its cell: a Simple Cot or a Workbench.
             var at = new Vector2(c.X, c.Y - level * Art.LevelPx) - Art.FurnitureAnchor;
-            sb.Draw(_art.Cots[kind.CotAxis()], at, color);
-            Note(_art.Cots[kind.CotAxis()], at, null, color, seen);
+            var pic = kind.IsWorkbench() ? _art.Workbenches[kind.FurnitureAxis()] : _art.Cots[kind.FurnitureAxis()];
+            sb.Draw(pic, at, color);
+            Note(pic, at, null, color, seen);
             return;
         }
         if (kind.IsStairs())

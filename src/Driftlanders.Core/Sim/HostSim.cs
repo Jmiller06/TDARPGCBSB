@@ -348,7 +348,7 @@ public sealed class HostSim
         if (inv.Version != before) InventoryChanged?.Invoke(id);
     }
 
-    /// <summary>One player puts Oak Stairs in a cell, climbing toward a neighbour, or a Simple Cot turned that many sixths.</summary>
+    /// <summary>One player puts Oak Stairs in a cell, climbing toward a neighbour, or a piece of furniture turned that many sixths.</summary>
     public void PlaceStairs(int id, int q, int r, int level, int dir, ItemId item = ItemId.OakStairs)
     {
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
@@ -421,6 +421,8 @@ public sealed class HostSim
     public void Craft(int id, byte recipeId, int times = 1)
     {
         if (RecipeCatalog.Get(recipeId) is not { } recipe || !_inventories.TryGetValue(id, out var inv)) return;
+        // Some recipes are only made at a crafting station: a Workbench near you (Miller, 0.2.4).
+        if (recipe.Station != CraftStation.None && (!_states.TryGetValue(id, out var s) || !World.StationNear(recipe.Station, s.X, s.Y, s.Z))) return;
         if (Crafting.Craft(inv, recipe, Math.Max(1, times)) > 0) InventoryChanged?.Invoke(id);
     }
 

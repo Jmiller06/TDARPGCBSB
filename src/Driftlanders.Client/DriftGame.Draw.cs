@@ -120,7 +120,7 @@ public sealed partial class DriftGame
         float shadeTarget = session.FocusZ;
         _renderer.ShadeRef += (shadeTarget - _renderer.ShadeRef) * (1f - MathF.Exp(-5f * (float)dt));
         if (_ui?.Toolbar.SelectedItem is { } held && held != ItemId.None && ItemCatalog.Get(held).Places is var gk && gk != BlockKind.None)
-            _renderer.GhostKind = gk.IsStairs() ? BlockKindExtensions.Stairs(_stairDir) : gk.IsCot() ? BlockKindExtensions.Cot(_cotTurn)
+            _renderer.GhostKind = gk.IsStairs() ? BlockKindExtensions.Stairs(_stairDir) : gk.IsFurniture() ? BlockKindExtensions.Furniture(gk, _cotTurn)
                 : gk.IsTorch() && _placeTarget is { } onFace && ItemUse.TorchSpot(world, onFace) is { } spot ? spot.Kind : gk;
         _renderer.GhostFill = _ui?.Toolbar.SelectedItem is { } fillItem && fillItem != ItemId.None ? ItemCatalog.Get(fillItem).Fills : TileKind.Sky;
         _renderer.GhostWall = null;
@@ -217,8 +217,8 @@ public sealed partial class DriftGame
         }
         else if (_ui?.Toolbar.SelectedItem == ItemId.OakStairs && session.MyInventory.Has(ItemId.OakStairs))
             _wallNote = "Oak Stair Block: R turns it. Click to put it down.";
-        else if (_ui?.Toolbar.SelectedItem == ItemId.SimpleCot && session.MyInventory.Has(ItemId.SimpleCot) && _cotTarget == null)
-            _wallNote = "Simple Cot: R turns it. Click to put it down on a floor.";
+        else if (_ui?.Toolbar.SelectedItem is { } fi && fi != ItemId.None && ItemCatalog.Get(fi).Places.IsFurniture() && session.MyInventory.Has(fi) && _cotTarget == null)
+            _wallNote = $"{ItemCatalog.Get(fi).Name}: R turns it. Click to put it down on a floor.";
         else if (_ui?.Toolbar.SelectedItem == ItemId.OakWallStairs && session.MyInventory.Has(ItemId.OakWallStairs))
         {
             _wallNote = "Oak Wall Stairs: point at an Oak Wall. R turns them. Click to build.";
@@ -236,7 +236,8 @@ public sealed partial class DriftGame
                 : $"Asleep: {asleep} of {all} players. Half must sleep to pass the night. Move to get up.";
         }
         else if (_cotTarget != null && _wallNote.Length == 0)
-            _wallNote = _cotProblem ?? "E: sleep on the cot until dawn.";
+            _wallNote = _cotProblem ?? (world.Edits.BlockAt(_cotTarget.Value.Q, _cotTarget.Value.R, _cotTarget.Value.Level).IsWorkbench()
+                ? "E: craft at the Workbench." : "E: sleep on the cot until dawn.");
         else if (_doorTarget is { } nd && _wallNote.Length == 0)
             _wallNote = (nd.IsOpen ? "E: shut the " : "E: open the ") + (nd.IsGate ? "gate." : "door.");
 
