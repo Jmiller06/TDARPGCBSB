@@ -226,6 +226,35 @@ public sealed class HostSim
     }
 
     /// <summary>
+    /// A player typed a line into the chat. Returns the line for everyone to see, or null when it was a command
+    /// (or empty); <paramref name="reply"/> is then what to tell that player alone.
+    /// </summary>
+    public string? Say(int id, string raw, out string? reply)
+    {
+        reply = null;
+        string line = Chat.Clean(raw);
+        if (line.Length == 0 || !_states.TryGetValue(id, out var s)) return null;
+        if (line[0] != '/') return line;
+        string command = line.Split(' ', 2)[0].ToLowerInvariant();
+        switch (command)
+        {
+            case "/doom":
+                // Calls a Doom Dropper down on whoever asks for it (Miller, 0.2.3).
+                reply = World.Mobs.DropOn(World, id, s) ? "A Doom Dropper is on its way down to you."
+                    : s.Mode != PlayerMode.Walking || !Mobs.UnderOpenSky(World, s.X, s.Y, s.Z) ? "Nothing comes: it cannot get at you under cover."
+                    : "Nothing comes: there are too many creatures about.";
+                break;
+            case "/help":
+                reply = "Commands: /doom calls a Doom Dropper down on you.";
+                break;
+            default:
+                reply = $"No such command: {command}. Try /help.";
+                break;
+        }
+        return null;
+    }
+
+    /// <summary>
     /// One player swings a weapon. With <paramref name="tryUse"/> the tool is first tried on what they
     /// face (a tree to chop); when that does nothing, or without it, the swing goes through the air
     /// the way it is aimed and hurts the creatures in its arc. The player turns to face the swing.

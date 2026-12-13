@@ -395,6 +395,7 @@ public sealed partial class DriftGame
         string status = $"{role}{players} | {hp} | {session.Clock.ClockText}{(session.Clock.IsNight ? " night" : "")}";
         _sb.Draw(_art.Pixel, new Rectangle(0, 0, WorldRenderer.ViewW, 13), new Color(0, 0, 0, 110));
         _font.Draw(_sb, status, new Vector2(4, 3), Color.White);
+        _chat.Draw(_sb, _art.Pixel, _font, session.ChatLines, _elapsed, _mouseView);
 
         if (_debug && _renderer != null)
         {

@@ -135,6 +135,8 @@ public sealed class LaunchOptions
     /// <summary>Test aid, with --logs: hold this item (an ItemId name) instead of logs once you have it.</summary>
     public string? Select;
     public int CraftTimes;
+    /// <summary>Test aids: lines to say in the chat at the start (split at |), and text to leave typed in the open chat line.</summary>
+    public string? Say, ChatType;
     /// <summary>Test aid: draw the CRAFT buttons as if Shift ("shift") or Ctrl+Shift ("all") were held.</summary>
     public string? CraftMod;
 
@@ -192,6 +194,8 @@ public sealed class LaunchOptions
                 case "inspect": o.Inspect = val; break;
                 case "recipe-scroll": o.RecipeScroll = int.TryParse(val, out int rs) ? rs : 0; break;
                 case "craft": int.TryParse(val, out o.CraftTimes); break;
+                case "say": o.Say = val; break;
+                case "chat-type": o.ChatType = val ?? ""; break;
                 case "craft-mod": o.CraftMod = val; break;
                 case "drops": int.TryParse(val, out o.StartDrops); break;
                 case "sporks": int.TryParse(val, out o.StartSporks); break;

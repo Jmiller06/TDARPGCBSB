@@ -58,6 +58,8 @@ public enum Msg : byte
     SwapWalls = 23,
     /// <summary>Player to host: take up one piece of a tile's Oak Floor with this hatchet.</summary>
     TakeFloorPiece = 24,
+    /// <summary>Player to host: a line I typed in the chat. Host to players: a line to show, and who said it (0 = the game).</summary>
+    Chat = 25,
 }
 
 /// <summary>
@@ -337,6 +339,13 @@ public readonly record struct HeldAllMsg(IReadOnlyList<KeyValuePair<int, ItemId>
         for (int i = 0; i < n; i++) { int who = r.ReadInt32(); held.Add(new(who, (ItemId)r.ReadByte())); }
         return new HeldAllMsg(held);
     });
+}
+
+/// <summary>A line of chat. To the host, From is ignored (the host knows who sent it); from the host, From is the player who said it, or 0 for a note from the game.</summary>
+public readonly record struct ChatMsg(int From, string Text)
+{
+    public byte[] Encode() { var m = this; return Wire.Packet(Msg.Chat, w => { w.Write(m.From); Wire.WriteString(w, m.Text); }); }
+    public static ChatMsg? Decode(byte[] payload) => Wire.Read<ChatMsg>(payload, r => new ChatMsg(r.ReadInt32(), Wire.ReadString(r, Chat.MaxLength)));
 }
 
 /// <summary>Host to players: everyone's display name, by player id.</summary>

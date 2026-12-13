@@ -450,6 +450,43 @@ public sealed partial class GameSession : IDisposable
         _net!.Send(new HeldAllMsg(_host!.Held.ToList()).Encode(), DeliveryMethod.ReliableOrdered);
     }
 
+    // ---------------------------------------------------------------- chat
+
+    readonly List<ChatLine> _chat = new();
+    /// <summary>The chat so far, oldest first (the last 60 lines).</summary>
+    public IReadOnlyList<ChatLine> ChatLines => _chat;
+
+    void AddChat(int from, string text)
+    {
+        string who = from == 0 ? "" : Names.GetValueOrDefault(from, "") is { Length: > 0 } chosen ? chosen : from == HostId ? "Host" : $"Player {from}";
+        _chat.Add(new ChatLine(who, text, _now));
+        if (_chat.Count > 60) _chat.RemoveAt(0);
+        if (Sfx.Log) Console.WriteLine($"[chat] {(who.Length > 0 ? who + ": " : "")}{text}");
+    }
+
+    /// <summary>Say a line in the chat, or run it as a command when it starts with a slash.</summary>
+    public void Say(string text)
+    {
+        text = Chat.Clean(text);
+        if (text.Length == 0 || World == null) return;
+        if (_host != null) HostChat(_host, HostId, text);
+        else _net!.Send(new ChatMsg(0, text).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>Host: a line from one player goes to everyone; a command's answer goes back to that player alone.</summary>
+    void HostChat(HostSim host, int from, string text)
+    {
+        host.Now = _now;
+        if (host.Say(from, text, out string? reply) is { } line)
+        {
+            AddChat(from, line);
+            if (HasPeers) _net!.Send(new ChatMsg(from, line).Encode(), DeliveryMethod.ReliableOrdered);
+        }
+        if (reply == null) return;
+        if (from == HostId) AddChat(0, reply);
+        else _net?.SendTo(from, new ChatMsg(0, reply).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
     /// <summary>Host: tell everyone who is who (and what they hold, for players who just arrived).</summary>
     void SendNames()
     {
@@ -548,6 +585,9 @@ public sealed partial class GameSession : IDisposable
             case Msg.Held:
                 if (HeldMsg.Decode(payload) is { } held) host.SetHeld(from, held.Item);
                 break;
+            case Msg.Chat:
+                if (ChatMsg.Decode(payload) is { } said) HostChat(host, from, said.Text);
+                break;
         }
     }
 
@@ -583,6 +623,9 @@ public sealed partial class GameSession : IDisposable
                 break;
             case Msg.Mobs:
                 World?.Mobs.Decode(payload);
+                break;
+            case Msg.Chat:
+                if (ChatMsg.Decode(payload) is { } said && Chat.Clean(said.Text) is { Length: > 0 } shown) AddChat(said.From, shown);
                 break;
             case Msg.Drops:
                 World?.Drops.Decode(payload);
