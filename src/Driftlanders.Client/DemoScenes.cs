@@ -108,6 +108,21 @@ public sealed class DemoScenes
             _host.SetState(HostSim.HostId, spawn);
             return;
         }
+        if (kind == "bottom")
+        {
+            // Down to the island's Aetherroot bottom, a short tunnel there, and a hole through its floor into the
+            // sky beneath: the space under the island must not count as underground (0.2.4).
+            int top = World.NaturalHeight(sq, sr);
+            int lo = int.MinValue;   // the tunnel runs one over the highest bottom of its columns, so it has a floor
+            for (int i = 0; i <= 3; i++) lo = Math.Max(lo, World.GroundSpan(sq + i, sr).Lo);
+            for (int level = top - 1; level > lo; level--) Cell(sq, sr, level);
+            for (int i = 1; i <= 3; i++) { Cell(sq + i, sr, lo + 1); Cell(sq + i, sr, lo + 2); }
+            for (int level = lo + 1; level >= World.GroundSpan(sq + 3, sr).Lo; level--) Cell(sq + 3, sr, level);
+            spawn.Z = lo + 1;
+            (spawn.X, spawn.Y) = Hex.Center(sq + 1, sr);
+            _host.SetState(HostSim.HostId, spawn);
+            return;
+        }
         const int floor = -5;
         for (int level = -1; level >= floor; level--) Cell(sq, sr, level);
         if (kind == "tunnel")

@@ -539,14 +539,23 @@ public sealed class UndergroundView
     readonly HashSet<(int, int, int)> _caveSeen = new();
     readonly Queue<(int, int, int)> _caveQueue = new();
 
-    /// <summary>Is this cell open with ground somewhere over it? That's what counts as underground.</summary>
+    /// <summary>
+    /// Is this cell open with ground somewhere over it, and ground somewhere under it? That's what counts as
+    /// underground. The open sky under an island is roofed too, but it is not underground: without ground
+    /// under it the space would spread out under the island and show every face of its Aetherroot bottom
+    /// (Miller, 0.2.4).
+    /// </summary>
     bool Roofed(int q, int r, int level)
     {
         if (_world.IsSolid(q, r, level)) return false;
         var col = _tiles.Span(q, r);
-        for (int above = Math.Max(level + 1, col.Lo); above < col.Hi; above++)
-            if (_tiles.GroundAt(col, q, r, above)) return true;
-        return false;
+        if (level <= col.Lo) return false;
+        bool over = false, under = false;
+        for (int above = Math.Max(level + 1, col.Lo); above < col.Hi && !over; above++)
+            if (_tiles.GroundAt(col, q, r, above)) over = true;
+        for (int below = Math.Min(level - 1, col.Hi - 1); below >= col.Lo && over && !under; below--)
+            if (_tiles.GroundAt(col, q, r, below)) under = true;
+        return over && under;
     }
 
     /// <summary>
