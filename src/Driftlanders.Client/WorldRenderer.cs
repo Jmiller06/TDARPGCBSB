@@ -12,7 +12,7 @@ namespace Driftlanders.Client;
 public readonly record struct PlayerVisual(Vector2 WorldPos, PlayerState State, Color Tint, string Name, float Swing = -1f, ItemId SwingItem = ItemId.None, ItemId Held = ItemId.None, float Walk = -1f, float Slash = -1f, float SlashAngle = 0f, float Hurt = -1f);
 
 /// <summary>A creature as drawn this frame: eased position, and how far it has walked since it last stood still (for its legs).</summary>
-public readonly record struct MobVisual(Vector2 WorldPos, float Z, Mob Mob, float Walked);
+public readonly record struct MobVisual(Vector2 WorldPos, float Z, Mob Mob, float Walked, float Air = 0f);
 
 /// <summary>
 /// Draws the Drift in a 3/4 hex view: a sky gradient, a cloud sea far below,

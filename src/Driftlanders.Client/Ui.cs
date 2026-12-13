@@ -482,7 +482,7 @@ public sealed class InventoryUi
             _filter = all;
             RefreshVisible(inv);
             at = _visible.FindIndex(x => x.Id == item);
-            if (at < 0) { _filter = was; RefreshVisible(inv); return; }   // none held: nothing to show in the list
+            if (at < 0) { _filter = was; RefreshVisible(inv); return; }
         }
         if (at < 0) return;
         if (at < _scroll) _scroll = at;
@@ -495,6 +495,11 @@ public sealed class InventoryUi
         var cat = Filters[_filter].Category;
         foreach (var row in inv.Rows)
             if (cat == null || ItemCatalog.Get(row.Id).Category == cat) _visible.Add(row);
+        // Then everything you have none of, faded and by name, so its recipes are a click away (Miller, 0.2.3).
+        int own = _visible.Count;
+        foreach (var def in ItemCatalog.All)
+            if (!inv.Has(def.Id) && (cat == null || def.Category == cat)) _visible.Add(new ItemStack(def.Id, 0));
+        _visible.Sort(own, _visible.Count - own, Comparer<ItemStack>.Create((x, y) => string.CompareOrdinal(ItemCatalog.Get(x.Id).Name, ItemCatalog.Get(y.Id).Name)));
         _scroll = Math.Clamp(_scroll, 0, Math.Max(0, _visible.Count - ListRows));
     }
 
@@ -670,9 +675,10 @@ public sealed class InventoryUi
             var r = new Rectangle(p.X + 4, ListTop + row * RowH, p.Width - 8 - BarW - 2, RowH - 1);
             if (stack.Id == Inspected) sb.Draw(_art.Pixel, r, new Color(84, 104, 150) * 0.9f);
             else if (row + _scroll == _hoverRow) sb.Draw(_art.Pixel, r, new Color(60, 80, 120) * 0.9f);
-            sb.Draw(_art.Icons[stack.Id], new Vector2(r.X + 2, r.Y + 1), Color.White);
-            _font.Draw(sb, def.Name, new Vector2(r.X + 22, r.Y + 5), Color.White);
-            string count = $"x{stack.Count}";
+            float have = stack.Count > 0 ? 1f : 0.4f;   // none of it: faded
+            sb.Draw(_art.Icons[stack.Id], new Vector2(r.X + 2, r.Y + 1), Color.White * have);
+            _font.Draw(sb, def.Name, new Vector2(r.X + 22, r.Y + 5), Color.White * have);
+            string count = stack.Count > 0 ? $"x{stack.Count}" : "";
             _font.Draw(sb, count, new Vector2(r.Right - _font.Measure(count) - 4, r.Y + 5), Color.White * 0.8f);
             int slot = Toolbar.SlotOf(stack.Id);
             if (slot >= 0)

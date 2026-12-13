@@ -250,7 +250,7 @@ public sealed class HostSim
         dirX /= len; dirY /= len;
         s.FaceX = dirX; s.FaceY = dirY;
         _states[id] = s;
-        World.Mobs.Attack(World, s, dirX, dirY, ItemCatalog.Get(item).Damage, out int counter, out float knockX, out float knockY);
+        World.Mobs.Attack(World, s, dirX, dirY, ItemCatalog.Get(item).Damage, out int counter, out float knockX, out float knockY, ItemCatalog.Get(item).Tool);
         if (counter > 0)
         {
             // Creatures that were facing the swing hit back, and the blow shoves the player a little.
@@ -399,6 +399,15 @@ public sealed class HostSim
 
         // Creatures turn up by day, amble, root and run.
         World.Mobs.Step(World, SimConfig.TickSeconds, _states, Mobs.IsDaylight(Clock));
+        // A Doom Dropper came down on someone: the health comes off, and they are shoved clear of it.
+        foreach (var hit in World.Mobs.Hits)
+        {
+            if (!_states.TryGetValue(hit.Player, out var hs) || hs.Mode != PlayerMode.Walking) continue;
+            hs.Health -= hit.Damage;
+            if (hs.Health <= 0) PlayerSim.Respawn(ref hs, World);
+            else PlayerSim.Knockback(ref hs, World, hit.DirX, hit.DirY, hit.Knockback);
+            _states[hit.Player] = hs;
+        }
 
         // Dropped items fall, slide to players near them, and get picked up.
         World.Drops.Step(World, SimConfig.TickSeconds, _states, (peer, item, count) =>

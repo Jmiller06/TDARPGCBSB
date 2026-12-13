@@ -61,6 +61,7 @@ public sealed partial class WorldRenderer
         var m = v.Mob;
         var ground = Iso.ToScreen(v.WorldPos.X, v.WorldPos.Y);
         var feet = new Vector2(MathF.Round(ground.X), MathF.Round(ground.Y - v.Z * Art.LevelPx));
+        if (m.Kind == MobKind.DoomDropper) { DrawDoomDropper(sb, v, feet); return; }
         sb.Draw(_art.Shadow, feet, null, Color.White * 0.9f, 0, new Vector2(7, 3), 1f, SpriteEffects.None, 0);
         var facing = PlayerDoll.FacingOf(Iso.ToScreen(m.FaceX, m.FaceY));
         var sprites = _art.Spork;
@@ -69,6 +70,40 @@ public sealed partial class WorldRenderer
             : m.Act is MobAct.Wander or MobAct.Flee or MobAct.Strike ? v.Walked / MobSprites.Stride % 1f : -1f;
         sprites.Draw(sb, feet, facing, m.Act == MobAct.Root ? MobPose.Root : phase >= 0 ? MobPose.Walk : MobPose.Stand, MathF.Max(phase, 0f), Color.White);
         if (m.Hurt < 0.12f) sprites.DrawFlash(sb, feet, facing, Color.White * 0.8f);
+    }
+
+    /// <summary>
+    /// A Doom Dropper: its shadow on the ground under it, faint while it is far up and darkening as it comes down,
+    /// the stone skull itself that much higher, and stars going round its head while it sits dazed.
+    /// </summary>
+    void DrawDoomDropper(SpriteBatch sb, MobVisual v, Vector2 feet)
+    {
+        var m = v.Mob;
+        if (m.Act != MobAct.Plunge)
+        {
+            float near = 1f - Math.Clamp(v.Air / Driftlanders.Core.Sim.Mobs.DoomFallHeight, 0f, 1f);
+            float dark = 0.12f + 0.88f * near * near;
+            float wide = 1.6f - 0.4f * near;   // a wide soft patch from high up, tightening as it nears
+            sb.Draw(_art.Shadow, feet, null, Color.White * dark, 0, new Vector2(7, 3), new Vector2(1.5f * wide, 1.4f * wide), SpriteEffects.None, 0);
+        }
+        var at = feet - new Vector2(0, MathF.Round(v.Air));
+        var facing = PlayerDoll.FacingOf(Iso.ToScreen(m.FaceX, m.FaceY));
+        // Falling, it comes face first; dazed, it rocks a little.
+        if (m.Act == MobAct.Fall) facing = DollFacing.South;
+        if (m.Act == MobAct.Stunned) at.X += MathF.Round(MathF.Sin((float)Now * 5f + m.Id));
+        _art.DoomDropper.Draw(sb, at, facing, MobPose.Stand, 0f, Color.White);
+        if (m.Hurt < 0.12f) _art.DoomDropper.DrawFlash(sb, at, facing, Color.White * 0.8f);
+        // Its eyes burn: a small glow in the dark, from the front and the sides.
+        if (facing != DollFacing.North && m.Act != MobAct.Plunge) _glows.Add(WorldToView(at + new Vector2(0, -11)));
+        if (m.Act == MobAct.Stunned)
+            for (int k = 0; k < 3; k++)
+            {
+                float a = (float)Now * 4.5f + k * MathF.PI * 2f / 3f;
+                var star = at + new Vector2(MathF.Round(MathF.Cos(a) * 9f), -24 + MathF.Round(MathF.Sin(a) * 3f));
+                var color = MathF.Sin(a) > 0 ? new Color(255, 236, 130) : new Color(214, 180, 90);   // dimmer round the back
+                sb.Draw(_art.Pixel, new Rectangle((int)star.X - 1, (int)star.Y, 3, 1), color);
+                sb.Draw(_art.Pixel, new Rectangle((int)star.X, (int)star.Y - 1, 1, 3), color);
+            }
     }
 
     /// <summary>

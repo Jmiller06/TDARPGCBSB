@@ -194,6 +194,7 @@ public sealed partial class GameSession
 
     void MobSounds(in Mob m, Vector2 at)
     {
+        if (m.Kind == MobKind.DoomDropper) { DoomSounds(m, at); return; }
         if (!_mobHeard.TryGetValue(m.Id, out var was))
         {
             _mobHeard[m.Id] = (m.Health, m.Act, 0, _now + 2 + Random.Shared.NextDouble() * 8);
@@ -227,9 +228,36 @@ public sealed partial class GameSession
         _mobHeard[m.Id] = (m.Health, m.Act, next, grunt);
     }
 
+    readonly Dictionary<int, (int Health, MobAct Act, float Hurt)> _doomHeard = new();
+    const float DoomWhistleVolume = 0.8f, DoomLandVolume = 1f, DoomHopVolume = 0.55f, DoomHitVolume = 0.8f;
+
+    /// <summary>A Doom Dropper: the long whistle as it starts down, the slam of each landing, and stone under a tool.</summary>
+    void DoomSounds(in Mob m, Vector2 at)
+    {
+        if (!_doomHeard.TryGetValue(m.Id, out var was))
+        {
+            // The whistle is the warning: it is heard as loud as if it were beside you, wherever up there it is.
+            if (m.Act == MobAct.Fall && m.Air > Mobs.DoomFallHeight * 0.8f) Sfx.Play("doom_whistle", at, DoomWhistleVolume, 0f);
+            _doomHeard[m.Id] = (m.Health, m.Act, m.Hurt);
+            return;
+        }
+        if (was.Act == MobAct.Fall && m.Act != MobAct.Fall) Sfx.Play("doom_land", at, DoomLandVolume, 0.04f);
+        else if (was.Act == MobAct.Hop && m.Act != MobAct.Hop && m.Act != MobAct.Plunge) Sfx.Play("doom_land", at, DoomHopVolume, 0.1f);
+        if (m.Act == MobAct.Plunge && was.Act != MobAct.Plunge) Sfx.Play("fall_whistle", at, 0.5f, 0.03f);
+        if (m.Health < was.Health) { Sfx.Play("tink", at, DoomHitVolume); Sfx.Play("doom_crack", at, DoomHitVolume, 0.1f); }
+        else if (m.Hurt < was.Hurt && m.Act == MobAct.Knocked) Sfx.Play("tink", at, DoomHitVolume * 0.8f, 0.15f);
+        _doomHeard[m.Id] = (m.Health, m.Act, m.Hurt);
+    }
+
     /// <summary>A Spork left the list: one that was hurt and close by was killed (the far-off ones are just forgotten).</summary>
     void MobGone(int id, Vector2 at)
     {
+        // A Doom Dropper that was on the ground near you and is gone was broken up.
+        if (_doomHeard.Remove(id, out var doom))
+        {
+            if (doom.Act is not (MobAct.Plunge or MobAct.Fall) && Sfx.Listener is { } near && Vector2.Distance(near, at) < Sfx.HearRange) Sfx.Play("doom_break", at, 0.9f, 0.05f);
+            return;
+        }
         if (_mobHeard.Remove(id, out var was) && was.Health < Mobs.SporkHealth && Sfx.Listener is { } ear && Vector2.Distance(ear, at) < Sfx.HearRange)
         {
             Sfx.Play("hit_meat", at, MeatVolume);

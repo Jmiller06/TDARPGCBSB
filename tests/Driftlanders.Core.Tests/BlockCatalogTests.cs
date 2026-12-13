@@ -76,7 +76,10 @@ public class BlockCatalogTests
         Assert.Equal(22, (int)Driftlanders.Core.Net.Msg.PlaceWallStairs);
         Assert.Equal(32, (int)ItemId.OakWallStairs);
         Assert.Equal(new[] { 19, 20 }, new[] { (int)EditKind.PlaceWallStairs, (int)EditKind.RemoveWallStairs });
-        Assert.Equal(Enumerable.Range(0, 33).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
+        // 0.2.3 Doom Core and the Doom Dropper.
+        Assert.Equal(33, (int)ItemId.DoomCore);
+        Assert.Equal(2, (int)Driftlanders.Core.Sim.MobKind.DoomDropper);
+        Assert.Equal(Enumerable.Range(0, 34).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
     }
 
     [Fact]

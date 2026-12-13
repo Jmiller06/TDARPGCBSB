@@ -39,6 +39,7 @@ public enum ItemId : byte
     WoodWindowFrame = 30,
     OakStairs = 31,
     OakWallStairs = 32,
+    DoomCore = 33,
 }
 
 /// <summary>Inventory filter groups.</summary>
@@ -76,6 +77,8 @@ public static class ItemCatalog
     public const float FeroSpeed = 1.2f;
     /// <summary>A Worn Hatchet's hit: a Spork (50 health) goes down in 5. A Fero Hatchet hits 20% harder.</summary>
     public const int HatchetDamage = 10, FeroHatchetDamage = 12;
+    /// <summary>A pickaxe's hit: the only thing that hurts a Doom Dropper (40 health, down in 5). A Fero Pickaxe hits 25% harder.</summary>
+    public const int PickaxeDamage = 8, FeroPickaxeDamage = 10;
 
     const ItemSupertype P = ItemSupertype.Placeable;
     const ItemCategory Tool = ItemCategory.Tool, Material = ItemCategory.Material;
@@ -83,10 +86,10 @@ public static class ItemCatalog
     static readonly Dictionary<ItemId, ItemDef> Defs = Build(
         new(ItemId.SimpleAxe, "Worn Hatchet", Tool, "Chops down trees, and takes placed wood back. Swing it at a creature to fight.", Tool: ToolKind.Axe, Damage: HatchetDamage),
         new(ItemId.SimpleShovel, "Simple Shovel", Tool, "Digs up grass, dirt and gravel.", Tool: ToolKind.Shovel),
-        new(ItemId.SimplePickaxe, "Simple Pickaxe", Tool, "Breaks stone, and the ore in it.", Tool: ToolKind.Pickaxe),
+        new(ItemId.SimplePickaxe, "Simple Pickaxe", Tool, "Breaks stone, and the ore in it. The only thing that cracks a Doom Dropper.", Tool: ToolKind.Pickaxe, Damage: PickaxeDamage),
         new(ItemId.FeroAxe, "Fero Hatchet", Tool, "A hatchet with a Fero head. Chops 20% faster and hits 20% harder.", Tool: ToolKind.Axe, Speed: FeroSpeed, Damage: FeroHatchetDamage),
         new(ItemId.FeroShovel, "Fero Shovel", Tool, "A shovel with a Fero blade. Digs 20% faster.", Tool: ToolKind.Shovel, Speed: FeroSpeed),
-        new(ItemId.FeroPickaxe, "Fero Pickaxe", Tool, "A pickaxe with a Fero head. Breaks stone 20% faster.", Tool: ToolKind.Pickaxe, Speed: FeroSpeed),
+        new(ItemId.FeroPickaxe, "Fero Pickaxe", Tool, "A pickaxe with a Fero head. Breaks stone 20% faster and hits 25% harder.", Tool: ToolKind.Pickaxe, Speed: FeroSpeed, Damage: FeroPickaxeDamage),
         new(ItemId.OakLog, "Oak Log", Material, "Sturdy wood from an oak. Place it as a block to build up.", BlockKind.OakLog, P),
         new(ItemId.OakBeam, "Oak Beam", Material, "A log cut square, with smooth planed faces. Place it as a block to build with.", BlockKind.OakBeam, P),
         new(ItemId.OakPlanks, "Oak Planks", Material, "Boards sawn from an oak beam."),
@@ -111,6 +114,7 @@ public static class ItemCatalog
         new(ItemId.Rock, "Rock", Material, "A loose stone. Good for simple tools; set it down anywhere flat.", BlockKind.Rock, P),
         new(ItemId.Incendium, "Incendium", Material, "A chunk of fiery orange ore. It glows in the dark."),
         new(ItemId.Fero, "Fero", Material, "A chunk of rusty iron ore. Makes tools work faster."),
+        new(ItemId.DoomCore, "Doom Core", Material, "A green crystal from the heart of a Doom Dropper. It glows, and hums a little. No use for it yet."),
         new(ItemId.RawSpam, "Raw Spam", Material, "A pink slab of Spork meat. Eat it to get 5 health back.", Supertypes: ItemSupertype.Consumable, Heals: 5),
         new(ItemId.OakAcorn, "Oak Acorn", ItemCategory.Seed, "Plant on grass. Grows into an oak in a day.", Supertypes: P));
 

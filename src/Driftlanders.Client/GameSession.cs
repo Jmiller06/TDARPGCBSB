@@ -181,6 +181,9 @@ public sealed partial class GameSession : IDisposable
                         found = true;
                     }
         }
+        // Test aid: a Doom Dropper already on its way down, or (ground) one sitting a little way off.
+        if (_options.Doom is "ground" or "dazed") { var me = host.States[HostId]; int dropper = World.Mobs.AddDropper(me.X + 46f, me.Y + 10f, me.Z); if (_options.Doom == "dazed") World.Mobs.Daze(dropper); }
+        else if (_options.Doom != null) { World.Mobs.DropOn(World, HostId, host.States[HostId]); if (float.TryParse(_options.Doom, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float skip)) for (float t = 0; t < skip; t += SimConfig.TickSeconds) World.Mobs.Step(World, SimConfig.TickSeconds, host.States, false); }
         // Test aid: Sporks in a ring round the spawn point.
         for (int i = 0; i < _options.StartSporks; i++)
         {
@@ -765,6 +768,7 @@ public sealed partial class GameSession : IDisposable
 
     readonly Dictionary<int, (Vector2 Pos, float Z, float Walked)> _mobShown = new();
     readonly List<MobVisual> _mobVisuals = new();
+    readonly Dictionary<int, float> _mobAir = new();
     readonly HashSet<int> _mobSeen = new();
 
     /// <summary>
@@ -787,11 +791,14 @@ public sealed partial class GameSession : IDisposable
             walked = m.Act is MobAct.Wander or MobAct.Flee or MobAct.Strike ? walked + Vector2.Distance(next, pos) : 0f;
             z += (m.Z - z) * ease;
             _mobShown[m.Id] = (next, z, walked);
-            _mobVisuals.Add(new MobVisual(next, z, m, walked));
+            // How high a Doom Dropper is comes in steps too.
+            float air = _mobAir.TryGetValue(m.Id, out float shownAir) && MathF.Abs(shownAir - m.Air) < 120f ? shownAir + (m.Air - shownAir) * MathF.Min(1f, (float)dt * 20f) : m.Air;
+            if (m.Kind == MobKind.DoomDropper) _mobAir[m.Id] = air;
+            _mobVisuals.Add(new MobVisual(next, z, m, walked, air));
             MobSounds(m, next);
         }
         if (_mobShown.Count > _mobSeen.Count)
-            foreach (var id in _mobShown.Keys.Where(id => !_mobSeen.Contains(id)).ToList()) { MobGone(id, _mobShown[id].Pos); _mobShown.Remove(id); }
+            foreach (var id in _mobShown.Keys.Where(id => !_mobSeen.Contains(id)).ToList()) { MobGone(id, _mobShown[id].Pos); _mobShown.Remove(id); _mobAir.Remove(id); }
         return _mobVisuals;
     }
 
