@@ -67,7 +67,7 @@ public sealed partial class Art
             new() { ['o'] = Ink, ['P'] = new Color(238, 150, 150), ['p'] = new Color(208, 112, 118), ['W'] = new Color(252, 214, 208), ['f'] = new Color(250, 236, 220) });
         Spork = new MobSprites(gd, "spork", TryLoad, FromRows(gd, SporkRows,
             new() { ['o'] = Ink, ['B'] = new Color(122, 86, 62), ['b'] = new Color(92, 62, 46), ['L'] = new Color(168, 128, 96), ['S'] = new Color(214, 150, 140), ['e'] = Ink, ['t'] = new Color(240, 232, 214) }));
-        // Placeholder art drawn by tools/make-doom-dropper-art.py; without the files, a grey lump and the Incendium chunk in green.
+        // PixelLab art in art/mobs/doom_dropper_*.png (the _walk_ strips are its hop); without the files, a grey lump and the Incendium chunk in green.
         DoomDropper = new MobSprites(gd, "doom_dropper", TryLoad, FromRows(gd, RockRowsA,
             new() { ['o'] = Ink, ['S'] = new Color(138, 140, 150), ['W'] = new Color(182, 186, 196), ['D'] = new Color(98, 100, 112) }));
         Icons[ItemId.DoomCore] = TryLoad("icon_doom_core.png") ?? FromRows(gd, ChunkRows,
