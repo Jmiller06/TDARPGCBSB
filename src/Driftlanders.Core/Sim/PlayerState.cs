@@ -6,6 +6,11 @@ public enum PlayerMode : byte
     Falling = 1,
     /// <summary>Lying asleep on a cot (0.2.4). Moving or jumping gets you up, standing on it.</summary>
     Sleeping = 2,
+    /// <summary>
+    /// Out of health (0.2.4): lying face down where they fell until they choose where to respawn.
+    /// FallTime counts the seconds since, for the swoon and the death screen.
+    /// </summary>
+    Dead = 3,
 }
 
 /// <summary>
@@ -31,6 +36,9 @@ public struct PlayerState
     public bool Crouched;
     /// <summary>Sprinting: set on the ground while Shift is held and you move; kept through a jump.</summary>
     public bool Sprinting;
+    /// <summary>The cot this player last slept on, where they may respawn (0.2.4). Kept through a respawn.</summary>
+    public bool HasSpawn;
+    public int SpawnQ, SpawnR, SpawnLevel;
 
     /// <summary>How tall the player is right now, in levels.</summary>
     public readonly float Height => Crouched ? SimConfig.CrouchHeight : SimConfig.BodyHeight;

@@ -62,6 +62,8 @@ public enum Msg : byte
     Chat = 25,
     /// <summary>Player to host: lie down on the cot in this cell (0.2.4).</summary>
     Sleep = 26,
+    /// <summary>Player to host: I am dead; bring me back at my cot (true) or at the origin (0.2.4).</summary>
+    Respawn = 27,
 }
 
 /// <summary>
@@ -306,6 +308,13 @@ public readonly record struct SleepMsg(int Q, int R, int Level)
     public byte[] Encode() { var m = this; return Wire.Packet(Msg.Sleep, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); }); }
     public static SleepMsg? Decode(byte[] payload) =>
         Wire.Read<SleepMsg>(payload, r => new SleepMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32()));
+}
+
+/// <summary>A dead player picks where to come back: at their cot, or at the origin (0.2.4).</summary>
+public readonly record struct RespawnMsg(bool AtCot)
+{
+    public byte[] Encode() { var m = this; return Wire.Packet(Msg.Respawn, w => w.Write(m.AtCot)); }
+    public static RespawnMsg? Decode(byte[] payload) => Wire.Read<RespawnMsg>(payload, r => new RespawnMsg(r.ReadBoolean()));
 }
 
 /// <summary>A door named by its home hex, direction and foot level. Take: bring it down (hatchet) instead of opening or shutting it.</summary>

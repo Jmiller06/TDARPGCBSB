@@ -100,6 +100,11 @@ public sealed class LaunchOptions
     public int DemoCotTurn => int.TryParse(DemoCot, out int n) ? ((n % 6) + 6) % 6 : 0;
     /// <summary>Test aid: press E on the nearest cot this many seconds in.</summary>
     public float SleepAt;
+    /// <summary>Test aid (single player or host): you drop dead this many seconds in.</summary>
+    public float DieAt;
+    /// <summary>Test aid: press a respawn button this many seconds in (--respawn-at=S or S,cot).</summary>
+    public float RespawnAt;
+    public bool RespawnAtCot;
     /// <summary>Test aid: press E on the nearest door this many seconds in.</summary>
     public float DoorAt;
     /// <summary>Test aid: Oak Platforms near the start (flooring, a raised deck, a step) and some in the pack.</summary>
@@ -214,6 +219,11 @@ public sealed class LaunchOptions
                 case "demo-stairs": o.DemoStairs = true; o.DemoStairsMode = val; break;
                 case "demo-cot": o.DemoCot = val ?? ""; break;
                 case "sleep-at": float.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.SleepAt); break;
+                case "die-at": float.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.DieAt); break;
+                case "respawn-at":
+                    o.RespawnAtCot = val?.EndsWith(",cot") == true;
+                    float.TryParse(val?.Replace(",cot", ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.RespawnAt);
+                    break;
                 case "door-at": float.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.DoorAt); break;
                 case "demo-platforms": o.DemoPlatforms = true; o.DemoUnderDeck = val == "under"; o.DemoRoof = val == "roof"; o.DemoRoom = val == "room"; break;
                 case "demo-torches": o.DemoTorches = true; break;

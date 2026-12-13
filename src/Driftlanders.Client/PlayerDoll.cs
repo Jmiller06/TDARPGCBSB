@@ -116,19 +116,20 @@ public sealed class PlayerDoll : IDisposable
     /// A piece with no art for the move falls back: running to walking, crouch-walking to
     /// crouching, crouching to standing squashed down; walking to standing.
     /// </summary>
-    public void Draw(SpriteBatch sb, Vector2 feet, DollFacing facing, IReadOnlyDictionary<DollLayer, string>? worn, Color color, DollMove move = DollMove.Stand, float phase = 0f)
+    /// <param name="rotation">Turns the whole doll about its feet, clockwise in radians (falling over when dying, 0.2.4).</param>
+    public void Draw(SpriteBatch sb, Vector2 feet, DollFacing facing, IReadOnlyDictionary<DollLayer, string>? worn, Color color, DollMove move = DollMove.Stand, float phase = 0f, float rotation = 0f)
     {
         int d = (int)facing;
         // Seen from behind, what hangs on the back is in front of everything else.
-        if (facing != DollFacing.North) DrawLayer(sb, feet, d, DollLayer.Back, worn, color, move, phase);
-        for (var layer = DollLayer.Body; layer <= DollLayer.Head; layer++) DrawLayer(sb, feet, d, layer, worn, color, move, phase);
-        if (facing == DollFacing.North) DrawLayer(sb, feet, d, DollLayer.Back, worn, color, move, phase);
+        if (facing != DollFacing.North) DrawLayer(sb, feet, d, DollLayer.Back, worn, color, move, phase, rotation);
+        for (var layer = DollLayer.Body; layer <= DollLayer.Head; layer++) DrawLayer(sb, feet, d, layer, worn, color, move, phase, rotation);
+        if (facing == DollFacing.North) DrawLayer(sb, feet, d, DollLayer.Back, worn, color, move, phase, rotation);
     }
 
     /// <summary>How far down a crouch squashes a doll with no crouch art (its height times this).</summary>
     const float SquashCrouch = 0.62f;
 
-    void DrawLayer(SpriteBatch sb, Vector2 feet, int d, DollLayer layer, IReadOnlyDictionary<DollLayer, string>? worn, Color color, DollMove move, float phase)
+    void DrawLayer(SpriteBatch sb, Vector2 feet, int d, DollLayer layer, IReadOnlyDictionary<DollLayer, string>? worn, Color color, DollMove move, float phase, float rotation = 0f)
     {
         string? piece = layer == DollLayer.Body ? BodyPiece : worn != null && worn.TryGetValue(layer, out var w) ? w : null;
         if (piece == null || !_pieces.TryGetValue((layer, piece), out var sheets) || sheets[d] is not { } sheet) return;
@@ -142,7 +143,7 @@ public sealed class PlayerDoll : IDisposable
         int frames = Math.Max(1, strip.Width / sheet.Frame);
         // Crouching still: the strip goes from standing down to crouched, so it holds on the last frame.
         int frame = move == DollMove.Crouch ? frames - 1 : Math.Clamp((int)(phase * frames), 0, frames - 1);
-        sb.Draw(strip, feet, new Rectangle(frame * sheet.Frame, 0, sheet.Frame, sheet.Frame), color, 0, Feet, scale, SpriteEffects.None, 0);
+        sb.Draw(strip, feet, new Rectangle(frame * sheet.Frame, 0, sheet.Frame, sheet.Frame), color, rotation, Feet, scale, SpriteEffects.None, 0);
     }
 
     /// <summary>

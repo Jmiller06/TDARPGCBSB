@@ -109,7 +109,7 @@ public sealed class HostSim
     public void RemovePlayer(int id)
     {
         if (_names.GetValueOrDefault(id, "") is { Length: > 0 } name && _states.TryGetValue(id, out var left) && _inventories.TryGetValue(id, out var items))
-            _away[name] = WorldSave.PlayerOf(name, false, left, items);
+            _away[name] = WorldSave.PlayerOf(name, false, Revived(left), items);
         _states.Remove(id);
         _prevStates.Remove(id);
         _queues.Remove(id);
@@ -285,7 +285,7 @@ public sealed class HostSim
         {
             // Creatures that were facing the swing hit back, and the blow shoves the player a little.
             s.Health -= counter;
-            if (s.Health <= 0) PlayerSim.Respawn(ref s, World);
+            if (s.Health <= 0) PlayerSim.Die(ref s);
             else PlayerSim.Knockback(ref s, World, knockX, knockY, Mobs.CounterKnockback);
             _states[id] = s;
         }
@@ -392,6 +392,26 @@ public sealed class HostSim
         _prevStates[id] = s;
     }
 
+    /// <summary>
+    /// A dead player chose where to come back (0.2.4): at the cot they last slept on, or at the origin (the start
+    /// island). At a cot that is gone they come back at the origin.
+    /// </summary>
+    public void Respawn(int id, bool atCot)
+    {
+        if (!_states.TryGetValue(id, out var s) || s.Mode != PlayerMode.Dead) return;
+        if (!atCot || !PlayerSim.RespawnAtCot(ref s, World)) PlayerSim.Respawn(ref s, World);
+        _buriedFor.Remove(id);
+        SetState(id, s);
+    }
+
+    /// <summary>Someone dead is written to a save back on their feet: at their cot if it stands, else at the origin.</summary>
+    PlayerState Revived(PlayerState s)
+    {
+        if (s.Mode != PlayerMode.Dead) return s;
+        if (!PlayerSim.RespawnAtCot(ref s, World)) PlayerSim.Respawn(ref s, World);
+        return s;
+    }
+
     /// <summary>How many players are asleep now.</summary>
     public int SleepingCount => _states.Values.Count(p => p.Mode == PlayerMode.Sleeping);
 
@@ -460,6 +480,15 @@ public sealed class HostSim
             _states[id] = s;
         }
 
+        // A cot taken up or broken is no longer anyone's spawn point.
+        foreach (var id in _states.Keys.ToList())
+        {
+            var s = _states[id];
+            if (!s.HasSpawn || PlayerSim.SpawnCotStands(World, s)) continue;
+            s.HasSpawn = false;
+            _states[id] = s;
+        }
+
         if (clockScale > 0f) Clock.Advance(SimConfig.TickSeconds * clockScale);
         SleepThroughNight();
         Tick++;
@@ -471,7 +500,7 @@ public sealed class HostSim
         {
             if (!_states.TryGetValue(hit.Player, out var hs) || hs.Mode != PlayerMode.Walking) continue;
             hs.Health -= hit.Damage;
-            if (hs.Health <= 0) PlayerSim.Respawn(ref hs, World);
+            if (hs.Health <= 0) PlayerSim.Die(ref hs);
             else PlayerSim.Knockback(ref hs, World, hit.DirX, hit.DirY, hit.Knockback);
             _states[hit.Player] = hs;
         }
@@ -538,7 +567,7 @@ public sealed class HostSim
         {
             string name = _names.GetValueOrDefault(id, "");
             if (id != HostId && name.Length == 0) continue;   // nameless guests can't be matched up later
-            save.Players.Add(WorldSave.PlayerOf(name, id == HostId, s, _inventories[id]));
+            save.Players.Add(WorldSave.PlayerOf(name, id == HostId, Revived(s), _inventories[id]));
         }
         foreach (var p in _away.Values)
             if (!save.Players.Exists(q => !q.IsHost && string.Equals(q.Name, p.Name, StringComparison.OrdinalIgnoreCase))) save.Players.Add(p);

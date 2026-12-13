@@ -184,6 +184,7 @@ public sealed partial class DriftGame : Game
         else
         {
             var ui = _ui!;
+            UpdateDeath(_session);
             bool ctrl = keys.IsKeyDown(Keys.LeftControl) || keys.IsKeyDown(Keys.RightControl);
             // Test aids: lines said at the start, and a line left half typed.
             if (_options.Say is { } say && _elapsed > 0.4) { _options.Say = null; foreach (string line in say.Split('|')) _session.Say(line); }

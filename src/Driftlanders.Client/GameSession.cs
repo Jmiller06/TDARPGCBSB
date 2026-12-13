@@ -356,6 +356,25 @@ public sealed partial class GameSession : IDisposable
         else _net!.Send(new SleepMsg(q, r, level).Encode(), DeliveryMethod.ReliableOrdered);
     }
 
+    /// <summary>Dead (0.2.4): come back at the cot you last slept on, or at the origin.</summary>
+    public void Respawn(bool atCot)
+    {
+        if (World == null || MyState is not { Mode: PlayerMode.Dead }) return;
+        if (_host != null) _host.Respawn(HostId, atCot);
+        else _net!.Send(new RespawnMsg(atCot).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>Test aid (host only): drop dead on the spot.</summary>
+    public void DebugDie()
+    {
+        if (_host == null || !_host.States.TryGetValue(HostId, out var s) || s.Mode == PlayerMode.Dead) return;
+        PlayerSim.Die(ref s);
+        _host.SetState(HostId, s);
+    }
+
+    /// <summary>Have I a cot to respawn at (the last one I slept on, still standing)?</summary>
+    public bool HasSpawnCot => MyState is { HasSpawn: true };
+
     /// <summary>When the last night was slept away (session seconds), for the fade back in; negative before any.</summary>
     public double DawnAt { get; private set; } = -100;
 
@@ -586,6 +605,9 @@ public sealed partial class GameSession : IDisposable
             case Msg.PlaceStairs:
                 if (PlaceStairsMsg.Decode(payload) is { } st) host.PlaceStairs(from, st.Q, st.R, st.Level, st.Dir, st.Item);
                 break;
+            case Msg.Respawn:
+                if (RespawnMsg.Decode(payload) is { } rs) host.Respawn(from, rs.AtCot);
+                break;
             case Msg.Sleep:
                 if (SleepMsg.Decode(payload) is { } sl) host.Sleep(from, sl.Q, sl.R, sl.Level);
                 break;
@@ -803,7 +825,7 @@ public sealed partial class GameSession : IDisposable
                 var shown = s with { Z = MathHelper.Lerp(prev.Z, s.Z, frac) };
                 _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id), Held.GetValueOrDefault(id), WalkPhase(id, pos, shown), Slash(id), SlashAngle(id), HurtOf(id, shown)));
                 MoveSounds(id, _visuals[^1]);
-                if (id == HostId && s.Mode == PlayerMode.Walking) { focus = pos; FocusZ = shown.Z; }
+                if (id == HostId && s.Mode is PlayerMode.Walking or PlayerMode.Dead) { focus = pos; FocusZ = shown.Z; }
             }
         }
         else
@@ -815,7 +837,7 @@ public sealed partial class GameSession : IDisposable
                 var shown = s with { Z = MathHelper.Lerp(_localPrev.Z, s.Z, frac) };
                 _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(_myId - 1), NameOf(_myId), Swing(_myId), SwingItem.GetValueOrDefault(_myId), Held.GetValueOrDefault(_myId), WalkPhase(_myId, pos, shown), Slash(_myId), SlashAngle(_myId), HurtOf(_myId, shown)));
                 MoveSounds(_myId, _visuals[^1]);
-                if (s.Mode == PlayerMode.Walking) { focus = pos; FocusZ = shown.Z; }
+                if (s.Mode is PlayerMode.Walking or PlayerMode.Dead) { focus = pos; FocusZ = shown.Z; }
             }
             foreach (var (id, history) in _remoteHistory)
             {

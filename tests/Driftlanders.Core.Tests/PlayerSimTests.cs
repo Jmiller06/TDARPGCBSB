@@ -134,7 +134,7 @@ public class PlayerSimTests
     }
 
     [Fact]
-    public void RunningOutOfHealthSendsYouHome()
+    public void RunningOutOfHealthLaysYouDownUntilYouRespawnAtHome()
     {
         var (world, s) = Spawn();
         var home = s;
@@ -143,6 +143,16 @@ public class PlayerSimTests
         s.X += 50;
         for (int i = 0; i < SimConfig.TicksPerSecond * 2; i++)
             PlayerSim.Step(ref s, new InputFrame(i, 0, 0), world);
+        // Dead at the last safe spot, and staying so whatever is pressed (0.2.4)...
+        Assert.Equal(PlayerMode.Dead, s.Mode);
+        Assert.Equal(0, s.Health);
+        float x = s.X;
+        PlayerSim.Step(ref s, new InputFrame(99, 1, 0, Jump: true), world);
+        Assert.Equal(PlayerMode.Dead, s.Mode);
+        Assert.Equal(x, s.X);
+        // ...until they choose the origin.
+        PlayerSim.Respawn(ref s, world);
+        Assert.Equal(PlayerMode.Walking, s.Mode);
         Assert.Equal(SimConfig.MaxHealth, s.Health);
         Assert.Equal(home.X, s.X);
         Assert.Equal(home.Y, s.Y);

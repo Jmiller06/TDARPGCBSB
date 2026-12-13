@@ -77,7 +77,22 @@ public sealed class WorldSave
             w.Write(s.FaceX); w.Write(s.FaceY);
             Blob(w, p.Inventory.Encode());
         }
-        if (Toolbar.Length > 0) Blob(w, Toolbar);   // only when there is one: a save without it is byte for byte what it always was
+        // Spawn cots (0.2.4) come after the toolbar, so that goes in (maybe empty) whenever there are any.
+        bool spawns = Players.Exists(p => p.State.HasSpawn);
+        if (Toolbar.Length > 0 || spawns) Blob(w, Toolbar);   // only when needed: a save without either is byte for byte what it always was
+        if (spawns)
+        {
+            using var sm = new MemoryStream();
+            using var sw = new BinaryWriter(sm);
+            for (int i = 0; i < Players.Count; i++)
+            {
+                var s = Players[i].State;
+                if (!s.HasSpawn) continue;
+                sw.Write(i); sw.Write(s.SpawnQ); sw.Write(s.SpawnR); sw.Write(s.SpawnLevel);
+            }
+            sw.Flush();
+            Blob(w, sm.ToArray());
+        }
         w.Flush();
         return ms.ToArray();
     }
@@ -118,6 +133,23 @@ public sealed class WorldSave
             if (r.BaseStream.Position < r.BaseStream.Length)
             {
                 try { toolbar = Blob(r); }
+                catch (Exception e) when (e is EndOfStreamException or FormatException) { }
+            }
+            // Then where each player last slept (0.2.4): player index, q, r, level.
+            if (r.BaseStream.Position < r.BaseStream.Length)
+            {
+                try
+                {
+                    using var sr = new BinaryReader(new MemoryStream(Blob(r)));
+                    while (sr.BaseStream.Length - sr.BaseStream.Position >= 16)
+                    {
+                        int i = sr.ReadInt32(), q = sr.ReadInt32(), rr = sr.ReadInt32(), level = sr.ReadInt32();
+                        if (i < 0 || i >= players.Count) continue;
+                        var s = players[i].State;
+                        s.HasSpawn = true; s.SpawnQ = q; s.SpawnR = rr; s.SpawnLevel = level;
+                        players[i] = players[i] with { State = s };
+                    }
+                }
                 catch (Exception e) when (e is EndOfStreamException or FormatException) { }
             }
             return new WorldSave { Seed = seed, TimeOfDay = tod, TotalDays = days, Edits = edits, Drops = drops, Players = players, Toolbar = toolbar };

@@ -478,6 +478,22 @@ def lullaby():
     out = mix(out, lowpass(hum, 600) * swell * 0.18)
     return out
 
+def you_died(rng):
+    """Dying (0.2.4): a body thump as you fall face down, then a slow, low falling sting under YOU DIED, about three seconds."""
+    def midi(n): return 440.0 * 2 ** ((n - 69) / 12)
+    total = 3.2
+    out = np.zeros(int(SR * total))
+    # The fall: a soft, dull thud.
+    thud = lowpass(noise(0.25, rng), 260) * env(int(SR * 0.25), 0.003, 0.18) + 0.6 * np.sin(2 * np.pi * 70 * t_of(0.25)) * env(int(SR * 0.25), 0.002, 0.12)
+    out = mix(out, at(thud * 0.9, 0.0, total))
+    # The sting: three low notes stepping down a minor line, a hollow organ-ish tone with a slow swell.
+    for start, n, d in ((0.35, 57, 1.0), (0.85, 53, 1.0), (1.35, 50, 1.85)):
+        tt = t_of(d); f = midi(n)
+        tone = np.sin(2 * np.pi * f * tt) + 0.35 * np.sin(2 * np.pi * 2 * f * tt) + 0.15 * np.sin(2 * np.pi * 3 * f * tt)
+        e = np.minimum(1, tt / 0.08) * np.exp(-tt * (1.2 if d < 1.5 else 0.9))
+        out = mix(out, at(lowpass(tone, 1400) * e * 0.35, start, total))
+    return fade_out(out, 0.3)
+
 GAME = {
     # name: (function of rng, number of variants, peak). Files already on disk are kept unless named in --redo.
     'step': (step, 4, 0.9), 'land': (land, 2, 0.9), 'chop': (chop, 3, 0.9),
@@ -494,7 +510,7 @@ GAME = {
     'ambient_wind': (wind_loop, 1, 0.5), 'ambient_night_crickets': (crickets, 1, 0.5),
     'doom_whistle': (lambda r: doom_whistle(), 1, 0.7), 'doom_land': (doom_land, 2, 0.95),
     'doom_crack': (doom_crack, 2, 0.8), 'doom_break': (doom_break, 1, 0.85),
-    'lullaby': (lambda r: lullaby(), 1, 0.6),
+    'lullaby': (lambda r: lullaby(), 1, 0.6), 'you_died': (you_died, 1, 0.7),
     'ambient_day_birds': (birds, 1, 0.5), 'spork_grunt': (grunt, 1, 0.7), 'spork_rooting': (snuffle, 1, 0.7),
 }
 

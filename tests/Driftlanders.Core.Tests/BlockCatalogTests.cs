@@ -83,6 +83,8 @@ public class BlockCatalogTests
         Assert.Equal(34, (int)ItemId.SimpleCot);
         Assert.Equal(new[] { 27, 29 }, new[] { (int)BlockKind.SimpleCot0, (int)BlockKind.SimpleCot2 });
         Assert.Equal(26, (int)Driftlanders.Core.Net.Msg.Sleep);
+        Assert.Equal(27, (int)Driftlanders.Core.Net.Msg.Respawn);
+        Assert.Equal(3, (int)Driftlanders.Core.Sim.PlayerMode.Dead);
         Assert.Equal(21, (int)EditKind.Dawn);
         // 0.2.4 Workbench (Furniture, a crafting station).
         Assert.Equal(35, (int)ItemId.Workbench);

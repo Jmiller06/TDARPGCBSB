@@ -327,6 +327,7 @@ public sealed partial class WorldRenderer
             sb.Draw(_art.Sleepers[cot.Axis], at, (again ? Color.White * 0.5f : Color.White) * alpha);
             return;
         }
+        if (p.State.Mode == PlayerMode.Dead) { DrawDead(sb, p, feet, ground, again, alpha); return; }
         if (p.State.Mode == PlayerMode.Falling)
         {
             float t = p.State.FallTime;
@@ -366,5 +367,51 @@ public sealed partial class WorldRenderer
             sb.Draw(_art.Lantern, lantern, Color.White * alpha);
             if (alpha > 0.05f && !again) _lights.Add(new LightSource(WorldToView(lantern + new Vector2(2, 2)), 0f, p.WorldPos.X, p.WorldPos.Y, p.State.Z + LightHeight, Carried: true));
         }
+    }
+
+    /// <summary>Seconds a dying player sways on their feet, then takes to topple, then bounces (0.2.4).</summary>
+    public const float SwoonSeconds = 0.8f, ToppleSeconds = 0.32f, SettleSeconds = 0.18f;
+
+    /// <summary>
+    /// Dead (Miller, 0.2.4): they swoon, swaying and sagging on their feet, then pitch over and lie face down,
+    /// seen from behind, with nothing in their hands.
+    /// </summary>
+    void DrawDead(SpriteBatch sb, PlayerVisual p, Vector2 feet, Vector2 ground, bool again, float alpha)
+    {
+        float t = p.State.FallTime;
+        var faceScreen = Iso.ToScreen(p.State.FaceX, p.State.FaceY);
+        float side = faceScreen.X < -0.001f ? -1f : 1f;   // they go over toward the side they face
+        float rotation, sink = 0f;
+        DollFacing facing;
+        if (t < SwoonSeconds)
+        {
+            // Swoon: a growing, unsteady sway, knees going.
+            float u = t / SwoonSeconds;
+            rotation = side * 0.16f * u * MathF.Sin(u * MathF.PI * 2.6f);
+            sink = MathF.Round(u * 2f);
+            facing = PlayerDoll.FacingOf(faceScreen);
+        }
+        else
+        {
+            // Over they go, faster and faster, face down: from here on we see their back.
+            float u = Math.Clamp((t - SwoonSeconds) / ToppleSeconds, 0f, 1f);
+            rotation = side * MathF.PI / 2f * u * u;
+            float b = (t - SwoonSeconds - ToppleSeconds) / SettleSeconds;
+            if (b > 0f && b < 1f) sink = -MathF.Round(2f * MathF.Sin(b * MathF.PI));   // a small bounce as they hit the ground
+            facing = u < 0.35f ? PlayerDoll.FacingOf(faceScreen) : DollFacing.North;
+        }
+        if (!again)
+        {
+            // A shadow that stretches out under them as they go down.
+            float lie = Math.Clamp(MathF.Abs(rotation) / (MathF.PI / 2f), 0f, 1f);
+            var at = new Vector2(MathF.Round(ground.X + side * 11f * lie), MathF.Round(feet.Y));
+            sb.Draw(_art.Shadow, at, null, Color.White, 0, new Vector2(7, 3), new Vector2(1f + 1.2f * lie, 1f), SpriteEffects.None, 0);
+        }
+        var pos = new Vector2(MathF.Round(feet.X), MathF.Round(feet.Y + sink));
+        // Lying on the ground the body rests on its side, a few pixels above the feet's line.
+        pos.Y -= MathF.Round(3f * Math.Clamp(MathF.Abs(rotation) / (MathF.PI / 2f), 0f, 1f));
+        var color = (again ? Color.White * 0.5f : Color.White) * alpha;
+        if (_art.Doll.Ready) _art.Doll.Draw(sb, pos, facing, null, color, DollMove.Stand, 0f, rotation);
+        else sb.Draw(_art.Player, pos, null, p.Tint * alpha, rotation, new Vector2(8, 23), 1f, side < 0 ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
     }
 }

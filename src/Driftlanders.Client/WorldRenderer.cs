@@ -249,10 +249,10 @@ public sealed partial class WorldRenderer
         {
             // Underground, only those in the same space show (the local player always does).
             bool me = Viewer is { } vw && MathF.Abs(vw.X - p.State.X) < 0.5f && MathF.Abs(vw.Y - p.State.Y) < 0.5f;
-            if (!me && p.State.Mode == PlayerMode.Walking && !_under.InSpaceAt(p.WorldPos.X, p.WorldPos.Y, p.State.Z)) continue;
-            if (!me && p.State.Mode != PlayerMode.Walking && _under.IsUnderground) continue;
+            if (!me && p.State.Mode is PlayerMode.Walking or PlayerMode.Dead && !_under.InSpaceAt(p.WorldPos.X, p.WorldPos.Y, p.State.Z)) continue;
+            if (!me && p.State.Mode is not (PlayerMode.Walking or PlayerMode.Dead) && _under.IsUnderground) continue;
             float depth = Iso.Depth(p.WorldPos.X, p.WorldPos.Y);
-            int slot = Math.Clamp(SlotAt(p.WorldPos.X, p.WorldPos.Y, p.State.Mode == PlayerMode.Walking ? p.State.Z : null), dMin - 1, dMax + 1);
+            int slot = Math.Clamp(SlotAt(p.WorldPos.X, p.WorldPos.Y, p.State.Mode is PlayerMode.Walking or PlayerMode.Dead ? p.State.Z : null), dMin - 1, dMax + 1);
             _actors.Add(new Actor(slot, depth, p, null));
             if (p.State.Mode == PlayerMode.Walking)
                 _playerScreens.Add((Iso.ToScreen(p.WorldPos.X, p.WorldPos.Y) - new Vector2(0, p.State.Z * Art.LevelPx), depth, p.State.Z, slot));

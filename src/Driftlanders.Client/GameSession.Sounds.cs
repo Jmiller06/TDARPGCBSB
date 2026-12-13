@@ -18,7 +18,7 @@ public sealed partial class GameSession
         TinkVolume = 0.5f, WhistleVolume = 0.6f, SlashVolume = 0.35f, MeatVolume = 0.7f, SquealVolume = 0.45f,
         AngryVolume = 0.65f, PlaceVolume = 0.6f, CraftVolume = 0.55f, HurtVolume = 0.7f, PickupVolume = 0.45f,
         EatVolume = 0.6f, BreakVolume = 0.55f, TreeFallVolume = 0.75f, GravelFallVolume = 0.65f, PlantVolume = 0.55f,
-        TorchVolume = 0.55f, RespawnVolume = 0.5f, GruntVolume = 0.35f, RootVolume = 0.3f,
+        TorchVolume = 0.55f, RespawnVolume = 0.5f, DeathVolume = 0.7f, GruntVolume = 0.35f, RootVolume = 0.3f,
         WindVolume = 0.22f, FireVolume = 0.4f, BirdVolume = 0.3f, CricketVolume = 0.25f;
     /// <summary>An edit list longer than this arrives in one go (a late join): played silently.</summary>
     const int QuietEditCount = 32;
@@ -188,8 +188,11 @@ public sealed partial class GameSession
             Sfx.Play("land", at, LandVolume, 0.08f);
         if (s.Mode == PlayerMode.Falling && was.Mode != PlayerMode.Falling)
             Sfx.Play("fall_whistle", id == _myId ? null : at, WhistleVolume, 0.03f);
-        else if (s.Mode == PlayerMode.Walking && was.Mode == PlayerMode.Falling)
+        else if (s.Mode == PlayerMode.Walking && was.Mode is PlayerMode.Falling or PlayerMode.Dead)
             Sfx.Play("respawn", at, RespawnVolume, 0f);
+        // Dying (0.2.4): a thump and a low sting; your own is louder and not placed.
+        if (s.Mode == PlayerMode.Dead && was.Mode != PlayerMode.Dead)
+            Sfx.Play("you_died", id == _myId ? null : at, id == _myId ? DeathVolume : DeathVolume * 0.6f, 0f);
         _feet[id] = (half, air, airSince, s.Mode);
     }
 

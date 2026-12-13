@@ -82,7 +82,7 @@ public static class GravelFall
 
         bool hurt = f.From >= s.Z + s.Height - 0.01f;
         if (hurt) s.Health -= DamagePerCell * f.Count;
-        if (s.Health <= 0) { PlayerSim.Respawn(ref s, world); return true; }
+        if (s.Health <= 0) { PlayerSim.Die(ref s); return true; }
         if (!world.BodyBlockedAtPixel(s.X, s.Y, s.Z, SimConfig.BodyRadius, s.Height, 0f)) return hurt;
 
         int best = -1;
@@ -128,7 +128,7 @@ public static class GravelFall
         if (timer < 1f) return false;
         timer -= 1f;
         s.Health -= SuffocationDamage;
-        if (s.Health <= 0) { PlayerSim.Respawn(ref s, world); timer = 0; }
+        if (s.Health <= 0) { PlayerSim.Die(ref s); timer = 0; }
         return true;
     }
 }

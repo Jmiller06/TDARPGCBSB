@@ -37,6 +37,8 @@ public static partial class ItemUse
         s.Crouched = false;
         s.Sprinting = false;
         s.FaceX = -ax; s.FaceY = -ay;   // toward the head
+        // The cot you sleep on is where you come back when you die (Miller, 0.2.4).
+        s.HasSpawn = true; s.SpawnQ = q; s.SpawnR = r; s.SpawnLevel = level;
         return true;
     }
 
