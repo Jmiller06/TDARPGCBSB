@@ -121,13 +121,15 @@ public sealed partial class DriftGame
         float shadeTarget = session.FocusZ;
         _renderer.ShadeRef += (shadeTarget - _renderer.ShadeRef) * (1f - MathF.Exp(-5f * (float)dt));
         if (_ui?.Toolbar.SelectedItem is { } held && held != ItemId.None && ItemCatalog.Get(held).Places is var gk && gk != BlockKind.None)
-            _renderer.GhostKind = gk.IsStairs() ? BlockKindExtensions.Stairs(_stairDir) : gk.IsFurniture() ? BlockKindExtensions.Furniture(gk, _cotTurn)
+            _renderer.GhostKind = gk.IsStairs() ? BlockKindExtensions.Stairs(gk, _stairDir) : gk.IsFurniture() ? BlockKindExtensions.Furniture(gk, _cotTurn)
                 : gk.IsTorch() && _placeTarget is { } onFace && ItemUse.TorchSpot(world, onFace) is { } spot ? spot.Kind : gk;
         _renderer.GhostFill = _ui?.Toolbar.SelectedItem is { } fillItem && fillItem != ItemId.None ? ItemCatalog.Get(fillItem).Fills : TileKind.Sky;
         _renderer.GhostWall = null;
         _renderer.GhostWallStairs = null;
         _renderer.GhostDoor = null;
         _renderer.GhostFloor = null;
+        _renderer.GhostFloorStone = _floorItem == ItemId.StoneFloor;
+        _renderer.Puffs = session.KilnPuffs;
         _renderer.DoorTarget = _doorTarget is { } aimDoor ? (aimDoor, new Color(255, 230, 120)) : null;
         _renderer.Marker = null;
         _wallNote = "";
@@ -194,32 +196,33 @@ public sealed partial class DriftGame
                 }
             }
         }
-        else if (_ui?.Toolbar.SelectedItem == ItemId.OakFloor && session.MyInventory.Has(ItemId.OakFloor) && session.MyState is { Mode: PlayerMode.Walking } fst)
+        else if (_ui?.Toolbar.SelectedItem is { } floorItem && ItemUse.IsFloorItem(floorItem) && session.MyInventory.Has(floorItem) && session.MyState is { Mode: PlayerMode.Walking } fst)
         {
             Color good = new(140, 255, 140), bad = new(255, 110, 110);
-            _wallNote = "Oak Floor: click a piece, or drag out an area.";
+            string floorName = ItemCatalog.Get(floorItem).Name;
+            _wallNote = $"{floorName}: click a piece, or drag out an area.";
             if (_floorStart is { } from && _floorEnd is { } to)
             {
-                string? problem = ItemUse.FloorProblem(world, fst, session.MyInventory, from.Q, from.R, from.Level, to.Q, to.R);
+                string? problem = ItemUse.FloorProblem(world, fst, session.MyInventory, from.Q, from.R, from.Level, to.Q, to.R, floorItem);
                 var tiles = new Dictionary<(int Q, int R), byte>();
                 foreach (var (q, r, mask) in ItemUse.FloorArea(from.Q, from.R, to.Q, to.R))
                     if (ItemUse.FloorRoom(world, q, r, from.Level)) tiles[(q, r)] = mask;   // over open air too, when it has something to start from
                 if (tiles.Count > 0) _renderer.GhostFloor = (from.Level, tiles, problem == null ? good : bad);
                 int cost = ItemUse.FloorCost(world, from.Q, from.R, to.Q, to.R, from.Level);
-                _wallNote = problem ?? $"Let go to lay it: uses {cost} Oak Floor. Right click cancels.";
+                _wallNote = problem ?? $"Let go to lay it: uses {cost} {floorName}. Right click cancels.";
             }
             else if (_floorHover is { } at)
             {
-                string? problem = ItemUse.FloorPieceProblem(world, fst, session.MyInventory, at.Q, at.R, at.Level, at.Piece);
+                string? problem = ItemUse.FloorPieceProblem(world, fst, session.MyInventory, at.Q, at.R, at.Level, at.Piece, floorItem);
                 if (ItemUse.FloorRoom(world, at.Q, at.R, at.Level) && problem != "Floor is already there.")   // nothing to show over boards that are down
                     _renderer.GhostFloor = (at.Level, new Dictionary<(int Q, int R), byte> { [(at.Q, at.R)] = (byte)(1 << at.Piece) }, problem == null ? good : bad);
                 if (problem != null && problem != "Floor is already there.") _wallNote = problem;
             }
         }
-        else if (_ui?.Toolbar.SelectedItem == ItemId.OakStairs && session.MyInventory.Has(ItemId.OakStairs))
-            _wallNote = "Oak Stair Block: R turns it. Click to put it down.";
+        else if (_ui?.Toolbar.SelectedItem is { } stairItem && stairItem != ItemId.None && ItemCatalog.Get(stairItem).Places.IsStairs() && session.MyInventory.Has(stairItem))
+            _wallNote = $"{ItemCatalog.Get(stairItem).Name}: R turns it. Click to put it down.";
         else if (_ui?.Toolbar.SelectedItem is { } fi && fi != ItemId.None && ItemCatalog.Get(fi).Places.IsFurniture() && session.MyInventory.Has(fi) && _cotTarget == null)
-            _wallNote = $"{ItemCatalog.Get(fi).Name}: R turns it. Click to put it down on a floor.";
+            _wallNote = ItemCatalog.Get(fi).Places.FurnitureTurns() > 1 ? $"{ItemCatalog.Get(fi).Name}: R turns it. Click to put it down on a floor." : $"{ItemCatalog.Get(fi).Name}: click to put it down on a floor.";
         else if (_ui?.Toolbar.SelectedItem == ItemId.OakWallStairs && session.MyInventory.Has(ItemId.OakWallStairs))
         {
             _wallNote = "Oak Wall Stairs: point at an Oak Wall. R turns them. Click to build.";
@@ -237,8 +240,8 @@ public sealed partial class DriftGame
                 : $"Asleep: {asleep} of {all} players. Half must sleep to pass the night. Move to get up.") + " Spawn point set to this cot.";
         }
         else if (_cotTarget != null && _wallNote.Length == 0)
-            _wallNote = _cotProblem ?? (world.Edits.BlockAt(_cotTarget.Value.Q, _cotTarget.Value.R, _cotTarget.Value.Level).IsWorkbench()
-                ? "E: craft at the Workbench." : "E: sleep on the cot until dawn and make it your spawn point.");
+            _wallNote = _cotProblem ?? (world.Edits.BlockAt(_cotTarget.Value.Q, _cotTarget.Value.R, _cotTarget.Value.Level) is var fk && fk.StationOf() != CraftStation.None
+                ? $"E: craft at the {BlockCatalog.Get(fk).Name}." : "E: sleep on the cot until dawn and make it your spawn point.");
         else if (_doorTarget is { } nd && _wallNote.Length == 0)
             _wallNote = (nd.IsOpen ? "E: shut the " : "E: open the ") + (nd.IsGate ? "gate." : "door.");
 
@@ -376,7 +379,7 @@ public sealed partial class DriftGame
             var brightGreen = new Color(70, 255, 70);
             if (WouldActHere(item, pt)) return (pt, brightGreen, placing);
             // Something to place that can't go here shows red; otherwise the face is simply marked.
-            bool puts = item != ItemId.None && item != ItemId.OakFloor && ItemCatalog.Get(item).IsPlaceable;   // (a floor is laid corner to corner: its own preview says where it can go)
+            bool puts = item != ItemId.None && !ItemUse.IsFloorItem(item) && ItemCatalog.Get(item).IsPlaceable;   // (a floor is laid corner to corner: its own preview says where it can go)
             return (pt, puts && has ? new Color(255, 110, 110) : brightGreen, false);
         }
         switch (item)

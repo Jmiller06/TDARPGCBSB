@@ -51,7 +51,7 @@ public sealed partial class WorldRenderer
     public IReadOnlyList<MobVisual> Mobs = Array.Empty<MobVisual>();
 
     /// <summary>A quarter of a wall section (0 is nearest its home hex), cut up so players sort in front of or behind each part.</summary>
-    readonly record struct WallPiece(Vector2 Foot, int Dir, int Quarter, Color Color, float ClipTop = float.MinValue, bool Covered = false, DoorLeaf? Door = null, bool Fence = false, bool Bare = false, bool Window = false, (Texture2D Tex, Vector2 At)? Sprite = null, SeenTag Tag = default);
+    readonly record struct WallPiece(Vector2 Foot, int Dir, int Quarter, Color Color, float ClipTop = float.MinValue, bool Covered = false, DoorLeaf? Door = null, bool Fence = false, bool Bare = false, bool Window = false, (Texture2D Tex, Vector2 At)? Sprite = null, SeenTag Tag = default, bool Stone = false);
 
     /// <summary>A wall that would be built: from a cell, toward a neighbour direction (0 to 5), so many steps. Drawn see-through.</summary>
     public (int Q, int R, int Level, int Dir, int Length, Color Color)? GhostWall;
@@ -100,6 +100,30 @@ public sealed partial class WorldRenderer
     readonly List<Vector2> _glows = new();
     /// <summary>Cells of ground just hit with a tool, and until when they jolt (in <see cref="Now"/> seconds).</summary>
     public IReadOnlyDictionary<(int, int, int), double>? GroundHitUntil;
+    /// <summary>Puffs of smoke from kilns (0.2.4): the kiln's cell and when it puffed.</summary>
+    public IReadOnlyList<(int Q, int R, int Level, double At)>? Puffs;
+    public const double PuffSeconds = 2.2;
+
+    /// <summary>Black smoke drifting up out of a kiln's open top, spreading and thinning as it goes.</summary>
+    void DrawSmoke(SpriteBatch sb)
+    {
+        if (Puffs == null) return;
+        foreach (var (q, r, level, at) in Puffs)
+        {
+            float t = (float)((Now - at) / PuffSeconds);
+            if (t < 0 || t >= 1 || !_under.Shows((q, r, level))) continue;
+            var c = Iso.HexCenter(q, r) - new Vector2(0, (level + IslandWorld.KilnTop) * Art.LevelPx);
+            for (int i = 0; i < 4; i++)
+            {
+                float ti = t * 1.25f - i * 0.08f;
+                if (ti <= 0 || ti >= 1) continue;
+                float sway = MathF.Sin(ti * 5f + i * 1.7f + q) * (2f + ti * 3f) + (i - 1.5f) * 1.5f * ti;
+                float size = 0.55f + ti * 0.9f + (i & 1) * 0.15f;
+                var p = new Vector2(MathF.Round(c.X + sway), MathF.Round(c.Y - 1 - ti * 26f));
+                sb.Draw(_art.Smoke, p, null, new Color(26, 24, 30) * (0.85f * (1f - ti) * MathF.Min(1f, ti * 8f)), 0f, new Vector2(4.5f, 4.5f), size, SpriteEffects.None, 0);
+            }
+        }
+    }
 
     /// <summary>
     /// The local player (world position and height). Ground between them and
@@ -356,6 +380,7 @@ public sealed partial class WorldRenderer
             while (next < _actors.Count && _actors[next].Slot <= d) DrawActor(sb, _actors[next++], darkness);
         }
         while (next < _actors.Count) DrawActor(sb, _actors[next++], darkness);
+        DrawSmoke(sb);
         // The selection goes over everything, so it's never lost behind what stands in front.
         if (Target is { Pick.IsWall: false } sel) { DrawDepthMarker(sb, sel.Pick); DrawOutline(sb, sel.Pick, sel.Color); }
         // A wall or door being started on top of a wall: that wall's top edge is marked, like any other selection of it.

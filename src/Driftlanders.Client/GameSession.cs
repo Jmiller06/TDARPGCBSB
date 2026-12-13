@@ -81,6 +81,8 @@ public sealed partial class GameSession : IDisposable
     public readonly Dictionary<int, ItemId> SwingItem = new();
     /// <summary>Hexes of ground recently hit with a tool, and until when they jolt (session seconds).</summary>
     public readonly Dictionary<(int, int, int), double> GroundHitUntil = new();
+    /// <summary>Smoke from kilns (0.2.4): the kiln's cell and when a craft in it made it puff.</summary>
+    public readonly List<(int Q, int R, int Level, double At)> KilnPuffs = new();
     public double Now => _now;
     public const double SwingSeconds = 0.25;
     /// <summary>Weapon swings through the air: when each player's last one started, and which way (radians, world space).</summary>
@@ -356,6 +358,14 @@ public sealed partial class GameSession : IDisposable
         else _net!.Send(new SleepMsg(q, r, level).Encode(), DeliveryMethod.ReliableOrdered);
     }
 
+    /// <summary>Fuel a Stone Kiln, take unlit fuel out of it, or switch its fuel (0.2.4).</summary>
+    public void UseKiln(int q, int r, int level, KilnAction action)
+    {
+        if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
+        if (_host != null) _host.UseKiln(HostId, q, r, level, action);
+        else _net!.Send(new KilnMsg(q, r, level, action).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
     /// <summary>Dead (0.2.4): come back at the cot you last slept on, or at the origin.</summary>
     public void Respawn(bool atCot)
     {
@@ -387,11 +397,11 @@ public sealed partial class GameSession : IDisposable
     }
 
     /// <summary>Lay Oak Floor over the area from cell (aq, ar, level) to tile (bq, br).</summary>
-    public void PlaceFloor(int aq, int ar, int level, int bq, int br, int piece = 255)
+    public void PlaceFloor(int aq, int ar, int level, int bq, int br, int piece = 255, ItemId item = ItemId.OakFloor)
     {
         if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
-        if (_host != null) _host.PlaceFloor(HostId, aq, ar, level, bq, br, piece);
-        else _net!.Send(new PlaceFloorMsg(aq, ar, level, bq, br, (byte)piece).Encode(), DeliveryMethod.ReliableOrdered);
+        if (_host != null) _host.PlaceFloor(HostId, aq, ar, level, bq, br, piece, item);
+        else _net!.Send(new PlaceFloorMsg(aq, ar, level, bq, br, (byte)piece, item).Encode(), DeliveryMethod.ReliableOrdered);
     }
 
     /// <summary>Open or shut a door (or with take, chop it down), named by its home hex, direction and foot.</summary>
@@ -444,6 +454,11 @@ public sealed partial class GameSession : IDisposable
         }
         else if (op.Kind == EditKind.RemoveTree) TreeShakeUntil.Remove((op.Q, op.R));
         else if (op.Kind == EditKind.Dawn) DawnAt = _now;
+        else if (op.Kind == EditKind.KilnPuff)
+        {
+            KilnPuffs.RemoveAll(p => _now - p.At > WorldRenderer.PuffSeconds);
+            KilnPuffs.Add((op.Q, op.R, op.Level, _now));
+        }
     }
 
     // ---------------------------------------------------------------- host: sending
@@ -591,13 +606,13 @@ public sealed partial class GameSession : IDisposable
                 if (TakeAtMsg.Decode(payload) is { } take) host.TakeAt(from, new Pick(take.Q, take.R, take.Level, take.Side));
                 break;
             case Msg.PlaceWall:
-                if (PlaceWallMsg.Decode(payload) is { } wall) host.PlaceWall(from, wall.Q, wall.R, wall.Level, wall.Dir, wall.Length, (WallKind)Math.Min(wall.Kind, (byte)WallKind.WoodWindowFrame));
+                if (PlaceWallMsg.Decode(payload) is { } wall) host.PlaceWall(from, wall.Q, wall.R, wall.Level, wall.Dir, wall.Length, (WallKind)Math.Min(wall.Kind, (byte)WallKind.StoneWall));
                 break;
             case Msg.TakeFloorPiece:
                 if (TakeFloorPieceMsg.Decode(payload) is { } tf) host.TakeFloorPiece(from, (ItemId)tf.Tool, tf.Q, tf.R, tf.Level, tf.Piece);
                 break;
             case Msg.SwapWalls:
-                if (SwapWallsMsg.Decode(payload) is { } swap) host.SwapWalls(from, swap.Q, swap.R, swap.Level, swap.Dir, swap.Length, (WallKind)Math.Min(swap.Kind, (byte)WallKind.WoodWindowFrame));
+                if (SwapWallsMsg.Decode(payload) is { } swap) host.SwapWalls(from, swap.Q, swap.R, swap.Level, swap.Dir, swap.Length, (WallKind)Math.Min(swap.Kind, (byte)WallKind.StoneWall));
                 break;
             case Msg.PlaceWallStairs:
                 if (PlaceWallStairsMsg.Decode(payload) is { } ws) host.PlaceWallStairs(from, ws.Q, ws.R, ws.Dir, ws.Level, (ws.Flags & 1) != 0, (ws.Flags & 2) != 0);
@@ -612,7 +627,10 @@ public sealed partial class GameSession : IDisposable
                 if (SleepMsg.Decode(payload) is { } sl) host.Sleep(from, sl.Q, sl.R, sl.Level);
                 break;
             case Msg.PlaceFloor:
-                if (PlaceFloorMsg.Decode(payload) is { } fl) host.PlaceFloor(from, fl.Q, fl.R, fl.Level, fl.Q2, fl.R2, fl.Piece);
+                if (PlaceFloorMsg.Decode(payload) is { } fl) host.PlaceFloor(from, fl.Q, fl.R, fl.Level, fl.Q2, fl.R2, fl.Piece, fl.Item);
+                break;
+            case Msg.Kiln:
+                if (KilnMsg.Decode(payload) is { } km) host.UseKiln(from, km.Q, km.R, km.Level, km.Action);
                 break;
             case Msg.PlaceDoor:
                 if (PlaceDoorMsg.Decode(payload) is { } door) host.PlaceDoor(from, door.Q, door.R, door.Level, door.Dir, (DoorKind)Math.Min(door.Kind, (byte)DoorKind.OakFenceGate));

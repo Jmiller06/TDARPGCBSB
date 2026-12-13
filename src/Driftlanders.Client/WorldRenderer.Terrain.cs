@@ -312,6 +312,8 @@ public sealed partial class WorldRenderer
 
     /// <summary>Oak Floor being laid: the pieces of each tile it would cover at a level, shown see-through in this colour.</summary>
     public (int Level, Dictionary<(int Q, int R), byte> Tiles, Color Color)? GhostFloor;
+    /// <summary>The floor being previewed is Stone Floor.</summary>
+    public bool GhostFloorStone;
 
     /// <summary>
     /// Boards (and the preview of ones being laid) with nothing under them, in the levels from lo to hi of a hex:
@@ -359,19 +361,22 @@ public sealed partial class WorldRenderer
     void DrawBoards(SpriteBatch sb, Vector2 c, int level, byte mask, Color color, (int Q, int R)? cell = null)
     {
         if (mask == 0) return;
+        // Which of the pieces are stone (0.2.4): the world's own for a real floor, all of them for a preview of Stone Floor.
+        byte stone = cell is { } sc ? _world.Edits.StoneBoardsAt(sc.Q, sc.R, level) : GhostFloorStone ? mask : (byte)0;
+        Texture2D Piece(int k) => (stone & 1 << k) != 0 ? _art.StoneFloorPieces[k] : _art.FloorPieces[k];
         var at = new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - level * Art.LevelPx);
         for (int k = 0; k < 6; k++)
             if ((mask & 1 << k) != 0)
             {
-                sb.Draw(_art.FloorPieces[k], at, color);
-                if (cell is { } bc) Note(_art.FloorPieces[k], at, null, color, new SeenTag(Seen.Boards, bc.Q, bc.R, level, k));
+                sb.Draw(Piece(k), at, color);
+                if (cell is { } bc) Note(Piece(k), at, null, color, new SeenTag(Seen.Boards, bc.Q, bc.R, level, k));
             }
         // The slice a hatchet is on (Miller, 0.2.3): a bright line round it and a wash over it.
         if (cell is { } fc && FloorPieceTarget is { } ft && ft.Q == fc.Q && ft.R == fc.R && ft.Level == level && (mask & 1 << ft.Piece) != 0)
         {
-            var shape = _art.ShapeOf(_art.FloorPieces[ft.Piece]);
+            var shape = _art.ShapeOf(Piece(ft.Piece));
             foreach (var step in OutlineSteps) sb.Draw(shape, at + step, ft.Color);
-            sb.Draw(_art.FloorPieces[ft.Piece], at, color);
+            sb.Draw(Piece(ft.Piece), at, color);
             sb.Draw(shape, at, ft.Color * 0.4f);
         }
     }
@@ -435,21 +440,27 @@ public sealed partial class WorldRenderer
         {
             // Furniture (0.2.4) standing on the floor of its cell: a Simple Cot or a Workbench.
             var at = new Vector2(c.X, c.Y - level * Art.LevelPx) - Art.FurnitureAnchor;
-            var pic = kind.IsWorkbench() ? _art.Workbenches[kind.FurnitureAxis()] : _art.Cots[kind.FurnitureAxis()];
+            bool burning = kind == BlockKind.StoneKiln && _noteCell is { } kc && _world.Edits.KilnAt(kc.Q, kc.R, level).Fueled;
+            var pic = kind == BlockKind.StoneKiln ? (burning ? _art.KilnLit : _art.Kiln) : kind.IsMasonrySlab() ? _art.MasonrySlabs[kind.FurnitureAxis()]
+                : kind.IsWorkbench() ? _art.Workbenches[kind.FurnitureAxis()] : _art.Cots[kind.FurnitureAxis()];
             sb.Draw(pic, at, color);
             Note(pic, at, null, color, seen);
+            // A fueled kiln glows red (Miller, 0.2.4).
+            if (burning && color.A > 200) _glows.Add(WorldToView(new Vector2(c.X, c.Y - (level + IslandWorld.KilnTop) * Art.LevelPx)));
             return;
         }
         if (kind.IsStairs())
         {
-            sb.Draw(_art.Stairs[kind.StairDir()], new Vector2(c.X - Iso.HexW / 2, c.Y - (level + 1) * Art.LevelPx - Iso.HexH / 2), color);
-            Note(_art.Stairs[kind.StairDir()], new Vector2(c.X - Iso.HexW / 2, c.Y - (level + 1) * Art.LevelPx - Iso.HexH / 2), null, color, seen);
+            var flight = (kind.IsStoneStairs() ? _art.StoneStairs : _art.Stairs)[kind.StairDir()];
+            sb.Draw(flight, new Vector2(c.X - Iso.HexW / 2, c.Y - (level + 1) * Art.LevelPx - Iso.HexH / 2), color);
+            Note(flight, new Vector2(c.X - Iso.HexW / 2, c.Y - (level + 1) * Art.LevelPx - Iso.HexH / 2), null, color, seen);
             return;
         }
         if (kind.IsPlatform())
         {
-            sb.Draw(_art.Platform, new Vector2(c.X - Iso.HexW / 2, c.Y - level * Art.LevelPx - Iso.HexH / 2), color);
-            Note(_art.Platform, new Vector2(c.X - Iso.HexW / 2, c.Y - level * Art.LevelPx - Iso.HexH / 2), null, color, seen);
+            var deck = kind == BlockKind.StonePlatform ? _art.StonePlatform : _art.Platform;
+            sb.Draw(deck, new Vector2(c.X - Iso.HexW / 2, c.Y - level * Art.LevelPx - Iso.HexH / 2), color);
+            Note(deck, new Vector2(c.X - Iso.HexW / 2, c.Y - level * Art.LevelPx - Iso.HexH / 2), null, color, seen);
             return;
         }
         // Solid blocks are all the same half-width hex block with their own sides and top.

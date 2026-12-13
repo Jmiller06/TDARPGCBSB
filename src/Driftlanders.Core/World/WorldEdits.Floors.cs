@@ -11,8 +11,15 @@ public sealed partial class WorldEdits
 {
     /// <summary>Every piece of a tile.</summary>
     public const byte WholeFloor = 0x3F;
+    /// <summary>On a PlaceFloor: the pieces it lays are Stone Floor (0.2.4).</summary>
+    public const byte StoneFloorBit = 0x40;
 
     readonly Dictionary<(int Q, int R, int Level), byte> _boards = new();
+    /// <summary>Which pieces of each boarded cell are flagstones (Stone Floor) rather than oak boards.</summary>
+    readonly Dictionary<(int Q, int R, int Level), byte> _stoneBoards = new();
+
+    /// <summary>Which pieces of the floor of cell (q, r, level) are Stone Floor: bit k for piece k.</summary>
+    public byte StoneBoardsAt(int q, int r, int level) => _stoneBoards.TryGetValue((q, r, level), out var m) ? m : (byte)0;
 
     /// <summary>Which pieces of the floor of cell (q, r, level) have boards on: bit k for piece k. 0 for none.</summary>
     public byte BoardsAt(int q, int r, int level) => _boards.TryGetValue((q, r, level), out var m) ? m : (byte)0;
@@ -47,6 +54,7 @@ public sealed partial class WorldEdits
         var key = (op.Q, op.R, op.Level);
         if (op.Kind == EditKind.RemoveFloor)
         {
+            _stoneBoards.Remove(key);
             if (!_boards.Remove(key)) return false;
             if (_boardLevels.TryGetValue((op.Q, op.R), out var gone)) { gone.Remove(op.Level); if (gone.Count == 0) _boardLevels.Remove((op.Q, op.R)); }
             return true;
@@ -54,6 +62,9 @@ public sealed partial class WorldEdits
         byte had = BoardsAt(op.Q, op.R, op.Level), now = (byte)((had | op.Data) & WholeFloor);
         if (now == had) return false;
         _boards[key] = now;
+        byte fresh = (byte)(now & ~had), stone = StoneBoardsAt(op.Q, op.R, op.Level);
+        stone = (op.Data & StoneFloorBit) != 0 ? (byte)(stone | fresh) : (byte)(stone & ~fresh);
+        if (stone != 0) _stoneBoards[key] = stone; else _stoneBoards.Remove(key);
         if (had == 0)
         {
             if (!_boardLevels.TryGetValue((op.Q, op.R), out var levels)) _boardLevels[(op.Q, op.R)] = levels = new();
@@ -64,6 +75,12 @@ public sealed partial class WorldEdits
 
     void FloorOps(List<EditOp> ops)
     {
-        foreach (var ((q, r, level), mask) in _boards) ops.Add(new EditOp(EditKind.PlaceFloor, q, r, Data: mask, Level: level));
+        foreach (var ((q, r, level), mask) in _boards)
+        {
+            // Oak pieces as they always were, then any flagstones (so a save with none is unchanged).
+            byte stone = StoneBoardsAt(q, r, level), oak = (byte)(mask & ~stone);
+            if (oak != 0) ops.Add(new EditOp(EditKind.PlaceFloor, q, r, Data: oak, Level: level));
+            if (stone != 0) ops.Add(new EditOp(EditKind.PlaceFloor, q, r, Data: (byte)(stone | StoneFloorBit), Level: level));
+        }
     }
 }

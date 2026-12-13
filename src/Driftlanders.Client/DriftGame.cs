@@ -121,6 +121,12 @@ public sealed partial class DriftGame : Game
         _ui = new InventoryUi(_art, _font) { Open = _options.OpenInventory };
         _ui.CraftRequested = (recipe, times) => _session?.Craft(recipe, times);
         _ui.StationNear = station => _session?.World is { } sw && _session.MyState is { } me && sw.StationNear(station, me.X, me.Y, me.Z);
+        // The kiln the fuel panel works: the nearest in reach.
+        (int Q, int R, int Level)? Kiln() => _session?.World is { } kw && _session.MyState is { Mode: PlayerMode.Walking } km
+            && kw.StationsNear(CraftStation.Kiln, km.X, km.Y, km.Z) is { Count: > 0 } near ? near[0] : null;
+        _ui.KilnNear = () => Kiln() is { } k ? _session!.World!.Edits.KilnAt(k.Q, k.R, k.Level) : null;
+        _ui.KilnCrafts = () => _session?.World is { } kw && _session.MyState is { } km ? ItemUse.KilnCraftsLeft(kw, km) : 0;
+        _ui.KilnUse = action => { if (Kiln() is { } k) _session?.UseKiln(k.Q, k.R, k.Level, action); };
         _ui.ForceCraftMode = _options.CraftMod == "shift" ? 1 : _options.CraftMod == "all" ? 2 : 0;
         if (_options.Inspect is { } inspect && Enum.TryParse<ItemId>(inspect, true, out var inspected)) { _ui.Inspect(inspected); _ui.RecipeScroll = _options.RecipeScroll; }
         _renderer = null;

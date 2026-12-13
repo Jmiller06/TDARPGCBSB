@@ -184,18 +184,19 @@ public class TerrainTests
         {
             var recipe = RecipeCatalog.UsedIn(simple).Single();
             Assert.Equal(fero, recipe.Output.Id);
-            Assert.Contains(new ItemStack(ItemId.Fero, 5), recipe.Inputs);
+            Assert.Contains(new ItemStack(ItemId.FeroIngot, 5), recipe.Inputs);   // ingots since 0.2.4
+            Assert.Equal(CraftStation.Workbench, recipe.Station);
             Assert.Equal(ItemCatalog.ToolOf(simple), ItemCatalog.ToolOf(fero));
             Assert.Equal(1.2f, ItemCatalog.Get(fero).Speed / ItemCatalog.Get(simple).Speed, 3);
 
             var inv = TestKit.Starter();
-            inv.Add(ItemId.Fero, 4);
+            inv.Add(ItemId.FeroIngot, 4);
             Assert.False(Crafting.Craft(inv, recipe));
-            inv.Add(ItemId.Fero, 1);
+            inv.Add(ItemId.FeroIngot, 1);
             Assert.True(Crafting.Craft(inv, recipe));
             Assert.False(inv.Has(simple));
             Assert.True(inv.Has(fero));
-            Assert.False(inv.Has(ItemId.Fero));
+            Assert.False(inv.Has(ItemId.FeroIngot));
         }
         foreach (var id in new[] { ItemId.OakPlanks, ItemId.Stick, ItemId.Incendium, ItemId.Fero })
             Assert.Equal(ItemCategory.Material, ItemCatalog.Get(id).Category);

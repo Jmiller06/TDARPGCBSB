@@ -51,6 +51,8 @@ public sealed partial class GameSession
     {
         BlockKind.OakLog or BlockKind.OakBeam or BlockKind.OakPlatform => Material.Wood,
         BlockKind.Rock or BlockKind.IncendiumNode => Material.Stone,
+        _ when kind.IsStairs() && !kind.IsStone() || kind.IsFurniture() && !kind.IsStone() => Material.Wood,
+        _ when kind.IsStone() => Material.Stone,
         _ => Material.None,
     };
 

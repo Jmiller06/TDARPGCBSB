@@ -38,6 +38,16 @@ public enum BlockKind : byte
     SimpleCot0 = 27, SimpleCot1 = 28, SimpleCot2 = 29,
     /// <summary>A Workbench (Furniture and a crafting station, 0.2.4), turned one of three ways like a cot.</summary>
     Workbench0 = 30, Workbench1 = 31, Workbench2 = 32,
+    /// <summary>A Stone Pillar (0.2.4): a smooth stone column, solid like a beam.</summary>
+    StonePillar = 33,
+    /// <summary>A Stone Platform (0.2.4): a flat floor of stone slabs, like an Oak Platform.</summary>
+    StonePlatform = 34,
+    /// <summary>A Stone Stair Block (0.2.4): like an Oak Stair Block, climbing toward Hex.Neighbors[0] to [5].</summary>
+    StoneStairs0 = 35, StoneStairs1 = 36, StoneStairs2 = 37, StoneStairs3 = 38, StoneStairs4 = 39, StoneStairs5 = 40,
+    /// <summary>A Masonry Slab (Furniture and a crafting station, 0.2.4), turned one of three ways.</summary>
+    MasonrySlab0 = 41, MasonrySlab1 = 42, MasonrySlab2 = 43,
+    /// <summary>A Stone Kiln (Furniture and a crafting station, 0.2.4): six-sided and the same all round, so it has one way.</summary>
+    StoneKiln = 44,
 }
 
 /// <summary>How a block sits in its cell.</summary>
@@ -80,8 +90,9 @@ public enum BlockLight : byte
 /// <param name="Hits">Tool hits to knock it loose.</param>
 /// <param name="BreaksInto">Instead of coming back whole it breaks into 1 to 3 of this item and (with <paramref name="BreaksRocks"/>) 1 to 3 rocks.</param>
 /// <param name="Radius">For a solid block: how far its post reaches from the hex's centre, in world pixels.</param>
+/// <param name="Stone">Built of stone (0.2.4): a pickaxe takes it back, not a hatchet.</param>
 public sealed record BlockDef(BlockKind Kind, string Name, BlockForm Form, ItemId Item = ItemId.None, int Hits = 1,
-    ItemId BreaksInto = ItemId.None, BlockLight Light = BlockLight.None, bool BreaksRocks = true, float Radius = 5f);
+    ItemId BreaksInto = ItemId.None, BlockLight Light = BlockLight.None, bool BreaksRocks = true, float Radius = 5f, bool Stone = false);
 
 /// <summary>
 /// The block catalogue. To add a block: append a value to <see cref="BlockKind"/>,
@@ -122,7 +133,19 @@ public static class BlockCatalog
         new(BlockKind.SimpleCot2, "Simple Cot", BlockForm.Furniture, ItemId.SimpleCot),
         new(BlockKind.Workbench0, "Workbench", BlockForm.Furniture, ItemId.Workbench),
         new(BlockKind.Workbench1, "Workbench", BlockForm.Furniture, ItemId.Workbench),
-        new(BlockKind.Workbench2, "Workbench", BlockForm.Furniture, ItemId.Workbench));
+        new(BlockKind.Workbench2, "Workbench", BlockForm.Furniture, ItemId.Workbench),
+        new(BlockKind.StonePillar, "Stone Pillar", BlockForm.Solid, ItemId.StonePillar, Stone: true),
+        new(BlockKind.StonePlatform, "Stone Platform", BlockForm.Platform, ItemId.StonePlatform, Stone: true),
+        new(BlockKind.StoneStairs0, "Stone Stair Block", BlockForm.Stairs, ItemId.StoneStairs, Stone: true),
+        new(BlockKind.StoneStairs1, "Stone Stair Block", BlockForm.Stairs, ItemId.StoneStairs, Stone: true),
+        new(BlockKind.StoneStairs2, "Stone Stair Block", BlockForm.Stairs, ItemId.StoneStairs, Stone: true),
+        new(BlockKind.StoneStairs3, "Stone Stair Block", BlockForm.Stairs, ItemId.StoneStairs, Stone: true),
+        new(BlockKind.StoneStairs4, "Stone Stair Block", BlockForm.Stairs, ItemId.StoneStairs, Stone: true),
+        new(BlockKind.StoneStairs5, "Stone Stair Block", BlockForm.Stairs, ItemId.StoneStairs, Stone: true),
+        new(BlockKind.MasonrySlab0, "Masonry Slab", BlockForm.Furniture, ItemId.MasonrySlab, Stone: true),
+        new(BlockKind.MasonrySlab1, "Masonry Slab", BlockForm.Furniture, ItemId.MasonrySlab, Stone: true),
+        new(BlockKind.MasonrySlab2, "Masonry Slab", BlockForm.Furniture, ItemId.MasonrySlab, Stone: true),
+        new(BlockKind.StoneKiln, "Stone Kiln", BlockForm.Furniture, ItemId.StoneKiln, Stone: true));
 
     static Dictionary<BlockKind, BlockDef> Build(params BlockDef[] defs)
     {
@@ -160,13 +183,22 @@ public static class BlockKindExtensions
     /// <summary>For a torch hung on the block in its own cell: which of that block's sides (0 to 5) it is on. Else -1.</summary>
     public static int TorchFace(this BlockKind kind) => kind is >= BlockKind.TorchOn0 and <= BlockKind.TorchOn5 ? kind - BlockKind.TorchOn0 : -1;
 
-    public static bool IsStairs(this BlockKind kind) => kind is >= BlockKind.OakStairs0 and <= BlockKind.OakStairs5;
+    public static bool IsStairs(this BlockKind kind) => kind is >= BlockKind.OakStairs0 and <= BlockKind.OakStairs5 or >= BlockKind.StoneStairs0 and <= BlockKind.StoneStairs5;
+
+    public static bool IsStoneStairs(this BlockKind kind) => kind is >= BlockKind.StoneStairs0 and <= BlockKind.StoneStairs5;
 
     /// <summary>For stairs: the neighbour (0 to 5) they climb toward. Else -1.</summary>
-    public static int StairDir(this BlockKind kind) => kind.IsStairs() ? kind - BlockKind.OakStairs0 : -1;
+    public static int StairDir(this BlockKind kind) => kind.IsStoneStairs() ? kind - BlockKind.StoneStairs0 : kind.IsStairs() ? kind - BlockKind.OakStairs0 : -1;
 
-    /// <summary>The stairs that climb toward neighbour <paramref name="dir"/> (0 to 5).</summary>
+    /// <summary>The oak stairs that climb toward neighbour <paramref name="dir"/> (0 to 5).</summary>
     public static BlockKind Stairs(int dir) => (BlockKind)((int)BlockKind.OakStairs0 + ((dir % 6) + 6) % 6);
+
+    /// <summary>Stairs of the same make as <paramref name="any"/> (oak or stone), climbing toward neighbour <paramref name="dir"/>.</summary>
+    public static BlockKind Stairs(BlockKind any, int dir) =>
+        (BlockKind)((int)(any.IsStoneStairs() ? BlockKind.StoneStairs0 : BlockKind.OakStairs0) + ((dir % 6) + 6) % 6);
+
+    /// <summary>Made of stone: a pickaxe takes it back (0.2.4).</summary>
+    public static bool IsStone(this BlockKind kind) => BlockCatalog.Find(kind)?.Stone == true;
 
     public static bool IsFurniture(this BlockKind kind) => BlockCatalog.Find(kind)?.Form == BlockForm.Furniture;
 
@@ -174,12 +206,18 @@ public static class BlockKindExtensions
 
     public static bool IsWorkbench(this BlockKind kind) => kind is >= BlockKind.Workbench0 and <= BlockKind.Workbench2;
 
+    public static bool IsMasonrySlab(this BlockKind kind) => kind is >= BlockKind.MasonrySlab0 and <= BlockKind.MasonrySlab2;
+
+    /// <summary>How many ways a piece of furniture can be turned: three, or one for the kiln, which is the same all round.</summary>
+    public static int FurnitureTurns(this BlockKind kind) => kind == BlockKind.StoneKiln ? 1 : 3;
+
     /// <summary>
     /// Furniture comes in three positions (Miller, 0.2.4: the standard for furniture): the first of a piece's three
     /// kinds. None for anything that isn't furniture.
     /// </summary>
     public static BlockKind FurnitureBase(this BlockKind kind) =>
-        kind.IsCot() ? BlockKind.SimpleCot0 : kind.IsWorkbench() ? BlockKind.Workbench0 : BlockKind.None;
+        kind.IsCot() ? BlockKind.SimpleCot0 : kind.IsWorkbench() ? BlockKind.Workbench0 : kind.IsMasonrySlab() ? BlockKind.MasonrySlab0
+        : kind == BlockKind.StoneKiln ? BlockKind.StoneKiln : BlockKind.None;
 
     /// <summary>For furniture: which way its long side runs, 0 to 2 (0, 60 or 120 degrees round from world east). Else -1.</summary>
     public static int FurnitureAxis(this BlockKind kind) => kind.FurnitureBase() is var b && b != BlockKind.None ? kind - b : -1;
@@ -192,13 +230,21 @@ public static class BlockKindExtensions
     /// for end, so only three ways differ. None for anything that isn't furniture.
     /// </summary>
     public static BlockKind Furniture(BlockKind any, int turn) =>
-        any.FurnitureBase() is var b && b != BlockKind.None ? (BlockKind)((int)b + ((turn % 3) + 3) % 3) : BlockKind.None;
+        any.FurnitureBase() is var b && b != BlockKind.None ? (BlockKind)((int)b + ((turn % b.FurnitureTurns()) + b.FurnitureTurns()) % b.FurnitureTurns()) : BlockKind.None;
 
     /// <summary>The cot turned <paramref name="turn"/> sixths of a turn.</summary>
     public static BlockKind Cot(int turn) => Furniture(BlockKind.SimpleCot0, turn);
 
     /// <summary>The crafting station a block is, if any.</summary>
-    public static CraftStation StationOf(this BlockKind kind) => kind.IsWorkbench() ? CraftStation.Workbench : CraftStation.None;
+    public static CraftStation StationOf(this BlockKind kind) => kind.IsWorkbench() ? CraftStation.Workbench
+        : kind.IsMasonrySlab() ? CraftStation.MasonrySlab : kind == BlockKind.StoneKiln ? CraftStation.Kiln : CraftStation.None;
+
+    /// <summary>The block that is that crafting station (the first of its ways).</summary>
+    public static BlockKind StationBlock(CraftStation station) => station switch
+    {
+        CraftStation.Workbench => BlockKind.Workbench0, CraftStation.MasonrySlab => BlockKind.MasonrySlab0,
+        CraftStation.Kiln => BlockKind.StoneKiln, _ => BlockKind.None,
+    };
 
     /// <summary>The torch hung on side <paramref name="face"/> (0 to 5) of the block in its own cell.</summary>
     public static BlockKind TorchOn(int face) => (BlockKind)((int)BlockKind.TorchOn0 + face);

@@ -39,7 +39,7 @@ public enum EditKind : byte
     /// <summary>Tall grass will sprout in cell (Q, R, Level), on Lush Grass, once it is day Day (0.2.3). Host bookkeeping, kept in saves.</summary>
     SproutGrass = 16,
     /// <summary>Oak Floor boards laid in cell (Q, R, Level): Data has a bit for each of the tile's six pieces newly covered (0.2.3).</summary>
-    PlaceFloor = 17,
+    PlaceFloor = 17,   // Data bit 6 (StoneFloorBit): the new pieces are Stone Floor, not Oak (0.2.4)
     /// <summary>The boards of cell (Q, R, Level) were taken up.</summary>
     RemoveFloor = 18,
     /// <summary>Oak Wall Stairs built into the wall section from (Q, R) toward Data &amp; 3 at Level: Data &amp; 4 = climbing toward that neighbour, Data &amp; 8 = on the left of that climb (0.2.3).</summary>
@@ -48,6 +48,48 @@ public enum EditKind : byte
     RemoveWallStairs = 20,
     /// <summary>Enough players slept: the night was skipped to dawn and the sleepers woke (effect only, not stored; 0.2.4).</summary>
     Dawn = 21,
+    /// <summary>The fuel in the Stone Kiln in cell (Q, R, Level) is now Peer, packed by <see cref="KilnFuel.Pack"/> (0.2.4). Kept in saves.</summary>
+    KilnFuel = 22,
+    /// <summary>Something was crafted in the kiln in cell (Q, R, Level): a puff of smoke (effect only, not stored; 0.2.4).</summary>
+    KilnPuff = 23,
+}
+
+/// <summary>
+/// What a Stone Kiln holds (Miller, 0.2.4): pieces of Charcoal and Incendium put in and not yet lit, the crafts left
+/// in the piece burning now (it can't be taken out), and which fuel it lights next.
+/// </summary>
+public readonly record struct KilnFuel(byte Charcoal, byte Incendium, byte Left, bool UseIncendium)
+{
+    /// <summary>Crafts one piece lasts.</summary>
+    public const int CharcoalCrafts = 5, IncendiumCrafts = 10;
+    /// <summary>The most pieces of one fuel a kiln holds.</summary>
+    public const int MaxPieces = 99;
+
+    /// <summary>Crafts the kiln can still do on what it holds.</summary>
+    public int CraftsLeft => Left + Charcoal * CharcoalCrafts + Incendium * IncendiumCrafts;
+
+    /// <summary>Does it glow: something burning, or fuel in it?</summary>
+    public bool Fueled => CraftsLeft > 0;
+
+    public int Pack() => Charcoal | Incendium << 8 | Left << 16 | (UseIncendium ? 1 : 0) << 24;
+
+    public static KilnFuel Unpack(int v) => new((byte)v, (byte)(v >> 8), (byte)(v >> 16), (v >> 24 & 1) != 0);
+
+    /// <summary>Burns one craft's worth: lights a new piece if none is burning (the chosen fuel first, else the other). False if there is nothing to burn.</summary>
+    public bool Burn(out KilnFuel after)
+    {
+        after = this;
+        byte left = Left, charcoal = Charcoal, incendium = Incendium;
+        if (left == 0)
+        {
+            bool incendiumNext = UseIncendium ? incendium > 0 : charcoal == 0 && incendium > 0;
+            if (incendiumNext) { incendium--; left = IncendiumCrafts; }
+            else if (charcoal > 0) { charcoal--; left = CharcoalCrafts; }
+            else return false;
+        }
+        after = new KilnFuel(charcoal, incendium, (byte)(left - 1), UseIncendium);
+        return true;
+    }
 }
 
 /// <summary>One change to the world, as the host sends it.</summary>
@@ -94,11 +136,25 @@ public enum WallKind : byte
     OakFence = 1,
     /// <summary>A four-pane window frame of sticks, with nothing in it (Miller, 0.2.3): stops you like a wall, light and sight pass through.</summary>
     WoodWindowFrame = 2,
+    /// <summary>A brick wall (Miller, 0.2.4): like an Oak Wall, of stone; a pickaxe takes it down.</summary>
+    StoneWall = 3,
+}
+
+public static class WallKindExtensions
+{
+    /// <summary>Do light and sight pass through it? Through a fence's rails and an empty window frame, yes.</summary>
+    public static bool LetsLightThrough(this WallKind kind) => kind is WallKind.OakFence or WallKind.WoodWindowFrame;
+
+    public static bool IsStone(this WallKind kind) => kind == WallKind.StoneWall;
 }
 
 public sealed partial class WorldEdits
 {
     readonly HashSet<(int, int)> _removed = new();
+    readonly Dictionary<(int Q, int R, int Level), KilnFuel> _kilns = new();
+
+    /// <summary>The fuel in the Stone Kiln in cell (q, r, level): empty if none was ever put in (0.2.4).</summary>
+    public KilnFuel KilnAt(int q, int r, int level) => _kilns.TryGetValue((q, r, level), out var f) ? f : default;
     readonly Dictionary<(int, int), double> _saplings = new();
     readonly HashSet<(int, int)> _grown = new();
     readonly Dictionary<(int, int), List<KeyValuePair<int, BlockKind>>> _blocks = new();   // sorted by level
@@ -220,11 +276,14 @@ public sealed partial class WorldEdits
     }
 
     /// <summary>Is there a platform across the bottom of cell (q, r, level)? It may share the cell with a block, a torch or a rock standing on it.</summary>
-    public bool FloorAt(int q, int r, int level)
+    public bool FloorAt(int q, int r, int level) => PlatformAt(q, r, level) != BlockKind.None;
+
+    /// <summary>The platform (oak or stone) across the bottom of cell (q, r, level), or None.</summary>
+    public BlockKind PlatformAt(int q, int r, int level)
     {
         if (_blocks.TryGetValue((q, r), out var l))
-            foreach (var (lv, k) in l) if (lv == level && k.IsPlatform()) return true;
-        return false;
+            foreach (var (lv, k) in l) if (lv == level && k.IsPlatform()) return k;
+        return BlockKind.None;
     }
 
     /// <summary>Blocks in a hex column by level, lowest first; a platform comes before what stands on it in the same cell. Empty if none.</summary>
@@ -319,7 +378,8 @@ public sealed partial class WorldEdits
                     _alone.Remove(key);
                     break;
                 }
-                col!.RemoveAt(i);
+                if (col![i].Value == BlockKind.StoneKiln) _kilns.Remove((op.Q, op.R, op.Level));   // its fuel goes with it
+                col.RemoveAt(i);
                 if (col.Count == 0) _blocks.Remove(key);
                 break;
             }
@@ -345,6 +405,9 @@ public sealed partial class WorldEdits
             }
             case EditKind.SproutGrass:
                 _sprouts[(op.Q, op.R, op.Level)] = op.Day;
+                break;
+            case EditKind.KilnFuel:
+                if (op.Peer == 0) _kilns.Remove((op.Q, op.R, op.Level)); else _kilns[(op.Q, op.R, op.Level)] = KilnFuel.Unpack(op.Peer);
                 break;
             case EditKind.PlaceFloor:
             case EditKind.RemoveFloor:
@@ -404,6 +467,7 @@ public sealed partial class WorldEdits
         FloorOps(ops);
         WallStairOps(ops);
         foreach (var ((x, y, level), day) in _sprouts) ops.Add(new EditOp(EditKind.SproutGrass, x, y, day, Level: level));
+        foreach (var ((x, y, level), fuel) in _kilns) ops.Add(new EditOp(EditKind.KilnFuel, x, y, Peer: fuel.Pack(), Level: level));
         return ops;
     }
 }

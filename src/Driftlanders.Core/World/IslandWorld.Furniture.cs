@@ -12,12 +12,17 @@ public sealed partial class IslandWorld
     public const float CotHalfLength = 10f, CotHalfWidth = 4.5f;
     /// <summary>A Workbench: its top's height in levels, and half its length and width in world pixels.</summary>
     public const float WorkbenchTop = 0.75f, WorkbenchHalfLength = 9f, WorkbenchHalfWidth = 5f;
+    /// <summary>A Masonry Slab: like a workbench, a little lower and stockier. A Stone Kiln: round-ish, nearly a block high.</summary>
+    public const float SlabTop = 0.7f, SlabHalfLength = 9f, SlabHalfWidth = 5.5f, KilnTop = 0.9f, KilnRadius = 7.5f;
     /// <summary>How far from a crafting station (in hexes) you can use it.</summary>
     public const int StationReach = 2;
 
     /// <summary>A piece of furniture's footprint along and across its long side, and the height of its top (levels).</summary>
     public static (float HalfLength, float HalfWidth, float Top) FurnitureShape(BlockKind kind) =>
-        kind.IsWorkbench() ? (WorkbenchHalfLength, WorkbenchHalfWidth, WorkbenchTop) : (CotHalfLength, CotHalfWidth, CotTop);
+        kind.IsWorkbench() ? (WorkbenchHalfLength, WorkbenchHalfWidth, WorkbenchTop)
+        : kind.IsMasonrySlab() ? (SlabHalfLength, SlabHalfWidth, SlabTop)
+        : kind == BlockKind.StoneKiln ? (KilnRadius, KilnRadius, KilnTop)
+        : (CotHalfLength, CotHalfWidth, CotTop);
 
     /// <summary>The unit world direction a piece of furniture's long side runs along (axis 0 to 2: 0, 60 or 120 degrees round from east). A cot's head is at the far end of minus this.</summary>
     public static (float X, float Y) CotAxisVector(int axis)
@@ -32,6 +37,7 @@ public sealed partial class IslandWorld
         var (ax, ay) = CotAxisVector(kind.FurnitureAxis());
         var (halfLength, halfWidth, _) = FurnitureShape(kind);
         float dx = px - cx, dy = py - cy;
+        if (kind == BlockKind.StoneKiln) return dx * dx + dy * dy <= halfLength * halfLength;   // round, the same all ways
         float along = dx * ax + dy * ay, across = -dx * ay + dy * ax;
         return MathF.Abs(along) <= halfLength && MathF.Abs(across) <= halfWidth;
     }
@@ -69,9 +75,14 @@ public sealed partial class IslandWorld
     /// Is a crafting station of this kind within <see cref="StationReach"/> hexes of a point, and within a level and a
     /// half of height z? Always true for <see cref="CraftStation.None"/>.
     /// </summary>
-    public bool StationNear(CraftStation station, float px, float py, float z)
+    public bool StationNear(CraftStation station, float px, float py, float z) =>
+        station == CraftStation.None || StationsNear(station, px, py, z).GetEnumerator().MoveNext();
+
+    /// <summary>Every crafting station of this kind in reach of a point (see <see cref="StationNear"/>), nearest first.</summary>
+    public System.Collections.Generic.List<(int Q, int R, int Level)> StationsNear(CraftStation station, float px, float py, float z)
     {
-        if (station == CraftStation.None) return true;
+        var found = new System.Collections.Generic.List<(int Q, int R, int Level)>();
+        if (station == CraftStation.None) return found;
         var (pq, pr) = Hex.FromPixel(px, py);
         for (int dq = -StationReach; dq <= StationReach; dq++)
             for (int dr = -StationReach; dr <= StationReach; dr++)
@@ -79,8 +90,9 @@ public sealed partial class IslandWorld
                 int q = pq + dq, r = pr + dr;
                 if (Hex.Distance(pq, pr, q, r) > StationReach) continue;
                 foreach (var (level, kind) in Edits.BlocksIn(q, r))
-                    if (kind.StationOf() == station && MathF.Abs(level - z) <= 1.5f) return true;
+                    if (kind.StationOf() == station && MathF.Abs(level - z) <= 1.5f) found.Add((q, r, level));
             }
-        return false;
+        found.Sort((a, b) => Hex.Distance(pq, pr, a.Q, a.R).CompareTo(Hex.Distance(pq, pr, b.Q, b.R)));
+        return found;
     }
 }

@@ -62,7 +62,24 @@ public static partial class ItemUse
     /// </summary>
     public static BlockKind Picked(IslandWorld world, Pick p) =>
         p.IsHung ? (world.Edits.Has(p.Q, p.R, p.Level, BlockKindExtensions.TorchOn(p.HungFace)) ? BlockKindExtensions.TorchOn(p.HungFace) : BlockKind.None)
-        : p.IsWall ? BlockKind.None : PicksFloor(world, p) ? BlockKind.OakPlatform : world.Edits.BlockAt(p.Q, p.R, p.Level);
+        : p.IsWall ? BlockKind.None : PicksFloor(world, p) ? world.Edits.PlatformAt(p.Q, p.R, p.Level) : world.Edits.BlockAt(p.Q, p.R, p.Level);
+
+    /// <summary>
+    /// Is there something placed at a pick that a tool takes back: a wall, floor pieces or a block made of stone
+    /// for a pickaxe (<paramref name="stone"/>), or of wood for a hatchet (0.2.4)? Loose things are not counted here.
+    /// </summary>
+    public static bool TakesPlaced(IslandWorld world, Pick p, bool stone)
+    {
+        if (p.IsHung) return false;
+        if (p.IsWall) return world.Edits.HasWall(p.Q, p.R, p.WallDir, p.Level) && world.Edits.WallKindAt(p.Q, p.R, p.WallDir, p.Level).IsStone() == stone;
+        if (FloorPicked(world, p) is { } c)
+        {
+            byte flags = world.Edits.StoneBoardsAt(c.Q, c.R, c.Level), all = world.Edits.BoardsAt(c.Q, c.R, c.Level);
+            if (stone ? flags != 0 : (all & ~flags) != 0) return true;
+        }
+        var kind = Picked(world, p);
+        return kind != BlockKind.None && !kind.IsLoose() && kind.IsStone() == stone;
+    }
 
     /// <summary>
     /// Does the pick name the platform of its cell and not what shares the cell with it? Its
@@ -94,7 +111,7 @@ public static partial class ItemUse
         {
             var (q, r, level) = BlockCell(world, p);
             bool furniture = ItemCatalog.Get(item).Places.IsFurniture();
-            if ((item == ItemId.OakStairs || furniture) && world.Edits.WallTouches(q, r, level)) return false;   // a stair block or furniture keeps out of wall tiles
+            if ((ItemCatalog.Get(item).Places.IsStairs() || furniture) && world.Edits.WallTouches(q, r, level)) return false;   // a stair block or furniture keeps out of wall tiles
             if (furniture && !world.FurnitureFloor(q, r, level)) return false;   // furniture needs a floor under it
             return CanPlaceAt(world, s, q, r, level, players);
         }
@@ -108,7 +125,9 @@ public static partial class ItemUse
         switch (ItemCatalog.ToolOf(item))
         {
             case ToolKind.Axe:
-                return p.IsWall || FloorPicked(world, p) != null || Picked(world, p) != BlockKind.None || (IsGroundTop(world, p) && world.TreeAt(p.Q, p.R) != null);
+                return TakesPlaced(world, p, stone: false) || (IsGroundTop(world, p) && world.TreeAt(p.Q, p.R) != null);
+            case ToolKind.Pickaxe when TakesPlaced(world, p, stone: true):
+                return true;   // stone that was built (0.2.4) comes back to a pickaxe
             case ToolKind.Shovel or ToolKind.Pickaxe:
                 return DigCell(world, item, s, p) is { } cell && CanDig(world, item, cell.Q, cell.R, cell.Level);
         }
@@ -147,15 +166,24 @@ public static partial class ItemUse
         {
             case ToolKind.Axe:
                 if (p.IsWall && world.Edits.WallStairAt(p.Q, p.R, p.WallDir, p.Level) is { } flight) return TakeWallStairs(world, flight, edits);   // the stairs first, then the wall
-                if (p.IsWall) return TakeWall(world, p, edits);
-                if (FloorPicked(world, p) is { } boards) return TakeFloor(world, boards.Q, boards.R, boards.Level, edits);
-                if (Picked(world, p) != BlockKind.None) return TakeBlock(world, p.Q, p.R, p.Level, inv, edits, peer, PicksFloor(world, p) ? BlockKind.OakPlatform : BlockKind.None);
+                if (TakesPlaced(world, p, stone: false)) return TakeBack(world, p, inv, edits, peer, ItemId.OakFloor);
+                if (p.IsWall || Picked(world, p) != BlockKind.None) return default;   // stone: a hatchet can't
                 if (IsGroundTop(world, p) && world.TreeAt(p.Q, p.R) is { } tree) return Fell(world, tree, inv, peer, edits);
                 return default;
+            case ToolKind.Pickaxe when !diggingOut && TakesPlaced(world, p, stone: true):
+                return TakeBack(world, p, inv, edits, peer, ItemId.StoneFloor);
             case ToolKind.Shovel or ToolKind.Pickaxe:
                 return DigCell(world, item, s, p) is { } cell ? Dig(world, item, cell.Q, cell.R, cell.Level, peer, edits) : default;
         }
         return item == ItemId.OakAcorn && p.IsTop && IsGroundTop(world, p) ? PlantAt(world, p.Q, p.R, inv, nowDays, edits) : default;
+    }
+
+    /// <summary>Host: takes back the wall, floor pieces or block at a pick (floors: only those of <paramref name="floor"/>).</summary>
+    static UseResult TakeBack(IslandWorld world, Pick p, Inventory inv, List<EditOp> edits, int peer, ItemId floor)
+    {
+        if (p.IsWall) return TakeWall(world, p, edits);
+        if (FloorPicked(world, p) is { } boards && TakeFloor(world, boards.Q, boards.R, boards.Level, edits, floor) is { Outcome: not UseOutcome.Nothing } took) return took;
+        return TakeBlock(world, p.Q, p.R, p.Level, inv, edits, peer, PicksFloor(world, p) ? world.Edits.PlatformAt(p.Q, p.R, p.Level) : BlockKind.None);
     }
 
     static float Dist(float ax, float ay, float bx, float by)

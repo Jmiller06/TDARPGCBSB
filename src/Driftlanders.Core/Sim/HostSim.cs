@@ -367,12 +367,12 @@ public sealed class HostSim
     }
 
     /// <summary>One player lays Oak Floor over the area between two tiles.</summary>
-    public void PlaceFloor(int id, int aq, int ar, int level, int bq, int br, int piece = 255)
+    public void PlaceFloor(int id, int aq, int ar, int level, int bq, int br, int piece = 255, ItemId item = ItemId.OakFloor)
     {
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
         int before = inv.Version;
-        if (piece < 6) ItemUse.PlaceFloorPiece(World, s, inv, aq, ar, level, piece, _pendingEdits);
-        else ItemUse.PlaceFloor(World, s, inv, aq, ar, level, bq, br, _pendingEdits);
+        if (piece < 6) ItemUse.PlaceFloorPiece(World, s, inv, aq, ar, level, piece, _pendingEdits, item);
+        else ItemUse.PlaceFloor(World, s, inv, aq, ar, level, bq, br, _pendingEdits, item);
         if (inv.Version != before) InventoryChanged?.Invoke(id);
     }
 
@@ -442,8 +442,28 @@ public sealed class HostSim
     {
         if (RecipeCatalog.Get(recipeId) is not { } recipe || !_inventories.TryGetValue(id, out var inv)) return;
         // Some recipes are only made at a crafting station: a Workbench near you (Miller, 0.2.4).
-        if (recipe.Station != CraftStation.None && (!_states.TryGetValue(id, out var s) || !World.StationNear(recipe.Station, s.X, s.Y, s.Z))) return;
-        if (Crafting.Craft(inv, recipe, Math.Max(1, times)) > 0) InventoryChanged?.Invoke(id);
+        _states.TryGetValue(id, out var s);
+        if (recipe.Station != CraftStation.None && (!_states.ContainsKey(id) || !World.StationNear(recipe.Station, s.X, s.Y, s.Z))) return;
+        times = Math.Max(1, times);
+        // At a kiln each craft burns fuel: no more crafts than the fuel allows, and a puff of smoke (Miller, 0.2.4).
+        (int Q, int R, int Level)? kiln = null;
+        if (recipe.Station == CraftStation.Kiln)
+        {
+            if (ItemUse.FueledKiln(World, s) is not { } at) return;
+            kiln = at;
+            times = Math.Min(times, World.Edits.KilnAt(at.Q, at.R, at.Level).CraftsLeft);
+        }
+        int made = Crafting.Craft(inv, recipe, times);
+        if (made <= 0) return;
+        if (kiln is { } burn) ItemUse.BurnKiln(World, burn.Q, burn.R, burn.Level, made, _pendingEdits);
+        InventoryChanged?.Invoke(id);
+    }
+
+    /// <summary>A player puts fuel in a Stone Kiln, takes unlit fuel out, or switches which fuel it lights (0.2.4).</summary>
+    public void UseKiln(int id, int q, int r, int level, KilnAction action)
+    {
+        if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
+        if (ItemUse.UseKiln(World, s, inv, q, r, level, action, _pendingEdits)) InventoryChanged?.Invoke(id);
     }
 
     /// <summary>Changes the world outright and tells everyone on the next tick (set-up and test scenes).</summary>

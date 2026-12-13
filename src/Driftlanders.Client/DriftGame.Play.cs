@@ -80,22 +80,23 @@ public sealed partial class DriftGame
 
         var input = ReadPlayInput(keys, mouse, overUi);
         bool wallStairs = item == ItemId.OakWallStairs && session.MyInventory.Has(item);
-        if (_renderer != null) _renderer.PickWalls = ItemCatalog.ToolOf(item) == ToolKind.Axe || wallStairs;
+        if (_renderer != null) _renderer.PickWalls = ItemCatalog.ToolOf(item) is ToolKind.Axe or ToolKind.Pickaxe || wallStairs;   // (a pickaxe only ever picks Stone Walls: see HoveredFace)
         if (_renderer != null) _renderer.GroundRoundBlocks = ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsPlatform();
         bool walling = ItemUse.WallKindOf(item) != null && session.MyInventory.Has(item);
         bool dooring = ItemUse.DoorKindOf(item) != null && session.MyInventory.Has(item);
         UpdateWallPlacing(session, walling || dooring, input, m, dooring);
         // R turns the stairs in hand a sixth of a turn (Miller, 0.2.3).
         if (_stairDir < 0) _stairDir = int.TryParse(_options.DemoStairsMode, out int turned) ? ((turned % 6) + 6) % 6 : 0;
-        if (item == ItemId.OakStairs && Pressed(keys, Keys.R)) _stairDir = (_stairDir + 1) % 6;
+        if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsStairs() && Pressed(keys, Keys.R)) _stairDir = (_stairDir + 1) % 6;
         // And furniture a sixth of a turn (Miller, 0.2.4): each piece looks the same end for end, so three positions show.
         if (_cotTurn < 0) _cotTurn = _options.DemoCotTurn;
-        if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsFurniture() && Pressed(keys, Keys.R)) _cotTurn = (_cotTurn + 1) % 6;
+        if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsFurniture() && ItemCatalog.Get(item).Places.FurnitureTurns() > 1 && Pressed(keys, Keys.R)) _cotTurn = (_cotTurn + 1) % 6;
         // Wall stairs: R goes through the four ways they fit a wall (climbing either way, on either side). They start on your side.
         if (_wallStairTurn < 0) _wallStairTurn = _options.DemoStairsMode is { } wsm && wsm.StartsWith("wall-") && int.TryParse(wsm[5..], out int wt) ? wt & 3 : 0;
         if (wallStairs && Pressed(keys, Keys.R)) _wallStairTurn = (_wallStairTurn + 1) % 4;
         _wallStairsAim = wallStairs && _placeTarget is { IsWall: true } onWall && session.MyState is { } builder ? WallStairsFor(onWall, builder) : null;
-        bool flooring = item == ItemId.OakFloor && session.MyInventory.Has(item);
+        bool flooring = ItemUse.IsFloorItem(item) && session.MyInventory.Has(item);
+        _floorItem = flooring ? item : ItemId.OakFloor;
         UpdateFloorPlacing(session, flooring, input, m);
 
         // E interacts whatever is held, and never places or uses the held item; that is the left click's job
@@ -119,7 +120,7 @@ public sealed partial class DriftGame
             {
                 _options.SleepAt = 0;
                 if (kind.IsCot() && _cotProblem == null) session.Sleep(lie.Q, lie.R, lie.Level);
-                else if (kind.IsWorkbench() && !ui.Open) { ui.Open = true; Sfx.Play("inventory_open", 0.5f, 0.05f); }
+                else if (kind.StationOf() != CraftStation.None && !ui.Open) { ui.Open = true; Sfx.Play("inventory_open", 0.5f, 0.05f); }
                 slept = true;
             }
         }
@@ -171,16 +172,18 @@ public sealed partial class DriftGame
         // A hatchet over a floor points at the one piece under the mouse, and a click takes just that piece up (Miller, 0.2.3).
         _floorTake = null;
         bool overFloor = false;
-        if (ItemCatalog.ToolOf(item) == ToolKind.Axe && session.MyInventory.Has(item) && !doorUsed && _renderer != null && _placeTarget is { } fp
+        // A pickaxe does the same for Stone Floor (0.2.4), and digs on as ever through any other.
+        if (ItemCatalog.ToolOf(item) is ToolKind.Axe or ToolKind.Pickaxe && session.MyInventory.Has(item) && !doorUsed && _renderer != null && _placeTarget is { } fp
             && session.World is { } fw && session.MyState is { Mode: PlayerMode.Walking } fst
-            && !overStairs && ItemUse.FloorPicked(fw, fp) is { } boarded && ItemUse.Picked(fw, fp) == BlockKind.None)
+            && !overStairs && ItemUse.FloorPicked(fw, fp) is { } boarded && ItemUse.Picked(fw, fp) == BlockKind.None
+            && _renderer.FloorPieceAtLevel(m.ToVector2(), boarded.Level) is var fat
+            && (ItemCatalog.ToolOf(item) == ToolKind.Axe || fat.Q == boarded.Q && fat.R == boarded.R && (fw.Edits.StoneBoardsAt(fat.Q, fat.R, boarded.Level) & 1 << fat.Piece) != 0))
         {
             overFloor = true;
-            var at = _renderer.FloorPieceAtLevel(m.ToVector2(), boarded.Level);
-            if (at.Q == boarded.Q && at.R == boarded.R && ItemUse.TakeFloorPieceProblem(fw, fst, session.MyInventory, item, at.Q, at.R, boarded.Level, at.Piece) == null)
+            if (fat.Q == boarded.Q && fat.R == boarded.R && ItemUse.TakeFloorPieceProblem(fw, fst, session.MyInventory, item, fat.Q, fat.R, boarded.Level, fat.Piece) == null)
             {
-                _floorTake = (at.Q, at.R, boarded.Level, at.Piece);
-                if (input.ClickPressed) session.TakeFloorPiece(item, at.Q, at.R, boarded.Level, at.Piece);
+                _floorTake = (fat.Q, fat.R, boarded.Level, fat.Piece);
+                if (input.ClickPressed) session.TakeFloorPiece(item, fat.Q, fat.R, boarded.Level, fat.Piece);
             }
         }
         bool act = walling || dooring || flooring || wallStairs || doorUsed || overFloor || overStairs ? false : placing ? input.ClickPressed || _botWantsUse
@@ -207,7 +210,7 @@ public sealed partial class DriftGame
             if (_placeTarget is { } pt && WouldActHere(item, pt))
             {
                 // Stairs go down turned the way their preview shows.
-                if (item == ItemId.OakStairs && session.World is { } sw) { var cell = ItemUse.BlockCell(sw, pt); session.PlaceStairs(cell.Q, cell.R, cell.Level, _stairDir); }
+                if (ItemCatalog.Get(item).Places.IsStairs() && session.World is { } sw) { var cell = ItemUse.BlockCell(sw, pt); session.PlaceStairs(cell.Q, cell.R, cell.Level, _stairDir, item); }
                 else if (ItemCatalog.Get(item).Places.IsFurniture() && session.World is { } cw2) { var cell = ItemUse.BlockCell(cw2, pt); session.PlaceStairs(cell.Q, cell.R, cell.Level, _cotTurn, item); }
                 else session.UseItemAt(item, pt);
             }
@@ -222,10 +225,10 @@ public sealed partial class DriftGame
         }
 
         // Test aid: craft the first recipe in the book a few times.
-        if (_crafted < _options.CraftTimes && _elapsed > 1.0 + _crafted * 0.1)
+        if (_crafted < _options.CraftTimes && _elapsed > _options.CraftAt + _crafted * 0.1)
         {
             _crafted++;
-            session.Craft(RecipeCatalog.All[0]);
+            session.Craft(_options.CraftRecipe >= 0 && RecipeCatalog.Get((byte)_options.CraftRecipe) is { } chosen ? chosen : RecipeCatalog.All[0]);
         }
         ui.Sync(session.MyInventory, session.Now);
         if (_options.SaveAt > 0 && _elapsed >= _options.SaveAt) { _options.SaveAt = 0; SaveGame(); }
@@ -314,11 +317,11 @@ public sealed partial class DriftGame
         var me = session.MyState.Value;
         if (!dragged)
         {
-            if (ItemUse.FloorPieceProblem(session.World, me, session.MyInventory, fs.Q, fs.R, fs.Level, fs.Piece) == null)
-                session.PlaceFloor(fs.Q, fs.R, fs.Level, fs.Q, fs.R, fs.Piece);
+            if (ItemUse.FloorPieceProblem(session.World, me, session.MyInventory, fs.Q, fs.R, fs.Level, fs.Piece, _floorItem) == null)
+                session.PlaceFloor(fs.Q, fs.R, fs.Level, fs.Q, fs.R, fs.Piece, _floorItem);
         }
-        else if (ItemUse.FloorProblem(session.World, me, session.MyInventory, fs.Q, fs.R, fs.Level, end.Q, end.R) == null)
-            session.PlaceFloor(fs.Q, fs.R, fs.Level, end.Q, end.R);
+        else if (ItemUse.FloorProblem(session.World, me, session.MyInventory, fs.Q, fs.R, fs.Level, end.Q, end.R, _floorItem) == null)
+            session.PlaceFloor(fs.Q, fs.R, fs.Level, end.Q, end.R, item: _floorItem);
     }
 
     /// <summary>Laying a floor: the piece the button went down on (while it is held), the tile dragged out to, and the piece under the mouse.</summary>
@@ -353,6 +356,8 @@ public sealed partial class DriftGame
     int _stairDir = -1;
     /// <summary>How many sixths of a turn the furniture in hand is turned.</summary>
     int _cotTurn = -1;
+    /// <summary>The floor in hand: Oak Floor or Stone Floor.</summary>
+    ItemId _floorItem = ItemId.OakFloor;
     /// <summary>The furniture E works (a cot to lie down on, a Workbench to craft at), and why it can't, if it can't.</summary>
     (int Q, int R, int Level)? _cotTarget;
     string? _cotProblem;
@@ -544,7 +549,9 @@ public sealed partial class DriftGame
         // Underground you can only pick what you could see from where you stand: nothing through solid rock.
         bool sightOnly = _renderer.Underground;
         const float Eye = 1.2f;
-        bool Ok(Pick p) => ItemUse.InReach(world, s, p) && (!sightOnly || p.IsWall || _renderer.IsRaisedWall(p.Q, p.R, p.Level) || world.CanSeeCell(s.X, s.Y, s.Z + Eye, p.Q, p.R, p.Level));
+        // A pickaxe takes Stone Walls back and nothing else that stands as a wall: the rest it looks straight past.
+        bool pickaxe = _ui != null && ItemCatalog.ToolOf(_ui.Toolbar.SelectedItem) == ToolKind.Pickaxe;
+        bool Ok(Pick p) => ItemUse.InReach(world, s, p) && !(pickaxe && p.IsWall && world.Edits.WallKindAt(p.Q, p.R, p.Side - Pick.WallSide, p.Level) != WallKind.StoneWall) && (!sightOnly || p.IsWall || _renderer.IsRaisedWall(p.Q, p.R, p.Level) || world.CanSeeCell(s.X, s.Y, s.Z + Eye, p.Q, p.R, p.Level));
         _treeTarget = null;
         bool axe = _ui != null && ItemCatalog.ToolOf(_ui.Toolbar.SelectedItem) == ToolKind.Axe;
         _ghostUnderMouse = !shift && _renderer.PickFace(mouseView.ToVector2(), Nearby(s), Ok, true) is { IsWall: false } g

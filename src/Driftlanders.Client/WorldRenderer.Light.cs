@@ -124,7 +124,7 @@ public sealed partial class WorldRenderer
                 if (_world.Edits.WallCount == 0) continue;
                 foreach (var (dir, level) in _world.Edits.WallsFrom(q, r))
                 {
-                    if (_world.Edits.WallKindAt(q, r, dir, level) != WallKind.OakWall) continue;   // light passes between a fence's rails and through a window frame
+                    if (_world.Edits.WallKindAt(q, r, dir, level).LetsLightThrough()) continue;   // light passes between a fence's rails and through a window frame
                     var (ax, ay) = Hex.Center(q, r);
                     var (bx, by) = Hex.Center(q + Hex.Neighbors[dir].Dq, r + Hex.Neighbors[dir].Dr);
                     _nearWalls.Add((ax, ay, bx, by, level));
@@ -324,7 +324,7 @@ public sealed partial class WorldRenderer
                             float t = (i + 0.5f) / 4f, mx = ax + (bx - ax) * t, my = ay + (by - ay) * t;
                             // The side that shows is the south one; a wall seen end on shows whichever side the light is on.
                             float ox = dir == 2 ? (l.X < mx ? -6f : 6f) : 0f, oy = dir == 2 ? 0f : 6f;
-                            var piece = new WallPiece(foot, dir, i, Share(l, mx + ox, my + oy, level + 0.5f, none), float.MinValue, covered, Fence: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.OakFence, Window: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.WoodWindowFrame);
+                            var piece = new WallPiece(foot, dir, i, Share(l, mx + ox, my + oy, level + 0.5f, none), float.MinValue, covered, Fence: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.OakFence, Window: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.WoodWindowFrame, Stone: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.StoneWall);
                             // Under a platform it goes in with that tile, before the platform, as the world draws it.
                             int hq = i < 2 ? q : q + dq, hr = i < 2 ? r : r + dr, over = int.MaxValue;
                             foreach (var b in _world.Edits.BlocksIn(hq, hr))

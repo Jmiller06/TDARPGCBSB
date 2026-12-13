@@ -34,6 +34,7 @@ public sealed class DemoScenes
         if (options.DemoPlatforms && options.DemoRoom) demo.Room();
         else if (options.DemoPlatforms) demo.Platforms(options.DemoUnderDeck, options.DemoRoof);
         if (options.DemoCot != null) demo.Cots(options.DemoCot == "asleep");
+        if (options.DemoStone != null) demo.Stone(options.DemoStone != "cold");
         if (options.StartDrops > 0) demo.Drops(options.StartDrops);
         return demo;
     }
@@ -412,6 +413,43 @@ public sealed class DemoScenes
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.SimpleCot, 3);
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.Stick, 10);
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.Fiber, 10);
+    }
+
+    /// <summary>
+    /// Stonework (0.2.4) round the start: a Masonry Slab each way round in front of you, a Stone Kiln and a Workbench
+    /// beside you, and behind you a Stone Wall, pillars, a Stone Platform, Stone Floor and Stone Stair Blocks. What the
+    /// recipes take is in your pack.
+    /// </summary>
+    void Stone(bool fueled)
+    {
+        var (sq, sr) = World.SpawnTile;
+        int lv = World.NaturalHeight(sq, sr);
+        void Put(int q, int r, BlockKind kind, int level) => _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)kind, Level: level));
+        for (int turn = 0; turn < 3; turn++) Put(sq - 2 + turn * 2, sr + 3 - turn, BlockKindExtensions.Furniture(BlockKind.MasonrySlab0, turn), lv);
+        Put(sq + 2, sr - 1, BlockKind.StoneKiln, lv);
+        if (fueled) _host.ApplyEdit(new EditOp(EditKind.KilnFuel, sq + 2, sr - 1, Peer: new KilnFuel(2, 1, 3, false).Pack(), Level: lv));
+        Put(sq - 2, sr, BlockKindExtensions.Furniture(BlockKind.Workbench0, 1), lv);
+        // Behind: a wall of three sections two high, with a pillar at each end.
+        for (int i = 0; i < 3; i++)
+            for (int up = 0; up < 2; up++)
+            {
+                var (hq, hr, hd) = WorldEdits.WallHome(sq - 2 + i, sr - 2, 0);
+                _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)(hd | (int)WallKind.StoneWall << 2), Level: lv + up));
+            }
+        Put(sq - 2, sr - 2, BlockKind.StonePillar, lv); Put(sq - 2, sr - 2, BlockKind.StonePillar, lv + 1);
+        Put(sq + 1, sr - 2, BlockKind.StonePillar, lv); Put(sq + 1, sr - 2, BlockKind.StonePillar, lv + 1);
+        // To the east: a pillar holding a platform, stairs up to it, and a tile of floor at its foot, half stone and half oak.
+        Put(sq + 4, sr - 1, BlockKind.StonePillar, lv);
+        Put(sq + 4, sr - 1, BlockKind.StonePlatform, lv + 1);
+        Put(sq + 5, sr - 1, BlockKind.StonePlatform, lv + 1);
+        Put(sq + 4, sr, BlockKindExtensions.Stairs(BlockKind.StoneStairs0, 2), lv);
+        _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, sq + 3, sr + 1, Data: (byte)(WorldEdits.WholeFloor | WorldEdits.StoneFloorBit), Level: lv));
+        _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, sq + 4, sr + 1, Data: (byte)(0b000111 | WorldEdits.StoneFloorBit), Level: lv));
+        _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, sq + 4, sr + 1, Data: 0b111000, Level: lv));
+        var inv = _host.InventoryOf(HostSim.HostId);
+        foreach (var (item, n) in new[] { (ItemId.StoneBlock, 6), (ItemId.OakPlanks, 14), (ItemId.Rock, 10), (ItemId.Stick, 10), (ItemId.Fiber, 12), (ItemId.OakLog, 6), (ItemId.Fero, 12),
+            (ItemId.RawSpam, 3), (ItemId.Incendium, 4), (ItemId.Charcoal, 3), (ItemId.StoneBrick, 20), (ItemId.StoneFloor, 12), (ItemId.StoneWall, 6), (ItemId.StoneStairs, 2), (ItemId.StoneKiln, 1), (ItemId.SimplePickaxe, 1) })
+            inv?.Add(item, n);
     }
 
     void Stairs(bool onThem = false)

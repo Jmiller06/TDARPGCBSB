@@ -64,6 +64,8 @@ public enum Msg : byte
     Sleep = 26,
     /// <summary>Player to host: I am dead; bring me back at my cot (true) or at the origin (0.2.4).</summary>
     Respawn = 27,
+    /// <summary>Player to host: fuel a Stone Kiln, take fuel out, or switch its fuel (0.2.4).</summary>
+    Kiln = 28,
 }
 
 /// <summary>
@@ -266,12 +268,29 @@ public readonly record struct PlaceDoorMsg(int Q, int R, int Level, byte Dir, by
 
 /// <summary>Oak Floor over the area with cell (Q, R, Level) at one corner and tile (Q2, R2) at the opposite one.</summary>
 /// <param name="Piece">0 to 5: just that piece of the tile at (Q, R), and Q2, R2 mean nothing. 255: the whole area.</param>
-public readonly record struct PlaceFloorMsg(int Q, int R, int Level, int Q2, int R2, byte Piece = 255)
+public readonly record struct PlaceFloorMsg(int Q, int R, int Level, int Q2, int R2, byte Piece = 255, ItemId Item = ItemId.OakFloor)
 {
-    public byte[] Encode() { var m = this; return Wire.Packet(Msg.PlaceFloor, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Q2); w.Write(m.R2); w.Write(m.Piece); }); }
+    public byte[] Encode()
+    {
+        var m = this;
+        return Wire.Packet(Msg.PlaceFloor, w =>
+        {
+            w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Q2); w.Write(m.R2); w.Write(m.Piece);
+            if (m.Item != ItemId.OakFloor) w.Write((byte)m.Item);   // Stone Floor (0.2.4); oak goes as before
+        });
+    }
     public static PlaceFloorMsg? Decode(byte[] payload) =>
         Wire.Read<PlaceFloorMsg>(payload, r => new PlaceFloorMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(),
-            r.BaseStream.Position < r.BaseStream.Length ? r.ReadByte() : (byte)255));
+            r.BaseStream.Position < r.BaseStream.Length ? r.ReadByte() : (byte)255,
+            r.BaseStream.Position < r.BaseStream.Length ? (ItemId)r.ReadByte() : ItemId.OakFloor));
+}
+
+/// <summary>Put fuel in the Stone Kiln in cell (Q, R, Level), take unlit fuel out, or switch which fuel it lights (0.2.4).</summary>
+public readonly record struct KilnMsg(int Q, int R, int Level, KilnAction Action)
+{
+    public byte[] Encode() { var m = this; return Wire.Packet(Msg.Kiln, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write((byte)m.Action); }); }
+    public static KilnMsg? Decode(byte[] payload) =>
+        Wire.Read<KilnMsg>(payload, r => new KilnMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), (KilnAction)r.ReadByte()));
 }
 
 /// <summary>Take up piece Piece (0 to 5) of the Oak Floor in cell (Q, R, Level) with the hatchet Tool (an ItemId).</summary>

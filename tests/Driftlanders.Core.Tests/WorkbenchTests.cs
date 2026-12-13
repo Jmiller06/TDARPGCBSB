@@ -24,10 +24,12 @@ public class WorkbenchTests
     }
 
     [Fact]
-    public void EveryRecipeWithFiberAndOnlyThoseNeedsAWorkbench()
+    public void EveryRecipeWithFiberOrFeroIngotsNeedsAWorkbench()
     {
+        // Fiber (0.2.4), and the Fero tools since they take ingots; stone is cut at a Masonry Slab and the kiln cooks.
         foreach (var r in RecipeCatalog.All)
-            Assert.Equal(r.Uses(ItemId.Fiber) ? CraftStation.Workbench : CraftStation.None, r.Station);
+            if (r.Station is not (CraftStation.MasonrySlab or CraftStation.Kiln))
+                Assert.Equal(r.Uses(ItemId.Fiber) || r.Uses(ItemId.FeroIngot) ? CraftStation.Workbench : CraftStation.None, r.Station);
         Assert.Equal(CraftStation.Workbench, RecipeCatalog.Get(10)!.Station);   // shovel
         Assert.Equal(CraftStation.Workbench, RecipeCatalog.Get(11)!.Station);   // pickaxe
     }

@@ -90,7 +90,17 @@ public class BlockCatalogTests
         Assert.Equal(35, (int)ItemId.Workbench);
         Assert.Equal(new[] { 30, 32 }, new[] { (int)BlockKind.Workbench0, (int)BlockKind.Workbench2 });
         Assert.Equal(1, (int)CraftStation.Workbench);
-        Assert.Equal(Enumerable.Range(0, 36).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
+        // 0.2.4 stone and the kiln.
+        Assert.Equal(new[] { 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46 }, new[] { ItemId.StonePillar, ItemId.StoneBrick, ItemId.StonePlatform, ItemId.StoneFloor,
+            ItemId.StoneWall, ItemId.StoneStairs, ItemId.MasonrySlab, ItemId.StoneKiln, ItemId.Charcoal, ItemId.FeroIngot, ItemId.CookedSpam }.Select(i => (int)i).ToArray());
+        Assert.Equal(new[] { 33, 34, 35, 40, 41, 43, 44 }, new[] { BlockKind.StonePillar, BlockKind.StonePlatform, BlockKind.StoneStairs0, BlockKind.StoneStairs5,
+            BlockKind.MasonrySlab0, BlockKind.MasonrySlab2, BlockKind.StoneKiln }.Select(b => (int)b).ToArray());
+        Assert.Equal(new[] { 2, 3 }, new[] { (int)CraftStation.MasonrySlab, (int)CraftStation.Kiln });
+        Assert.Equal(3, (int)WallKind.StoneWall);
+        Assert.Equal(new[] { 22, 23 }, new[] { (int)EditKind.KilnFuel, (int)EditKind.KilnPuff });
+        Assert.Equal(28, (int)Driftlanders.Core.Net.Msg.Kiln);
+        Assert.Equal(0x40, (int)WorldEdits.StoneFloorBit);
+        Assert.Equal(Enumerable.Range(0, 47).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
     }
 
     [Fact]
