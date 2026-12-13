@@ -41,10 +41,10 @@ public sealed partial class IslandWorld
         return roll < 0.4f ? TreeSize.Small : roll < 0.85f ? TreeSize.Medium : TreeSize.Tall;
     }
 
-    /// <summary>True for grass tiles away from the island's edge: where oaks can grow.</summary>
+    /// <summary>True for grass and dirt tiles (dirt: Miller, 0.2.3) away from the island's edge: where oaks can grow.</summary>
     public bool IsFertile(int q, int r)
     {
-        if (!GetTile(q, r).IsGrass()) return false;
+        if (!GetTile(q, r).IsGrass() && GetTile(q, r) != TileKind.Dirt) return false;
         foreach (var (dq, dr) in Hex.Neighbors)
             if (!IsGround(q + dq, r + dr)) return false;
         return true;

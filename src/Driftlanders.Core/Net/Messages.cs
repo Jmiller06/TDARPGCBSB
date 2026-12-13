@@ -44,6 +44,22 @@ public enum Msg : byte
     Attack = 16,
     /// <summary>Player to host: eat or drink one of this item.</summary>
     Consume = 17,
+    /// <summary>Player to host: hang a door.</summary>
+    PlaceDoor = 18,
+    /// <summary>Player to host: open, shut or take down a door.</summary>
+    Door = 19,
+    /// <summary>Player to host: lay Oak Floor between two tiles.</summary>
+    PlaceFloor = 20,
+    /// <summary>Player to host: put Oak Stairs in a cell, turned one of six ways.</summary>
+    PlaceStairs = 21,
+    /// <summary>Player to host: build Oak Wall Stairs into a wall section.</summary>
+    PlaceWallStairs = 22,
+    /// <summary>Player to host: swap the wall sections of a run for another kind.</summary>
+    SwapWalls = 23,
+    /// <summary>Player to host: take up one piece of a tile's Oak Floor with this hatchet.</summary>
+    TakeFloorPiece = 24,
+    /// <summary>Player to host: a line I typed in the chat. Host to players: a line to show, and who said it (0 = the game).</summary>
+    Chat = 25,
 }
 
 /// <summary>
@@ -214,15 +230,68 @@ public readonly record struct TakeAtMsg(int Q, int R, int Level, sbyte Side = -1
         });
 }
 
-public readonly record struct PlaceWallMsg(int Q, int R, int Level, byte Dir, byte Length)
+/// <param name="Kind">What it is made of (a <see cref="Driftlanders.Core.World.WallKind"/>); sent only when not an Oak Wall (added in 0.2.3).</param>
+public readonly record struct PlaceWallMsg(int Q, int R, int Level, byte Dir, byte Length, byte Kind = 0)
 {
     public byte[] Encode()
     {
         var m = this;
-        return Wire.Packet(Msg.PlaceWall, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Dir); w.Write(m.Length); });
+        return Wire.Packet(Msg.PlaceWall, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Dir); w.Write(m.Length); if (m.Kind != 0) w.Write(m.Kind); });
     }
     public static PlaceWallMsg? Decode(byte[] payload) =>
-        Wire.Read<PlaceWallMsg>(payload, r => new PlaceWallMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadByte(), r.ReadByte()));
+        Wire.Read<PlaceWallMsg>(payload, r => new PlaceWallMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadByte(), r.ReadByte(),
+            r.BaseStream.Position < r.BaseStream.Length ? r.ReadByte() : (byte)0));
+}
+
+/// <summary>Swap the sections from a cell toward Dir, Length of them, for sections of Kind (a <see cref="Driftlanders.Core.World.WallKind"/>).</summary>
+public readonly record struct SwapWallsMsg(int Q, int R, int Level, byte Dir, byte Length, byte Kind)
+{
+    public byte[] Encode() { var m = this; return Wire.Packet(Msg.SwapWalls, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Dir); w.Write(m.Length); w.Write(m.Kind); }); }
+    public static SwapWallsMsg? Decode(byte[] payload) =>
+        Wire.Read<SwapWallsMsg>(payload, r => new SwapWallsMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadByte(), r.ReadByte(), r.ReadByte()));
+}
+
+/// <param name="Kind">A <see cref="Driftlanders.Core.World.DoorKind"/>: an Oak Door or an Oak Fence Gate.</param>
+public readonly record struct PlaceDoorMsg(int Q, int R, int Level, byte Dir, byte Kind = 0)
+{
+    public byte[] Encode() { var m = this; return Wire.Packet(Msg.PlaceDoor, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Dir); w.Write(m.Kind); }); }
+    public static PlaceDoorMsg? Decode(byte[] payload) =>
+        Wire.Read<PlaceDoorMsg>(payload, r => new PlaceDoorMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadByte(),
+            r.BaseStream.Position < r.BaseStream.Length ? r.ReadByte() : (byte)0));
+}
+
+/// <summary>Oak Floor over the area with cell (Q, R, Level) at one corner and tile (Q2, R2) at the opposite one.</summary>
+/// <param name="Piece">0 to 5: just that piece of the tile at (Q, R), and Q2, R2 mean nothing. 255: the whole area.</param>
+public readonly record struct PlaceFloorMsg(int Q, int R, int Level, int Q2, int R2, byte Piece = 255)
+{
+    public byte[] Encode() { var m = this; return Wire.Packet(Msg.PlaceFloor, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Q2); w.Write(m.R2); w.Write(m.Piece); }); }
+    public static PlaceFloorMsg? Decode(byte[] payload) =>
+        Wire.Read<PlaceFloorMsg>(payload, r => new PlaceFloorMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(),
+            r.BaseStream.Position < r.BaseStream.Length ? r.ReadByte() : (byte)255));
+}
+
+/// <summary>Take up piece Piece (0 to 5) of the Oak Floor in cell (Q, R, Level) with the hatchet Tool (an ItemId).</summary>
+public readonly record struct TakeFloorPieceMsg(int Q, int R, int Level, byte Piece, ushort Tool)
+{
+    public byte[] Encode() { var m = this; return Wire.Packet(Msg.TakeFloorPiece, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Piece); w.Write(m.Tool); }); }
+    public static TakeFloorPieceMsg? Decode(byte[] payload) =>
+        Wire.Read<TakeFloorPieceMsg>(payload, r => new TakeFloorPieceMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadByte(), r.ReadUInt16()));
+}
+
+/// <summary>Oak Stairs in cell (Q, R, Level), climbing toward neighbour Dir (0 to 5).</summary>
+public readonly record struct PlaceStairsMsg(int Q, int R, int Level, byte Dir)
+{
+    public byte[] Encode() { var m = this; return Wire.Packet(Msg.PlaceStairs, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Dir); }); }
+    public static PlaceStairsMsg? Decode(byte[] payload) =>
+        Wire.Read<PlaceStairsMsg>(payload, r => new PlaceStairsMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadByte()));
+}
+
+/// <summary>A door named by its home hex, direction and foot level. Take: bring it down (hatchet) instead of opening or shutting it.</summary>
+public readonly record struct DoorMsg(int Q, int R, int Level, byte Dir, bool Take)
+{
+    public byte[] Encode() { var m = this; return Wire.Packet(Msg.Door, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Dir); w.Write(m.Take); }); }
+    public static DoorMsg? Decode(byte[] payload) =>
+        Wire.Read<DoorMsg>(payload, r => new DoorMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadByte(), r.ReadBoolean()));
 }
 
 public readonly record struct CraftMsg(byte RecipeId, ushort Times)
@@ -272,6 +341,13 @@ public readonly record struct HeldAllMsg(IReadOnlyList<KeyValuePair<int, ItemId>
     });
 }
 
+/// <summary>A line of chat. To the host, From is ignored (the host knows who sent it); from the host, From is the player who said it, or 0 for a note from the game.</summary>
+public readonly record struct ChatMsg(int From, string Text)
+{
+    public byte[] Encode() { var m = this; return Wire.Packet(Msg.Chat, w => { w.Write(m.From); Wire.WriteString(w, m.Text); }); }
+    public static ChatMsg? Decode(byte[] payload) => Wire.Read<ChatMsg>(payload, r => new ChatMsg(r.ReadInt32(), Wire.ReadString(r, Chat.MaxLength)));
+}
+
 /// <summary>Host to players: everyone's display name, by player id.</summary>
 public readonly record struct NamesMsg(IReadOnlyList<KeyValuePair<int, string>> Names)
 {
@@ -292,4 +368,12 @@ public readonly record struct NamesMsg(IReadOnlyList<KeyValuePair<int, string>> 
         for (int i = 0; i < n; i++) { int who = r.ReadInt32(); names.Add(new(who, Wire.ReadString(r, 64))); }
         return new NamesMsg(names);
     });
+}
+
+/// <summary>Build wall stairs into the section from home hex (Q, R) toward Dir (0 to 2) at Level. Flags: 1 climbs toward that neighbour, 2 on the left of that climb.</summary>
+public readonly record struct PlaceWallStairsMsg(int Q, int R, int Level, byte Dir, byte Flags)
+{
+    public byte[] Encode() { var m = this; return Wire.Packet(Msg.PlaceWallStairs, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Dir); w.Write(m.Flags); }); }
+    public static PlaceWallStairsMsg? Decode(byte[] payload) =>
+        Wire.Read<PlaceWallStairsMsg>(payload, r => new PlaceWallStairsMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadByte(), r.ReadByte()));
 }

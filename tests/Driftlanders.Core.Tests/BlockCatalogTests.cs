@@ -48,7 +48,38 @@ public class BlockCatalogTests
         // 0.2.1 Oak Platform.
         Assert.Equal(22, (int)ItemId.OakPlatform);
         Assert.Equal(12, (int)BlockKind.OakPlatform);
-        Assert.Equal(Enumerable.Range(0, 23).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
+        // 0.2.3 Oak Door, its edits and messages.
+        Assert.Equal(23, (int)ItemId.OakDoor);
+        Assert.Equal(new[] { 13, 14, 15 }, new[] { (int)EditKind.PlaceDoor, (int)EditKind.RemoveDoor, (int)EditKind.SetDoor });
+        Assert.Equal(new[] { 18, 19 }, new[] { (int)Driftlanders.Core.Net.Msg.PlaceDoor, (int)Driftlanders.Core.Net.Msg.Door });
+        // 0.2.3 tall grass, Fiber, Oak Fence (a kind of wall section) and Oak Post.
+        Assert.Equal(new[] { 24, 25, 26 }, new[] { (int)ItemId.Fiber, (int)ItemId.OakFence, (int)ItemId.OakPost });
+        Assert.Equal(new[] { 19, 20 }, new[] { (int)BlockKind.TallGrass, (int)BlockKind.OakPost });
+        Assert.Equal(1, (int)WallKind.OakFence);
+        // 0.2.3 Lush Grass block and grass sprouts.
+        Assert.Equal(27, (int)ItemId.LushGrassBlock);
+        Assert.Equal(16, (int)EditKind.SproutGrass);
+        // 0.2.3 Oak Fence Gate (a kind of door).
+        Assert.Equal(28, (int)ItemId.OakFenceGate);
+        Assert.Equal(new[] { 0, 1 }, new[] { (int)DoorKind.OakDoor, (int)DoorKind.OakFenceGate });
+        // 0.2.3 Oak Floor, its edits and message.
+        Assert.Equal(29, (int)ItemId.OakFloor);
+        Assert.Equal(new[] { 17, 18 }, new[] { (int)EditKind.PlaceFloor, (int)EditKind.RemoveFloor });
+        Assert.Equal(20, (int)Driftlanders.Core.Net.Msg.PlaceFloor);
+        // 0.2.3 Wood Window Frame (a kind of wall section).
+        Assert.Equal(30, (int)ItemId.WoodWindowFrame);
+        Assert.Equal(2, (int)WallKind.WoodWindowFrame);
+        // 0.2.3 Oak Stairs: six blocks, one for each way they climb.
+        Assert.Equal(31, (int)ItemId.OakStairs);
+        Assert.Equal(new[] { 21, 26 }, new[] { (int)BlockKind.OakStairs0, (int)BlockKind.OakStairs5 });
+        Assert.Equal(21, (int)Driftlanders.Core.Net.Msg.PlaceStairs);
+        Assert.Equal(22, (int)Driftlanders.Core.Net.Msg.PlaceWallStairs);
+        Assert.Equal(32, (int)ItemId.OakWallStairs);
+        Assert.Equal(new[] { 19, 20 }, new[] { (int)EditKind.PlaceWallStairs, (int)EditKind.RemoveWallStairs });
+        // 0.2.3 Doom Core and the Doom Dropper.
+        Assert.Equal(33, (int)ItemId.DoomCore);
+        Assert.Equal(2, (int)Driftlanders.Core.Sim.MobKind.DoomDropper);
+        Assert.Equal(Enumerable.Range(0, 34).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
     }
 
     [Fact]

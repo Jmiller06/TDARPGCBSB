@@ -30,9 +30,18 @@ public static class RecipeCatalog
         new(7, new[] { new ItemStack(ItemId.OakLog, 1) }, new ItemStack(ItemId.OakPlanks, 4)),
         new(8, new[] { new ItemStack(ItemId.OakPlanks, 2) }, new ItemStack(ItemId.OakWall, 1)),
         new(9, new[] { new ItemStack(ItemId.Gravel, 1) }, new ItemStack(ItemId.Rock, 10)),
-        new(10, new[] { new ItemStack(ItemId.Stick, 1), new ItemStack(ItemId.Rock, 5) }, new ItemStack(ItemId.SimpleShovel, 1)),
-        new(11, new[] { new ItemStack(ItemId.Stick, 1), new ItemStack(ItemId.Rock, 5) }, new ItemStack(ItemId.SimplePickaxe, 1)),
+        new(10, new[] { new ItemStack(ItemId.Stick, 1), new ItemStack(ItemId.Rock, 5), new ItemStack(ItemId.Fiber, 3) }, new ItemStack(ItemId.SimpleShovel, 1)),
+        new(11, new[] { new ItemStack(ItemId.Stick, 1), new ItemStack(ItemId.Rock, 5), new ItemStack(ItemId.Fiber, 3) }, new ItemStack(ItemId.SimplePickaxe, 1)),
         new(12, new[] { new ItemStack(ItemId.OakPlanks, 7) }, new ItemStack(ItemId.OakPlatform, 1)),
+        new(13, new[] { new ItemStack(ItemId.OakPlanks, 6) }, new ItemStack(ItemId.OakDoor, 1)),
+        new(14, new[] { new ItemStack(ItemId.OakPlanks, 1), new ItemStack(ItemId.Fiber, 2), new ItemStack(ItemId.Stick, 2) }, new ItemStack(ItemId.OakFence, 1)),
+        new(15, new[] { new ItemStack(ItemId.Stick, 3), new ItemStack(ItemId.Fiber, 2) }, new ItemStack(ItemId.OakPost, 1)),
+        new(16, new[] { new ItemStack(ItemId.OakFence, 1), new ItemStack(ItemId.Stick, 2), new ItemStack(ItemId.Fiber, 2) }, new ItemStack(ItemId.OakFenceGate, 1)),
+        new(17, new[] { new ItemStack(ItemId.OakPlatform, 1) }, new ItemStack(ItemId.OakFloor, 6)),
+        new(18, new[] { new ItemStack(ItemId.Stick, 6), new ItemStack(ItemId.Fiber, 5) }, new ItemStack(ItemId.WoodWindowFrame, 1)),
+        new(19, new[] { new ItemStack(ItemId.OakLog, 4) }, new ItemStack(ItemId.OakStairs, 1)),
+        new(20, new[] { new ItemStack(ItemId.OakBeam, 4) }, new ItemStack(ItemId.OakStairs, 1)),
+        new(21, new[] { new ItemStack(ItemId.OakPlanks, 4) }, new ItemStack(ItemId.OakWallStairs, 1)),
     };
 
     public static IReadOnlyList<Recipe> All => Recipes;
@@ -41,6 +50,19 @@ public static class RecipeCatalog
     {
         foreach (var r in Recipes) if (r.Id == id) return r;
         return null;
+    }
+
+    /// <summary>Recipes that make this item, in book order.</summary>
+    public static IEnumerable<Recipe> Making(ItemId item)
+    {
+        foreach (var r in Recipes) if (r.Output.Id == item) yield return r;
+    }
+
+    /// <summary>What the item panel lists: the recipes that make the item first (Miller, 0.2.3), then those it goes into.</summary>
+    public static IEnumerable<Recipe> ForItem(ItemId item)
+    {
+        foreach (var r in Making(item)) yield return r;
+        foreach (var r in UsedIn(item)) if (r.Output.Id != item) yield return r;
     }
 
     /// <summary>Recipes that use this item as an ingredient, in book order.</summary>

@@ -175,6 +175,14 @@ public sealed partial class DriftGame
 
     void OnTextInput(object? sender, TextInputEventArgs e)
     {
+        if (_session != null && _chat.Open && !_menuOpen && !_optionsOpen)
+        {
+            var mods = Keyboard.GetState();
+            if (mods.IsKeyDown(Keys.LeftControl) || mods.IsKeyDown(Keys.RightControl)) return;   // Ctrl+V is handled as a key
+            if (e.Key == Keys.Back) _chat.Type('\b', _elapsed);
+            else if (!char.IsControl(e.Character)) _chat.Type(e.Character, _elapsed);
+            return;
+        }
         if (_optionsOpen)
         {
             if (e.Key == Keys.Back) { if (_nameEdit.Length > 0) _nameEdit = _nameEdit[..^1]; }

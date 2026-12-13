@@ -29,7 +29,9 @@ public class CompatTests
                 for (int level = -3; level <= 15; level++)
                 {
                     Mix((int)world.CellKind(q, r, level));
-                    Mix((int)world.Edits.BlockAt(q, r, level));
+                    // Tall grass (0.2.3) is new ground cover; everything else must be as it was.
+                    var block = world.Edits.BlockAt(q, r, level);
+                    Mix(block == BlockKind.TallGrass ? 0 : (int)block);
                     for (int dir = 0; dir < 3; dir++) Mix(world.Edits.HasWall(q, r, dir, level) ? 1 : 0);
                 }
                 var tree = world.TreeAt(q, r);

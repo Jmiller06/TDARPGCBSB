@@ -491,6 +491,9 @@ public sealed class UndergroundView
         int over = int.MaxValue;
         foreach (var b in _world.Edits.BlocksIn(pq, pr))
             if (b.Key > zi && b.Key < over && b.Value.IsPlatform()) over = b.Key;
+        // Oak Floor laid overhead with nothing under it is a roof as well (Miller, 0.2.3).
+        foreach (int lv in _world.Edits.BoardLevels(pq, pr))
+            if (lv > zi && lv < over && RoofAt(pq, pr, lv)) over = lv;
         if (over != int.MaxValue)
         {
             _caveQueue.Clear();
@@ -500,12 +503,22 @@ public sealed class UndergroundView
             {
                 var (q, r, level) = _caveQueue.Dequeue();
                 foreach (var (dq, dr) in Hex.Neighbors)
-                    if (_world.Edits.FloorAt(q + dq, r + dr, level) && _deck.Add((q + dq, r + dr, level))) _caveQueue.Enqueue((q + dq, r + dr, level));
+                {
+                    if (RoofAt(q + dq, r + dr, level) && _deck.Add((q + dq, r + dr, level))) _caveQueue.Enqueue((q + dq, r + dr, level));
+                    // The roof's boards that rest on a beam, log or post at its edge go with it (Miller, 0.2.3), or a
+                    // corner of floor is left hanging there. The roof is not followed on from them.
+                    else if (_world.Edits.BoardsAt(q + dq, r + dr, level) != 0 && _world.Edits.BlockAt(q + dq, r + dr, level - 1).IsSolid())
+                        _deck.Add((q + dq, r + dr, level));
+                }
             }
         }
         // Only a real change counts: walking about under the same deck changes nothing.
         if (!_deck.SetEquals(_deckWas)) DeckStamp++;
     }
+
+    /// <summary>Is there a roof across the bottom of this cell: a platform, or Oak Floor boards with nothing under them?</summary>
+    bool RoofAt(int q, int r, int level) =>
+        _world.Edits.FloorAt(q, r, level) || _world.Edits.BoardsAt(q, r, level) != 0 && !_world.IsSolid(q, r, level - 1);
 
     /// <summary>How far below where the ground first stood your feet must be to count as down a hole, in levels.</summary>
     public const int HoleDepth = 2;

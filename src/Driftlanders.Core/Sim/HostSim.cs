@@ -226,6 +226,35 @@ public sealed class HostSim
     }
 
     /// <summary>
+    /// A player typed a line into the chat. Returns the line for everyone to see, or null when it was a command
+    /// (or empty); <paramref name="reply"/> is then what to tell that player alone.
+    /// </summary>
+    public string? Say(int id, string raw, out string? reply)
+    {
+        reply = null;
+        string line = Chat.Clean(raw);
+        if (line.Length == 0 || !_states.TryGetValue(id, out var s)) return null;
+        if (line[0] != '/') return line;
+        string command = line.Split(' ', 2)[0].ToLowerInvariant();
+        switch (command)
+        {
+            case "/doom":
+                // Calls a Doom Dropper down on whoever asks for it (Miller, 0.2.3).
+                reply = World.Mobs.DropOn(World, id, s) ? "A Doom Dropper is on its way down to you."
+                    : s.Mode != PlayerMode.Walking || !Mobs.UnderOpenSky(World, s.X, s.Y, s.Z) ? "Nothing comes: it cannot get at you under cover."
+                    : "Nothing comes: there are too many creatures about.";
+                break;
+            case "/help":
+                reply = "Commands: /doom calls a Doom Dropper down on you.";
+                break;
+            default:
+                reply = $"No such command: {command}. Try /help.";
+                break;
+        }
+        return null;
+    }
+
+    /// <summary>
     /// One player swings a weapon. With <paramref name="tryUse"/> the tool is first tried on what they
     /// face (a tree to chop); when that does nothing, or without it, the swing goes through the air
     /// the way it is aimed and hurts the creatures in its arc. The player turns to face the swing.
@@ -250,7 +279,7 @@ public sealed class HostSim
         dirX /= len; dirY /= len;
         s.FaceX = dirX; s.FaceY = dirY;
         _states[id] = s;
-        World.Mobs.Attack(World, s, dirX, dirY, ItemCatalog.Get(item).Damage, out int counter, out float knockX, out float knockY);
+        World.Mobs.Attack(World, s, dirX, dirY, ItemCatalog.Get(item).Damage, out int counter, out float knockX, out float knockY, ItemCatalog.Get(item).Tool);
         if (counter > 0)
         {
             // Creatures that were facing the swing hit back, and the blow shoves the player a little.
@@ -285,12 +314,72 @@ public sealed class HostSim
     }
 
     /// <summary>One player runs a wall from a cell along a hex axis.</summary>
-    public void PlaceWall(int id, int q, int r, int level, int dir, int length)
+    public void PlaceWall(int id, int q, int r, int level, int dir, int length, WallKind kind = WallKind.OakWall)
     {
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
         int before = inv.Version;
-        ItemUse.PlaceWall(World, s, inv, q, r, level, dir, length, _pendingEdits);
+        ItemUse.PlaceWall(World, s, inv, q, r, level, dir, length, _pendingEdits, kind);
         if (inv.Version != before) InventoryChanged?.Invoke(id);
+    }
+
+    /// <summary>One player takes up one piece of a tile's Oak Floor with a hatchet.</summary>
+    public void TakeFloorPiece(int id, ItemId tool, int q, int r, int level, int piece)
+    {
+        if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
+        ItemUse.TakeFloorPiece(World, s, inv, tool, q, r, level, piece, _pendingEdits);
+    }
+
+    /// <summary>One player swaps the wall sections of a run for another kind.</summary>
+    public void SwapWalls(int id, int q, int r, int level, int dir, int length, WallKind kind)
+    {
+        if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
+        int before = inv.Version;
+        ItemUse.SwapWalls(World, s, inv, q, r, level, dir, length, kind, _pendingEdits);
+        if (inv.Version != before) InventoryChanged?.Invoke(id);
+    }
+
+    /// <summary>One player hangs a door on the section from a cell toward a neighbour.</summary>
+    public void PlaceDoor(int id, int q, int r, int level, int dir, DoorKind kind = DoorKind.OakDoor)
+    {
+        if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
+        int before = inv.Version;
+        ItemUse.PlaceDoor(World, s, inv, q, r, level, dir, _pendingEdits, kind);
+        if (inv.Version != before) InventoryChanged?.Invoke(id);
+    }
+
+    /// <summary>One player puts Oak Stairs in a cell, climbing toward a neighbour.</summary>
+    public void PlaceStairs(int id, int q, int r, int level, int dir)
+    {
+        if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
+        int before = inv.Version;
+        ItemUse.PlaceStairs(World, s, inv, q, r, level, dir, _states.Values, _pendingEdits);
+        if (inv.Version != before) InventoryChanged?.Invoke(id);
+    }
+
+    /// <summary>One player builds Oak Wall Stairs into a wall section.</summary>
+    public void PlaceWallStairs(int id, int q, int r, int dir, int level, bool up, bool left)
+    {
+        if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
+        int before = inv.Version;
+        ItemUse.PlaceWallStairs(World, s, inv, q, r, dir, level, up, left, _pendingEdits);
+        if (inv.Version != before) InventoryChanged?.Invoke(id);
+    }
+
+    /// <summary>One player lays Oak Floor over the area between two tiles.</summary>
+    public void PlaceFloor(int id, int aq, int ar, int level, int bq, int br, int piece = 255)
+    {
+        if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
+        int before = inv.Version;
+        if (piece < 6) ItemUse.PlaceFloorPiece(World, s, inv, aq, ar, level, piece, _pendingEdits);
+        else ItemUse.PlaceFloor(World, s, inv, aq, ar, level, bq, br, _pendingEdits);
+        if (inv.Version != before) InventoryChanged?.Invoke(id);
+    }
+
+    /// <summary>One player opens, shuts or (take) takes down a door.</summary>
+    public void UseDoor(int id, int q, int r, int level, int dir, bool take)
+    {
+        if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
+        ItemUse.UseDoor(World, s, inv, q, r, dir, level, take, _pendingEdits);
     }
 
     /// <summary>One player crafts a recipe. Checked against what they really hold.</summary>
@@ -339,6 +428,15 @@ public sealed class HostSim
 
         // Creatures turn up by day, amble, root and run.
         World.Mobs.Step(World, SimConfig.TickSeconds, _states, Mobs.IsDaylight(Clock));
+        // A Doom Dropper came down on someone: the health comes off, and they are shoved clear of it.
+        foreach (var hit in World.Mobs.Hits)
+        {
+            if (!_states.TryGetValue(hit.Player, out var hs) || hs.Mode != PlayerMode.Walking) continue;
+            hs.Health -= hit.Damage;
+            if (hs.Health <= 0) PlayerSim.Respawn(ref hs, World);
+            else PlayerSim.Knockback(ref hs, World, hit.DirX, hit.DirY, hit.Knockback);
+            _states[hit.Player] = hs;
+        }
 
         // Dropped items fall, slide to players near them, and get picked up.
         World.Drops.Step(World, SimConfig.TickSeconds, _states, (peer, item, count) =>
@@ -374,6 +472,10 @@ public sealed class HostSim
             if (GravelFall.Suffocate(World, ref s, ref air, SimConfig.TickSeconds)) _states[id] = s;
             _buriedFor[id] = air;
         }
+
+        ItemUse.SproutGrass(World, Clock.TotalDays, _states.Values, _pendingEdits);
+        ItemUse.SettleFloors(World, _pendingEdits);
+        ItemUse.SettleWallStairs(World, _pendingEdits);
 
         if (_pendingEdits.Count > 0)
         {

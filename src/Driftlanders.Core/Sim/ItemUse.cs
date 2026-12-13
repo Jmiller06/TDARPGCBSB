@@ -50,7 +50,8 @@ public static partial class ItemUse
         {
             if (p.WallDir > 2 || !world.Edits.HasWall(p.Q, p.R, p.WallDir, p.Level)) return false;
         }
-        else if (!world.IsSolid(p.Q, p.R, p.Level) && world.Edits.BlockAt(p.Q, p.R, p.Level) == BlockKind.None) return false;
+        else if (!world.IsSolid(p.Q, p.R, p.Level) && world.Edits.BlockAt(p.Q, p.R, p.Level) == BlockKind.None
+            && !(p.IsTop && (world.Edits.WallTouches(p.Q, p.R, p.Level) || world.Edits.BoardsAt(p.Q, p.R, p.Level + 1) != 0))) return false;   // the top of a wall that ends in that tile, or boards laid over nothing
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
         return Hex.Distance(pq, pr, p.Q, p.R) <= SimConfig.PlaceRange && MathF.Abs(p.Level + 1 - s.Z) <= SimConfig.PlaceRange;
     }
@@ -92,6 +93,7 @@ public static partial class ItemUse
         if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places != BlockKind.None)
         {
             var (q, r, level) = BlockCell(world, p);
+            if (item == ItemId.OakStairs && world.Edits.WallTouches(q, r, level)) return false;   // a stair block keeps out of wall tiles
             return CanPlaceAt(world, s, q, r, level, players);
         }
         if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Fills != TileKind.Sky)
@@ -104,7 +106,7 @@ public static partial class ItemUse
         switch (ItemCatalog.ToolOf(item))
         {
             case ToolKind.Axe:
-                return p.IsWall || Picked(world, p) != BlockKind.None || (IsGroundTop(world, p) && world.TreeAt(p.Q, p.R) != null);
+                return p.IsWall || FloorPicked(world, p) != null || Picked(world, p) != BlockKind.None || (IsGroundTop(world, p) && world.TreeAt(p.Q, p.R) != null);
             case ToolKind.Shovel or ToolKind.Pickaxe:
                 return DigCell(world, item, s, p) is { } cell && CanDig(world, item, cell.Q, cell.R, cell.Level);
         }
@@ -137,7 +139,9 @@ public static partial class ItemUse
         switch (ItemCatalog.ToolOf(item))
         {
             case ToolKind.Axe:
+                if (p.IsWall && world.Edits.WallStairAt(p.Q, p.R, p.WallDir, p.Level) is { } flight) return TakeWallStairs(world, flight, edits);   // the stairs first, then the wall
                 if (p.IsWall) return TakeWall(world, p, edits);
+                if (FloorPicked(world, p) is { } boards) return TakeFloor(world, boards.Q, boards.R, boards.Level, edits);
                 if (Picked(world, p) != BlockKind.None) return TakeBlock(world, p.Q, p.R, p.Level, inv, edits, peer, PicksFloor(world, p) ? BlockKind.OakPlatform : BlockKind.None);
                 if (IsGroundTop(world, p) && world.TreeAt(p.Q, p.R) is { } tree) return Fell(world, tree, inv, peer, edits);
                 return default;

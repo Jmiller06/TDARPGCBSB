@@ -29,6 +29,17 @@ public enum ItemId : byte
     Rock = 20,
     RawSpam = 21,
     OakPlatform = 22,
+    OakDoor = 23,
+    Fiber = 24,
+    OakFence = 25,
+    OakPost = 26,
+    LushGrassBlock = 27,
+    OakFenceGate = 28,
+    OakFloor = 29,
+    WoodWindowFrame = 30,
+    OakStairs = 31,
+    OakWallStairs = 32,
+    DoomCore = 33,
 }
 
 /// <summary>Inventory filter groups.</summary>
@@ -66,6 +77,8 @@ public static class ItemCatalog
     public const float FeroSpeed = 1.2f;
     /// <summary>A Worn Hatchet's hit: a Spork (50 health) goes down in 5. A Fero Hatchet hits 20% harder.</summary>
     public const int HatchetDamage = 10, FeroHatchetDamage = 12;
+    /// <summary>A pickaxe's hit: the only thing that hurts a Doom Dropper (40 health, down in 5). A Fero Pickaxe hits 25% harder.</summary>
+    public const int PickaxeDamage = 8, FeroPickaxeDamage = 10;
 
     const ItemSupertype P = ItemSupertype.Placeable;
     const ItemCategory Tool = ItemCategory.Tool, Material = ItemCategory.Material;
@@ -73,24 +86,35 @@ public static class ItemCatalog
     static readonly Dictionary<ItemId, ItemDef> Defs = Build(
         new(ItemId.SimpleAxe, "Worn Hatchet", Tool, "Chops down trees, and takes placed wood back. Swing it at a creature to fight.", Tool: ToolKind.Axe, Damage: HatchetDamage),
         new(ItemId.SimpleShovel, "Simple Shovel", Tool, "Digs up grass, dirt and gravel.", Tool: ToolKind.Shovel),
-        new(ItemId.SimplePickaxe, "Simple Pickaxe", Tool, "Breaks stone, and the ore in it.", Tool: ToolKind.Pickaxe),
+        new(ItemId.SimplePickaxe, "Simple Pickaxe", Tool, "Breaks stone, and the ore in it. The only thing that cracks a Doom Dropper.", Tool: ToolKind.Pickaxe, Damage: PickaxeDamage),
         new(ItemId.FeroAxe, "Fero Hatchet", Tool, "A hatchet with a Fero head. Chops 20% faster and hits 20% harder.", Tool: ToolKind.Axe, Speed: FeroSpeed, Damage: FeroHatchetDamage),
         new(ItemId.FeroShovel, "Fero Shovel", Tool, "A shovel with a Fero blade. Digs 20% faster.", Tool: ToolKind.Shovel, Speed: FeroSpeed),
-        new(ItemId.FeroPickaxe, "Fero Pickaxe", Tool, "A pickaxe with a Fero head. Breaks stone 20% faster.", Tool: ToolKind.Pickaxe, Speed: FeroSpeed),
+        new(ItemId.FeroPickaxe, "Fero Pickaxe", Tool, "A pickaxe with a Fero head. Breaks stone 20% faster and hits 25% harder.", Tool: ToolKind.Pickaxe, Speed: FeroSpeed, Damage: FeroPickaxeDamage),
         new(ItemId.OakLog, "Oak Log", Material, "Sturdy wood from an oak. Place it as a block to build up.", BlockKind.OakLog, P),
         new(ItemId.OakBeam, "Oak Beam", Material, "A log cut square, with smooth planed faces. Place it as a block to build with.", BlockKind.OakBeam, P),
         new(ItemId.OakPlanks, "Oak Planks", Material, "Boards sawn from an oak beam."),
         new(ItemId.OakWall, "Oak Wall", Material, "A plank wall. Pick a tile, then a second one in line with it, to run a wall between them.", Supertypes: P),
         new(ItemId.OakPlatform, "Oak Platform", Material, "A flat floor of planks, a hex wide. Lay it on top of a block, or out over empty space from the top or side of something that holds it up.", BlockKind.OakPlatform, P),
+        new(ItemId.OakDoor, "Oak Door", Material, "A plank door two blocks tall. Pick a tile, then the one next to it in line, to hang it like a wall. Press E on it to open or close it.", Supertypes: P),
+        new(ItemId.OakFence, "Oak Fence", Material, "A low rail fence. Pick a tile, then a second one in line with it, to run a fence between them, like a wall.", Supertypes: P),
+        new(ItemId.OakFenceGate, "Oak Fence Gate", Material, "A gate for a fence, one block high, in two halves that part in the middle. Hang it like a door; press E on it to open or close it.", Supertypes: P),
+        new(ItemId.OakFloor, "Oak Floor", Material, "Floorboards. Click a part of a tile to board it, or hold and drag out an area. Its edges line up with walls.", Supertypes: P),
+        new(ItemId.WoodWindowFrame, "Wood Window Frame", Material, "An empty four-pane window frame of sticks bound with fiber. Run it like a wall, in line with walls. Light comes through; you don't.", Supertypes: P),
+        new(ItemId.OakStairs, "Oak Stair Block", Material, "A solid flight of stairs that fills a tile and climbs one block. Press R to turn it before you put it down. Walk up and down it without jumping. It needs a tile of its own, clear of walls.", BlockKind.OakStairs0, P),
+        new(ItemId.OakWallStairs, "Oak Wall Stairs", Material, "Plank steps built into the side of an Oak Wall, with a brace along their outer edge. Point at a wall, press R to turn them, click to build. They climb one block along the wall.", Supertypes: P),
+        new(ItemId.OakPost, "Oak Post", Material, "A slim post of sticks bound with fiber. Place it like a log; it takes up less room.", BlockKind.OakPost, P),
+        new(ItemId.Fiber, "Fiber", Material, "Tough strands from tall grass. Binds tools and fences together."),
         new(ItemId.Stick, "Stick", Material, "A straight bit of branch. Handy for handles and torches."),
         new(ItemId.Torch, "Torch", Material, "Burns with Incendium. Place it to light the dark.", BlockKind.Torch, P),
         new(ItemId.GrassBlock, "Grass Block", Material, "A sod of earth with grass on top. Put it back on the ground.", Supertypes: P, Fills: TileKind.Grass),
+        new(ItemId.LushGrassBlock, "Lush Grass", Material, "A sod of rich, dark grass. Put it back on the ground and tall grass grows on it again and again.", Supertypes: P, Fills: TileKind.GrassDark),
         new(ItemId.DirtBlock, "Dirt Block", Material, "A block of earth. Put it back on the ground.", Supertypes: P, Fills: TileKind.Dirt),
         new(ItemId.Gravel, "Gravel", Material, "Loose stones. Put it back on the ground.", Supertypes: P, Fills: TileKind.Gravel),
         new(ItemId.StoneBlock, "Stone Block", Material, "A block of solid stone. Put it back on the ground.", Supertypes: P, Fills: TileKind.Stone),
         new(ItemId.Rock, "Rock", Material, "A loose stone. Good for simple tools; set it down anywhere flat.", BlockKind.Rock, P),
         new(ItemId.Incendium, "Incendium", Material, "A chunk of fiery orange ore. It glows in the dark."),
         new(ItemId.Fero, "Fero", Material, "A chunk of rusty iron ore. Makes tools work faster."),
+        new(ItemId.DoomCore, "Doom Core", Material, "A green crystal from the heart of a Doom Dropper. It glows, and hums a little. No use for it yet."),
         new(ItemId.RawSpam, "Raw Spam", Material, "A pink slab of Spork meat. Eat it to get 5 health back.", Supertypes: ItemSupertype.Consumable, Heals: 5),
         new(ItemId.OakAcorn, "Oak Acorn", ItemCategory.Seed, "Plant on grass. Grows into an oak in a day.", Supertypes: P));
 
@@ -112,7 +136,8 @@ public static class ItemCatalog
     /// <summary>The block you get when a cell of ground is dug out. Ore gives stone (the chunks come on top).</summary>
     public static ItemId ItemFor(TileKind ground) => ground switch
     {
-        TileKind.Grass or TileKind.GrassDark or TileKind.Flowers => ItemId.GrassBlock,
+        TileKind.Grass or TileKind.Flowers => ItemId.GrassBlock,
+        TileKind.GrassDark => ItemId.LushGrassBlock,
         TileKind.Dirt => ItemId.DirtBlock,
         TileKind.Gravel => ItemId.Gravel,
         TileKind.Stone or TileKind.IncendiumOre or TileKind.FeroOre => ItemId.StoneBlock,

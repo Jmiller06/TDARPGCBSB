@@ -137,6 +137,49 @@ def whistle():
     e = np.minimum(1, t / 0.08) * np.minimum(1, (d - t) / 0.35)
     return (tone * 0.8 + air) * e
 
+def doom_whistle():
+    """The Doom Dropper coming down: five seconds of whistle sliding down and swelling, like something heavy falling from very high."""
+    d = 5.0; n = int(SR * d); t = t_of(d)
+    f = 2300 * (420 / 2300) ** ((t / d) ** 1.25)
+    vib = 1 + 0.006 * np.sin(2 * np.pi * 5 * t)
+    tone = np.sin(2 * np.pi * np.cumsum(f * vib) / SR) + 0.25 * np.sin(2 * np.pi * np.cumsum(2 * f * vib) / SR)
+    rng = np.random.default_rng(11)
+    air = bandpass(noise(d, rng), 400, 3000) * (0.05 + 0.3 * (t / d) ** 2)
+    swell = 0.25 + 0.75 * (t / d) ** 1.5
+    e = np.minimum(1, t / 0.25) * np.minimum(1, (d - t) / 0.03)
+    return (tone * 0.7 + air) * swell * e
+
+def doom_land(rng):
+    """A great stone hitting the ground: a deep thump, a crack, and grit."""
+    d = 0.7; n = int(SR * d)
+    boom = sweep(95, 38, d) * env(n, 0.002, 0.16, curve=4) * 1.6
+    body = lowpass(noise(d, rng), 220) * env(n, 0.002, 0.1, curve=5) * 2.2
+    crack = bandpass(noise(d, rng), 900, 3500) * env(n, 0.001, 0.02, curve=6) * 0.7
+    grit = np.zeros(n)
+    for _ in range(9):
+        g = rng.uniform(0.004, 0.015); grit += at(bandpass(noise(g, rng), 1200, 5000) * rng.uniform(0.1, 0.3), rng.uniform(0.05, 0.45), d)
+    return mix(boom, body, crack, grit)
+
+def doom_crack(rng):
+    """A pickaxe biting into it: a dry stone crack with a few chips."""
+    d = 0.3; n = int(SR * d)
+    crack = bandpass(noise(d, rng), 600, 2600) * env(n, 0.001, 0.035, curve=5) * 1.2
+    knock = sweep(260, 140, d) * env(n, 0.001, 0.04, curve=5) * 0.7
+    chips = np.zeros(n)
+    for _ in range(4):
+        g = rng.uniform(0.003, 0.009); chips += at(highpass(noise(g, rng), 2200) * 0.3, rng.uniform(0.04, 0.2), d)
+    return mix(crack, knock, chips)
+
+def doom_break(rng):
+    """It comes apart: a low crumble of stone, rubble settling, and a small bright shimmer as the core drops out."""
+    d = 1.1; n = int(SR * d); t = t_of(d)
+    rumble = lowpass(noise(d, rng), 300) * env(n, 0.004, 0.3, curve=3) * 2.0
+    out = rumble
+    for _ in range(22):
+        g = rng.uniform(0.006, 0.03); out = mix(out, at(bandpass(noise(g, rng), 500, 3800) * rng.uniform(0.2, 0.6), rng.uniform(0.0, 0.7), d))
+    chime = (np.sin(2 * np.pi * 1320 * t) + 0.5 * np.sin(2 * np.pi * 1980 * t)) * env(n, 0.002, 0.35, curve=3) * 0.18
+    return mix(out, at(chime[: int(SR * 0.7)], 0.35, d))
+
 def slash_v1(rng):
     d = 0.26; n = int(SR * d); t = t_of(d)
     x = noise(d, rng)
@@ -426,6 +469,8 @@ GAME = {
     'inventory_open': (inv_open, 1, 0.6), 'plant_sapling': (plant, 1, 0.8),
     'block_break': (block_break, 1, 0.8), 'respawn': (lambda r: respawn(), 1, 0.6),
     'ambient_wind': (wind_loop, 1, 0.5), 'ambient_night_crickets': (crickets, 1, 0.5),
+    'doom_whistle': (lambda r: doom_whistle(), 1, 0.7), 'doom_land': (doom_land, 2, 0.95),
+    'doom_crack': (doom_crack, 2, 0.8), 'doom_break': (doom_break, 1, 0.85),
     'ambient_day_birds': (birds, 1, 0.5), 'spork_grunt': (grunt, 1, 0.7), 'spork_rooting': (snuffle, 1, 0.7),
 }
 

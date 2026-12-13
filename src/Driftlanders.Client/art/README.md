@@ -38,6 +38,8 @@ goes on top when the player faces north). The body piece is `base`. Without
 
 ## Creatures
 
+The Doom Dropper uses `mobs/doom_dropper_<direction>.png` (48x48) and `mobs/doom_dropper_walk_<direction>.png` for its hop: six frames side by side (rest, squash, rise, top, fall, land).
+
 `mobs/<name>_<direction>.png` is a creature standing, `<name>_walk_<direction>.png`
 its walk and `<name>_root_<direction>.png` its rooting, frames side by side on a
 square canvas. Directions as for the player; a missing west is east mirrored.

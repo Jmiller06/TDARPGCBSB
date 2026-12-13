@@ -25,7 +25,12 @@ public sealed class DemoScenes
         if (options.DemoCoast > 0) demo.Coast(options.DemoCoast);
         if (options.DemoCave != null) demo.Cave(options.DemoCave, options.DemoGravel);
         if (options.DemoTorches) demo.Torches();
-        if (options.DemoWalls) demo.Walls();
+        if (options.DemoWalls) demo.Walls(options.DemoWallsOn);
+        if (options.DemoFences) demo.Fences();
+        if (options.DemoFloor) demo.Floor(options.DemoFloorMode == "void", options.DemoFloorMode is "roof" or "under", options.DemoFloorMode == "under", options.DemoFloorMode is "corner" or "parapet", options.DemoFloorMode == "parapet");
+        if (options.DemoStairs && options.DemoStairsMode is { } wm && wm.StartsWith("wall")) demo.WallStairs(wm == "wall-on", wm == "wall-roof");
+        else if (options.DemoStairs) demo.Stairs(options.DemoStairsMode == "on");
+        if (options.DemoDoors != null) { demo.FarHinges = options.DemoDoors.Contains("-far"); demo.DoorsRoofed = options.DemoDoors.Contains("-roof"); string dm = options.DemoDoors.Replace("-far", "").Replace("-roof", ""); demo.Doors(dm is "open" or "back", dm == "back"); }
         if (options.DemoPlatforms && options.DemoRoom) demo.Room();
         else if (options.DemoPlatforms) demo.Platforms(options.DemoUnderDeck, options.DemoRoof);
         if (options.StartDrops > 0) demo.Drops(options.StartDrops);
@@ -239,7 +244,7 @@ public sealed class DemoScenes
     }
 
     /// <summary>A few beams, logs and walls in every direction, some two storeys high.</summary>
-    void Walls()
+    void Walls(bool onTop = false)
     {
         var (sq, sr) = World.SpawnTile;
         int lv = World.NaturalHeight(sq, sr);
@@ -263,6 +268,285 @@ public sealed class DemoScenes
         for (int i = 0; i < 2; i++) Do(EditKind.PlaceWall, sq + 2 - i, sr - 1 + i, 4, 1);
         for (int i = 0; i < 2; i++) Do(EditKind.PlaceWall, sq - 4 + i, sr - 1, 0, 1);
         for (int i = 0; i < 2; i++) Do(EditKind.PlaceWall, sq + 5, sr - 1 + i, 5, 1);
+        if (onTop)
+        {
+            // Standing on the middle of the beam-to-beam wall.
+            var st = _host.States[HostSim.HostId];
+            var (ax, ay) = Hex.Center(sq + 3, sr - 1);
+            var (bx, by) = Hex.Center(sq + 4, sr - 1);
+            (st.X, st.Y, st.Z) = ((ax + bx) / 2, (ay + by) / 2, lv + 1);
+            _host.SetState(HostSim.HostId, st);
+        }
+    }
+
+    /// <summary>
+    /// Oak Doors in two-high walls, one along each of the three wall directions; with open, the
+    /// second and third stand open, one to each side. Three more doors and planks in the bag.
+    /// </summary>
+    /// <summary>Test aid (--demo-doors=back-far, open-far): hinge the demo doors at their far end.</summary>
+    bool FarHinges;
+    /// <summary>Test aid (--demo-doors=...-roof): a deck over the first run of walls, so they sort as walls under a platform do.</summary>
+    bool DoorsRoofed;
+    void Doors(bool open, bool back = false)
+    {
+        var (sq, sr) = World.SpawnTile;
+        int lv = World.NaturalHeight(sq, sr);
+        void Run(int q, int r, int dir, int steps, int doorAt, int swing)
+        {
+            var (dq, dr) = Hex.Neighbors[dir];
+            for (int i = 0; i < steps; i++)
+            {
+                var (hq, hr, hd) = WorldEdits.WallHome(q + dq * i, r + dr * i, dir);
+                if (i != doorAt)
+                {
+                    for (int up = 0; up < Door.Height; up++)
+                    {
+                        // A Wood Window Frame upstairs beside each door, and one downstairs at the start of each run.
+                        bool window = (up == 1 && i == doorAt + 1) || (up == 0 && i == 0);
+                        _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)(hd | (window ? (int)WallKind.WoodWindowFrame << 2 : 0)), Level: lv + up));
+                    }
+                    continue;
+                }
+                var door = new Door(hq, hr, (byte)hd, lv, FarHinges, (sbyte)swing);
+                _host.ApplyEdit(new EditOp(EditKind.PlaceDoor, hq, hr, Data: door.PlaceData, Level: lv));
+                if (swing != 0) _host.ApplyEdit(new EditOp(EditKind.SetDoor, hq, hr, Data: door.SwingData, Level: lv));
+            }
+        }
+        if (DoorsRoofed)
+            for (int i = 0; i <= 5; i++)
+                for (int back2 = 0; back2 < 2; back2++)
+                    _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, sq - 3 + i, sr - 2 - back2, Data: (byte)BlockKind.OakPlatform, Level: lv + 2));
+        int way = back ? -1 : 1;                               // --demo-doors=back: every door open the other way, away from the camera
+        Run(sq - 3, sr - 2, 0, 5, 2, back ? -1 : FarHinges && open ? 1 : 0);           // behind you, running south-east
+        Run(sq + 2, sr + 1, 1, 4, 1, open ? way : 0);          // to the right, running north-east
+        Run(sq - 3, sr + 3, 2, 4, 1, open ? -way : 0);         // to the left, running north (seen end on)
+        // A door, then an Oak Post, then a one-storey wall on from it, in front of you: how the three meet.
+        {
+            int q = sq - 1, r = sr + 2;
+            var door = new Door(q, r, 0, lv, true, 0);
+            _host.ApplyEdit(new EditOp(EditKind.PlaceDoor, q, r, Data: door.PlaceData, Level: lv));
+            _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q + 1, r, Data: (byte)BlockKind.OakPost, Level: lv));
+            _host.ApplyEdit(new EditOp(EditKind.PlaceWall, q + 1, r, Data: 0, Level: lv));
+            _host.ApplyEdit(new EditOp(EditKind.PlaceWall, q + 2, r, Data: 0, Level: lv));
+        }
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakDoor, 3);
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakPlanks, 12);
+    }
+
+    /// <summary>Oak Stairs turned each of the six ways in a ring round you, a flight up onto a platform on beams to the right, and some to place.</summary>
+    /// <summary>Oak Wall Stairs on walls running each of the three ways, on the near and the far side, one flight up to a platform.</summary>
+    void WallStairs(bool onThem, bool roofed = false)
+    {
+        var (sq, sr) = World.SpawnTile;
+        int lv = World.NaturalHeight(sq, sr);
+        void Put(int q, int r, BlockKind kind, int level) => _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)kind, Level: level));
+        void Wall(int q, int r, int dir, int flags = -1)
+        {
+            _host.ApplyEdit(new EditOp(EditKind.PlaceWall, q, r, Data: (byte)dir, Level: lv));
+            if (flags >= 0) _host.ApplyEdit(new EditOp(EditKind.PlaceWallStairs, q, r, Data: (byte)(dir | flags << 2), Level: lv));
+        }
+        // South-east run: plain wall, then stairs on the near side up to a platform on a beam.
+        Wall(sq + 1, sr - 2, 0); Wall(sq + 2, sr - 2, 0, 0b01);
+        Put(sq + 4, sr - 2, BlockKind.OakBeam, lv); Put(sq + 4, sr - 2, BlockKind.OakPlatform, lv + 1); Put(sq + 3, sr - 2, BlockKind.OakPlatform, lv + 1);
+        // North-east run: stairs on the near side, then on the far side coming back down.
+        Wall(sq - 4, sr + 1, 1, 0b01); Wall(sq - 3, sr, 1, 0b10);
+        // Two walls running north, stairs on the left of one and the right of the other.
+        Wall(sq - 1, sr + 3, 2, 0b11); Wall(sq + 2, sr + 2, 2, 0b00);
+        if (onThem)
+        {
+            // Half way up the first flight.
+            var st = _host.States[HostSim.HostId];
+            var (ax, ay) = Hex.Center(sq + 2, sr - 2);
+            var (bx, by) = Hex.Center(sq + 3, sr - 2);
+            float ux = (bx - ax) / Hex.Width, uy = (by - ay) / Hex.Width;
+            (st.X, st.Y, st.Z) = ((ax + bx) / 2 - uy * 5.5f, (ay + by) / 2 + ux * 5.5f, lv + 0.5f);
+            _host.SetState(HostSim.HostId, st);
+        }
+        if (roofed)
+        {
+            // A floor laid over the tops of the walls and out to each side: the stairs are under it.
+            foreach (var (q, r) in new[] { (sq + 2, sr - 2), (sq - 4, sr + 1), (sq - 3, sr), (sq - 1, sr + 3), (sq + 2, sr + 2) })
+                for (int dq = -1; dq <= 2; dq++)
+                    for (int dr = -2; dr <= 1; dr++)
+                        _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, q + dq, r + dr, Data: WorldEdits.WholeFloor, Level: lv + 1));
+        }
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakWallStairs, 6);
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakWall, 6);
+    }
+
+    void Stairs(bool onThem = false)
+    {
+        var (sq, sr) = World.SpawnTile;
+        int lv = World.NaturalHeight(sq, sr);
+        void Put(int q, int r, BlockKind kind, int level) => _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)kind, Level: level));
+        // Each flight two tiles out from you, climbing away from you.
+        for (int d = 0; d < 6; d++)
+            Put(sq + Hex.Neighbors[d].Dq * 2, sr + Hex.Neighbors[d].Dr * 2, BlockKindExtensions.Stairs(d), lv);
+        // South-east of that ring: a flight climbing south-east onto a deck two tiles long, held up by a beam.
+        int fq = sq + 4, fr = sr + 1;
+        Put(fq, fr, BlockKindExtensions.Stairs(0), lv);
+        Put(fq + 1, fr, BlockKind.OakBeam, lv);
+        Put(fq + 1, fr, BlockKind.OakPlatform, lv + 1);
+        Put(fq + 2, fr, BlockKind.OakPlatform, lv + 1);
+        if (onThem)
+        {
+            var st = _host.States[HostSim.HostId];
+            (st.X, st.Y) = Hex.Center(fq, fr);
+            st.Z = lv + 0.5f;
+            _host.SetState(HostSim.HostId, st);
+        }
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakWallStairs, 6);
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakWall, 6);
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakStairs, 6);
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakPlanks, 8);
+    }
+
+    /// <summary>An Oak Floor behind the start with walls along two of its edges, a smaller patch beside you, and some to lay.</summary>
+    void Floor(bool overVoid = false, bool roof = false, bool under = false, bool corner = false, bool parapet = false)
+    {
+        var (sq, sr) = World.SpawnTile;
+        int lv = World.NaturalHeight(sq, sr);
+        if (corner)
+        {
+            // A tall Oak Post with walls leaving it north-west and south-east, and boards on the tops of those walls right up to the post.
+            int pq = sq + 1, pr = sr - 2;
+            _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, pq, pr, Data: (byte)BlockKind.OakPost, Level: lv));
+            _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, pq, pr, Data: (byte)BlockKind.OakPost, Level: lv + 1));
+            foreach (int dir in new[] { 3, 0 })
+            {
+                var (dq, dr) = Hex.Neighbors[dir];
+                for (int i = 0; i < 2; i++)
+                {
+                    var (hq, hr, hd) = WorldEdits.WallHome(pq + dq * i, pr + dr * i, dir);
+                    _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)hd, Level: lv));
+                }
+                for (int i = 1; i <= 2; i++)
+                    _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, pq + dq * i, pr + dr * i, Data: WorldEdits.WholeFloor, Level: lv + 1));
+            }
+            _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, pq, pr, Data: WorldEdits.WholeFloor, Level: lv + 1));
+            if (parapet)
+            {
+                // The same again one storey up: the boards become a roof, with a low wall round its edge and boards on that wall's top.
+                _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, pq, pr, Data: (byte)BlockKind.OakPost, Level: lv + 2));
+                foreach (var (dq, dr) in new[] { (-1, 1), (0, 1), (-1, 2), (1, 1), (0, 2) })
+                    _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, pq + dq, pr + dr, Data: WorldEdits.WholeFloor, Level: lv + 1));
+                foreach (int dir in new[] { 3, 0 })
+                {
+                    var (dq, dr) = Hex.Neighbors[dir];
+                    for (int i = 0; i < 2; i++)
+                    {
+                        var (hq, hr, hd) = WorldEdits.WallHome(pq + dq * i, pr + dr * i, dir);
+                        _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)hd, Level: lv + 1));
+                    }
+                    _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, pq + dq, pr + dr, Data: WorldEdits.WholeFloor, Level: lv + 2));
+                }
+                _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, pq, pr, Data: WorldEdits.WholeFloor, Level: lv + 2));
+            }
+            _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakFloor, 20);
+            return;
+        }
+        void Lay(int aq, int ar, int bq, int br)
+        {
+            foreach (var (q, r, mask) in ItemUse.FloorArea(aq, ar, bq, br))
+                if (ItemUse.FloorHeld(World, q, r, lv)) _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, q, r, Data: mask, Level: lv));
+        }
+        void Wall(int q, int r, int dir, int steps)
+        {
+            var (dq, dr) = Hex.Neighbors[dir];
+            for (int i = 0; i < steps; i++)
+            {
+                var (hq, hr, hd) = WorldEdits.WallHome(q + dq * i, r + dr * i, dir);
+                _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)hd, Level: lv));
+            }
+        }
+        // Three steps south-east by two steps north-east, from a corner behind and to the left of you.
+        Lay(sq - 3, sr - 1, sq + 2, sr - 3);
+        Wall(sq - 3, sr - 1, 1, 2);
+        Wall(sq - 1, sr - 3, 0, 3);
+        if (!overVoid) Lay(sq + 2, sr + 1, sq + 4, sr + 1 - 1 + 1 + 1);
+        if (overVoid)
+        {
+            // A pit three deep to the right of the start, with boards from its near edge part of the way across.
+            for (int dr = -1; dr <= 1; dr++)
+                for (int dq = 2; dq <= 6; dq++)
+                    for (int d = 1; d <= 3; d++)
+                        _host.ApplyEdit(new EditOp(EditKind.DigGround, sq + dq, sr + dr, Level: lv - d));
+            foreach (var (dq, dr, mask) in new[] { (2, 0, WorldEdits.WholeFloor), (3, 0, WorldEdits.WholeFloor), (3, -1, WorldEdits.WholeFloor), (4, -1, WorldEdits.WholeFloor), (4, 0, (byte)0b011100), (2, 1, (byte)0b000110) })
+                _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, sq + dq, sr + dr, Data: mask, Level: lv));
+        }
+        if (roof)
+        {
+            // Boards up on the top of the long wall and out over the room from it; a window in the other wall; things to swap with.
+            for (int i = 0; i <= 3; i++)
+            {
+                _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, sq - 1 + i, sr - 3, Data: WorldEdits.WholeFloor, Level: lv + 1));
+                if (i < 3) _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, sq - 1 + i, sr - 2, Data: WorldEdits.WholeFloor, Level: lv + 1));
+            }
+            // One of the wall sections under the boards is a window frame (for the light: it must not show through the floor).
+            _host.ApplyEdit(new EditOp(EditKind.RemoveWall, sq, sr - 3, Data: 0, Level: lv));
+            _host.ApplyEdit(new EditOp(EditKind.PlaceWall, sq, sr - 3, Data: (byte)((int)WallKind.WoodWindowFrame << 2), Level: lv));
+            // "under": a second storey of wall, and boards from its top out over the start, so you stand under them (the indoor view).
+            if (under)
+            {
+                for (int i = 0; i < 3; i++) _host.ApplyEdit(new EditOp(EditKind.PlaceWall, sq - 1 + i, sr - 3, Data: 0, Level: lv + 1));
+                for (int dr = -3; dr <= 1; dr++)
+                    for (int dq = -1; dq <= 2; dq++)
+                        _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, sq + dq, sr + dr, Data: WorldEdits.WholeFloor, Level: lv + 2));
+                // A beam post under one corner of it: the boards on its top are part of the roof too.
+                _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, sq + 2, sr + 1, Data: (byte)BlockKind.OakBeam, Level: lv));
+                _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, sq + 2, sr + 1, Data: (byte)BlockKind.OakBeam, Level: lv + 1));
+            }
+            _host.InventoryOf(HostSim.HostId)?.Add(ItemId.WoodWindowFrame, 6);
+            _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakWall, 6);
+        }
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakFloor, 20);
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakPlatform, 2);
+    }
+
+    /// <summary>Oak Fences between Oak Posts in each wall direction, a row of posts and a log to compare, and some to build with.</summary>
+    void Fences()
+    {
+        var (sq, sr) = World.SpawnTile;
+        int lv = World.NaturalHeight(sq, sr);
+        void Post(int q, int r) => _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)BlockKind.OakPost, Level: lv));
+        void Run(int q, int r, int dir, int steps)
+        {
+            var (dq, dr) = Hex.Neighbors[dir];
+            Post(q, r);
+            Post(q + dq * steps, r + dr * steps);
+            for (int i = 0; i < steps; i++)
+            {
+                var (hq, hr, hd) = WorldEdits.WallHome(q + dq * i, r + dr * i, dir);
+                _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)(hd | (int)WallKind.OakFence << 2), Level: lv));
+            }
+        }
+        Run(sq - 3, sr - 2, 0, 4);      // behind you, running south-east
+        // A gate in it: the third section out, swapped for a gate (open with --demo-doors=open as well).
+        {
+            var (gq, gr, gd) = WorldEdits.WallHome(sq - 1, sr - 2, 0);
+            _host.ApplyEdit(new EditOp(EditKind.RemoveWall, gq, gr, Data: (byte)gd, Level: lv));
+            var gate = new Door(gq, gr, (byte)gd, lv, false, 0, DoorKind.OakFenceGate);
+            _host.ApplyEdit(new EditOp(EditKind.PlaceDoor, gq, gr, Data: gate.PlaceData, Level: lv));
+        }
+        // And one on its own, open, between two posts to the right.
+        {
+            Post(sq + 4, sr - 2);
+            Post(sq + 5, sr - 2);
+            var (gq, gr, gd) = WorldEdits.WallHome(sq + 4, sr - 2, 0);
+            var gate = new Door(gq, gr, (byte)gd, lv, false, 1, DoorKind.OakFenceGate);
+            _host.ApplyEdit(new EditOp(EditKind.PlaceDoor, gq, gr, Data: gate.PlaceData, Level: lv));
+            _host.ApplyEdit(new EditOp(EditKind.SetDoor, gq, gr, Data: gate.SwingData, Level: lv));
+        }
+        Run(sq + 2, sr + 1, 1, 3);      // to the right, running north-east
+        Run(sq - 3, sr + 3, 2, 3);      // to the left, running north
+        for (int i = 0; i < 3; i++) Post(sq + i, sr + 3 - i / 2);
+        _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, sq + 3, sr + 2, Data: (byte)BlockKind.OakLog, Level: lv));
+        var inv = _host.InventoryOf(HostSim.HostId);
+        inv?.Add(ItemId.OakFence, 5);
+        inv?.Add(ItemId.WoodWindowFrame, 4);
+        inv?.Add(ItemId.OakPost, 4);
+        inv?.Add(ItemId.Fiber, 6);
+        inv?.Add(ItemId.OakFenceGate, 2);
     }
 
     /// <summary>Items lying in a ring around the spawn point.</summary>

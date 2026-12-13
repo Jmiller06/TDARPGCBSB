@@ -4,6 +4,7 @@ using System.Text;
 using Driftlanders.Core.Items;
 using Driftlanders.Core.Sim;
 using Driftlanders.Core.World;
+using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
@@ -66,7 +67,7 @@ public sealed partial class DriftGame
         { ui.Toolbar.Assign(2, hold); ui.Toolbar.Selected = 2; }
 
         // Selected face: the top or side of the ground or a block under the mouse, if it's in
-        // reach (3 hexes, 3 levels). Shown for every item; E or click acts on it (blocks go
+        // reach (3 hexes, 3 levels). Shown for every item; a click acts on it (blocks go
         // against it). Without one (mouse off the world, gamepad), tools act on what you face.
         var item = ui.Toolbar.SelectedItem;
         session.SetHeld(session.MyInventory.Has(item) ? item : ItemId.None);
@@ -76,10 +77,43 @@ public sealed partial class DriftGame
             _placeTarget = (_options.Bot == null && IsActive || _options.FakeMouse != null) && !overUi ? HoveredFace(m) : null;
 
         var input = ReadPlayInput(keys, mouse, overUi);
-        if (_renderer != null) _renderer.PickWalls = ItemCatalog.ToolOf(item) == ToolKind.Axe;
+        bool wallStairs = item == ItemId.OakWallStairs && session.MyInventory.Has(item);
+        if (_renderer != null) _renderer.PickWalls = ItemCatalog.ToolOf(item) == ToolKind.Axe || wallStairs;
         if (_renderer != null) _renderer.GroundRoundBlocks = ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsPlatform();
-        bool walling = item == ItemId.OakWall && session.MyInventory.Has(item);
-        UpdateWallPlacing(session, walling, input, m);
+        bool walling = ItemUse.WallKindOf(item) != null && session.MyInventory.Has(item);
+        bool dooring = ItemUse.DoorKindOf(item) != null && session.MyInventory.Has(item);
+        UpdateWallPlacing(session, walling || dooring, input, m, dooring);
+        // R turns the stairs in hand a sixth of a turn (Miller, 0.2.3).
+        if (_stairDir < 0) _stairDir = int.TryParse(_options.DemoStairsMode, out int turned) ? ((turned % 6) + 6) % 6 : 0;
+        if (item == ItemId.OakStairs && Pressed(keys, Keys.R)) _stairDir = (_stairDir + 1) % 6;
+        // Wall stairs: R goes through the four ways they fit a wall (climbing either way, on either side). They start on your side.
+        if (_wallStairTurn < 0) _wallStairTurn = _options.DemoStairsMode is { } wsm && wsm.StartsWith("wall-") && int.TryParse(wsm[5..], out int wt) ? wt & 3 : 0;
+        if (wallStairs && Pressed(keys, Keys.R)) _wallStairTurn = (_wallStairTurn + 1) % 4;
+        _wallStairsAim = wallStairs && _placeTarget is { IsWall: true } onWall && session.MyState is { } builder ? WallStairsFor(onWall, builder) : null;
+        bool flooring = item == ItemId.OakFloor && session.MyInventory.Has(item);
+        UpdateFloorPlacing(session, flooring, input, m);
+
+        // E interacts whatever is held, and never places or uses the held item; that is the left click's job
+        // (Miller, 0.2.3). Doors: E works the one under the mouse, or failing that the nearest in reach.
+        // A click with a hatchet out takes the door under the mouse down, as the hatchet's own use.
+        bool doorUsed = false;
+        _doorTarget = null;
+        _doorUnderMouse = false;
+        if (session.World is { } dw && session.MyState is { Mode: PlayerMode.Walking } dst)
+        {
+            Door? underMouse = _renderer != null && !overUi && (_options.Bot == null && IsActive || _options.FakeMouse != null)
+                ? (_frontKnown ? _frontDoor : _renderer.PickDoor(m.ToVector2(), d => ItemUse.CanReachDoor(dst, d))) : null;
+            _doorTarget = underMouse ?? NearestDoor(dw, dst);
+            // A door under the mouse is what's selected, not the block or tree behind it (Miller, 0.2.3).
+            // (Not while a wall or door is being run out: that needs the tiles.)
+            _doorUnderMouse = underMouse != null && !walling && !dooring && !flooring;
+            if (_doorUnderMouse) { _placeTarget = null; _treeTarget = null; _ghostUnderMouse = false; }
+            bool axeOut = ItemCatalog.ToolOf(item) == ToolKind.Axe && session.MyInventory.Has(item);
+            if (input.UsePressed && _doorTarget is { } ed) session.UseDoor(ed, take: false);
+            else if (axeOut && input.ClickPressed && underMouse is { } cd) { session.UseDoor(cd, take: true); doorUsed = true; }
+            if (_doorUnderMouse && (input.ClickHeld || input.ClickPressed)) doorUsed = true;   // a click on a door never goes on to what's behind it
+            if (_options.DoorAt > 0 && _elapsed >= _options.DoorAt && (_doorTarget ?? NearestDoor(dw, dst, 999f)) is { } bd) { _options.DoorAt = 0; session.UseDoor(bd, take: false); }
+        }
 
         // Right click with torches in hand takes the torch under the mouse back.
         // A rock comes up with a right click whatever you hold.
@@ -88,24 +122,72 @@ public sealed partial class DriftGame
             && ItemUse.CanPickUpTorch(tw, ts, torch))
             session.TakeAt(torch);
 
-        // Interact with the selected item: E, or left click on the world (not on the UI).
+        // Use the selected item: left click on the world (not on the UI).
         // Blocks: one per press, so a held button doesn't build a tower by accident. Tools: keep going while held.
-        bool act = walling ? false : placing ? input.UsePressed || input.ClickPressed || _botWantsUse
-                           : input.UseHeld || input.ClickHeld || _botWantsUse;
+        if (_wallStairsAim is { } build && input.ClickPressed && !doorUsed)
+            session.PlaceWallStairs(build.Q, build.R, build.Dir, build.Level, build.Up, build.Left);
+        // A hatchet over Oak Wall Stairs points at the stairs themselves, by their drawn shape, not at the wall or the
+        // ground seen behind them (Miller, 0.2.3). A click takes them off the wall.
+        _stairsTarget = null;
+        bool overStairs = false;
+        if (ItemCatalog.ToolOf(item) == ToolKind.Axe && session.MyInventory.Has(item) && !doorUsed && !_doorUnderMouse && _renderer != null && !overUi
+            && (_options.Bot == null && IsActive || _options.FakeMouse != null)
+            && session.World is { } stw && session.MyState is { Mode: PlayerMode.Walking } sst
+            && (_frontKnown ? _frontStairs : _renderer.PickWallStairs(m.ToVector2(), f => ItemUse.InReach(stw, sst, new Pick(f.Q, f.R, f.Level, (sbyte)(Pick.WallSide + f.Dir))))) is { } flight)
+        {
+            overStairs = true;
+            _stairsTarget = flight;
+            _placeTarget = new Pick(flight.Q, flight.R, flight.Level, (sbyte)(Pick.WallSide + flight.Dir));
+            _treeTarget = null;
+            _ghostUnderMouse = false;
+            if (input.ClickPressed) session.UseItemAt(item, _placeTarget.Value);
+        }
+        // A hatchet over a floor points at the one piece under the mouse, and a click takes just that piece up (Miller, 0.2.3).
+        _floorTake = null;
+        bool overFloor = false;
+        if (ItemCatalog.ToolOf(item) == ToolKind.Axe && session.MyInventory.Has(item) && !doorUsed && _renderer != null && _placeTarget is { } fp
+            && session.World is { } fw && session.MyState is { Mode: PlayerMode.Walking } fst
+            && !overStairs && ItemUse.FloorPicked(fw, fp) is { } boarded && ItemUse.Picked(fw, fp) == BlockKind.None)
+        {
+            overFloor = true;
+            var at = _renderer.FloorPieceAtLevel(m.ToVector2(), boarded.Level);
+            if (at.Q == boarded.Q && at.R == boarded.R && ItemUse.TakeFloorPieceProblem(fw, fst, session.MyInventory, item, at.Q, at.R, boarded.Level, at.Piece) == null)
+            {
+                _floorTake = (at.Q, at.R, boarded.Level, at.Piece);
+                if (input.ClickPressed) session.TakeFloorPiece(item, at.Q, at.R, boarded.Level, at.Piece);
+            }
+        }
+        bool act = walling || dooring || flooring || wallStairs || doorUsed || overFloor || overStairs ? false : placing ? input.ClickPressed || _botWantsUse
+                           : input.ClickHeld || _botWantsUse;
+        // A hatchet breaks one thing per click (Miller, 0.2.3): held down, it keeps at what it was aimed at when the button
+        // went down (a tree takes several blows) and stops when that is gone, so it does not carry on into what was behind it.
+        bool axing = ItemCatalog.ToolOf(item) == ToolKind.Axe;
+        if (input.ClickPressed) { _axeAim = _placeTarget; _axeSpent = overFloor || overStairs || doorUsed; }
+        if (!input.ClickHeld) _axeSpent = false;
+        if (axing && input.ClickHeld && !_botWantsUse && (_axeSpent || _placeTarget != _axeAim))
+        {
+            _axeSpent = true;
+            if (_placeTarget != null) act = false;   // (swinging at the air, or at a creature, goes on)
+        }
         bool weapon = item != ItemId.None && ItemCatalog.Get(item).Damage > 0;
         bool food = item != ItemId.None && ItemCatalog.Get(item).IsConsumable;
         if (food)
         {
             // Eating: one per press, like putting a block down.
-            if ((input.UsePressed || input.ClickPressed) && session.MyInventory.Has(item)) session.Consume(item);
+            if (input.ClickPressed && session.MyInventory.Has(item)) session.Consume(item);
         }
         else if (act && item != ItemId.None)
         {
-            if (_placeTarget is { } pt && WouldActHere(item, pt)) session.UseItemAt(item, pt);
+            if (_placeTarget is { } pt && WouldActHere(item, pt))
+            {
+                // Stairs go down turned the way their preview shows.
+                if (item == ItemId.OakStairs && session.World is { } sw) { var cell = ItemUse.BlockCell(sw, pt); session.PlaceStairs(cell.Q, cell.R, cell.Level, _stairDir); }
+                else session.UseItemAt(item, pt);
+            }
             else if (weapon)
             {
                 // Nothing to chop or take under the mouse: the weapon swings through the air. A click
-                // swings toward the mouse, E (or a gamepad) the way you face. With nothing selected at
+                // swings toward the mouse, a scripted run the way you face. With nothing selected at
                 // all, the host still tries the tree you face first, as before.
                 session.Attack(item, input.ClickHeld && !_botWantsUse ? AimFromMouse(session, m) : _botAim, tryUse: _placeTarget == null && _options.Bot != "fight");
             }
@@ -125,12 +207,13 @@ public sealed partial class DriftGame
     }
 
     /// <summary>Walls take two picks: the tile one starts in, then a tile in line with it. Right click calls it off.</summary>
-    void UpdateWallPlacing(GameSession session, bool walling, PlayInput input, Point mouseView)
+    void UpdateWallPlacing(GameSession session, bool walling, PlayInput input, Point mouseView, bool door = false)
     {
         _wallRun = null;
-        if (!walling || session.World == null || session.MyState is not { Mode: PlayerMode.Walking }) { _wallStart = null; return; }
-        bool press = input.UsePressed || input.ClickPressed;
+        if (!walling || session.World == null || session.MyState is not { Mode: PlayerMode.Walking }) { _wallStart = null; _swapStart = null; _swap = null; return; }
+        bool press = input.ClickPressed;
         if (input.RightHeld) _wallStart = null;
+        if (!door && UpdateWallSwap(session, input, mouseView)) return;
         (int Q, int R, int Level)? hover = _placeTarget is { } hp ? ItemUse.WallCell(session.World, hp) : null;
         if (_wallStart is not { } ws) { if (press && hover != null) _wallStart = hover; return; }
         // With the mouse over open air there is no face to point at: the tile under it at the wall's own height will do,
@@ -142,14 +225,79 @@ public sealed partial class DriftGame
         }
         if (hover is not { } h) return;
         _wallRun = SnapLine(ws.Q, ws.R, h.Q, h.R);
+        if (door && _wallRun is { } one) _wallRun = (one.Dir, 1);   // a door is one section long
         if (press && _wallRun is not { } run) _wallStart = null;   // the same tile again: never mind
-        else if (press && ItemUse.WallProblem(session.World, session.MyState.Value, session.MyInventory, ws.Q, ws.R, ws.Level, _wallRun!.Value.Dir, _wallRun.Value.Length) == null)
+        else if (door)
         {
-            session.PlaceWall(ws.Q, ws.R, ws.Level, _wallRun.Value.Dir, _wallRun.Value.Length);
+            if (press && ItemUse.DoorProblem(session.World, session.MyState.Value, session.MyInventory, ws.Q, ws.R, ws.Level, _wallRun!.Value.Dir, HeldDoorKind) == null)
+            {
+                session.PlaceDoor(ws.Q, ws.R, ws.Level, _wallRun.Value.Dir, HeldDoorKind);
+                _wallStart = null;
+                _wallRun = null;
+            }
+        }
+        else if (press && ItemUse.WallProblem(session.World, session.MyState.Value, session.MyInventory, ws.Q, ws.R, ws.Level, _wallRun!.Value.Dir, _wallRun.Value.Length, HeldWallKind) == null)
+        {
+            session.PlaceWall(ws.Q, ws.R, ws.Level, _wallRun.Value.Dir, _wallRun.Value.Length, HeldWallKind);
             _wallStart = null;
             _wallRun = null;
         }
     }
+
+    /// <summary>
+    /// Oak Floor (Miller, 0.2.3): a click boards the one piece of a tile under the mouse; press, hold and drag
+    /// to another tile and the whole area between the two goes down on release. Right click calls a drag off.
+    /// </summary>
+    void UpdateFloorPlacing(GameSession session, bool flooring, PlayInput input, Point mouseView)
+    {
+        _floorEnd = null;
+        _floorHover = null;
+        if (!flooring || session.World == null || _renderer == null || session.MyState is not { Mode: PlayerMode.Walking }) { _floorStart = null; return; }
+        bool mouseOn = !_ui!.MouseOverUi(mouseView) && (_options.Bot == null && IsActive || _options.FakeMouse != null);
+        if (input.RightHeld) _floorStart = null;
+        if (_floorStart is not { } fs)
+        {
+            // The piece under the mouse, on the surface it points at.
+            if (!mouseOn) return;
+            if (_placeTarget is { } hp)
+            {
+                int level = ItemUse.BlockCell(session.World, hp).Level;
+                _floorHover = (_renderer.FloorPieceAtLevel(mouseView.ToVector2(), level) is var at ? (at.Q, at.R, level, at.Piece) : default);
+            }
+            // Out over a void (Miller, 0.2.3): where the mouse points at no surface a floor could lie on, it is the piece
+            // at the height of your feet, if that is next to something a floor can start from.
+            // The same goes for a surface two or more levels down from your feet: that is a drop to bridge, not a floor to board.
+            int feet = (int)MathF.Round(session.MyState.Value.Z);
+            if (_floorHover is not { } on || on.Level <= feet - 2 || !ItemUse.FloorStart(session.World, on.Q, on.R, on.Level))
+            {
+                var air = _renderer.FloorPieceAtLevel(mouseView.ToVector2(), feet);
+                if (!ItemUse.FloorHeld(session.World, air.Q, air.R, feet) && ItemUse.FloorReach(session.World, air.Q, air.R, feet))
+                    _floorHover = (air.Q, air.R, feet, air.Piece);
+            }
+            if (_floorHover == null) return;
+            if (input.ClickPressed) _floorStart = _floorHover;
+            return;
+        }
+        // Held: the far corner is the tile under the mouse at the first one's height.
+        var end = mouseOn ? _renderer.HexAtLevel(mouseView.ToVector2(), fs.Level) : (fs.Q, fs.R);
+        bool dragged = end.Q != fs.Q || end.R != fs.R;
+        if (input.ClickHeld) { if (dragged) _floorEnd = end; else _floorHover = fs; return; }
+        // Let go: the area if it was dragged out to another tile, else the one piece that was clicked.
+        _floorStart = null;
+        var me = session.MyState.Value;
+        if (!dragged)
+        {
+            if (ItemUse.FloorPieceProblem(session.World, me, session.MyInventory, fs.Q, fs.R, fs.Level, fs.Piece) == null)
+                session.PlaceFloor(fs.Q, fs.R, fs.Level, fs.Q, fs.R, fs.Piece);
+        }
+        else if (ItemUse.FloorProblem(session.World, me, session.MyInventory, fs.Q, fs.R, fs.Level, end.Q, end.R) == null)
+            session.PlaceFloor(fs.Q, fs.R, fs.Level, end.Q, end.R);
+    }
+
+    /// <summary>Laying a floor: the piece the button went down on (while it is held), the tile dragged out to, and the piece under the mouse.</summary>
+    (int Q, int R, int Level, int Piece)? _floorStart;
+    (int Q, int R)? _floorEnd;
+    (int Q, int R, int Level, int Piece)? _floorHover;
 
     /// <summary>The world direction from the player to the mouse; zero when the mouse is right on them.</summary>
     Vector2 AimFromMouse(GameSession session, Point mouseView)
@@ -167,6 +315,119 @@ public sealed partial class DriftGame
     Vector2 _botAim;
 
     Pick? _placeTarget;
+
+    /// <summary>What the wall item in hand runs: an Oak Wall or an Oak Fence.</summary>
+    WallKind HeldWallKind => _ui != null && ItemUse.WallKindOf(_ui.Toolbar.SelectedItem) is { } k ? k : WallKind.OakWall;
+
+    /// <summary>What the door item in hand hangs: an Oak Door or an Oak Fence Gate.</summary>
+    DoorKind HeldDoorKind => _ui != null && ItemUse.DoorKindOf(_ui.Toolbar.SelectedItem) is { } k ? k : DoorKind.OakDoor;
+
+    /// <summary>Which neighbour (0 to 5) Oak Stairs in hand climb toward.</summary>
+    int _stairDir = -1;
+    int _wallStairTurn = -1;
+    /// <summary>The wall stairs a click would build: on the wall section under the mouse, turned as R has left them.</summary>
+    WallStair? _wallStairsAim;
+
+    /// <summary>Wall stairs on a picked section: on the side you stand on, climbing away from the home hex; each R press changes that.</summary>
+    WallStair WallStairsFor(Pick wall, in PlayerState s)
+    {
+        var (ax, ay) = Hex.Center(wall.Q, wall.R);
+        var (bx, by) = Hex.Center(wall.Q + Hex.Neighbors[wall.WallDir].Dq, wall.R + Hex.Neighbors[wall.WallDir].Dr);
+        bool mySide = (s.X - ax) * (by - ay) - (s.Y - ay) * (bx - ax) > 0;
+        return new WallStair(wall.Q, wall.R, (byte)wall.WallDir, wall.Level, (_wallStairTurn & 1) == 0, mySide ^ (_wallStairTurn >= 2));
+    }
+
+    /// <summary>The door E would work now, if any.</summary>
+    Door? _doorTarget;
+
+    /// <summary>The mouse is on that door, so it is the selection and no face or tree is.</summary>
+    bool _doorUnderMouse;
+
+    /// <summary>The door nearest the player within reach and <paramref name="within"/> world pixels of them (for E with no door under the mouse).</summary>
+    static Door? NearestDoor(IslandWorld world, PlayerState s, float within = Hex.Width * 1.5f)
+    {
+        Door? best = null;
+        float bestDist = within;
+        foreach (var d in world.Edits.Doors)
+        {
+            if (!ItemUse.CanReachDoor(s, d) || s.Z >= d.Level + d.Tall || s.Z + 1.6f <= d.Level) continue;
+            foreach (var (hx, hy, fx, fy) in d.LeavesNow)
+            {
+                float dx = fx - hx, dy = fy - hy;
+                float t = Math.Clamp(((s.X - hx) * dx + (s.Y - hy) * dy) / (dx * dx + dy * dy), 0f, 1f);
+                float ex = s.X - (hx + dx * t), ey = s.Y - (hy + dy * t);
+                float dist = MathF.Sqrt(ex * ex + ey * ey);
+                if (dist < bestDist) { bestDist = dist; best = d; }
+            }
+        }
+        return best;
+    }
+    /// <summary>
+    /// Swapping walls for another kind (Miller, 0.2.3: walls for windows and back): with a wall item in hand, a click
+    /// on the face of a standing section of another kind replaces it; press, drag along the row and let go to replace
+    /// every such section between. The top edge of a wall still starts a new wall up there. Returns whether the
+    /// mouse is busy with a swap, so the ordinary two-pick placing leaves it alone.
+    /// </summary>
+    bool UpdateWallSwap(GameSession session, PlayInput input, Point mouseView)
+    {
+        _swap = null;
+        if (_renderer == null || session.World is not { } world || session.MyState is not { Mode: PlayerMode.Walking } st || _wallStart != null) { _swapStart = null; return false; }
+        bool mouseOn = !_ui!.MouseOverUi(mouseView) && (_options.Bot == null && IsActive || _options.FakeMouse != null);
+        var kind = HeldWallKind;
+        Pick? Section(Func<Pick, bool> ok)
+        {
+            if (!mouseOn) return null;
+            // The wall has to be the front-most thing under the mouse, like any selection.
+            if (FrontPick(world, st, mouseView, ok, true, false, false) is { } front) return front.Pick is { IsWall: true } ? front.Pick : null;
+            bool was = _renderer.PickWalls;
+            _renderer.PickWalls = true;
+            var found = _renderer.PickFace(mouseView.ToVector2(), Nearby(st), ok);
+            _renderer.PickWalls = was;
+            return found;
+        }
+        if (_swapStart is { } ss)
+        {
+            if (input.RightHeld) { _swapStart = null; return true; }
+            // The far end: a section of the same row under the mouse. Off the row, the last one pointed at stays.
+            var (dq, dr) = Hex.Neighbors[ss.Dir];
+            int Along(Pick p) => dq != 0 ? (p.Q - ss.Q) / dq : (p.R - ss.R) / dr;
+            bool InRow(Pick p) => p.IsWall && p.WallDir == ss.Dir && p.Level == ss.Level && p.Q - ss.Q == Along(p) * dq && p.R - ss.R == Along(p) * dr
+                && Math.Abs(Along(p)) < ItemUse.MaxWallLength;
+            if (Section(InRow) is { } end) _swapReach = Along(end);
+            int lo = Math.Min(0, _swapReach), hi = Math.Max(0, _swapReach);
+            _swap = (ss.Q + dq * lo, ss.R + dr * lo, ss.Level, ss.Dir, hi - lo + 1);
+            if (input.ClickHeld) return true;
+            var run = _swap.Value;
+            if (ItemUse.WallSwapProblem(world, st, session.MyInventory, run.Q, run.R, run.Level, run.Dir, run.Length, kind) == null)
+                session.SwapWalls(run.Q, run.R, run.Level, run.Dir, run.Length, kind);
+            _swapStart = null;
+            _swap = null;
+            return true;
+        }
+        // Pointing at a wall's top edge is for building on top of it, not for swapping it.
+        if (_placeTarget is { IsTop: true, IsWall: false } t && !world.IsSolid(t.Q, t.R, t.Level) && world.Edits.BlockAt(t.Q, t.R, t.Level) == BlockKind.None
+            && world.Edits.WallTouches(t.Q, t.R, t.Level)) return false;
+        if (Section(p => p.IsWall && ItemUse.InReach(world, st, p) && ItemUse.WallSwappable(world, p.Q, p.R, p.Level, p.WallDir, kind)) is not { } sec) return false;
+        _swap = (sec.Q, sec.R, sec.Level, sec.WallDir, 1);
+        if (input.ClickPressed) { _swapStart = (sec.Q, sec.R, sec.WallDir, sec.Level); _swapReach = 0; }
+        return true;
+    }
+
+    /// <summary>What the hatchet was aimed at when the button went down, and whether this press has done its one thing.</summary>
+    Pick? _axeAim;
+    bool _axeSpent;
+
+    /// <summary>The Oak Wall Stairs a hatchet is pointing at.</summary>
+    WallStair? _stairsTarget;
+
+    /// <summary>The floor piece a hatchet would take up.</summary>
+    (int Q, int R, int Level, int Piece)? _floorTake;
+
+    /// <summary>Swapping walls: the section the button went down on, how many sections along the row the mouse has gone, and the run it would swap.</summary>
+    (int Q, int R, int Dir, int Level)? _swapStart;
+    int _swapReach;
+    (int Q, int R, int Level, int Dir, int Length)? _swap;
+
     /// <summary>Building a wall: the cell picked first, and where the mouse would run it to.</summary>
     (int Q, int R, int Level)? _wallStart;
     (int Dir, int Length)? _wallRun;
@@ -203,12 +464,25 @@ public sealed partial class DriftGame
         bool sightOnly = _renderer.Underground;
         const float Eye = 1.2f;
         bool Ok(Pick p) => ItemUse.InReach(world, s, p) && (!sightOnly || p.IsWall || _renderer.IsRaisedWall(p.Q, p.R, p.Level) || world.CanSeeCell(s.X, s.Y, s.Z + Eye, p.Q, p.R, p.Level));
-        var pick = _renderer.PickFace(mouseView.ToVector2(), Nearby(s), Ok, shift);
-        _ghostUnderMouse = !shift && _renderer.PickFace(mouseView.ToVector2(), Nearby(s), Ok, true) is { IsWall: false } g
-            && _renderer.IsGhost(g.Q, g.R, g.Level);
-        // With an axe out, a tree under the mouse is what's selected (unless a block or wall the axe takes is).
         _treeTarget = null;
         bool axe = _ui != null && ItemCatalog.ToolOf(_ui.Toolbar.SelectedItem) == ToolKind.Axe;
+        _ghostUnderMouse = !shift && _renderer.PickFace(mouseView.ToVector2(), Nearby(s), Ok, true) is { IsWall: false } g
+            && _renderer.IsGhost(g.Q, g.R, g.Level);
+        // What is selected is the front-most thing drawn under the mouse (Miller, 0.2.3). Before a frame has been drawn,
+        // or over open sky, the faces are worked out from the layout alone, as before.
+        _frontKnown = false;
+        _frontDoor = null;
+        _frontStairs = null;
+        if (FrontPick(world, s, mouseView, Ok, _renderer.PickWalls, axe, shift) is { } front)
+        {
+            _frontKnown = true;
+            _frontDoor = front.Door;
+            _frontStairs = front.Stairs;
+            if (front.Tree is { } aimedTree) { _treeTarget = aimedTree; _ghostUnderMouse = false; }
+            return front.Pick;
+        }
+        var pick = _renderer.PickFace(mouseView.ToVector2(), Nearby(s), Ok, shift);
+        // With an axe out, a tree under the mouse is what's selected (unless a block or wall the axe takes is).
         bool onBlock = pick is { } pk && (pk.IsWall || world.Edits.BlockAt(pk.Q, pk.R, pk.Level) != BlockKind.None);
         if (axe && !onBlock && _renderer.PickTree(mouseView.ToVector2(), Nearby(s)) is { } tree)
         {
@@ -216,6 +490,87 @@ public sealed partial class DriftGame
             if (Ok(under)) { _treeTarget = tree; _ghostUnderMouse = false; return under; }
         }
         return pick;
+    }
+
+    /// <summary>Was the last selection found from what was drawn (so a door or stairs in front is known too)?</summary>
+    bool _frontKnown;
+    Door? _frontDoor;
+    WallStair? _frontStairs;
+
+    /// <summary>
+    /// The selection from what was actually drawn under the mouse, front-most first: the first thing the held item
+    /// can select is it, and a thing in front that it cannot select hides what is behind it, unless that thing is
+    /// drawn see-through (then the mouse goes on through it; Shift selects see-through ground). Null when nothing
+    /// pickable is drawn there at all, or no frame has been drawn yet.
+    /// </summary>
+    (Pick? Pick, (int Q, int R)? Tree, Door? Door, WallStair? Stairs)? FrontPick(IslandWorld world, PlayerState s, Point mouseView, Func<Pick, bool> ok, bool pickWalls, bool axe, bool shift)
+    {
+        if (_renderer == null || !_renderer.HasDrawn) return null;
+        var things = _renderer.ThingsAt(mouseView.ToVector2());
+        bool any = false;
+        foreach (var (tag, faint) in things)
+        {
+            switch (tag.Kind)
+            {
+                case Seen.Tree:
+                {
+                    if (!axe) continue;   // only a hatchet has business with a tree; anything else points past it
+                    any = true;
+                    var under = new Pick(tag.Q, tag.R, world.NaturalHeight(tag.Q, tag.R) - 1);
+                    if (ok(under)) return (under, (tag.Q, tag.R), null, null);
+                    if (faint) continue;
+                    return (null, null, null, null);
+                }
+                case Seen.Door:
+                {
+                    any = true;
+                    if (_renderer.DoorOf(tag) is { } door && ItemUse.CanReachDoor(s, door)) return (null, null, door, null);
+                    if (faint) continue;
+                    return (null, null, null, null);
+                }
+                case Seen.Stairs:
+                {
+                    any = true;
+                    var onWall = new Pick(tag.Q, tag.R, tag.Level, (sbyte)(Pick.WallSide + tag.Side));
+                    if (_renderer.StairsOf(tag) is { } flight && ItemUse.InReach(world, s, onWall))
+                    {
+                        if (axe) return (onWall, null, null, flight);
+                        if (pickWalls && ok(onWall)) return (onWall, null, null, null);
+                    }
+                    if (faint) continue;
+                    return (null, null, null, null);
+                }
+            }
+            any = true;
+            if (faint && !shift && tag.Kind is Seen.GroundTop or Seen.GroundSide) continue;   // see-through ground: Shift picks it
+            bool Fits(Pick p) => tag.Kind switch
+            {
+                Seen.GroundTop or Seen.GroundSide or Seen.Block => !p.IsWall && p.Q == tag.Q && p.R == tag.R && p.Level == tag.Level,
+                Seen.Boards => !p.IsWall && p.IsTop && ItemUse.BlockCell(world, p) == (tag.Q, tag.R, tag.Level),
+                Seen.Wall => p.IsWall ? p.Q == tag.Q && p.R == tag.R && p.WallDir == tag.Side && p.Level == tag.Level
+                    : p.IsTop && p.Level == tag.Level && (p.Q == tag.Q && p.R == tag.R || p.Q == tag.Q + Hex.Neighbors[tag.Side].Dq && p.R == tag.R + Hex.Neighbors[tag.Side].Dr),
+                _ => false,
+            };
+            bool was = _renderer.PickWalls;
+            _renderer.PickWalls = pickWalls;
+            var pick = _renderer.PickFace(mouseView.ToVector2(), Nearby(s), p => Fits(p) && ok(p), true);
+            _renderer.PickWalls = was;
+            if (pick != null) return (pick, null, null, null);
+            // The picture reaches a little past the face's outline here and there: the thing is still the thing.
+            Pick? plain = tag.Kind switch
+            {
+                Seen.GroundTop => new Pick(tag.Q, tag.R, tag.Level),
+                Seen.GroundSide => new Pick(tag.Q, tag.R, tag.Level, (sbyte)tag.Side),
+                Seen.Block => world.Edits.BlockAt(tag.Q, tag.R, tag.Level) == BlockKind.None && world.Edits.FloorAt(tag.Q, tag.R, tag.Level) ? new Pick(tag.Q, tag.R, tag.Level, Pick.Floor) : new Pick(tag.Q, tag.R, tag.Level),
+                Seen.Boards => world.Edits.FloorAt(tag.Q, tag.R, tag.Level) ? new Pick(tag.Q, tag.R, tag.Level, Pick.Floor) : new Pick(tag.Q, tag.R, tag.Level - 1),
+                Seen.Wall when pickWalls => new Pick(tag.Q, tag.R, tag.Level, (sbyte)(Pick.WallSide + tag.Side)),
+                _ => null,
+            };
+            if (plain is { } pp && ok(pp)) return (pp, null, null, null);
+            if (faint) continue;
+            return (null, null, null, null);   // something you can't select is in front: nothing behind it is selected
+        }
+        return any ? (null, null, null, null) : null;
     }
 
     /// <summary>The tree under the mouse while an axe is held; the selection is then the ground it stands on.</summary>

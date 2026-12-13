@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using Driftlanders.Core.Items;
@@ -156,7 +157,28 @@ public sealed class InventoryUi
     public void Inspect(ItemId item)
     {
         Inspected = item;
+        if (item != ItemId.None && item != _detailShown) _recipeScroll = 0;
         if (item != ItemId.None) _detailShown = item;
+    }
+
+    // The recipe list scrolls a row at a time when an item has more recipes than fit (Miller, 0.2.3).
+    /// <summary>How many recipes are scrolled off the top. Settable as a test aid.</summary>
+    public int RecipeScroll { get => _recipeScroll; set => _recipeScroll = Math.Clamp(value, 0, RecipeMaxScroll); }
+    int _recipeScroll, _recipeGrab;
+    bool _recipeDrag;
+    const int RecipeFit = (PanelY + PanelH - 14 - RecipeTop) / RecipeRowH, RecipeBarH = RecipeFit * RecipeRowH - 2;
+    int RecipeCount => _detailShown == ItemId.None ? 0 : RecipeCatalog.ForItem(_detailShown).Count();
+    int RecipeMaxScroll => Math.Max(0, RecipeCount - RecipeFit);
+    Rectangle RecipeTrack => new(DetailRect.Right - 4 - BarW - 1, RecipeTop, BarW, RecipeBarH);
+    Rectangle RecipeThumb
+    {
+        get
+        {
+            var t = RecipeTrack;
+            int h = Math.Max(12, t.Height * RecipeFit / Math.Max(RecipeFit, RecipeCount));
+            int max = RecipeMaxScroll;
+            return new Rectangle(t.X, t.Y + (max == 0 ? 0 : (int)MathF.Round((t.Height - h) * (Math.Min(_recipeScroll, max) / (float)max))), t.Width, h);
+        }
     }
 
     Rectangle DetailRect
@@ -174,12 +196,71 @@ public sealed class InventoryUi
         if (_detailShown == ItemId.None) yield break;
         var d = DetailRect;
         int y = RecipeTop;
-        foreach (var recipe in RecipeCatalog.UsedIn(_detailShown))
+        int max = RecipeMaxScroll, bar = max > 0 ? BarW + 3 : 0;
+        foreach (var recipe in RecipeCatalog.ForItem(_detailShown).Skip(Math.Min(_recipeScroll, max)))
         {
             if (y + RecipeRowH > d.Bottom - 14) yield break;
-            var row = new Rectangle(d.X + 4, y, d.Width - 8, RecipeRowH - 2);
-            yield return (recipe, row, new Rectangle(row.Right - 40, row.Y + 8, 37, 13));
+            var row = new Rectangle(d.X + 4, y, d.Width - 8 - bar, RecipeRowH - 2);
+            yield return (recipe, row, new Rectangle(row.Right - 40, row.Bottom - 15, 37, 13));   // beside the name, clear of a three-part recipe
             y += RecipeRowH;
+        }
+    }
+
+    /// <summary>The recipe a Shift click on a toolbar item uses: the first that makes it which you can craft now, else the first that makes it.</summary>
+    static Recipe? ToolbarRecipe(Inventory inv, ItemId item)
+    {
+        Recipe? first = null;
+        foreach (var r in RecipeCatalog.Making(item))
+        {
+            if (Crafting.CanCraft(inv, r)) return r;
+            first ??= r;
+        }
+        return first;
+    }
+
+    /// <summary>Holding Shift over a toolbar item: a small card over the slot with the recipe a click would craft.</summary>
+    void DrawToolbarRecipe(SpriteBatch sb, Inventory inv, Color bg, Color line)
+    {
+        if (_craftMode == 0 || _dragging) return;
+        for (int i = 0; i < Toolbar.Slots; i++)
+        {
+            var slot = SlotRect(i);
+            if (!slot.Contains(_mouse) || Toolbar[i] == ItemId.None) continue;
+            string name = ItemCatalog.Get(Toolbar[i]).Name;
+            if (ToolbarRecipe(inv, Toolbar[i]) is not { } recipe)
+            {
+                string none = name + ": no recipe";
+                var nb = new Rectangle(Math.Clamp(slot.Center.X - (_font.Measure(none) + 8) / 2, 2, WorldRenderer.ViewW - _font.Measure(none) - 10), slot.Y - 16, _font.Measure(none) + 8, 12);
+                sb.Draw(_art.Pixel, nb, bg); Outline(sb, nb, line);
+                _font.Draw(sb, none, new Vector2(nb.X + 4, nb.Y + 3), Color.White * 0.7f);
+                return;
+            }
+            bool can = Crafting.CanCraft(inv, recipe);
+            int times = !can ? 0 : _craftMode == 2 ? Crafting.MaxCrafts(inv, recipe) : 1;
+            string hint = can ? $"Click: make {times * recipe.Output.Count}" : "Missing materials";
+            int w = 8;
+            foreach (var input in recipe.Inputs) w += 20 + _font.Measure($"x{input.Count}") + 4;
+            w += 10 + 20 + _font.Measure($"x{recipe.Output.Count}") + 4;
+            w = Math.Max(w, Math.Max(_font.Measure(name), _font.Measure(hint)) + 8);
+            var box = new Rectangle(Math.Clamp(slot.Center.X - w / 2, 2, WorldRenderer.ViewW - w - 2), slot.Y - 46, w, 42);
+            sb.Draw(_art.Pixel, box, bg);
+            Outline(sb, box, can ? new Color(140, 200, 130) : line);
+            _font.Draw(sb, name, new Vector2(box.X + 4, box.Y + 3), Color.White);
+            int x = box.X + 4, y = box.Y + 12;
+            foreach (var input in recipe.Inputs)
+            {
+                bool enough = inv.Count(input.Id) >= input.Count;
+                sb.Draw(_art.Icons[input.Id], new Vector2(x, y), Color.White * (enough ? 1f : 0.45f));
+                string n = $"x{input.Count}";
+                _font.Draw(sb, n, new Vector2(x + 18, y + 5), enough ? Color.White : new Color(255, 130, 130));
+                x += 20 + _font.Measure(n) + 4;
+            }
+            _font.Draw(sb, ">", new Vector2(x, y + 5), Color.White * 0.6f);
+            x += 10;
+            sb.Draw(_art.Icons[recipe.Output.Id], new Vector2(x, y), Color.White);
+            _font.Draw(sb, $"x{recipe.Output.Count}", new Vector2(x + 18, y + 5), Color.White);
+            _font.Draw(sb, hint, new Vector2(box.X + 4, box.Y + 32), can ? new Color(190, 240, 180) : new Color(255, 150, 150));
+            return;
         }
     }
 
@@ -279,7 +360,8 @@ public sealed class InventoryUi
         if (wheel != 0)
         {
             int dir = wheel > 0 ? -1 : 1;
-            if (Open && PanelRect.Contains(m)) _scroll = Math.Clamp(_scroll + dir, 0, Math.Max(0, _visible.Count - ListRows));
+            if (Open && _slide > 0f && Inspected != ItemId.None && DetailRect.Contains(m) && m.X < PanelX) RecipeScroll += dir;
+            else if (Open && PanelRect.Contains(m)) _scroll = Math.Clamp(_scroll + dir, 0, Math.Max(0, _visible.Count - ListRows));
             else SelectSlot((Toolbar.Selected + dir + Toolbar.Slots) % Toolbar.Slots);
         }
 
@@ -293,7 +375,20 @@ public sealed class InventoryUi
         _craftMode = ForceCraftMode != 0 ? ForceCraftMode : shift && ctrl ? 2 : shift ? 1 : 0;
 
         // CRAFT: once per click, then (with no modifier) repeating while the button is held.
-        if (Open && Inspected != ItemId.None && down && m.X < PanelX)
+        if (!down || !Open || Inspected == ItemId.None) _recipeDrag = false;
+        if (Open && Inspected != ItemId.None && down && !wasDown && RecipeMaxScroll > 0 && m.X < PanelX
+            && new Rectangle(RecipeTrack.X - 2, RecipeTop, BarW + 4, RecipeBarH).Contains(m))
+        {
+            var thumb = RecipeThumb;
+            _recipeDrag = true;
+            _recipeGrab = thumb.Contains(new Point(thumb.X, m.Y)) ? m.Y - thumb.Y : thumb.Height / 2;
+        }
+        if (_recipeDrag && RecipeMaxScroll > 0)
+        {
+            int room = RecipeBarH - RecipeThumb.Height;
+            RecipeScroll = room <= 0 ? 0 : (int)MathF.Round((m.Y - _recipeGrab - RecipeTop) / (float)room * RecipeMaxScroll);
+        }
+        if (Open && Inspected != ItemId.None && down && m.X < PanelX && !_recipeDrag)
         {
             foreach (var (recipe, _, button) in RecipeRows())
             {
@@ -328,6 +423,14 @@ public sealed class InventoryUi
             for (int i = 0; i < Toolbar.Slots; i++)
             {
                 if (!SlotRect(i).Contains(m)) continue;
+                // Shift click makes one of what the slot holds, Ctrl+Shift click as many as the materials allow (Miller, 0.2.3):
+                // a quick refill for a block that has run out. It doesn't select the slot or start a drag.
+                if (_craftMode != 0 && Toolbar[i] != ItemId.None)
+                {
+                    if (ToolbarRecipe(inv, Toolbar[i]) is { } quick && Crafting.CanCraft(inv, quick))
+                        CraftRequested?.Invoke(quick, _craftMode == 2 ? Crafting.MaxCrafts(inv, quick) : 1);
+                    continue;
+                }
                 SelectSlot(i);
                 if (Toolbar[i] != ItemId.None) { _dragItem = Toolbar[i]; _dragFromSlot = i; _dragStart = m; }
             }
@@ -350,6 +453,13 @@ public sealed class InventoryUi
             // A plain click on a list row opens that item's description; clicking it again closes it.
             else if (Open && _dragFromSlot < 0 && _hoverRow >= 0 && _visible[_hoverRow].Id == _dragItem)
                 Inspect(Inspected == _dragItem ? ItemId.None : _dragItem);
+            // A click on a toolbar slot while the inventory is open shows that item there too: its row is
+            // brought into view and its description and recipes slide out (Miller, 0.2.3).
+            else if (Open && _dragFromSlot >= 0 && SlotRect(_dragFromSlot).Contains(m))
+            {
+                Inspect(_dragItem);
+                Reveal(inv, _dragItem);
+            }
             _dragItem = ItemId.None;
             _dragFromSlot = -1;
             _dragging = false;
@@ -359,12 +469,37 @@ public sealed class InventoryUi
                 if (SlotRect(i).Contains(m)) Toolbar.Clear(i);
     }
 
+    /// <summary>Brings an item's row into view in the list, dropping the filter if it hides the item.</summary>
+    void Reveal(Inventory inv, ItemId item)
+    {
+        RefreshVisible(inv);
+        int at = _visible.FindIndex(x => x.Id == item);
+        if (at < 0 && Filters[_filter].Category != null)
+        {
+            int all = Array.FindIndex(Filters, f => f.Category == null);
+            if (all < 0) return;
+            int was = _filter;
+            _filter = all;
+            RefreshVisible(inv);
+            at = _visible.FindIndex(x => x.Id == item);
+            if (at < 0) { _filter = was; RefreshVisible(inv); return; }
+        }
+        if (at < 0) return;
+        if (at < _scroll) _scroll = at;
+        else if (at >= _scroll + ListRows) _scroll = at - ListRows + 1;
+    }
+
     void RefreshVisible(Inventory inv)
     {
         _visible.Clear();
         var cat = Filters[_filter].Category;
         foreach (var row in inv.Rows)
             if (cat == null || ItemCatalog.Get(row.Id).Category == cat) _visible.Add(row);
+        // Then everything you have none of, faded and by name, so its recipes are a click away (Miller, 0.2.3).
+        int own = _visible.Count;
+        foreach (var def in ItemCatalog.All)
+            if (!inv.Has(def.Id) && (cat == null || def.Category == cat)) _visible.Add(new ItemStack(def.Id, 0));
+        _visible.Sort(own, _visible.Count - own, Comparer<ItemStack>.Create((x, y) => string.CompareOrdinal(ItemCatalog.Get(x.Id).Name, ItemCatalog.Get(y.Id).Name)));
         _scroll = Math.Clamp(_scroll, 0, Math.Max(0, _visible.Count - ListRows));
     }
 
@@ -405,6 +540,8 @@ public sealed class InventoryUi
             string name = ItemCatalog.Get(Toolbar.SelectedItem).Name;
             _font.Draw(sb, name, new Vector2((WorldRenderer.ViewW - _font.Measure(name)) / 2, SlotRect(0).Y - 12), Color.White);
         }
+
+        DrawToolbarRecipe(sb, inv, panelBg, line);
 
         // Pickup toasts, newest at the bottom.
         int ty = SlotRect(0).Y - 26;
@@ -459,12 +596,14 @@ public sealed class InventoryUi
 
         // Bottom: recipes it goes into.
         sb.Draw(_art.Pixel, new Rectangle(d.X + 4, RecipeTop - 18, d.Width - 8, 1), line);
-        _font.Draw(sb, "Used in", new Vector2(d.X + 8, RecipeTop - 12), Color.White * 0.6f);
+        _font.Draw(sb, "Recipes", new Vector2(d.X + 8, RecipeTop - 12), Color.White * 0.6f);
         bool any = false;
         foreach (var (recipe, row, button) in RecipeRows())
         {
             any = true;
-            sb.Draw(_art.Pixel, row, new Color(40, 52, 78) * 0.6f);
+            // The recipe that makes this item comes first, marked in a warmer colour.
+            bool makes = recipe.Output.Id == _detailShown;
+            sb.Draw(_art.Pixel, row, makes ? new Color(78, 64, 40) * 0.75f : new Color(40, 52, 78) * 0.6f);
             int x = row.X + 4;
             foreach (var input in recipe.Inputs)
             {
@@ -499,6 +638,13 @@ public sealed class InventoryUi
                 }
             }
         }
+        if (RecipeMaxScroll > 0)
+        {
+            sb.Draw(_art.Pixel, RecipeTrack, new Color(20, 26, 40) * 0.8f);
+            sb.Draw(_art.Pixel, RecipeThumb, _recipeDrag || RecipeThumb.Contains(_mouse) ? new Color(150, 175, 225) : new Color(104, 126, 176));
+            string count = $"{RecipeCount} recipes";
+            _font.Draw(sb, count, new Vector2(d.Right - _font.Measure(count) - 8, RecipeTop - 12), Color.White * 0.45f);
+        }
         if (!any)
             _font.Draw(sb, "Nothing yet.", new Vector2(d.X + 8, RecipeTop + 4), Color.White * 0.45f);
         _font.Draw(sb, "Click the item again to close", new Vector2(d.X + 8, d.Bottom - 12), Color.White * 0.4f);
@@ -529,9 +675,10 @@ public sealed class InventoryUi
             var r = new Rectangle(p.X + 4, ListTop + row * RowH, p.Width - 8 - BarW - 2, RowH - 1);
             if (stack.Id == Inspected) sb.Draw(_art.Pixel, r, new Color(84, 104, 150) * 0.9f);
             else if (row + _scroll == _hoverRow) sb.Draw(_art.Pixel, r, new Color(60, 80, 120) * 0.9f);
-            sb.Draw(_art.Icons[stack.Id], new Vector2(r.X + 2, r.Y + 1), Color.White);
-            _font.Draw(sb, def.Name, new Vector2(r.X + 22, r.Y + 5), Color.White);
-            string count = $"x{stack.Count}";
+            float have = stack.Count > 0 ? 1f : 0.4f;   // none of it: faded
+            sb.Draw(_art.Icons[stack.Id], new Vector2(r.X + 2, r.Y + 1), Color.White * have);
+            _font.Draw(sb, def.Name, new Vector2(r.X + 22, r.Y + 5), Color.White * have);
+            string count = stack.Count > 0 ? $"x{stack.Count}" : "";
             _font.Draw(sb, count, new Vector2(r.Right - _font.Measure(count) - 4, r.Y + 5), Color.White * 0.8f);
             int slot = Toolbar.SlotOf(stack.Id);
             if (slot >= 0)

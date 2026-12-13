@@ -78,6 +78,9 @@ public sealed partial class IslandWorld
     /// </summary>
     public const float BlockRadius = 5f;
 
+    /// <summary>How far a solid block's post reaches: a log or beam BlockRadius, an Oak Post less.</summary>
+    public static float RadiusOf(BlockKind kind) => BlockCatalog.Find(kind)?.Radius ?? BlockRadius;
+
     /// <summary>
     /// How far from a block's centre you can stand on its top: half a hex, so
     /// posts next to each other join up into something you can walk along.
@@ -90,6 +93,56 @@ public sealed partial class IslandWorld
     /// whichever is highest but no more than <paramref name="stepUp"/> above z.
     /// NoGround if there's only sky below.
     /// </summary>
+    /// <summary>
+    /// How far up a flight of stairs a point is, 0 at its foot to 1 at its head: the stairs climb toward
+    /// neighbour <paramref name="dir"/>, and (dx, dy) is the point's offset from the hex's centre in world pixels.
+    /// </summary>
+    public static float StairRise(float dx, float dy, int dir)
+    {
+        var (nx, ny) = Hex.Center(Hex.Neighbors[dir].Dq, Hex.Neighbors[dir].Dr);
+        return Math.Clamp(0.5f + (dx * nx + dy * ny) / (nx * nx + ny * ny), 0f, 1f);
+    }
+
+    /// <summary>
+    /// The height of the stairs under a point: the highest flight in that hex whose tread there is no more
+    /// than <paramref name="stepUp"/> above z. Null where there is none.
+    /// </summary>
+    public float? StairsBelowAtPixel(float px, float py, float z, float stepUp = 0f)
+    {
+        var (q, r) = Hex.FromPixel(px, py);
+        var blocks = Edits.BlocksIn(q, r);
+        if (blocks.Count == 0) return null;
+        float? best = null;
+        var (cx, cy) = Hex.Center(q, r);
+        foreach (var (level, kind) in blocks)
+        {
+            if (!kind.IsStairs()) continue;
+            float h = level + StairRise(px - cx, py - cy, kind.StairDir());
+            if (h <= z + stepUp + 0.001f && (best == null || h > best)) best = h;
+        }
+        return best;
+    }
+
+    /// <summary>The tread of wall stairs under a point, like <see cref="StairsBelowAtPixel"/>.</summary>
+    public float? WallStairsBelowAtPixel(float px, float py, float z, float stepUp = 0f)
+    {
+        if (Edits.WallStairCount == 0) return null;
+        float? best = null;
+        var (q, r) = Hex.FromPixel(px, py);
+        for (int i = -1; i < 6; i++)
+        {
+            int hq = q, hr = r;
+            if (i >= 0) { hq += Hex.Neighbors[i].Dq; hr += Hex.Neighbors[i].Dr; }
+            foreach (var st in Edits.WallStairsFrom(hq, hr))
+            {
+                if (st.RiseAt(px, py) is not { } rise) continue;
+                float h = st.Level + rise;
+                if (h <= z + stepUp + 0.001f && (best == null || h > best)) best = h;
+            }
+        }
+        return best;
+    }
+
     public int FloorBelowAtPixel(float px, float py, float z, float stepUp = 0f)
     {
         var (q, r) = Hex.FromPixel(px, py);
@@ -97,6 +150,15 @@ public sealed partial class IslandWorld
         // A platform is a floor across its whole hex, at the bottom of its cell.
         foreach (var (level, kind) in Edits.BlocksIn(q, r))
             if (kind.IsPlatform() && level <= z + stepUp + 0.001f && level > best) best = level;
+        // Oak Floor boards hold you too, piece by piece: they can run out over nothing (Miller, 0.2.3).
+        var boarded = Edits.BoardLevels(q, r);
+        if (boarded.Count > 0)
+        {
+            var (cx, cy) = Hex.Center(q, r);
+            int bit = 1 << WorldEdits.PieceAt(px - cx, py - cy);
+            foreach (int level in boarded)
+                if (level <= z + stepUp + 0.001f && level > best && (Edits.BoardsAt(q, r, level) & bit) != 0) best = level;
+        }
         for (int i = -1; i < 6; i++)
         {
             int bq = q, br = r;
@@ -128,9 +190,11 @@ public sealed partial class IslandWorld
             int bq = q, br = r;
             if (i >= 0) { bq += Hex.Neighbors[i].Dq; br += Hex.Neighbors[i].Dr; }
             var blocks = Edits.BlocksIn(bq, br);
-            if (blocks.Count == 0 || DistToCenter(px, py, bq, br) >= BlockRadius + radius) continue;
+            if (blocks.Count == 0) continue;
+            float dist = DistToCenter(px, py, bq, br);
+            if (dist >= BlockRadius + radius) continue;
             foreach (var (level, kind) in blocks)
-                if (kind.IsSolid() && level + 1 > z + stepUp && level < z + height - 0.001f) return true;
+                if (kind.IsSolid() && level + 1 > z + stepUp && level < z + height - 0.001f && dist < RadiusOf(kind) + radius) return true;
         }
         return false;
     }
@@ -144,7 +208,8 @@ public sealed partial class IslandWorld
         {
             int bq = q, br = r;
             if (i >= 0) { bq += Hex.Neighbors[i].Dq; br += Hex.Neighbors[i].Dr; }
-            if (Edits.BlockAt(bq, br, level).IsSolid() && DistToCenter(px, py, bq, br) < BlockRadius + radius) return true;
+            var block = Edits.BlockAt(bq, br, level);
+            if (block.IsSolid() && DistToCenter(px, py, bq, br) < RadiusOf(block) + radius) return true;
         }
         return false;
     }
@@ -162,9 +227,26 @@ public sealed partial class IslandWorld
     public float WallDistance(float px, float py, float z, float height, out float alongX, out float alongY)
     {
         alongX = alongY = 0f;
-        if (Edits.WallCount == 0) return float.MaxValue;
-        var (q, r) = Hex.FromPixel(px, py);
         float best = float.MaxValue;
+        // Doors stand like walls: shut, along their section; open, out from the hinge.
+        foreach (var door in Edits.Doors)
+        {
+            if (door.Level + door.Tall <= z + 0.01f || door.Level >= z + height - 0.001f) continue;
+            foreach (var (ax, ay, bx, by) in door.LeavesNow)
+            {
+                if (MathF.Abs(px - ax) > 30 || MathF.Abs(py - ay) > 30) continue;
+                float dx = bx - ax, dy = by - ay;
+                float t = Math.Clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy), 0f, 1f);
+                float ex = px - (ax + dx * t), ey = py - (ay + dy * t);
+                float dist = MathF.Sqrt(ex * ex + ey * ey);
+                if (dist >= best) continue;
+                best = dist;
+                float len = MathF.Sqrt(dx * dx + dy * dy);
+                alongX = dx / len; alongY = dy / len;
+            }
+        }
+        if (Edits.WallCount == 0) return best;
+        var (q, r) = Hex.FromPixel(px, py);
         for (int i = -1; i < 6; i++)
         {
             int hq = q, hr = r;
@@ -184,6 +266,38 @@ public sealed partial class IslandWorld
                 best = dist;
                 float len = MathF.Sqrt(dx * dx + dy * dy);
                 alongX = dx / len; alongY = dy / len;
+            }
+        }
+        return best;
+    }
+
+    /// <summary>How far to either side of a wall's line its top holds your feet, in world pixels.</summary>
+    public const float WallTopReach = WallHalfWidth + 2f;
+
+    /// <summary>
+    /// The top of a wall, fence or window frame under a point, as a floor: the highest one whose top is no
+    /// more than <paramref name="stepUp"/> above z. NoGround if there is none. (Miller, 0.2.3: you can stand on them.)
+    /// </summary>
+    public int WallTopBelowAtPixel(float px, float py, float z, float stepUp = 0f)
+    {
+        int best = NoGround;
+        if (Edits.WallCount == 0) return best;
+        var (q, r) = Hex.FromPixel(px, py);
+        for (int i = -1; i < 6; i++)
+        {
+            int hq = q, hr = r;
+            if (i >= 0) { hq += Hex.Neighbors[i].Dq; hr += Hex.Neighbors[i].Dr; }
+            var walls = Edits.WallsFrom(hq, hr);
+            if (walls.Count == 0) continue;
+            var (ax, ay) = Hex.Center(hq, hr);
+            foreach (var (dir, level) in walls)
+            {
+                if (level + 1 > z + stepUp + 0.001f || (best != NoGround && level + 1 <= best)) continue;
+                var (bx, by) = Hex.Center(hq + Hex.Neighbors[dir].Dq, hr + Hex.Neighbors[dir].Dr);
+                float dx = bx - ax, dy = by - ay;
+                float t = Math.Clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy), 0f, 1f);
+                float ex = px - (ax + dx * t), ey = py - (ay + dy * t);
+                if (ex * ex + ey * ey <= WallTopReach * WallTopReach) best = level + 1;
             }
         }
         return best;

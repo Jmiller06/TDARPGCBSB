@@ -181,6 +181,9 @@ public sealed partial class GameSession : IDisposable
                         found = true;
                     }
         }
+        // Test aid: a Doom Dropper already on its way down, or (ground) one sitting a little way off.
+        if (_options.Doom is "ground" or "dazed") { var me = host.States[HostId]; int dropper = World.Mobs.AddDropper(me.X + 46f, me.Y + 10f, me.Z); if (_options.Doom == "dazed") World.Mobs.Daze(dropper); }
+        else if (_options.Doom != null) { World.Mobs.DropOn(World, HostId, host.States[HostId]); if (float.TryParse(_options.Doom, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float skip)) for (float t = 0; t < skip; t += SimConfig.TickSeconds) World.Mobs.Step(World, SimConfig.TickSeconds, host.States, false); }
         // Test aid: Sporks in a ring round the spawn point.
         for (int i = 0; i < _options.StartSporks; i++)
         {
@@ -298,11 +301,67 @@ public sealed partial class GameSession : IDisposable
     }
 
     /// <summary>Run a wall from cell (q, r, level) for length steps toward neighbour dir (0 to 5).</summary>
-    public void PlaceWall(int q, int r, int level, int dir, int length)
+    public void PlaceWall(int q, int r, int level, int dir, int length, WallKind kind = WallKind.OakWall)
     {
         if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
-        if (_host != null) _host.PlaceWall(HostId, q, r, level, dir, length);
-        else _net!.Send(new PlaceWallMsg(q, r, level, (byte)dir, (byte)length).Encode(), DeliveryMethod.ReliableOrdered);
+        if (_host != null) _host.PlaceWall(HostId, q, r, level, dir, length, kind);
+        else _net!.Send(new PlaceWallMsg(q, r, level, (byte)dir, (byte)length, (byte)kind).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>Take up one piece of the Oak Floor in a cell with the hatchet in hand.</summary>
+    public void TakeFloorPiece(ItemId tool, int q, int r, int level, int piece)
+    {
+        if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
+        if (_host != null) _host.TakeFloorPiece(HostId, tool, q, r, level, piece);
+        else _net!.Send(new TakeFloorPieceMsg(q, r, level, (byte)piece, (ushort)tool).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>Swap the wall sections from cell (q, r, level) toward dir, length of them, for sections of this kind.</summary>
+    public void SwapWalls(int q, int r, int level, int dir, int length, WallKind kind)
+    {
+        if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
+        if (_host != null) _host.SwapWalls(HostId, q, r, level, dir, length, kind);
+        else _net!.Send(new SwapWallsMsg(q, r, level, (byte)dir, (byte)length, (byte)kind).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>Hang a door on the section from cell (q, r, level) toward neighbour dir (0 to 5).</summary>
+    public void PlaceDoor(int q, int r, int level, int dir, DoorKind kind = DoorKind.OakDoor)
+    {
+        if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
+        if (_host != null) _host.PlaceDoor(HostId, q, r, level, dir, kind);
+        else _net!.Send(new PlaceDoorMsg(q, r, level, (byte)dir, (byte)kind).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>Build Oak Wall Stairs into the wall section from home hex (q, r) toward dir (0 to 2) at this level.</summary>
+    public void PlaceWallStairs(int q, int r, int dir, int level, bool up, bool left)
+    {
+        if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
+        if (_host != null) _host.PlaceWallStairs(HostId, q, r, dir, level, up, left);
+        else _net!.Send(new PlaceWallStairsMsg(q, r, level, (byte)dir, (byte)((up ? 1 : 0) | (left ? 2 : 0))).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>Put Oak Stairs in cell (q, r, level), climbing toward neighbour dir (0 to 5).</summary>
+    public void PlaceStairs(int q, int r, int level, int dir)
+    {
+        if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
+        if (_host != null) _host.PlaceStairs(HostId, q, r, level, dir);
+        else _net!.Send(new PlaceStairsMsg(q, r, level, (byte)dir).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>Lay Oak Floor over the area from cell (aq, ar, level) to tile (bq, br).</summary>
+    public void PlaceFloor(int aq, int ar, int level, int bq, int br, int piece = 255)
+    {
+        if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
+        if (_host != null) _host.PlaceFloor(HostId, aq, ar, level, bq, br, piece);
+        else _net!.Send(new PlaceFloorMsg(aq, ar, level, bq, br, (byte)piece).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>Open or shut a door (or with take, chop it down), named by its home hex, direction and foot.</summary>
+    public void UseDoor(Door d, bool take)
+    {
+        if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
+        if (_host != null) _host.UseDoor(HostId, d.Q, d.R, d.Level, d.Dir, take);
+        else _net!.Send(new DoorMsg(d.Q, d.R, d.Level, d.Dir, take).Encode(), DeliveryMethod.ReliableOrdered);
     }
 
     /// <summary>Craft a recipe, up to <paramref name="times"/> times over. The result arrives in the inventory when the host has checked it.</summary>
@@ -391,6 +450,43 @@ public sealed partial class GameSession : IDisposable
         _net!.Send(new HeldAllMsg(_host!.Held.ToList()).Encode(), DeliveryMethod.ReliableOrdered);
     }
 
+    // ---------------------------------------------------------------- chat
+
+    readonly List<ChatLine> _chat = new();
+    /// <summary>The chat so far, oldest first (the last 60 lines).</summary>
+    public IReadOnlyList<ChatLine> ChatLines => _chat;
+
+    void AddChat(int from, string text)
+    {
+        string who = from == 0 ? "" : Names.GetValueOrDefault(from, "") is { Length: > 0 } chosen ? chosen : from == HostId ? "Host" : $"Player {from}";
+        _chat.Add(new ChatLine(who, text, _now));
+        if (_chat.Count > 60) _chat.RemoveAt(0);
+        if (Sfx.Log) Console.WriteLine($"[chat] {(who.Length > 0 ? who + ": " : "")}{text}");
+    }
+
+    /// <summary>Say a line in the chat, or run it as a command when it starts with a slash.</summary>
+    public void Say(string text)
+    {
+        text = Chat.Clean(text);
+        if (text.Length == 0 || World == null) return;
+        if (_host != null) HostChat(_host, HostId, text);
+        else _net!.Send(new ChatMsg(0, text).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>Host: a line from one player goes to everyone; a command's answer goes back to that player alone.</summary>
+    void HostChat(HostSim host, int from, string text)
+    {
+        host.Now = _now;
+        if (host.Say(from, text, out string? reply) is { } line)
+        {
+            AddChat(from, line);
+            if (HasPeers) _net!.Send(new ChatMsg(from, line).Encode(), DeliveryMethod.ReliableOrdered);
+        }
+        if (reply == null) return;
+        if (from == HostId) AddChat(0, reply);
+        else _net?.SendTo(from, new ChatMsg(0, reply).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
     /// <summary>Host: tell everyone who is who (and what they hold, for players who just arrived).</summary>
     void SendNames()
     {
@@ -456,7 +552,28 @@ public sealed partial class GameSession : IDisposable
                 if (TakeAtMsg.Decode(payload) is { } take) host.TakeAt(from, new Pick(take.Q, take.R, take.Level, take.Side));
                 break;
             case Msg.PlaceWall:
-                if (PlaceWallMsg.Decode(payload) is { } wall) host.PlaceWall(from, wall.Q, wall.R, wall.Level, wall.Dir, wall.Length);
+                if (PlaceWallMsg.Decode(payload) is { } wall) host.PlaceWall(from, wall.Q, wall.R, wall.Level, wall.Dir, wall.Length, (WallKind)Math.Min(wall.Kind, (byte)WallKind.WoodWindowFrame));
+                break;
+            case Msg.TakeFloorPiece:
+                if (TakeFloorPieceMsg.Decode(payload) is { } tf) host.TakeFloorPiece(from, (ItemId)tf.Tool, tf.Q, tf.R, tf.Level, tf.Piece);
+                break;
+            case Msg.SwapWalls:
+                if (SwapWallsMsg.Decode(payload) is { } swap) host.SwapWalls(from, swap.Q, swap.R, swap.Level, swap.Dir, swap.Length, (WallKind)Math.Min(swap.Kind, (byte)WallKind.WoodWindowFrame));
+                break;
+            case Msg.PlaceWallStairs:
+                if (PlaceWallStairsMsg.Decode(payload) is { } ws) host.PlaceWallStairs(from, ws.Q, ws.R, ws.Dir, ws.Level, (ws.Flags & 1) != 0, (ws.Flags & 2) != 0);
+                break;
+            case Msg.PlaceStairs:
+                if (PlaceStairsMsg.Decode(payload) is { } st) host.PlaceStairs(from, st.Q, st.R, st.Level, st.Dir);
+                break;
+            case Msg.PlaceFloor:
+                if (PlaceFloorMsg.Decode(payload) is { } fl) host.PlaceFloor(from, fl.Q, fl.R, fl.Level, fl.Q2, fl.R2, fl.Piece);
+                break;
+            case Msg.PlaceDoor:
+                if (PlaceDoorMsg.Decode(payload) is { } door) host.PlaceDoor(from, door.Q, door.R, door.Level, door.Dir, (DoorKind)Math.Min(door.Kind, (byte)DoorKind.OakFenceGate));
+                break;
+            case Msg.Door:
+                if (DoorMsg.Decode(payload) is { } dm) host.UseDoor(from, dm.Q, dm.R, dm.Level, dm.Dir, dm.Take);
                 break;
             case Msg.Craft:
                 if (CraftMsg.Decode(payload) is { } craft) host.Craft(from, craft.RecipeId, craft.Times);
@@ -467,6 +584,9 @@ public sealed partial class GameSession : IDisposable
                 break;
             case Msg.Held:
                 if (HeldMsg.Decode(payload) is { } held) host.SetHeld(from, held.Item);
+                break;
+            case Msg.Chat:
+                if (ChatMsg.Decode(payload) is { } said) HostChat(host, from, said.Text);
                 break;
         }
     }
@@ -503,6 +623,9 @@ public sealed partial class GameSession : IDisposable
                 break;
             case Msg.Mobs:
                 World?.Mobs.Decode(payload);
+                break;
+            case Msg.Chat:
+                if (ChatMsg.Decode(payload) is { } said && Chat.Clean(said.Text) is { Length: > 0 } shown) AddChat(said.From, shown);
                 break;
             case Msg.Drops:
                 World?.Drops.Decode(payload);
@@ -688,6 +811,7 @@ public sealed partial class GameSession : IDisposable
 
     readonly Dictionary<int, (Vector2 Pos, float Z, float Walked)> _mobShown = new();
     readonly List<MobVisual> _mobVisuals = new();
+    readonly Dictionary<int, float> _mobAir = new();
     readonly HashSet<int> _mobSeen = new();
 
     /// <summary>
@@ -710,11 +834,14 @@ public sealed partial class GameSession : IDisposable
             walked = m.Act is MobAct.Wander or MobAct.Flee or MobAct.Strike ? walked + Vector2.Distance(next, pos) : 0f;
             z += (m.Z - z) * ease;
             _mobShown[m.Id] = (next, z, walked);
-            _mobVisuals.Add(new MobVisual(next, z, m, walked));
+            // How high a Doom Dropper is comes in steps too.
+            float air = _mobAir.TryGetValue(m.Id, out float shownAir) && MathF.Abs(shownAir - m.Air) < 120f ? shownAir + (m.Air - shownAir) * MathF.Min(1f, (float)dt * 20f) : m.Air;
+            if (m.Kind == MobKind.DoomDropper) _mobAir[m.Id] = air;
+            _mobVisuals.Add(new MobVisual(next, z, m, walked, air));
             MobSounds(m, next);
         }
         if (_mobShown.Count > _mobSeen.Count)
-            foreach (var id in _mobShown.Keys.Where(id => !_mobSeen.Contains(id)).ToList()) { MobGone(id, _mobShown[id].Pos); _mobShown.Remove(id); }
+            foreach (var id in _mobShown.Keys.Where(id => !_mobSeen.Contains(id)).ToList()) { MobGone(id, _mobShown[id].Pos); _mobShown.Remove(id); _mobAir.Remove(id); }
         return _mobVisuals;
     }
 

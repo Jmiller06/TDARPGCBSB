@@ -47,6 +47,7 @@ public sealed partial class WorldRenderer
         else if (a.Drop is { } drop) DrawDrop(sb, drop);
         else if (a.Mob is { } mob) DrawMob(sb, mob);
         else if (a.Wall is { } wall) DrawWallPiece(sb, wall);
+        else if (a.Sprite is { } sprite) { sb.Draw(sprite.Tex, sprite.At, sprite.Color); Note(sprite.Tex, sprite.At, null, sprite.Color, a.Tag); }
         else if (a.Sapling is { } sp)
         {
             var b = Iso.HexCenter(sp.Q, sp.R) - new Vector2(0, _tiles.NaturalHeight(sp.Q, sp.R) * Art.LevelPx);
@@ -60,6 +61,7 @@ public sealed partial class WorldRenderer
         var m = v.Mob;
         var ground = Iso.ToScreen(v.WorldPos.X, v.WorldPos.Y);
         var feet = new Vector2(MathF.Round(ground.X), MathF.Round(ground.Y - v.Z * Art.LevelPx));
+        if (m.Kind == MobKind.DoomDropper) { DrawDoomDropper(sb, v, feet); return; }
         sb.Draw(_art.Shadow, feet, null, Color.White * 0.9f, 0, new Vector2(7, 3), 1f, SpriteEffects.None, 0);
         var facing = PlayerDoll.FacingOf(Iso.ToScreen(m.FaceX, m.FaceY));
         var sprites = _art.Spork;
@@ -68,6 +70,47 @@ public sealed partial class WorldRenderer
             : m.Act is MobAct.Wander or MobAct.Flee or MobAct.Strike ? v.Walked / MobSprites.Stride % 1f : -1f;
         sprites.Draw(sb, feet, facing, m.Act == MobAct.Root ? MobPose.Root : phase >= 0 ? MobPose.Walk : MobPose.Stand, MathF.Max(phase, 0f), Color.White);
         if (m.Hurt < 0.12f) sprites.DrawFlash(sb, feet, facing, Color.White * 0.8f);
+    }
+
+    /// <summary>
+    /// A Doom Dropper: its shadow on the ground under it, faint while it is far up and darkening as it comes down,
+    /// the stone skull itself that much higher, and stars going round its head while it sits dazed.
+    /// </summary>
+    readonly Dictionary<int, float> _doomAir = new();
+
+    void DrawDoomDropper(SpriteBatch sb, MobVisual v, Vector2 feet)
+    {
+        var m = v.Mob;
+        if (m.Act != MobAct.Plunge)
+        {
+            float near = 1f - Math.Clamp(v.Air / Driftlanders.Core.Sim.Mobs.DoomFallHeight, 0f, 1f);
+            float dark = 0.12f + 0.88f * near * near;
+            float wide = 1.6f - 0.4f * near;   // a wide soft patch from high up, tightening as it nears
+            sb.Draw(_art.Shadow, feet, null, Color.White * dark, 0, new Vector2(7, 3), new Vector2(2.2f * wide, 1.8f * wide), SpriteEffects.None, 0);
+        }
+        var at = feet - new Vector2(0, MathF.Round(v.Air));
+        var facing = PlayerDoll.FacingOf(Iso.ToScreen(m.FaceX, m.FaceY));
+        // Falling, it comes face first; dazed, it rocks a little.
+        if (m.Act == MobAct.Fall) facing = DollFacing.South;
+        if (m.Act == MobAct.Stunned) at.X += MathF.Round(MathF.Sin((float)Now * 5f + m.Id));
+        // The hop's six pictures (rest, squash, rise, top, fall, land) follow how high it is and whether it is still going up.
+        float up = Math.Clamp(v.Air / Driftlanders.Core.Sim.Mobs.DoomHopHeight, 0f, 1f);
+        bool rising = !_doomAir.TryGetValue(m.Id, out float lastAir) || v.Air >= lastAir;
+        _doomAir[m.Id] = v.Air;
+        int frame = m.Act != MobAct.Hop ? -1 : rising ? (up < 0.15f ? 1 : up < 0.8f ? 2 : 3) : up > 0.8f ? 3 : up > 0.15f ? 4 : 5;
+        _art.DoomDropper.Draw(sb, at, facing, frame < 0 ? MobPose.Stand : MobPose.Walk, (frame + 0.5f) / 6f, Color.White);
+        if (m.Hurt < 0.12f) _art.DoomDropper.DrawFlash(sb, at, facing, Color.White * 0.8f);
+        // Its eyes burn: a small glow in the dark, from the front and the sides.
+        if (facing != DollFacing.North && m.Act != MobAct.Plunge) _glows.Add(WorldToView(at + new Vector2(0, -17)));
+        if (m.Act == MobAct.Stunned)
+            for (int k = 0; k < 3; k++)
+            {
+                float a = (float)Now * 4.5f + k * MathF.PI * 2f / 3f;
+                var star = at + new Vector2(MathF.Round(MathF.Cos(a) * 12f), -36 + MathF.Round(MathF.Sin(a) * 3f));
+                var color = MathF.Sin(a) > 0 ? new Color(255, 236, 130) : new Color(214, 180, 90);   // dimmer round the back
+                sb.Draw(_art.Pixel, new Rectangle((int)star.X - 1, (int)star.Y, 3, 1), color);
+                sb.Draw(_art.Pixel, new Rectangle((int)star.X, (int)star.Y - 1, 1, 3), color);
+            }
     }
 
     /// <summary>
@@ -175,9 +218,13 @@ public sealed partial class WorldRenderer
             foreach (var off in OutlineSteps) sb.Draw(mask, pos + off, null, tt.Color, 0, origin, 1f, fx, 0);
         }
         sb.Draw(tex, pos, null, Color.White * alpha, 0, origin, 1f, fx, 0);
+        Note(tex, pos - origin, null, Color.White * alpha, new SeenTag(Seen.Tree, t.Q, t.R, 0), fx == SpriteEffects.FlipHorizontally);
     }
 
     static readonly RasterizerState ClipState = new() { ScissorTestEnable = true, CullMode = CullMode.None };
+
+    /// <summary>How far out from the body's middle the lantern hangs, in pixels, on the side away from the tool.</summary>
+    const float LanternOut = 6f;
 
     /// <summary>How far down the hands (held tool, lantern) go when crouched, in pixels.</summary>
     const float CrouchDrop = 6f;
@@ -306,9 +353,9 @@ public sealed partial class WorldRenderer
 
         if (darkness > 0.05f)
         {
-            // Lantern held out to the side the player faces.
+            // Lantern in the other hand from the tool (Miller, 0.2.3): away from the side the player faces.
             float side = fx == SpriteEffects.FlipHorizontally ? -1 : 1;
-            var lantern = pos + new Vector2(side * 6 - 2, -12);
+            var lantern = pos + new Vector2(-side * LanternOut - 2, -12);
             sb.Draw(_art.Lantern, lantern, Color.White * alpha);
             if (alpha > 0.05f && !again) _lights.Add(new LightSource(WorldToView(lantern + new Vector2(2, 2)), 0f, p.WorldPos.X, p.WorldPos.Y, p.State.Z + LightHeight, Carried: true));
         }

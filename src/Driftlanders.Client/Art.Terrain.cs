@@ -54,6 +54,7 @@ public sealed partial class Art
         Icons[ItemId.FeroPickaxe] = TryLoad("icon_fero_pickaxe.png") ?? FromRows(gd, PickaxeRows, fero);
 
         Icons[ItemId.GrassBlock] = TryLoad("icon_grass_block.png") ?? MakeBlockIcon(gd, TileKind.Grass);
+        Icons[ItemId.LushGrassBlock] = TryLoad("icon_lush_grass_block.png") ?? MakeBlockIcon(gd, TileKind.GrassDark);
         Icons[ItemId.DirtBlock] = TryLoad("icon_dirt_block.png") ?? MakeBlockIcon(gd, TileKind.Dirt);
         Icons[ItemId.Gravel] = TryLoad("icon_gravel.png") ?? MakeBlockIcon(gd, TileKind.Gravel);
         Icons[ItemId.StoneBlock] = TryLoad("icon_stone_block.png") ?? MakeBlockIcon(gd, TileKind.Stone);
@@ -66,6 +67,11 @@ public sealed partial class Art
             new() { ['o'] = Ink, ['P'] = new Color(238, 150, 150), ['p'] = new Color(208, 112, 118), ['W'] = new Color(252, 214, 208), ['f'] = new Color(250, 236, 220) });
         Spork = new MobSprites(gd, "spork", TryLoad, FromRows(gd, SporkRows,
             new() { ['o'] = Ink, ['B'] = new Color(122, 86, 62), ['b'] = new Color(92, 62, 46), ['L'] = new Color(168, 128, 96), ['S'] = new Color(214, 150, 140), ['e'] = Ink, ['t'] = new Color(240, 232, 214) }));
+        // PixelLab art in art/mobs/doom_dropper_*.png (the _walk_ strips are its hop); without the files, a grey lump and the Incendium chunk in green.
+        DoomDropper = new MobSprites(gd, "doom_dropper", TryLoad, FromRows(gd, RockRowsA,
+            new() { ['o'] = Ink, ['S'] = new Color(138, 140, 150), ['W'] = new Color(182, 186, 196), ['D'] = new Color(98, 100, 112) }));
+        Icons[ItemId.DoomCore] = TryLoad("icon_doom_core.png") ?? FromRows(gd, ChunkRows,
+            new() { ['o'] = Ink, ['A'] = new Color(70, 220, 110), ['B'] = new Color(28, 140, 72), ['W'] = new Color(190, 255, 200) });
         Icons[ItemId.OakPlanks] = TryLoad("icon_oak_planks.png") ?? FromRows(gd, PlankRows,
             new() { ['o'] = Ink, ['P'] = new Color(226, 188, 128), ['p'] = new Color(196, 154, 98), ['d'] = new Color(150, 112, 70) });
         Icons[ItemId.Stick] = TryLoad("icon_stick.png") ?? FromRows(gd, StickRows,
@@ -98,6 +104,7 @@ public sealed partial class Art
         foreach (var t in Fringes) t.Dispose();
         TorchSprite.Dispose();
         Spork.Dispose();
+        DoomDropper.Dispose();
         TorchMask.Dispose();
         foreach (var t in RockSprites) t.Dispose(); foreach (var t in RockMasks) t.Dispose(); NodeSprite.Dispose(); NodeMask.Dispose();
     }
@@ -243,6 +250,8 @@ public sealed partial class Art
 
     /// <summary>The Spork, a six-legged wild pig. Replacement art: art/mobs/spork_*.png (see art/README.md).</summary>
     public MobSprites Spork = null!;
+    /// <summary>The Doom Dropper, a stone skull with flexing arms. Replacement art: art/mobs/doom_dropper_*.png.</summary>
+    public MobSprites DoomDropper = null!;
 
     // Placeholder Spork, side on, facing right: bristly back, snout, three pairs of legs.
     static readonly string[] SporkRows =

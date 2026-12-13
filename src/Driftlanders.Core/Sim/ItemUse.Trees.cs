@@ -105,6 +105,41 @@ public static partial class ItemUse
     /// Host: grows saplings that are a day old, unless someone is standing
     /// on the spot (they'd be stuck in the trunk); those try again later.
     /// </summary>
+    /// <summary>
+    /// Host, each tick: cells on Lush Grass that this tick's edits left clear (tall grass cut, a
+    /// block taken, Lush Grass put down) get a sprout, due LushRegrowDays from now; sprouts that
+    /// are due grow into tall grass where the cell is still clear and still on Lush Grass.
+    /// </summary>
+    public static void SproutGrass(IslandWorld world, double nowDays, IEnumerable<PlayerState> players, List<EditOp> edits)
+    {
+        int n = edits.Count;
+        for (int i = 0; i < n; i++)
+        {
+            var op = edits[i];
+            int level = op.Kind switch { EditKind.RemoveBlock => op.Level, EditKind.FillGround => op.Level + 1, _ => int.MinValue };
+            if (level == int.MinValue || world.Edits.Sprouts.ContainsKey((op.Q, op.R, level)) || !LushAndClear(world, op.Q, op.R, level)) continue;
+            var sprout = new EditOp(EditKind.SproutGrass, op.Q, op.R, nowDays + SimConfig.LushRegrowDays, Level: level);
+            world.Edits.Apply(sprout);
+            edits.Add(sprout);
+        }
+        List<(int, int, int)>? due = null;
+        foreach (var (key, day) in world.Edits.Sprouts)
+            if (nowDays >= day) (due ??= new()).Add(key);
+        if (due == null) return;
+        foreach (var (q, r, level) in due)
+        {
+            if (!LushAndClear(world, q, r, level)) { world.Edits.DropSprout(q, r, level); continue; }
+            var op = new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)BlockKind.TallGrass, Level: level);
+            world.Edits.Apply(op);
+            edits.Add(op);
+        }
+    }
+
+    /// <summary>Is cell (q, r, level) empty, with Lush Grass right under it and the open sky (or at least air) over it?</summary>
+    static bool LushAndClear(IslandWorld world, int q, int r, int level) =>
+        world.CellKind(q, r, level - 1) == TileKind.GrassDark && !world.GroundAt(q, r, level)
+        && world.Edits.BlockAt(q, r, level) == BlockKind.None && !world.Edits.FloorAt(q, r, level) && world.TreeAt(q, r) == null && !world.Edits.HasSapling(q, r);
+
     public static void GrowSaplings(IslandWorld world, double nowDays, IEnumerable<PlayerState> players, List<EditOp> edits)
     {
         List<(int, int)>? due = null;

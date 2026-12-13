@@ -23,9 +23,37 @@ public sealed partial class WorldRenderer
     {
         var col = _tiles.Span(q, r);
         var blocks = _world.Edits.BlocksIn(q, r);
-        if (!col.Any && blocks.Count == 0) return false;
+        if (!col.Any && blocks.Count == 0) return DrawLooseBoards(sb, q, r, int.MinValue, int.MaxValue);
         var c = Iso.HexCenter(q, r);
         int bi = 0;
+
+        // Oak Floor boards lie on the floor of their cell: over the ground top or block under it, under whatever stands in it.
+        // (On a platform in the same cell they go on with the platform: see Block.)
+        bool boards = _world.Edits.Boards.Count > 0 || GhostFloor != null;
+        int nextBoards = int.MinValue;
+        void BoardsIn(int level, bool onDeck = false)
+        {
+            if (!onDeck && _world.Edits.FloorAt(q, r, level)) return;
+            if (!onDeck && !ItemUse.FloorHeld(_world, q, r, level)) { DrawLooseBoards(sb, q, r, level, level); return; }   // out over nothing
+            // Wall ends and door leaves that stand under these boards (beside the post or beam that holds them) are drawn first.
+            if (!onDeck && _world.Edits.BoardsAt(q, r, level) != 0 && !_world.Edits.BlockAt(q, r, level).IsPlatform())
+                foreach (var rw in _underDeck)
+                    if (rw.Q == q && rw.R == r && rw.Level == level) DrawWallPiece(sb, rw.Piece);
+            if (!_under.Shows((q, r, level))) return;
+            if (!onDeck && _under.DeckHidden((q, r, level))) return;   // boards on a beam at the edge of the roof you stand under
+            DrawBoards(sb, c, level, _world.Edits.BoardsAt(q, r, level), Tint(level), (q, r));
+            if (GhostFloor is { } gf && gf.Level == level && gf.Tiles.TryGetValue((q, r), out var gm)) DrawBoards(sb, c, level, gm, gf.Color * 0.6f);
+        }
+        void BoardsUpTo(int level)
+        {
+            if (!boards) return;
+            if (nextBoards == int.MinValue)
+            {
+                nextBoards = Math.Min(level, col.Any ? col.Lo : level);
+                DrawLooseBoards(sb, q, r, int.MinValue, nextBoards - 1);   // any hanging lower than everything here
+            }
+            for (; nextBoards <= level; nextBoards++) BoardsIn(nextBoards);
+        }
 
         void Block(int i)
         {
@@ -50,6 +78,7 @@ public sealed partial class WorldRenderer
                     if (rw.Q == q && rw.R == r && rw.Level == level) DrawWallPiece(sb, rw.Piece);
                 if (_under.DeckHidden((q, r, level))) return;   // you are under this deck: it is left out
                 DrawLog(sb, c, level, Tint(level), blocks[i].Value);
+                if (boards) BoardsIn(level, onDeck: true);
                 DrawWallFootShade(sb, q, r, level, new Vector2(c.X - Iso.HexW / 2, c.Y - level * Art.LevelPx - Iso.HexH / 2));
                 return;
             }
@@ -108,7 +137,8 @@ public sealed partial class WorldRenderer
 
             for (int level = col.Lo; level < col.Hi; level++)
             {
-                while (bi < blocks.Count && blocks[bi].Key < level) Block(bi++);
+                while (bi < blocks.Count && blocks[bi].Key < level) { BoardsUpTo(blocks[bi].Key); Block(bi++); }
+                BoardsUpTo(level);
                 if (!_tiles.GroundAt(col, q, r, level)) continue;
                 if (!_under.Shows((q, r, level))) continue;   // underground, only the space you are in and what bounds it
                 if (_under.Ceiling((q, r, level)) && level != hotLevel) continue;   // ...and of that, not the ceiling
@@ -157,6 +187,7 @@ public sealed partial class WorldRenderer
                     if (show == 0) continue;
                     var part = Art.FaceRect(f, W, WallH);
                     sb.Draw(walls, wallAt + new Vector2(part.X, 0), part, show == 2 ? cut : tint);
+                    Note(walls, wallAt + new Vector2(part.X, 0), part, tint, new SeenTag(Seen.GroundSide, q, r, level, f == 0 ? Hex.SouthWest : f == 1 ? Hex.South : Hex.SouthEast));
                 }
                 // Root tips hang under the island's lowest cell where it faces open sky.
                 if (level == genBottom)
@@ -174,6 +205,7 @@ public sealed partial class WorldRenderer
                 {
                     var topAt = new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - (level + 1) * Art.LevelPx + jolt);
                     sb.Draw(_art.Tops[(int)kind, variant], topAt, ft == 2 ? cut : tint);
+                    Note(_art.Tops[(int)kind, variant], topAt, null, tint, new SeenTag(Seen.GroundTop, q, r, level));
                     // A thin black rim wherever the surface stops: next door there's no ground at this
                     // level, or more ground on top of it. A level patch of hexes ends up with one outline.
                     if (ft == 1 && !ghost)   // not on see-through blocks: their rims only add clutter
@@ -190,7 +222,10 @@ public sealed partial class WorldRenderer
                     _glows.Add(WorldToView(new Vector2(c.X, c.Y - (level + 0.5f) * Art.LevelPx)));
             }
         }
-        while (bi < blocks.Count) Block(bi++);
+        while (bi < blocks.Count) { BoardsUpTo(blocks[bi].Key); Block(bi++); }
+        BoardsUpTo(Math.Max(col.Any ? col.Hi : int.MinValue, blocks.Count > 0 ? blocks[^1].Key + 1 : int.MinValue));
+        // Boards hanging in the air higher than anything else in this hex.
+        if (boards && nextBoards != int.MinValue) DrawLooseBoards(sb, q, r, nextBoards, int.MaxValue);
         return true;
     }
 
@@ -263,6 +298,8 @@ public sealed partial class WorldRenderer
             return (_art.NodeSprite, _art.NodeMask, foot - new Vector2(_art.NodeSprite.Width / 2, _art.NodeSprite.Height - 3));
         int v = (int)(roll & 1);
         foot += new Vector2((int)((roll >> 4) % 9) - 4, (int)((roll >> 8) % 5) - 2);
+        if (kind == BlockKind.TallGrass)
+            return (_art.GrassSprites[v], _art.GrassMasks[v], foot - new Vector2(_art.GrassSprites[v].Width / 2, _art.GrassSprites[v].Height - 1));
         return (_art.RockSprites[v], _art.RockMasks[v], foot - new Vector2(_art.RockSprites[v].Width / 2, _art.RockSprites[v].Height - 2));
     }
 
@@ -273,14 +310,99 @@ public sealed partial class WorldRenderer
 
     (Vector2 Foot, float Lean) TorchPose(Vector2 c, int level, BlockKind kind, (int Q, int R)? cell = null) => TorchLayout.Pose(_world, c, level, kind, cell);
 
+    /// <summary>Oak Floor being laid: the pieces of each tile it would cover at a level, shown see-through in this colour.</summary>
+    public (int Level, Dictionary<(int Q, int R), byte> Tiles, Color Color)? GhostFloor;
+
+    /// <summary>
+    /// Boards (and the preview of ones being laid) with nothing under them, in the levels from lo to hi of a hex:
+    /// floors may run out over a void from something solid (Miller, 0.2.3). Returns whether any were drawn.
+    /// </summary>
+    bool DrawLooseBoards(SpriteBatch sb, int q, int r, int lo, int hi)
+    {
+        var levels = _world.Edits.BoardLevels(q, r);
+        byte ghost = 0;
+        int ghostLevel = int.MinValue;
+        if (GhostFloor is { } gf && gf.Level >= lo && gf.Level <= hi && gf.Tiles.TryGetValue((q, r), out ghost)) ghostLevel = gf.Level;
+        if (levels.Count == 0 && ghost == 0) return false;
+        var c = Iso.HexCenter(q, r);
+        bool any = false;
+        void One(int level)
+        {
+            if (level < lo || level > hi || ItemUse.FloorHeld(_world, q, r, level)) return;
+            if (_under.DeckHidden((q, r, level))) return;   // you are under these boards: they are left out, like a deck
+            // Walls and door leaves under these boards are drawn first, so the floor lies over them.
+            if (_world.Edits.BoardsAt(q, r, level) != 0)
+                foreach (var rw in _underDeck)
+                    if (rw.Q == q && rw.R == r && rw.Level == level) DrawWallPiece(sb, rw.Piece);
+            if (!_under.Shows((q, r, level))) return;
+            DrawBoards(sb, c, level, _world.Edits.BoardsAt(q, r, level), Tint(level), (q, r));
+            if (level == ghostLevel) DrawBoards(sb, c, level, ghost, GhostFloor!.Value.Color * 0.6f);
+            any = true;
+        }
+        if (levels.Count <= 1)
+        {
+            if (levels.Count == 1) One(levels[0]);
+            if (ghostLevel != int.MinValue && (levels.Count == 0 || levels[0] != ghostLevel)) One(ghostLevel);
+            return any;
+        }
+        var sorted = new List<int>(levels);
+        if (ghostLevel != int.MinValue && !sorted.Contains(ghostLevel)) sorted.Add(ghostLevel);
+        sorted.Sort();
+        foreach (int level in sorted) One(level);
+        return any;
+    }
+
+    /// <summary>One piece of a tile's Oak Floor picked out: outlined and washed in this colour.</summary>
+    public (int Q, int R, int Level, int Piece, Color Color)? FloorPieceTarget;
+
+    /// <summary>The boards on the floor of cell <paramref name="level"/> of the hex centred at c: the pieces in <paramref name="mask"/>.</summary>
+    void DrawBoards(SpriteBatch sb, Vector2 c, int level, byte mask, Color color, (int Q, int R)? cell = null)
+    {
+        if (mask == 0) return;
+        var at = new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - level * Art.LevelPx);
+        for (int k = 0; k < 6; k++)
+            if ((mask & 1 << k) != 0)
+            {
+                sb.Draw(_art.FloorPieces[k], at, color);
+                if (cell is { } bc) Note(_art.FloorPieces[k], at, null, color, new SeenTag(Seen.Boards, bc.Q, bc.R, level, k));
+            }
+        // The slice a hatchet is on (Miller, 0.2.3): a bright line round it and a wash over it.
+        if (cell is { } fc && FloorPieceTarget is { } ft && ft.Q == fc.Q && ft.R == fc.R && ft.Level == level && (mask & 1 << ft.Piece) != 0)
+        {
+            var shape = _art.ShapeOf(_art.FloorPieces[ft.Piece]);
+            foreach (var step in OutlineSteps) sb.Draw(shape, at + step, ft.Color);
+            sb.Draw(_art.FloorPieces[ft.Piece], at, color);
+            sb.Draw(shape, at, ft.Color * 0.4f);
+        }
+    }
+
+    /// <summary>What ground block is in hand, for its ghost (Sky for none).</summary>
+    public TileKind GhostFill;
+
+    /// <summary>A see-through cell of ground filling <paramref name="level"/> to level + 1 in the hex centred at c: its three front sides and its top.</summary>
+    void DrawGhostCell(SpriteBatch sb, Vector2 c, int level, TileKind kind, Color color)
+    {
+        const int W = Iso.HexW, WallH = Iso.HexW / 4 + Art.LevelPx;
+        var wallAt = new Vector2(c.X - W / 2, c.Y - (level + 1) * Art.LevelPx);
+        var walls = _art.CellWalls[(int)kind];
+        for (int f = 0; f < 3; f++)
+        {
+            var part = Art.FaceRect(f, W, WallH);
+            sb.Draw(walls, wallAt + new Vector2(part.X, 0), part, color);
+        }
+        sb.Draw(_art.Tops[(int)kind, 0], new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - (level + 1) * Art.LevelPx), color);
+    }
+
     /// <summary>One log block filling <paramref name="level"/> to level + 1 in the hex centred at c.</summary>
     void DrawLog(SpriteBatch sb, Vector2 c, int level, Color color, BlockKind kind = BlockKind.OakLog)
     {
         var def = BlockCatalog.Find(kind);
+        var seen = _noteCell is { } nc ? new SeenTag(Seen.Block, nc.Q, nc.R, level) : default;
         if (kind.LiesLoose())
         {
             var (sprite, _, at) = LoosePose(c, level, kind);
             sb.Draw(sprite, at, color);
+            Note(sprite, at, null, color, seen);
             if (def!.Light == BlockLight.Glow && color.A > 200) _glows.Add(WorldToView(at + new Vector2(sprite.Width / 2f, sprite.Height / 2f)));
             return;
         }
@@ -294,6 +416,11 @@ public sealed partial class WorldRenderer
                 cut = Math.Clamp((int)MathF.Ceiling(c.Y - (level + 1) * Art.LevelPx - Iso.HexH / 2 - (foot.Y + TorchTip(lean).Y)) + 2, 0, _art.TorchSprite.Height - 1);
             // Left out by the indoor lens: not drawn, but it still gives its light.
             if (color.A <= 200 || !_under.LensHidesTorch(tq, tr, level, kind))   // a see-through preview of one being placed still shows
+            {
+                var tipAt = foot + TorchTip(lean);
+                NoteBox(new Rectangle((int)MathF.Min(foot.X, tipAt.X) - 3, (int)tipAt.Y - 2, (int)MathF.Abs(foot.X - tipAt.X) + 6, (int)(foot.Y - tipAt.Y) + 3), color, seen);
+            }
+            if (color.A <= 200 || !_under.LensHidesTorch(tq, tr, level, kind))
             sb.Draw(_art.TorchSprite, foot, new Rectangle(0, cut, _art.TorchSprite.Width, _art.TorchSprite.Height - cut), color, lean, TorchOrigin - new Vector2(0, cut), 1f, SpriteEffects.None, 0);
             if (def!.Light == BlockLight.Lamp && color.A > 200) 
             {
@@ -304,9 +431,16 @@ public sealed partial class WorldRenderer
             }
             return;
         }
+        if (kind.IsStairs())
+        {
+            sb.Draw(_art.Stairs[kind.StairDir()], new Vector2(c.X - Iso.HexW / 2, c.Y - (level + 1) * Art.LevelPx - Iso.HexH / 2), color);
+            Note(_art.Stairs[kind.StairDir()], new Vector2(c.X - Iso.HexW / 2, c.Y - (level + 1) * Art.LevelPx - Iso.HexH / 2), null, color, seen);
+            return;
+        }
         if (kind.IsPlatform())
         {
             sb.Draw(_art.Platform, new Vector2(c.X - Iso.HexW / 2, c.Y - level * Art.LevelPx - Iso.HexH / 2), color);
+            Note(_art.Platform, new Vector2(c.X - Iso.HexW / 2, c.Y - level * Art.LevelPx - Iso.HexH / 2), null, color, seen);
             return;
         }
         // Solid blocks are all the same half-width hex block with their own sides and top.
@@ -314,6 +448,8 @@ public sealed partial class WorldRenderer
         float topY = c.Y - (level + 1) * Art.LevelPx;
         sb.Draw(walls, new Vector2(c.X - Art.LogW / 2, topY), color);
         sb.Draw(top, new Vector2(c.X - Art.LogW / 2, topY - Art.LogH / 2), color);
+        Note(walls, new Vector2(c.X - Art.LogW / 2, topY), null, color, seen);
+        Note(top, new Vector2(c.X - Art.LogW / 2, topY - Art.LogH / 2), null, color, seen);
     }
 
     /// <summary>
@@ -331,6 +467,7 @@ public sealed partial class WorldRenderer
     {
         var c = Iso.HexCenter(p.Q, p.R) - new Vector2(0, (p.Level + 1) * Art.LevelPx);
         var kind = ItemUse.Picked(_world, p);
+        if (p.IsTop && !p.IsFloor && kind == BlockKind.None && IsWallTop(p.Q, p.R, p.Level)) { DrawWallTopBorder(sb, p.Q, p.R, p.Level, color); return; }
         if (kind.LiesLoose())
         {
             var (sprite, mask, at) = LoosePose(Iso.HexCenter(p.Q, p.R), p.Level, kind);
@@ -379,6 +516,35 @@ public sealed partial class WorldRenderer
             sb.Draw(_art.FaceOutlines[face], new Vector2(c.X - Iso.HexW / 2, c.Y), color);
         else
             sb.Draw(_art.TileOutline, new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2), color);
+    }
+
+    /// <summary>Is the top of cell (q, r, level) the top of a wall that ends in that tile, with no block or ground there?</summary>
+    bool IsWallTop(int q, int r, int level) => !_world.IsSolid(q, r, level) && _world.Edits.WallTouches(q, r, level);
+
+    /// <summary>
+    /// The top of a wall: a border along the top edge of each section that ends in this tile, out to its
+    /// middle, and not the whole tile (Miller, 0.2.3).
+    /// </summary>
+    void DrawWallTopBorder(SpriteBatch sb, int q, int r, int level, Color color)
+    {
+        var c = Iso.HexCenter(q, r) - new Vector2(0, (level + 1) * Art.LevelPx);
+        for (int d = 0; d < 6; d++)
+        {
+            if (!_world.Edits.HasWall(q, r, d, level)) continue;
+            var v = Iso.HexCenter(Hex.Neighbors[d].Dq, Hex.Neighbors[d].Dr) / 2f;
+            bool endOn = MathF.Abs(v.X) < 0.5f;
+            Vector2 a = c + (endOn ? new Vector2(-Art.WallNorthW / 2f - 0.5f, 0) : new Vector2(0, -1.5f));
+            Vector2 w = endOn ? new Vector2(Art.WallNorthW + 1, 0) : new Vector2(0, Art.WallCap + 2);
+            Line(sb, a, a + v, color); Line(sb, a + w, a + w + v, color);
+            Line(sb, a + v, a + v + w, color); Line(sb, a, a + w, color);
+        }
+    }
+
+    /// <summary>A one pixel line between two points in world-screen space.</summary>
+    void Line(SpriteBatch sb, Vector2 a, Vector2 b, Color color)
+    {
+        var d = b - a;
+        sb.Draw(_art.Pixel, a, null, color, MathF.Atan2(d.Y, d.X), new Vector2(0, 0.5f), new Vector2(d.Length(), 1f), SpriteEffects.None, 0);
     }
 
     static Color DepthColor(int levels) => levels > 0 ? new Color(255, 214, 120) : new Color(130, 200, 255);

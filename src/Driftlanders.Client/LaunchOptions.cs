@@ -74,10 +74,28 @@ public sealed class LaunchOptions
     public int StartDrops;
     /// <summary>Test aid: this many Sporks stand near the spawn point at the start.</summary>
     public int StartSporks;
+    /// <summary>Test aid: a Doom Dropper at the start. "" = falling on you from the top, a number = that many seconds into its fall, "ground" = sitting near you, "dazed" = the same but stunned.</summary>
+    public string? Doom;
     /// <summary>Test aid: start standing right behind ground this many levels higher (1 or 2).</summary>
     public int DemoLedge;
     /// <summary>Test aid: start with a few beams, logs and walls standing by the spawn point.</summary>
     public bool DemoWalls;
+    /// <summary>Test aid: --demo-walls=on starts you standing on top of one of the walls.</summary>
+    public bool DemoWallsOn;
+    /// <summary>Test aid: --demo-doors (shut) or --demo-doors=open.</summary>
+    public string? DemoDoors;
+    /// <summary>Test aid: --demo-fences.</summary>
+    public bool DemoFences;
+    /// <summary>Test aid: an Oak Floor laid inside walls by the start, and some to lay.</summary>
+    public bool DemoFloor;
+    /// <summary>Test aid: --demo-floor=void digs a pit in front of the start with boards part of the way across it.</summary>
+    public string? DemoFloorMode;
+    /// <summary>Test aid: Oak Stairs turned each of the six ways, a flight up to a platform, and some to place.</summary>
+    public bool DemoStairs;
+    /// <summary>Test aid with --demo-stairs: =on starts you half way up the long flight; =N holds the stairs turned N sixths.</summary>
+    public string? DemoStairsMode;
+    /// <summary>Test aid: press E on the nearest door this many seconds in.</summary>
+    public float DoorAt;
     /// <summary>Test aid: Oak Platforms near the start (flooring, a raised deck, a step) and some in the pack.</summary>
     public bool DemoPlatforms;
     /// <summary>Test aid, --demo-platforms=under: the raised deck reaches over where you start, so you stand under it.</summary>
@@ -112,9 +130,13 @@ public sealed class LaunchOptions
     /// <summary>Test aid: extra items every player starts with.</summary>
     public readonly System.Collections.Generic.List<(Driftlanders.Core.Items.ItemId Item, int Count)> Give = new();
     public string? Inspect;
+    /// <summary>Test aid: how many recipes the --inspect panel is scrolled down.</summary>
+    public int RecipeScroll;
     /// <summary>Test aid, with --logs: hold this item (an ItemId name) instead of logs once you have it.</summary>
     public string? Select;
     public int CraftTimes;
+    /// <summary>Test aids: lines to say in the chat at the start (split at |), and text to leave typed in the open chat line.</summary>
+    public string? Say, ChatType;
     /// <summary>Test aid: draw the CRAFT buttons as if Shift ("shift") or Ctrl+Shift ("all") were held.</summary>
     public string? CraftMod;
 
@@ -170,12 +192,21 @@ public sealed class LaunchOptions
                     }
                     break;
                 case "inspect": o.Inspect = val; break;
+                case "recipe-scroll": o.RecipeScroll = int.TryParse(val, out int rs) ? rs : 0; break;
                 case "craft": int.TryParse(val, out o.CraftTimes); break;
+                case "say": o.Say = val; break;
+                case "chat-type": o.ChatType = val ?? ""; break;
                 case "craft-mod": o.CraftMod = val; break;
                 case "drops": int.TryParse(val, out o.StartDrops); break;
                 case "sporks": int.TryParse(val, out o.StartSporks); break;
+                case "doom": o.Doom = val ?? ""; break;
                 case "demo-ledge": if (!int.TryParse(val, out o.DemoLedge)) o.DemoLedge = 1; break;
-                case "demo-walls": o.DemoWalls = true; break;
+                case "demo-walls": o.DemoWalls = true; o.DemoWallsOn = val == "on"; break;
+                case "demo-doors": o.DemoDoors = val ?? "shut"; break;
+                case "demo-fences": o.DemoFences = true; break;
+                case "demo-floor": o.DemoFloor = true; o.DemoFloorMode = val; break;
+                case "demo-stairs": o.DemoStairs = true; o.DemoStairsMode = val; break;
+                case "door-at": float.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.DoorAt); break;
                 case "demo-platforms": o.DemoPlatforms = true; o.DemoUnderDeck = val == "under"; o.DemoRoof = val == "roof"; o.DemoRoom = val == "room"; break;
                 case "demo-torches": o.DemoTorches = true; break;
                 case "no-upnp": o.NoUpnp = true; break;

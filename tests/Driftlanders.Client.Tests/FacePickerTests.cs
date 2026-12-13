@@ -48,6 +48,26 @@ public class FacePickerTests
         Assert.True(pick.Value.IsTop);
     }
 
+    [Theory]
+    [InlineData(BlockKind.OakBeam)]
+    [InlineData(BlockKind.OakLog)]
+    [InlineData(BlockKind.OakPost)]
+    public void TheGroundShowingRoundAStandingBlockIsPickedAsThatGround(BlockKind kind)
+    {
+        var (world, picker) = Make();
+        var (q, r) = world.SpawnTile;
+        int top = world.ColumnTop(q, r);
+        var ground = TopCentre(world, q, r);
+        world.Edits.Apply(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)kind, Level: top));
+        // Beside the block's foot, left and right, and in front of it: the tile's own surface.
+        foreach (var off in new[] { new Vector2(-13, 0), new Vector2(13, 0), new Vector2(0, 7), new Vector2(-11, 3) })
+            Assert.Equal(new Pick(q, r, top - 1), picker.PickFace(ground + off, Around(q, r), _ => true));
+        // Up behind the block's top its far sides can still be pointed at, to build or hang a torch there.
+        var behind = picker.PickFace(ground + new Vector2(0, -Art.LevelPx - Art.LogH / 2f - 2), Around(q, r), p => (p.Q, p.R) == (q, r));
+        Assert.Equal((q, r, top), (behind!.Value.Q, behind.Value.R, behind.Value.Level));
+        Assert.False(behind.Value.IsTop);
+    }
+
     [Fact]
     public void FacesTheCallerRefusesAreSkipped()
     {

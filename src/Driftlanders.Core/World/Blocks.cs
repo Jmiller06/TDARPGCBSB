@@ -22,6 +22,15 @@ public enum BlockKind : byte
     /// Hex.Neighbors[0] to [5]. (On the side of the ground a hung torch is a TorchSide in the cell next door.)
     /// </summary>
     TorchOn0 = 13, TorchOn1 = 14, TorchOn2 = 15, TorchOn3 = 16, TorchOn4 = 17, TorchOn5 = 18,
+    /// <summary>A tuft of tall grass the seed grows on grassy ground. Chop it for Fiber.</summary>
+    TallGrass = 19,
+    /// <summary>A slim post of sticks: solid like a log, but thinner, so it takes up less room.</summary>
+    OakPost = 20,
+    /// <summary>
+    /// Oak Stairs (0.2.3): a flight filling its cell that climbs one level toward Hex.Neighbors[0] to [5],
+    /// from the floor of the cell at the far edge to the top of it at that neighbour's edge.
+    /// </summary>
+    OakStairs0 = 21, OakStairs1 = 22, OakStairs2 = 23, OakStairs3 = 24, OakStairs4 = 25, OakStairs5 = 26,
 }
 
 /// <summary>How a block sits in its cell.</summary>
@@ -38,6 +47,8 @@ public enum BlockForm : byte
     /// can't pass up or down through it, but it takes up no room: you walk under it where there is height to.
     /// </summary>
     Platform,
+    /// <summary>A slope you walk up and down (see <see cref="BlockKind.OakStairs0"/>). It never stops you: your feet ride up it.</summary>
+    Stairs,
 }
 
 /// <summary>What a block gives off in the dark.</summary>
@@ -55,9 +66,10 @@ public enum BlockLight : byte
 /// </summary>
 /// <param name="Item">The item it comes back as when knocked loose (and is placed from), or None.</param>
 /// <param name="Hits">Tool hits to knock it loose.</param>
-/// <param name="BreaksInto">Instead of coming back whole it breaks into 1 to 3 of this item and 1 to 3 rocks.</param>
+/// <param name="BreaksInto">Instead of coming back whole it breaks into 1 to 3 of this item and (with <paramref name="BreaksRocks"/>) 1 to 3 rocks.</param>
+/// <param name="Radius">For a solid block: how far its post reaches from the hex's centre, in world pixels.</param>
 public sealed record BlockDef(BlockKind Kind, string Name, BlockForm Form, ItemId Item = ItemId.None, int Hits = 1,
-    ItemId BreaksInto = ItemId.None, BlockLight Light = BlockLight.None);
+    ItemId BreaksInto = ItemId.None, BlockLight Light = BlockLight.None, bool BreaksRocks = true, float Radius = 5f);
 
 /// <summary>
 /// The block catalogue. To add a block: append a value to <see cref="BlockKind"/>,
@@ -84,7 +96,15 @@ public static class BlockCatalog
         new(BlockKind.TorchOn2, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
         new(BlockKind.TorchOn3, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
         new(BlockKind.TorchOn4, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
-        new(BlockKind.TorchOn5, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp));
+        new(BlockKind.TorchOn5, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
+        new(BlockKind.TallGrass, "Tall Grass", BlockForm.Loose, BreaksInto: ItemId.Fiber, BreaksRocks: false),
+        new(BlockKind.OakPost, "Oak Post", BlockForm.Solid, ItemId.OakPost, Radius: 2.5f),
+        new(BlockKind.OakStairs0, "Oak Stair Block", BlockForm.Stairs, ItemId.OakStairs),
+        new(BlockKind.OakStairs1, "Oak Stair Block", BlockForm.Stairs, ItemId.OakStairs),
+        new(BlockKind.OakStairs2, "Oak Stair Block", BlockForm.Stairs, ItemId.OakStairs),
+        new(BlockKind.OakStairs3, "Oak Stair Block", BlockForm.Stairs, ItemId.OakStairs),
+        new(BlockKind.OakStairs4, "Oak Stair Block", BlockForm.Stairs, ItemId.OakStairs),
+        new(BlockKind.OakStairs5, "Oak Stair Block", BlockForm.Stairs, ItemId.OakStairs));
 
     static Dictionary<BlockKind, BlockDef> Build(params BlockDef[] defs)
     {
@@ -121,6 +141,14 @@ public static class BlockKindExtensions
 
     /// <summary>For a torch hung on the block in its own cell: which of that block's sides (0 to 5) it is on. Else -1.</summary>
     public static int TorchFace(this BlockKind kind) => kind is >= BlockKind.TorchOn0 and <= BlockKind.TorchOn5 ? kind - BlockKind.TorchOn0 : -1;
+
+    public static bool IsStairs(this BlockKind kind) => kind is >= BlockKind.OakStairs0 and <= BlockKind.OakStairs5;
+
+    /// <summary>For stairs: the neighbour (0 to 5) they climb toward. Else -1.</summary>
+    public static int StairDir(this BlockKind kind) => kind.IsStairs() ? kind - BlockKind.OakStairs0 : -1;
+
+    /// <summary>The stairs that climb toward neighbour <paramref name="dir"/> (0 to 5).</summary>
+    public static BlockKind Stairs(int dir) => (BlockKind)((int)BlockKind.OakStairs0 + ((dir % 6) + 6) % 6);
 
     /// <summary>The torch hung on side <paramref name="face"/> (0 to 5) of the block in its own cell.</summary>
     public static BlockKind TorchOn(int face) => (BlockKind)((int)BlockKind.TorchOn0 + face);

@@ -261,6 +261,7 @@ public class TerrainTests
 
         inv.Add(ItemId.Gravel, 1);
         inv.Add(ItemId.Stick, 2);
+        inv.Add(ItemId.Fiber, 6);   // 3 for each since 0.2.3 (Miller)
         Recipe Making(ItemId output) => RecipeCatalog.All.Single(x => x.Output.Id == output && x.Uses(output == ItemId.Rock ? ItemId.Gravel : ItemId.Rock));
         Assert.True(Crafting.Craft(inv, Making(ItemId.Rock)));
         Assert.Equal(10, inv.Count(ItemId.Rock));
@@ -268,6 +269,7 @@ public class TerrainTests
         Assert.True(Crafting.Craft(inv, Making(ItemId.SimplePickaxe)));
         Assert.True(inv.Has(ItemId.SimpleShovel) && inv.Has(ItemId.SimplePickaxe));
         Assert.Equal(0, inv.Count(ItemId.Rock));
+        Assert.Equal(0, inv.Count(ItemId.Fiber));
         Assert.Equal(0, inv.Count(ItemId.Stick));
     }
 

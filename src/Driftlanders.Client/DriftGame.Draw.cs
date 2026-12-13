@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using Driftlanders.Core.Items;
@@ -82,8 +83,23 @@ public sealed partial class DriftGame
         _renderer.ShakeUntil = session.TreeShakeUntil;
         _renderer.GroundHitUntil = session.GroundHitUntil;
         _renderer.Now = session.Now;
-        _renderer.Target = AimTarget(session, world);
+        // With the mouse on a door, the door is the selection: no face or tree is marked as well.
+        _renderer.Target = _doorUnderMouse || _floorHover != null || _floorStart != null || _wallStairsAim != null || _swap != null ? null : AimTarget(session, world);   // (nor with a floor in hand: its own preview shows where it goes)
         // A face under the mouse: its border in green, the block it belongs to in yellow.
+        if (_stairsTarget is { } aimedStairs)
+        {
+            // The stairs the hatchet is on, lit up themselves, in place of the wall's or the tile's highlight.
+            _renderer.Target = null;
+            _renderer.StairsTarget = (aimedStairs, new Color(255, 235, 120));
+        }
+        else _renderer.StairsTarget = null;
+        if (_floorTake is { } take)
+        {
+            // The one floor piece the hatchet is on, in place of the whole tile's highlight.
+            _renderer.Target = null;
+            _renderer.FloorPieceTarget = (take.Q, take.R, take.Level, take.Piece, new Color(255, 235, 90));
+        }
+        else _renderer.FloorPieceTarget = null;
         _renderer.TargetBlock = _placeTarget != null && _renderer.Target is { } shown && shown.Pick == _placeTarget;
         // A tree picked with the axe: the tree itself is outlined, not the ground under it.
         _renderer.TreeTarget = null;
@@ -104,28 +120,45 @@ public sealed partial class DriftGame
         float shadeTarget = session.FocusZ;
         _renderer.ShadeRef += (shadeTarget - _renderer.ShadeRef) * (1f - MathF.Exp(-5f * (float)dt));
         if (_ui?.Toolbar.SelectedItem is { } held && held != ItemId.None && ItemCatalog.Get(held).Places is var gk && gk != BlockKind.None)
-            _renderer.GhostKind = gk.IsTorch() && _placeTarget is { } onFace && ItemUse.TorchSpot(world, onFace) is { } spot ? spot.Kind : gk;
+            _renderer.GhostKind = gk.IsStairs() ? BlockKindExtensions.Stairs(_stairDir)
+                : gk.IsTorch() && _placeTarget is { } onFace && ItemUse.TorchSpot(world, onFace) is { } spot ? spot.Kind : gk;
+        _renderer.GhostFill = _ui?.Toolbar.SelectedItem is { } fillItem && fillItem != ItemId.None ? ItemCatalog.Get(fillItem).Fills : TileKind.Sky;
         _renderer.GhostWall = null;
+        _renderer.GhostWallStairs = null;
+        _renderer.GhostDoor = null;
+        _renderer.GhostFloor = null;
+        _renderer.DoorTarget = _doorTarget is { } aimDoor ? (aimDoor, new Color(255, 230, 120)) : null;
         _renderer.Marker = null;
         _wallNote = "";
-        if (_ui?.Toolbar.SelectedItem == ItemId.OakWall && session.MyInventory.Has(ItemId.OakWall) && session.MyState is { Mode: PlayerMode.Walking } ws)
+        if (_ui?.Toolbar.SelectedItem is { } wallItem && ItemUse.WallKindOf(wallItem) is { } wallKind && session.MyInventory.Has(wallItem) && session.MyState is { Mode: PlayerMode.Walking } ws)
         {
+            string wallName = ItemCatalog.Get(wallItem).Name;
+            _renderer.GhostWallKind = wallKind;
             Color good = new(140, 255, 140), bad = new(255, 110, 110);
-            if (_wallStart is { } from)
+            if (_swap is { } swap)
+            {
+                // Over a standing section of another kind: what it would be swapped for (Miller, 0.2.3).
+                string? problem = ItemUse.WallSwapProblem(world, ws, session.MyInventory, swap.Q, swap.R, swap.Level, swap.Dir, swap.Length, wallKind);
+                int n = ItemUse.WallSwapCount(world, swap.Q, swap.R, swap.Level, swap.Dir, swap.Length, wallKind);
+                _renderer.GhostWall = (swap.Q, swap.R, swap.Level, swap.Dir, swap.Length, problem == null ? good : bad);
+                _wallNote = problem ?? (_swapStart != null ? $"Let go to replace: uses {n} {wallName}{(n == 1 ? "" : "s")}. Right click cancels."
+                    : $"Click to replace with {wallName}, or drag along the row.");
+            }
+            else             if (_wallStart is { } from)
             {
                 _renderer.Marker = (from.Q, from.R, from.Level, Color.White);
                 _wallNote = "Pick a second tile in line with the first. Right click cancels.";
                 if (_wallRun is { } run)
                 {
-                    string? problem = ItemUse.WallProblem(world, ws, session.MyInventory, from.Q, from.R, from.Level, run.Dir, run.Length);
+                    string? problem = ItemUse.WallProblem(world, ws, session.MyInventory, from.Q, from.R, from.Level, run.Dir, run.Length, wallKind);
                     int cost = ItemUse.WallCost(world, from.Q, from.R, from.Level, run.Dir, run.Length);
                     _renderer.GhostWall = (from.Q, from.R, from.Level, run.Dir, run.Length, problem == null ? good : bad);
-                    _wallNote = problem ?? $"Click to build: uses {cost} Oak Wall{(cost == 1 ? "" : "s")}. Right click cancels.";
+                    _wallNote = problem ?? $"Click to build: uses {cost} {wallName}{(cost == 1 ? "" : "s")}. Right click cancels.";
                 }
             }
             else
             {
-                _wallNote = "Oak Wall: pick the tile it starts in.";
+                _wallNote = $"{wallName}: pick the tile it starts in.";
                 if (_placeTarget is { } hp)
                 {
                     var cell = ItemUse.WallCell(world, hp);
@@ -133,6 +166,69 @@ public sealed partial class DriftGame
                 }
             }
         }
+
+        if (_ui?.Toolbar.SelectedItem is { } doorItem && ItemUse.DoorKindOf(doorItem) is { } doorKind && session.MyInventory.Has(doorItem) && session.MyState is { Mode: PlayerMode.Walking } ds)
+        {
+            string doorName = ItemCatalog.Get(doorItem).Name;
+            _renderer.GhostDoorKind = doorKind;
+            Color good = new(140, 255, 140), bad = new(255, 110, 110);
+            if (_wallStart is { } from)
+            {
+                _renderer.Marker = (from.Q, from.R, from.Level, Color.White);
+                _wallNote = "Pick the next tile in line. Right click cancels.";
+                if (_wallRun is { } run)
+                {
+                    string? problem = ItemUse.DoorProblem(world, ds, session.MyInventory, from.Q, from.R, from.Level, run.Dir, doorKind);
+                    _renderer.GhostDoor = (from.Q, from.R, from.Level, run.Dir, problem == null ? good : bad);
+                    _wallNote = problem ?? (doorKind == DoorKind.OakFenceGate ? "Click to hang the gate. Right click cancels." : "Click to hang the door. Right click cancels.");
+                }
+            }
+            else
+            {
+                _wallNote = $"{doorName}: pick the tile one side of it stands in.";
+                if (_placeTarget is { } hp)
+                {
+                    var cell = ItemUse.WallCell(world, hp);
+                    _renderer.Marker = (cell.Q, cell.R, cell.Level, good);
+                }
+            }
+        }
+        else if (_ui?.Toolbar.SelectedItem == ItemId.OakFloor && session.MyInventory.Has(ItemId.OakFloor) && session.MyState is { Mode: PlayerMode.Walking } fst)
+        {
+            Color good = new(140, 255, 140), bad = new(255, 110, 110);
+            _wallNote = "Oak Floor: click a piece, or drag out an area.";
+            if (_floorStart is { } from && _floorEnd is { } to)
+            {
+                string? problem = ItemUse.FloorProblem(world, fst, session.MyInventory, from.Q, from.R, from.Level, to.Q, to.R);
+                var tiles = new Dictionary<(int Q, int R), byte>();
+                foreach (var (q, r, mask) in ItemUse.FloorArea(from.Q, from.R, to.Q, to.R))
+                    if (ItemUse.FloorRoom(world, q, r, from.Level)) tiles[(q, r)] = mask;   // over open air too, when it has something to start from
+                if (tiles.Count > 0) _renderer.GhostFloor = (from.Level, tiles, problem == null ? good : bad);
+                int cost = ItemUse.FloorCost(world, from.Q, from.R, to.Q, to.R, from.Level);
+                _wallNote = problem ?? $"Let go to lay it: uses {cost} Oak Floor. Right click cancels.";
+            }
+            else if (_floorHover is { } at)
+            {
+                string? problem = ItemUse.FloorPieceProblem(world, fst, session.MyInventory, at.Q, at.R, at.Level, at.Piece);
+                if (ItemUse.FloorRoom(world, at.Q, at.R, at.Level) && problem != "Floor is already there.")   // nothing to show over boards that are down
+                    _renderer.GhostFloor = (at.Level, new Dictionary<(int Q, int R), byte> { [(at.Q, at.R)] = (byte)(1 << at.Piece) }, problem == null ? good : bad);
+                if (problem != null && problem != "Floor is already there.") _wallNote = problem;
+            }
+        }
+        else if (_ui?.Toolbar.SelectedItem == ItemId.OakStairs && session.MyInventory.Has(ItemId.OakStairs))
+            _wallNote = "Oak Stair Block: R turns it. Click to put it down.";
+        else if (_ui?.Toolbar.SelectedItem == ItemId.OakWallStairs && session.MyInventory.Has(ItemId.OakWallStairs))
+        {
+            _wallNote = "Oak Wall Stairs: point at an Oak Wall. R turns them. Click to build.";
+            if (_wallStairsAim is { } aim && session.MyState is { } wst)
+            {
+                string? problem = ItemUse.WallStairsProblem(world, wst, session.MyInventory, aim.Q, aim.R, aim.Dir, aim.Level);
+                _renderer.GhostWallStairs = (aim, problem == null ? new Color(140, 255, 140) : new Color(255, 110, 110));
+                if (problem != null) _wallNote = problem;
+            }
+        }
+        else if (_doorTarget is { } nd && _wallNote.Length == 0)
+            _wallNote = (nd.IsOpen ? "E: shut the " : "E: open the ") + (nd.IsGate ? "gate." : "door.");
 
         float brightness = session.Clock.SkyBrightness;
         float darkness = 1f - brightness;
@@ -257,8 +353,8 @@ public sealed partial class DriftGame
     {
         if (_ui == null || session.MyState is not { Mode: PlayerMode.Walking } s) return null;
         var item = _ui.Toolbar.SelectedItem;
-        bool placing = item != ItemId.None && ItemCatalog.Get(item).Places != BlockKind.None;
-        if (item == ItemId.OakWall && session.MyInventory.Has(item)) return null;   // walls show their own marker and ghost
+        bool placing = item != ItemId.None && (ItemCatalog.Get(item).Places != BlockKind.None || ItemCatalog.Get(item).Fills != TileKind.Sky);
+        if (item is ItemId.OakWall or ItemId.OakDoor or ItemId.OakFence or ItemId.OakFenceGate && session.MyInventory.Has(item)) return null;   // walls and doors show their own marker and ghost
         // Buried: a digging tool goes for the ground around your feet, wherever you point.
         if (ItemCatalog.ToolOf(item) is ToolKind.Shovel or ToolKind.Pickaxe && GravelFall.BuriedCell(world, s) is { } feet)
             return (new Pick(feet.Q, feet.R, feet.Level), ItemUse.CanDig(world, item, feet.Q, feet.R, feet.Level) ? new Color(140, 255, 140) : new Color(255, 110, 110), false);
@@ -268,7 +364,7 @@ public sealed partial class DriftGame
             var brightGreen = new Color(70, 255, 70);
             if (WouldActHere(item, pt)) return (pt, brightGreen, placing);
             // Something to place that can't go here shows red; otherwise the face is simply marked.
-            bool puts = item != ItemId.None && ItemCatalog.Get(item).IsPlaceable;
+            bool puts = item != ItemId.None && item != ItemId.OakFloor && ItemCatalog.Get(item).IsPlaceable;   // (a floor is laid corner to corner: its own preview says where it can go)
             return (pt, puts && has ? new Color(255, 110, 110) : brightGreen, false);
         }
         switch (item)
@@ -299,6 +395,7 @@ public sealed partial class DriftGame
         string status = $"{role}{players} | {hp} | {session.Clock.ClockText}{(session.Clock.IsNight ? " night" : "")}";
         _sb.Draw(_art.Pixel, new Rectangle(0, 0, WorldRenderer.ViewW, 13), new Color(0, 0, 0, 110));
         _font.Draw(_sb, status, new Vector2(4, 3), Color.White);
+        _chat.Draw(_sb, _art.Pixel, _font, session.ChatLines, _elapsed, _mouseView);
 
         if (_debug && _renderer != null)
         {
@@ -322,7 +419,7 @@ public sealed partial class DriftGame
             int w = _font.Measure(session.Status);
             _font.Draw(_sb, session.Status, new Vector2((WorldRenderer.ViewW - w) / 2, 170), Color.White);
         }
-        string help = session.IsHost ? "E/click use  Space jump  I items  T time  Z zoom  Esc menu" : "E/click use  Space jump  I items  Z zoom  Esc menu";
+        string help = session.IsHost ? "E interact  Click use  Space jump  I items  T time  Z zoom  Esc" : "E interact  Click use  Space jump  I items  Z zoom  Esc menu";
         _font.Draw(_sb, help, new Vector2(WorldRenderer.ViewW - _font.Measure(help) - 4, 3), Color.White * 0.6f);
         if (_wallNote.Length == 0 && session.World is { } hw && session.MyState is { } hs)
         {

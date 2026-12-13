@@ -37,7 +37,7 @@ public sealed class FacePicker
     /// against the player's space can be pointed at like any other. Faces for which
     /// <paramref name="accept"/> says no are skipped.
     /// </summary>
-    /// <summary>Holding a platform: the ground showing round a log or beam is picked as that ground, so the floor goes in round the block.</summary>
+    /// <summary>No longer used: the ground showing round a log or beam is always picked as that ground now.</summary>
     public bool GroundRoundBlocks;
 
     public Pick? PickFace(Vector2 p, IEnumerable<(int Q, int R)> columns, Func<Pick, bool> accept, bool pickGhosts = false, bool pickWalls = false)
@@ -78,13 +78,20 @@ public sealed class FacePicker
                     // Its top, if nothing lies on it.
                     if (MathF.Abs(p.Y - topY) <= edge && !Has(col, q, r, level + 1))
                     {
-                        // Ground showing around a log that stands on it means the side of that log.
-                        if (!GroundRoundBlocks && _world.Edits.BlockAt(q, r, level + 1).IsSolid())
-                            Consider(new Pick(q, r, level + 1, SideToward(dx, p.Y - topY)), (h, q, level + 1, 3));
-                        else
-                            Consider(new Pick(q, r, level), (h, q, level, 1));
+                        // Ground showing around a log, beam or post that stands on it is picked as that ground (Miller, 0.2.3).
+                        // (The block's sides are still pointed at by its front faces and the ring round its top, up behind it.)
+                        Consider(new Pick(q, r, level), (h, q, level, 1));
                     }
                 }
+            }
+            // Oak Floor boards laid out over nothing: each boarded piece is picked as the top of the empty cell under it.
+            foreach (int level in _world.Edits.BoardLevels(q, r))
+            {
+                if (ItemUse.FloorHeld(_world, q, r, level) || !_under.Shows((q, r, level)) || _under.DeckHidden((q, r, level))) continue;
+                float by = p.Y - (c.Y - level * L);
+                if (MathF.Abs(dx) > Iso.HexW / 2f || MathF.Abs(by) > MathF.Min(Iso.HexH / 2f, Iso.HexW / 2f - MathF.Abs(dx))) continue;
+                int piece = ItemUse.FloorPiece(dx, by, k => { var n = Iso.HexCenter(Hex.Neighbors[k].Dq, Hex.Neighbors[k].Dr); return (n.X, n.Y); });
+                if ((_world.Edits.BoardsAt(q, r, level) & 1 << piece) != 0) Consider(new Pick(q, r, level - 1), (h + 1, 100000 + q, level - 1, 4));   // over a wall that stands under them: the boards are drawn on top
             }
             foreach (var (level, blockKind) in _world.Edits.BlocksIn(q, r))
             {
@@ -132,12 +139,40 @@ public sealed class FacePicker
                 if (MathF.Abs(dx) <= hw && MathF.Abs(dy) <= edge)
                     Consider(new Pick(q, r, level), (h, q, level, 4));
                 else if (MathF.Abs(dx) <= Iso.HexW / 2f && MathF.Abs(dy) <= MathF.Min(Iso.HexH / 2f, Iso.HexW / 2f - MathF.Abs(dx)))
-                    Consider(new Pick(q, r, level, SideToward(dx, dy)), (h, q, level, 3));
+                {
+                    // ...but not where that ring lies over the ground the block stands on: there the ground itself is picked.
+                    bool onGround = Has(col, q, r, level - 1) && MathF.Abs(dy - L) <= MathF.Min(Iso.HexH / 2f, Iso.HexW / 2f - MathF.Abs(dx));
+                    if (!onGround) Consider(new Pick(q, r, level, SideToward(dx, dy)), (h, q, level, 3));
+                }
             }
-            if (!pickWalls) continue;
             foreach (var (dir, level) in _world.Edits.WallsFrom(q, r))
             {
                 if (_under.LensHidesWall(q, r, dir, level)) continue;   // left out indoors
+                if (!pickWalls)
+                {
+                    // Without an axe a wall's top edge is picked, as the top of the tile at the nearer end of
+                    // the section: something to build on (Miller, 0.2.3). Not where another section stands on it.
+                    if (_world.Edits.HasWall(q, r, dir, level + 1)) continue;
+                    float topY = c.Y - (level + 1) * L;
+                    var (eq, er) = (q + Hex.Neighbors[dir].Dq, r + Hex.Neighbors[dir].Dr);
+                    bool far;
+                    if (dir == 2)
+                    {
+                        if (MathF.Abs(dx) > Art.WallNorthW / 2f + 1 || p.Y > topY + 1 || p.Y < topY - Iso.HexH - 1) continue;
+                        far = p.Y < topY - Iso.HexH / 2f;
+                    }
+                    else
+                    {
+                        if (dx < 0 || dx >= Art.WallRun) continue;
+                        float edgeY = topY + (dir == 0 ? 1f : -1f) * dx * Art.WallRise / Art.WallRun;
+                        if (MathF.Abs(p.Y - edgeY) > Art.WallCap + 1) continue;
+                        far = dx >= Art.WallRun / 2f;
+                    }
+                    var (tq, tr) = far ? (eq, er) : (q, r);
+                    if (_world.IsSolid(tq, tr, level) || _world.IsSolid(tq, tr, level + 1)) continue;   // a block stands at that end: its own top and sides are picked
+                    Consider(new Pick(tq, tr, level), (Iso.HalfRowOf(tq, tr) + 1, 100000 + tq, level, 4));
+                    continue;
+                }
                 // A wall's face: one level tall over the line from this hex's centre to the neighbour's.
                 float footY = c.Y - level * L;
                 if (dir == 2)

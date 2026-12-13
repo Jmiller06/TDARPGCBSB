@@ -40,6 +40,7 @@ public sealed partial class DriftGame : Game
     bool _cameraPlaced;
     double _elapsed, _logTimer;
     KeyboardState _prevKeys;
+    readonly ChatBox _chat = new();
     MouseState _prevMouse;
 
     static readonly BlendState Multiply = new()
@@ -120,7 +121,7 @@ public sealed partial class DriftGame : Game
         _ui = new InventoryUi(_art, _font) { Open = _options.OpenInventory };
         _ui.CraftRequested = (recipe, times) => _session?.Craft(recipe, times);
         _ui.ForceCraftMode = _options.CraftMod == "shift" ? 1 : _options.CraftMod == "all" ? 2 : 0;
-        if (_options.Inspect is { } inspect && Enum.TryParse<ItemId>(inspect, true, out var inspected)) _ui.Inspect(inspected);
+        if (_options.Inspect is { } inspect && Enum.TryParse<ItemId>(inspect, true, out var inspected)) { _ui.Inspect(inspected); _ui.RecipeScroll = _options.RecipeScroll; }
         _renderer = null;
         _cameraPlaced = false;
         Window.Title = session.IsOffline ? "Driftlanders - single player"
@@ -182,7 +183,20 @@ public sealed partial class DriftGame : Game
         else
         {
             var ui = _ui!;
-            if (Pressed(keys, Keys.Escape) && ui.Open) ui.Open = false;
+            bool ctrl = keys.IsKeyDown(Keys.LeftControl) || keys.IsKeyDown(Keys.RightControl);
+            // Test aids: lines said at the start, and a line left half typed.
+            if (_options.Say is { } say && _elapsed > 0.4) { _options.Say = null; foreach (string line in say.Split('|')) _session.Say(line); }
+            if (_options.ChatType is { } typing && _elapsed > 0.5) { _options.ChatType = null; _chat.Show(_elapsed); _chat.Paste(typing, _elapsed); }
+            if (_chat.Open)
+            {
+                // Typing a line: the keys go to the chat and to nothing else. Enter sends it, Escape drops it.
+                if (Pressed(keys, Keys.Enter)) { if (_chat.Submit(_elapsed) is { Length: > 0 } line) _session.Say(line); }
+                else if (Pressed(keys, Keys.Escape)) _chat.Close();
+                else if (ctrl && Pressed(keys, Keys.V)) _chat.Paste(Clipboard.GetText(), _elapsed);
+                UpdatePlay(dt, default, mouse, pad);
+            }
+            else if (Pressed(keys, Keys.Enter)) _chat.Show(_elapsed);
+            else if (Pressed(keys, Keys.Escape) && ui.Open) ui.Open = false;
             else if (Pressed(keys, Keys.Escape)) { _menuOpen = true; _menuNote = ""; }
             else UpdatePlay(dt, keys, mouse, pad);
         }
