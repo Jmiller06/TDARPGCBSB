@@ -17,50 +17,29 @@ public sealed partial class WorldRenderer
     };
     public static Color PlayerColor(int index) => Palette[((index % Palette.Length) + Palette.Length) % Palette.Length];
 
-    /// <summary>
-    /// The half row after which something standing at a world position is
-    /// drawn: its own hex's, so that hex's top is under it and the hexes in
-    /// front cover it. Feet that reach over the hex's south-west or south-east
-    /// edge would be clipped by the neighbour's top, so there it waits for that
-    /// neighbour too, unless the neighbour stands higher than <paramref name="z"/>
-    /// (then it really is in front).
-    /// </summary>
-    int SlotAt(float wx, float wy, float? z)
-    {
-        var (q, r) = Hex.FromPixel(wx, wy);
-        int h = Iso.HalfRowOf(q, r);
-        var d = Iso.ToScreen(wx, wy) - Iso.HexCenter(q, r);
-        if (d.Y <= 0 || MathF.Abs(d.X) + 5 <= Iso.HexW / 2 - d.Y) return h;
-        var (nq, nr) = d.X < 0 ? (q - 1, r + 1) : (q + 1, r);
-        if (z is { } feet)
-        {
-            int top = _tiles.ColumnTop(nq, nr);
-            if (top != IslandWorld.NoGround && top > feet + 0.01f) return h;
-        }
-        return h + 1;
-    }
-
-    void DrawActor(SpriteBatch sb, Actor a, float darkness)
+    void DrawActor(Painter sb, Actor a, float darkness)
     {
         if (a.Player is { } p) DrawPlayer(sb, p, darkness);
         else if (a.Tree is { } t) DrawTree(sb, t, a.Depth);
         else if (a.Drop is { } drop) DrawDrop(sb, drop);
         else if (a.Mob is { } mob) DrawMob(sb, mob);
         else if (a.Wall is { } wall) DrawWallPiece(sb, wall);
-        else if (a.Sprite is { } sprite) { sb.Draw(sprite.Tex, sprite.At, sprite.Color); Note(sprite.Tex, sprite.At, null, sprite.Color, a.Tag); }
+        else if (a.Sprite is { } sprite) { sb.Cell(a.Level, a.Depth); sb.Draw(sprite.Tex, sprite.At, sprite.Color); Note(sprite.Tex, sprite.At, null, sprite.Color, a.Tag); }
         else if (a.Sapling is { } sp)
         {
             var b = Iso.HexCenter(sp.Q, sp.R) - new Vector2(0, _tiles.NaturalHeight(sp.Q, sp.R) * Art.LevelPx);
+            sb.Stand(a.Depth, Iso.HexCenter(sp.Q, sp.R).Y, _tiles.NaturalHeight(sp.Q, sp.R));
             sb.Draw(_art.Sapling, new Vector2(MathF.Round(b.X) - _art.Sapling.Width / 2, MathF.Round(b.Y) - _art.Sapling.Height + 1), Color.White);
         }
     }
 
     /// <summary>A creature: its shadow, then the frame for what it is doing and which way it faces. It flashes white when hit.</summary>
-    void DrawMob(SpriteBatch sb, MobVisual v)
+    void DrawMob(Painter sb, MobVisual v)
     {
         var m = v.Mob;
         var ground = Iso.ToScreen(v.WorldPos.X, v.WorldPos.Y);
         var feet = new Vector2(MathF.Round(ground.X), MathF.Round(ground.Y - v.Z * Art.LevelPx));
+        if (sb.Recording) sb.Stand(Iso.Depth(v.WorldPos.X, v.WorldPos.Y), ground.Y, v.Z);
         if (m.Kind == MobKind.DoomDropper) { DrawDoomDropper(sb, v, feet); return; }
         sb.Draw(_art.Shadow, feet, null, Color.White * 0.9f, 0, new Vector2(7, 3), 1f, SpriteEffects.None, 0);
         var facing = PlayerDoll.FacingOf(Iso.ToScreen(m.FaceX, m.FaceY));
@@ -78,7 +57,7 @@ public sealed partial class WorldRenderer
     /// </summary>
     readonly Dictionary<int, float> _doomAir = new();
 
-    void DrawDoomDropper(SpriteBatch sb, MobVisual v, Vector2 feet)
+    void DrawDoomDropper(Painter sb, MobVisual v, Vector2 feet)
     {
         var m = v.Mob;
         if (m.Act != MobAct.Plunge)
@@ -117,7 +96,7 @@ public sealed partial class WorldRenderer
     /// A weapon's swing through the air: a short bright streak sweeping round in front of the player,
     /// from one side of where they aim to the other. It lies flat on the ground plane at about waist height.
     /// </summary>
-    void DrawSlash(SpriteBatch sb, Vector2 feet, float t, float angle)
+    void DrawSlash(Painter sb, Vector2 feet, float t, float angle)
     {
         const int Steps = 26;
         const float Reach = 18f, Half = 1.15f;
@@ -144,7 +123,7 @@ public sealed partial class WorldRenderer
     }
 
     /// <summary>An item lying in the world: its icon at half size, bobbing a little, over a small shadow.</summary>
-    void DrawDrop(SpriteBatch sb, Drop d)
+    void DrawDrop(Painter sb, Drop d)
     {
         if (!_art.Icons.TryGetValue(d.Item, out var icon)) return;
         var ground = Iso.ToScreen(d.X, d.Y);
@@ -152,6 +131,7 @@ public sealed partial class WorldRenderer
         if (floor != IslandWorld.NoGround)
         {
             float shrink = Math.Clamp(0.6f - (d.Z - floor) * 0.15f, 0.3f, 0.6f);
+            if (sb.Recording) sb.Stand(Iso.Depth(d.X, d.Y), ground.Y, floor);   // its shadow lies on the floor under it
             sb.Draw(_art.Shadow, new Vector2(MathF.Round(ground.X), MathF.Round(ground.Y - floor * Art.LevelPx)), null,
                 Color.White * 0.8f, 0, new Vector2(7, 3), shrink, SpriteEffects.None, 0);
         }
@@ -159,6 +139,7 @@ public sealed partial class WorldRenderer
         var pos = new Vector2(MathF.Round(ground.X), MathF.Round(ground.Y - d.Z * Art.LevelPx) - 2 + bob);
         // Just dropped: can't be picked up yet, so it blinks in.
         float alpha = d.Age < Drops.PickupDelay ? 0.75f : 1f;
+        if (sb.Recording) sb.Stand(Iso.Depth(d.X, d.Y), ground.Y, d.Z);
         sb.Draw(icon, pos, null, Color.White * alpha, 0, new Vector2(icon.Width / 2f, icon.Height), 0.5f, SpriteEffects.None, 0);
     }
 
@@ -187,11 +168,12 @@ public sealed partial class WorldRenderer
         return best;
     }
 
-    void DrawTree(SpriteBatch sb, Tree t, float depth)
+    void DrawTree(Painter sb, Tree t, float depth)
     {
         var tex = _art.Oaks[(int)t.Size];
         var b = Iso.ToScreen(t.X, t.Y) - new Vector2(0, _tiles.NaturalHeight(t.Q, t.R) * Art.LevelPx);
         var pos = new Vector2(MathF.Round(b.X), MathF.Round(b.Y));
+        if (sb.Recording) sb.Stand(depth, Iso.ToScreen(t.X, t.Y).Y, _tiles.NaturalHeight(t.Q, t.R));
         sb.Draw(_art.TreeShadow, pos - new Vector2(14, 5), Color.White);
         if (ShakeUntil != null && ShakeUntil.TryGetValue((t.Q, t.R), out var until) && Now < until)
             pos.X += MathF.Round(MathF.Sin((float)Now * 60f) * 1.5f);
@@ -202,7 +184,7 @@ public sealed partial class WorldRenderer
         // Standing on ground that's been cut away to show what's under it: fade with it.
         int under = _tiles.NaturalHeight(t.Q, t.R) - 1;
         if (_under.Ghost.Contains((t.Q, t.R, under))) alpha = 0f;
-        else foreach (var (ps, pd, _, _) in _playerScreens)
+        else foreach (var (ps, pd, _) in _playerScreens)
         {
             if (pd >= depth) continue; // they're in front
             if (rect.Contains((int)ps.X, (int)ps.Y - 10)) { alpha = 0.45f; break; }
@@ -235,7 +217,7 @@ public sealed partial class WorldRenderer
     /// swing they are, or negative. Gives back which way the picture faces, and in
     /// <paramref name="hands"/> the feet moved by where the hands are (for the lantern and slash).
     /// </summary>
-    SpriteEffects DrawBody(SpriteBatch sb, Vector2 pos, Vector2 faceScreen, DollMove move, float phase, float swing, ItemId item, Color skin, Color tint, float alpha, out Vector2 hands)
+    SpriteEffects DrawBody(Painter sb, Vector2 pos, Vector2 faceScreen, DollMove move, float phase, float swing, ItemId item, Color skin, Color tint, float alpha, out Vector2 hands)
     {
         var fx = faceScreen.X < -0.001f ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
         var handShift = Vector2.Zero;   // where the hands are against standing still: held things follow
@@ -276,7 +258,7 @@ public sealed partial class WorldRenderer
     /// What a player holds, with its grip at <paramref name="hand"/>: a tool by the end of its handle,
     /// angled over the shoulder or, swinging, along the arc; anything else small in the hand.
     /// </summary>
-    void DrawHeld(SpriteBatch sb, Vector2 hand, SpriteEffects fx, ItemId item, float swing, float alpha, Vector2 body)
+    void DrawHeld(Painter sb, Vector2 hand, SpriteEffects fx, ItemId item, float swing, float alpha, Vector2 body)
     {
         if (item == ItemId.None || !_art.Icons.TryGetValue(item, out var icon)) return;
         float side = fx == SpriteEffects.FlipHorizontally ? -1 : 1;
@@ -299,8 +281,9 @@ public sealed partial class WorldRenderer
     /// Test aid (--doll-sheet): every move, facing and step of it in a grid, holding <paramref name="item"/>,
     /// on a plain ground colour, with the view's top left at <paramref name="origin"/>.
     /// </summary>
-    public void DrawDollSheet(SpriteBatch sb, Vector2 origin, ItemId item)
+    public void DrawDollSheet(SpriteBatch batch, Vector2 origin, ItemId item)
     {
+        var sb = _paint.Direct(batch);
         var faces = new[] { new Vector2(0, 1), new Vector2(1, 0), new Vector2(0, -1), new Vector2(-1, 0) };
         var moves = new[] { DollMove.Stand, DollMove.Walk, DollMove.Run, DollMove.Crouch, DollMove.CrouchWalk, DollMove.Swing };
         const int Cols = 8, CellW = 26, CellH = 30;
@@ -316,14 +299,17 @@ public sealed partial class WorldRenderer
     }
 
     /// <param name="again">Drawn a second time over the selection outline: no shadow, no light.</param>
-    void DrawPlayer(SpriteBatch sb, PlayerVisual p, float darkness, bool again = false, float alpha = 1f)
+    void DrawPlayer(Painter sb, PlayerVisual p, float darkness, bool again = false, float alpha = 1f)
     {
         var ground = Iso.ToScreen(p.WorldPos.X, p.WorldPos.Y);
         var feet = ground - new Vector2(0, p.State.Z * Art.LevelPx);
+        float row = Iso.Depth(p.WorldPos.X, p.WorldPos.Y);
+        if (sb.Recording) sb.Stand(row, ground.Y, p.State.Z);
         // Asleep (0.2.4): lying on their back along the cot, drawn over it.
         if (p.State.Mode == PlayerMode.Sleeping && PlayerSim.CotUnder(_world, p.State) is { } cot)
         {
             var at = Iso.HexCenter(cot.Q, cot.R) - new Vector2(0, cot.Level * Art.LevelPx) - Art.FurnitureAnchor;
+            if (sb.Recording) sb.Stand(Iso.HalfRowOf(cot.Q, cot.R) + 0.01f, Iso.HexCenter(cot.Q, cot.R).Y, cot.Level);   // on the cot, just after it
             sb.Draw(_art.Sleepers[cot.Axis], at, (again ? Color.White * 0.5f : Color.White) * alpha);
             return;
         }
@@ -332,6 +318,7 @@ public sealed partial class WorldRenderer
         {
             float t = p.State.FallTime;
             feet.Y += 300f * t * t;   // drop away into the clouds
+            if (sb.Recording) sb.Stand(row, ground.Y, p.State.Z - 300f * t * t / Art.LevelPx);   // ...really falling: lower and lower in the order too
             alpha = Math.Clamp(1f - t / SimConfig.FallDuration, 0f, 1f);
         }
         else
@@ -342,7 +329,9 @@ public sealed partial class WorldRenderer
             {
                 float sy = ground.Y - floor * Art.LevelPx;
                 float shrink = Math.Clamp(1f - (p.State.Z - floor) * 0.25f, 0.5f, 1f);
+                if (sb.Recording) sb.Stand(row, ground.Y, floor);   // the shadow lies on the floor under them
                 sb.Draw(_art.Shadow, new Vector2(MathF.Round(ground.X), MathF.Round(sy)), null, Color.White * shrink, 0, new Vector2(7, 3), shrink, SpriteEffects.None, 0);
+                if (sb.Recording) sb.Stand(row, ground.Y, p.State.Z);
             }
         }
 
@@ -376,7 +365,7 @@ public sealed partial class WorldRenderer
     /// Dead (Miller, 0.2.4): they swoon, swaying and sagging on their feet, then pitch over and lie face down,
     /// seen from behind, with nothing in their hands.
     /// </summary>
-    void DrawDead(SpriteBatch sb, PlayerVisual p, Vector2 feet, Vector2 ground, bool again, float alpha)
+    void DrawDead(Painter sb, PlayerVisual p, Vector2 feet, Vector2 ground, bool again, float alpha)
     {
         float t = p.State.FallTime;
         var faceScreen = Iso.ToScreen(p.State.FaceX, p.State.FaceY);

@@ -40,18 +40,21 @@ public sealed partial class WorldRenderer
     readonly PixelFont _font;
     // Things that stand up off the ground (players, trees), sorted into the tile order.
     readonly List<Actor> _actors = new();
-    readonly List<(Vector2 Screen, float Depth, float Z, int Slot)> _playerScreens = new();
+    readonly List<(Vector2 Screen, float Depth, float Z)> _playerScreens = new();
 
     /// <summary>How strongly a player shows through what stands in front of them.</summary>
     public const float BodyGhostAlpha = 0.4f;
 
-    readonly record struct Actor(int Slot, float Depth, PlayerVisual? Player, Tree? Tree, (int Q, int R)? Sapling = null, Drop? Drop = null, WallPiece? Wall = null, MobVisual? Mob = null, (Texture2D Tex, Vector2 At, Color Color)? Sprite = null, SeenTag Tag = default);
+    readonly record struct Actor(float Depth, PlayerVisual? Player, Tree? Tree, (int Q, int R)? Sapling = null, Drop? Drop = null, WallPiece? Wall = null, MobVisual? Mob = null, (Texture2D Tex, Vector2 At, Color Color)? Sprite = null, SeenTag Tag = default, int Level = 0);
+
+    /// <summary>Puts the world's pictures in order: see <see cref="DrawOrder"/>.</summary>
+    readonly Painter _paint = new();
 
     /// <summary>The creatures to draw, set before <see cref="DrawWorld"/>.</summary>
     public IReadOnlyList<MobVisual> Mobs = Array.Empty<MobVisual>();
 
     /// <summary>A quarter of a wall section (0 is nearest its home hex), cut up so players sort in front of or behind each part.</summary>
-    readonly record struct WallPiece(Vector2 Foot, int Dir, int Quarter, Color Color, float ClipTop = float.MinValue, bool Covered = false, DoorLeaf? Door = null, bool Fence = false, bool Bare = false, bool Window = false, (Texture2D Tex, Vector2 At)? Sprite = null, SeenTag Tag = default, bool Stone = false);
+    readonly record struct WallPiece(Vector2 Foot, int Dir, int Quarter, Color Color, float ClipTop = float.MinValue, bool Covered = false, DoorLeaf? Door = null, bool Fence = false, bool Bare = false, bool Window = false, (Texture2D Tex, Vector2 At)? Sprite = null, SeenTag Tag = default, bool Stone = false, int Level = 0, float Depth = 0f);
 
     /// <summary>A wall that would be built: from a cell, toward a neighbour direction (0 to 5), so many steps. Drawn see-through.</summary>
     public (int Q, int R, int Level, int Dir, int Length, Color Color)? GhostWall;
@@ -105,7 +108,7 @@ public sealed partial class WorldRenderer
     public const double PuffSeconds = 2.2;
 
     /// <summary>Black smoke drifting up out of a kiln's open top, spreading and thinning as it goes.</summary>
-    void DrawSmoke(SpriteBatch sb)
+    void DrawSmoke(Painter sb)
     {
         if (Puffs == null) return;
         foreach (var (q, r, level, at) in Puffs)
@@ -160,6 +163,8 @@ public sealed partial class WorldRenderer
     public Vector2 Camera;   // iso screen position at the centre of the view
     public float Zoom = 1f;
     public int TilesDrawn { get; private set; }
+    /// <summary>How many pictures the last frame's world was made of.</summary>
+    public int PicturesDrawn { get; private set; }
 
     public WorldRenderer(IslandWorld world, Art art, PixelFont font)
     {
@@ -266,8 +271,6 @@ public sealed partial class WorldRenderer
 
         _under.Build(players, Viewer);
         _actors.Clear();
-        _rearWalls.Clear();
-        _underDeck.Clear();
         _playerScreens.Clear();
         foreach (var p in players)
         {
@@ -276,33 +279,21 @@ public sealed partial class WorldRenderer
             if (!me && p.State.Mode is PlayerMode.Walking or PlayerMode.Dead && !_under.InSpaceAt(p.WorldPos.X, p.WorldPos.Y, p.State.Z)) continue;
             if (!me && p.State.Mode is not (PlayerMode.Walking or PlayerMode.Dead) && _under.IsUnderground) continue;
             float depth = Iso.Depth(p.WorldPos.X, p.WorldPos.Y);
-            int slot = SlotAt(p.WorldPos.X, p.WorldPos.Y, p.State.Mode is PlayerMode.Walking or PlayerMode.Dead ? p.State.Z : null);
-            // Lying dead (0.2.4) the body reaches a hex or so to one side: it goes after the ground of every hex it lies over.
-            if (p.State.Mode == PlayerMode.Dead)
-            {
-                float side = Iso.ToScreen(p.State.FaceX, p.State.FaceY).X < -0.001f ? -1f : 1f;
-                for (int px = 8; px <= 28; px += 10)
-                {
-                    var w = Iso.ToWorld(side * px, 2f);
-                    slot = Math.Max(slot, SlotAt(p.WorldPos.X + w.X, p.WorldPos.Y + w.Y, p.State.Z));
-                }
-            }
-            slot = Math.Clamp(slot, dMin - 1, dMax + 1);
-            _actors.Add(new Actor(slot, depth, p, null));
+            _actors.Add(new Actor(depth, p, null));
             if (p.State.Mode == PlayerMode.Walking)
-                _playerScreens.Add((Iso.ToScreen(p.WorldPos.X, p.WorldPos.Y) - new Vector2(0, p.State.Z * Art.LevelPx), depth, p.State.Z, slot));
+                _playerScreens.Add((Iso.ToScreen(p.WorldPos.X, p.WorldPos.Y) - new Vector2(0, p.State.Z * Art.LevelPx), depth, p.State.Z));
         }
         foreach (var mob in Mobs)
         {
             float depth = Iso.Depth(mob.WorldPos.X, mob.WorldPos.Y);
             if (depth < dMin - 1 || depth > dMax + 1 || !_under.InSpaceAt(mob.WorldPos.X, mob.WorldPos.Y, mob.Z)) continue;
-            _actors.Add(new Actor(Math.Clamp(SlotAt(mob.WorldPos.X, mob.WorldPos.Y, mob.Z), dMin - 1, dMax + 1), depth, null, null, Mob: mob));
+            _actors.Add(new Actor(depth, null, null, Mob: mob));
         }
         foreach (var drop in _world.Drops.All)
         {
             float depth = Iso.Depth(drop.X, drop.Y);
             if (depth < dMin - 1 || depth > dMax + 1 || !_under.InSpaceAt(drop.X, drop.Y, drop.Z)) continue;
-            _actors.Add(new Actor(Math.Clamp(SlotAt(drop.X, drop.Y, drop.Z), dMin - 1, dMax + 1), depth, null, null, null, drop));
+            _actors.Add(new Actor(depth, null, null, null, drop));
         }
         for (int d = dMin; d <= dMax; d++)
         {
@@ -312,58 +303,56 @@ public sealed partial class WorldRenderer
                 int ty = (d - tx) >> 1;
                 if (_under.IsUnderground) { }   // no trees or saplings down there
                 else if (_tiles.TreeAt(tx, ty) is { } tree)
-                    _actors.Add(new Actor(d, Iso.Depth(tree.X, tree.Y), null, tree));
+                    _actors.Add(new Actor(Iso.Depth(tree.X, tree.Y), null, tree));
                 else if (_world.Edits.HasSapling(tx, ty))
-                    _actors.Add(new Actor(d, d, null, null, (tx, ty)));
+                    _actors.Add(new Actor(d, null, null, (tx, ty)));
                 if (_world.Edits.WallCount > 0)
                     foreach (var (dir, level) in _world.Edits.WallsFrom(tx, ty))
                     {
-                        AddWall(tx, ty, dir, level, Tint(level + 1), 0f, dMin, dMax, real: true);
+                        AddWall(tx, ty, dir, level, Tint(level + 1), 0f, real: true);
                         if (Target is { Pick: { IsWall: true } wp, Color: var wc } && wp.Q == tx && wp.R == ty && wp.WallDir == dir && wp.Level == level)
-                            AddWall(tx, ty, dir, level, wc * 0.45f, 0.01f, dMin, dMax);
+                            AddWall(tx, ty, dir, level, wc * 0.45f, 0.01f);
                     }
-                foreach (var flight in _world.Edits.WallStairsFrom(tx, ty)) AddWallStairs(flight, Tint(flight.Level + 1), 0f, dMin, dMax, real: true);
+                foreach (var flight in _world.Edits.WallStairsFrom(tx, ty)) AddWallStairs(flight, Tint(flight.Level + 1), 0f, real: true);
             }
         }
         AddDoors(dMin, dMax);
-        if (GhostWallStairs is { } gs) AddWallStairs(gs.Stair, gs.Color * 0.6f, 0.02f, dMin, dMax);
-        if (StairsTarget is { } aimed) AddWallStairs(aimed.Stair, aimed.Color * 0.55f, 0.02f, dMin, dMax, overlay: true);
+        if (GhostWallStairs is { } gs) AddWallStairs(gs.Stair, gs.Color * 0.6f, 0.02f);
+        if (StairsTarget is { } aimed) AddWallStairs(aimed.Stair, aimed.Color * 0.55f, 0.02f, overlay: true);
         if (GhostWall is { } gw)
         {
             var (gdq, gdr) = Hex.Neighbors[gw.Dir];
             for (int i = 0; i < gw.Length; i++)
             {
                 var (hx, hy, hd) = WorldEdits.WallHome(gw.Q + gdq * i, gw.R + gdr * i, gw.Dir);
-                AddWall(hx, hy, hd, gw.Level, gw.Color * 0.55f, 0.01f, dMin, dMax, GhostWallKind);
+                AddWall(hx, hy, hd, gw.Level, gw.Color * 0.55f, 0.01f, GhostWallKind);
             }
         }
-        SortUnderDeck();
-        _actors.Sort((a, b) => a.Slot != b.Slot ? a.Slot.CompareTo(b.Slot) : a.Depth.CompareTo(b.Depth));
         _lights.Clear();
         _bakesLeft = BakesPerFrame;
         _glows.Clear();
 
-        sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: m);
-        int next = 0;
-        while (next < _actors.Count && _actors[next].Slot < dMin) DrawActor(sb, _actors[next++], darkness);
-
+        // Everything is handed to the painter in whatever order it comes; the painter puts it in the one
+        // order that decides what covers what (see DrawOrder), and only then is anything drawn.
+        _paint.Begin();
         int drawn = 0;
         for (int d = dMin; d <= dMax; d++)
         {
-            // One half row of hexes: every other column, none of which overlap.
             for (int tx = qMin; tx <= qMax; tx++)
             {
                 if (((d - tx) & 1) != 0) continue;
                 int ty = (d - tx) >> 1;
                 _noteCell = (tx, ty);
-                if (DrawTile(sb, tx, ty)) drawn++;
+                if (DrawTile(_paint, tx, ty)) drawn++;
                 _noteCell = null;
                 if (Marker is { } mk && mk.Q == tx && mk.R == ty && !MarkerOnWallTop)
                 {
+                    // A marker lies on the top of what is under its cell: it takes that thing's place, just after it.
                     bool onBlock = _world.Edits.BlockAt(mk.Q, mk.R, mk.Level).IsSolid();
                     var mc = Iso.HexCenter(tx, ty) - new Vector2(0, (mk.Level + (onBlock ? 1 : 0)) * Art.LevelPx);
-                    if (onBlock) sb.Draw(_art.LogOutline, new Vector2(mc.X - Art.LogW / 2, mc.Y - Art.LogH / 2), mk.Color * 0.9f);
-                    else sb.Draw(_art.TileOutline, new Vector2(mc.X - Iso.HexW / 2, mc.Y - Iso.HexH / 2), mk.Color * 0.8f);
+                    _paint.Cell(onBlock ? mk.Level : mk.Level - 1, d + 0.001f);
+                    if (onBlock) _paint.Draw(_art.LogOutline, new Vector2(mc.X - Art.LogW / 2, mc.Y - Art.LogH / 2), mk.Color * 0.9f);
+                    else _paint.Draw(_art.TileOutline, new Vector2(mc.X - Iso.HexW / 2, mc.Y - Iso.HexH / 2), mk.Color * 0.8f);
                 }
                 if (Target is { Pick.IsWall: false } tg)
                 {
@@ -372,19 +361,27 @@ public sealed partial class WorldRenderer
                     {
                         // A ground block in hand: a see-through cell of that ground where it would go (Miller, 0.2.3).
                         var (fq, fr, fl) = tg.Pick.PlaceCell;
-                        if (tg.Ghost && fq == tx && fr == ty) DrawGhostCell(sb, Iso.HexCenter(tx, ty), fl, GhostFill, Color.White * 0.6f);   // in its own colours, so you see which ground it is
+                        if (tg.Ghost && fq == tx && fr == ty) DrawGhostCell(_paint, Iso.HexCenter(tx, ty), fl, GhostFill, Color.White * 0.6f);   // in its own colours, so you see which ground it is
                     }
-                    else if (tg.Ghost && gq == tx && gr == ty) DrawLog(sb, Iso.HexCenter(tx, ty), gl, tg.Color * 0.55f, GhostKind);
+                    else if (tg.Ghost && gq == tx && gr == ty) DrawLog(_paint, Iso.HexCenter(tx, ty), gl, tg.Color * 0.55f, GhostKind, 0.002f);
                 }
             }
-            while (next < _actors.Count && _actors[next].Slot <= d) DrawActor(sb, _actors[next++], darkness);
         }
-        while (next < _actors.Count) DrawActor(sb, _actors[next++], darkness);
-        DrawSmoke(sb);
+        foreach (var actor in _actors) DrawActor(_paint, actor, darkness);
+        PicturesDrawn = _paint.Count;
+
+        sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: m);
+        _paint.Flush(sb, it =>
+        {
+            if (it.Kind == 2) _drawn.Add(new Drawn(it.Tex, it.Pos.X, it.Pos.Y, it.Src, it.Flip, it.Tag, it.Color.A < 200));
+            else _drawn.Add(new Drawn(null, it.Dest.X, it.Dest.Y, new Rectangle(0, 0, it.Dest.Width, it.Dest.Height), false, it.Tag, it.Color.A < 200));
+        });
+        _paint.Direct(sb);
+        DrawSmoke(_paint);
         // The selection goes over everything, so it's never lost behind what stands in front.
-        if (Target is { Pick.IsWall: false } sel) { DrawDepthMarker(sb, sel.Pick); DrawOutline(sb, sel.Pick, sel.Color); }
+        if (Target is { Pick.IsWall: false } sel) { DrawDepthMarker(_paint, sel.Pick); DrawOutline(_paint, sel.Pick, sel.Color); }
         // A wall or door being started on top of a wall: that wall's top edge is marked, like any other selection of it.
-        if (Marker is { } onWallTop && MarkerOnWallTop) DrawWallTopBorder(sb, onWallTop.Q, onWallTop.R, onWallTop.Level - 1, onWallTop.Color);
+        if (Marker is { } onWallTop && MarkerOnWallTop) DrawWallTopBorder(_paint, onWallTop.Q, onWallTop.R, onWallTop.Level - 1, onWallTop.Color);
         sb.End();
         // ...except a player standing on or in front of the selected cell: they go back over its outline.
         if (Target is { Pick: { IsWall: false } cut })
@@ -397,14 +394,14 @@ public sealed partial class WorldRenderer
             bool any = false;
             foreach (var actor in _actors)
             {
-                if (actor.Player is not { State.Mode: PlayerMode.Walking } pl || actor.Slot < row || clip.Width <= 0 || clip.Height <= 0) continue;
+                if (actor.Player is not { State.Mode: PlayerMode.Walking } pl || actor.Depth < row - 1 || clip.Width <= 0 || clip.Height <= 0) continue;
                 if (!any)
                 {
                     any = true;
                     sb.GraphicsDevice.ScissorRectangle = clip;
                     sb.Begin(samplerState: SamplerState.PointClamp, rasterizerState: ClipState, transformMatrix: m);
                 }
-                DrawPlayer(sb, pl, darkness, again: true);
+                DrawPlayer(_paint.Direct(sb), pl, darkness, again: true);
             }
             if (any) sb.End();
         }
@@ -417,7 +414,7 @@ public sealed partial class WorldRenderer
         {
             if (actor.Player is not { State.Mode: PlayerMode.Walking } pl) continue;
             if (!anyGhost) { anyGhost = true; sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: m); }
-            DrawPlayer(sb, pl, darkness, again: true, alpha: BodyGhostAlpha);
+            DrawPlayer(_paint.Direct(sb), pl, darkness, again: true, alpha: BodyGhostAlpha);
         }
         if (anyGhost) sb.End();
 

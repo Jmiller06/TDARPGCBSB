@@ -133,7 +133,7 @@ public sealed partial class WorldRenderer
     }
 
     /// <summary>One thing drawn into a light's reach picture: a shape in a grey, or a wall quarter.</summary>
-    readonly record struct ReachDraw(Texture2D? Shape, Vector2 At, Rectangle? Part, Color Shade, WallPiece? Wall);
+    readonly record struct ReachDraw(Texture2D? Shape, Vector2 At, Rectangle? Part, Color Shade, WallPiece? Wall, long Key = 0);
 
     /// <summary>
     /// A light's reach as last worked out, kept while nothing changes: the light itself (to a pixel
@@ -151,7 +151,12 @@ public sealed partial class WorldRenderer
     int _reachFrame;
     System.Collections.Generic.List<ReachDraw> _rec = null!;
 
-    void Put(Texture2D shape, Vector2 at, Rectangle? part, Color shade) => _rec.Add(new ReachDraw(shape, at, part, shade, null));
+    /// <summary>Where what is put next stands in the one draw order (<see cref="DrawOrder"/>): the reach picture is drawn in the world's own order.</summary>
+    int _recLevel, _recPhase;
+    float _recY;
+    void PutAt(int level, float y, int phase = DrawOrder.Standing) { _recLevel = level; _recY = y; _recPhase = phase; }
+    void Put(Texture2D shape, Vector2 at, Rectangle? part, Color shade) => _rec.Add(new ReachDraw(shape, at, part, shade, null, DrawOrder.Key(_recLevel, _recPhase, _recY, _rec.Count)));
+    void Put(WallPiece piece, int level, float y) => _rec.Add(new ReachDraw(null, default, null, default, piece, DrawOrder.Key(level, DrawOrder.Standing, y, _rec.Count)));
 
     /// <summary>A baked light picture is this many world (screen-space) pixels each way from the light, at half size.</summary>
     const int BakeLeft = 96, BakeUp = 52, BakeW = 192, BakeH = 112;
@@ -205,6 +210,7 @@ public sealed partial class WorldRenderer
         _recList.Clear();
         _rec = _recList;
         WorkOutReach(l);
+        _recList.Sort(static (a, b) => a.Key.CompareTo(b.Key));
         var gd = sb.GraphicsDevice;
         _bakeMask ??= new RenderTarget2D(gd, BakeW / 2, BakeH / 2);
         kept.Baked ??= new RenderTarget2D(gd, BakeW / 2, BakeH / 2);
@@ -216,7 +222,7 @@ public sealed partial class WorldRenderer
         gd.Clear(Color.White);
         sb.Begin(samplerState: SamplerState.LinearClamp, transformMatrix: Matrix.CreateTranslation(BakeLeft - spot.X, BakeUp - spot.Y, 0) * Matrix.CreateScale(0.5f, 0.5f, 1));
         foreach (var d in _recList)
-            if (d.Wall is { } wall) DrawWallPiece(sb, wall, shape: true);
+            if (d.Wall is { } wall) DrawWallPiece(_paint.Direct(sb), wall, shape: true);
             else sb.Draw(d.Shape, d.At, d.Part, d.Shade);
         sb.End();
         // Whoever carries a lantern is always lit by it. (Not so a torch: that glow showed
@@ -242,8 +248,6 @@ public sealed partial class WorldRenderer
         return kept.Baked;
     }
 
-    readonly System.Collections.Generic.List<(int Slot, WallPiece Piece)> _litWalls = new();
-    readonly System.Collections.Generic.List<(int Q, int R, int Level, WallPiece Piece)> _litUnder = new();
 
     /// <summary>What an unlit face still gets of a light: a little, so shade reads as shade and not as a hole.</summary>
     const float ShadeFloor = 0.1f;
@@ -303,8 +307,6 @@ public sealed partial class WorldRenderer
         const int W = Iso.HexW, WallH = Iso.HexW / 4 + Art.LevelPx;
         var none = (int.MinValue, 0, 0);
         // Oak Walls near it, a quarter at a time as the world draws them: each as lit as the side of it that faces the camera.
-        _litWalls.Clear();
-        _litUnder.Clear();
         if (_world.Edits.WallCount > 0)
             for (int q = lq - LightReach; q <= lq + LightReach; q++)
                 for (int r = lr - LightReach; r <= lr + LightReach; r++)
@@ -325,15 +327,7 @@ public sealed partial class WorldRenderer
                             // The side that shows is the south one; a wall seen end on shows whichever side the light is on.
                             float ox = dir == 2 ? (l.X < mx ? -6f : 6f) : 0f, oy = dir == 2 ? 0f : 6f;
                             var piece = new WallPiece(foot, dir, i, Share(l, mx + ox, my + oy, level + 0.5f, none), float.MinValue, covered, Fence: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.OakFence, Window: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.WoodWindowFrame, Stone: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.StoneWall);
-                            // Under a platform it goes in with that tile, before the platform, as the world draws it.
-                            int hq = i < 2 ? q : q + dq, hr = i < 2 ? r : r + dr, over = int.MaxValue;
-                            foreach (var b in _world.Edits.BlocksIn(hq, hr))
-                                if (b.Key > level && b.Key < over && b.Value.IsPlatform()) over = b.Key;
-                            // ...or under Oak Floor laid over it: the boards take the light, not the wall beneath them.
-                            foreach (int lv in _world.Edits.BoardLevels(hq, hr))
-                                if (lv > level && lv < over && !ItemUse.FloorHeld(_world, hq, hr, lv)) over = lv;
-                            if (over != int.MaxValue) _litUnder.Add((hq, hr, over, piece));
-                            else _litWalls.Add((i < 2 ? h : h + dh, piece));
+                            Put(piece, level, h + dh * (i + 0.5f) / 4f);
                         }
                     }
         // Doors near it, a quarter at a time as the world draws them, each as lit as its south side.
@@ -352,8 +346,7 @@ public sealed partial class WorldRenderer
                 bool endOn = MathF.Abs(fx - hx) < 2f;
                 float ox = endOn ? (l.X < mx ? -6f : 6f) : 0f, oy = endOn ? 0f : 6f;
                 var piece = new WallPiece(leaf.Hinge, 0, i, Share(l, mx + ox, my + oy, door.Level + 1f, none), Door: leaf);
-                var (mq, mr) = Hex.FromPixel(mx, my);
-                _litWalls.Add((Iso.HalfRowOf(mq, mr), piece));
+                Put(piece, door.Level, Iso.Depth(mx, my));
             }
             }
         }
@@ -378,13 +371,12 @@ public sealed partial class WorldRenderer
                     if (!_under.Shows((q, r, level))) return;
                     if (blocks[i].Value.IsPlatform())
                     {
-                        foreach (var under in _litUnder)
-                            if (under.Q == q && under.R == r && under.Level == level) _rec.Add(new ReachDraw(null, default, null, default, under.Piece));
                         // A platform: lit across its top, by whatever reaches it from above.
                         if (!_under.DeckHidden((q, r, level)))
                         {
                             // With a log or beam standing on it, what shows of the platform is the ring round that block.
                             var lit = _world.Edits.BlockAt(q, r, level).IsSolid() ? RingShare(l, q, r, level + 0.2f, (q, r, level)) : WallOn(q, r, level) ? RingShare(l, q, r, level + 0.2f, none) : Share(l, wx, wy, level + 0.2f, none);
+                            PutAt(level, d, DrawOrder.OnFloor);
                             Put(_art.ShapeOf(_art.Platform), new Vector2(c.X - Iso.HexW / 2, c.Y - level * Art.LevelPx - Iso.HexH / 2), null, lit);
                         }
                         return;
@@ -402,6 +394,7 @@ public sealed partial class WorldRenderer
                     var (walls, top) = _art.SolidBlockLook(blocks[i].Value);
                     float topY = c.Y - (level + 1) * Art.LevelPx;
                     int grey = Math.Max((int)best, (int)(ShadeFloor * 255)); var shade = new Color(grey, grey, grey, 255);
+                    PutAt(level, d);
                     Put(_art.ShapeOf(walls), new Vector2(c.X - Art.LogW / 2, topY), null, shade);
                     Put(_art.ShapeOf(top), new Vector2(c.X - Art.LogW / 2, topY - Art.LogH / 2), null, shade);
                 }
@@ -415,6 +408,7 @@ public sealed partial class WorldRenderer
                         if (!_tiles.GroundAt(col, q, r, level) || !_under.Shows((q, r, level))) continue;
                         if (_under.Ghost.Contains((q, r, level))) continue;   // see-through: what shows behind it keeps its own light
                         var kind = _world.CellKind(q, r, level);
+                        PutAt(level, d);
                         // The three sides that face the camera: south-west, south, south-east.
                         for (int f = 0; f < 3; f++)
                         {
@@ -437,17 +431,14 @@ public sealed partial class WorldRenderer
                 {
                     int lv = looseBoards[n];
                     if (ItemUse.FloorHeld(_world, q, r, lv)) continue;
-                    foreach (var under in _litUnder)
-                        if (under.Q == q && under.R == r && under.Level == lv && !_world.Edits.FloorAt(q, r, lv)) _rec.Add(new ReachDraw(null, default, null, default, under.Piece));
                     if (_under.DeckHidden((q, r, lv)) || !_under.Shows((q, r, lv))) continue;
                     var lit = WallOn(q, r, lv) ? RingShare(l, q, r, lv + 0.2f, none) : Share(l, wx, wy, lv + 0.2f, none);
                     byte mask = _world.Edits.BoardsAt(q, r, lv);
+                    PutAt(lv, d, DrawOrder.OnFloor);
                     for (int k = 0; k < 6; k++)
                         if ((mask & 1 << k) != 0) Put(_art.ShapeOf(_art.FloorPieces[k]), new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - lv * Art.LevelPx), null, lit);
                 }
             }
-            foreach (var (slot, piece) in _litWalls)
-                if (slot == d) _rec.Add(new ReachDraw(null, default, null, default, piece));
         }
     }
 }

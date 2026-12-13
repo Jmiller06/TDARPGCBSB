@@ -42,7 +42,7 @@ public sealed class MobSprites : IDisposable
         if (_stand[0] is { } south) _feet = new Vector2(south.Height / 2f, LowestRow(south) + 1);
     }
 
-    public void Draw(SpriteBatch sb, Vector2 feet, DollFacing facing, MobPose pose, float phase, Color color)
+    public void Draw(Painter sb, Vector2 feet, DollFacing facing, MobPose pose, float phase, Color color)
     {
         int d = (int)facing;
         if (_stand[d] is not { } stand)
@@ -66,7 +66,7 @@ public sealed class MobSprites : IDisposable
     }
 
     /// <summary>The creature's standing shape in one flat colour, for the flash when it is hit.</summary>
-    public void DrawFlash(SpriteBatch sb, Vector2 feet, DollFacing facing, Color color)
+    public void DrawFlash(Painter sb, Vector2 feet, DollFacing facing, Color color)
     {
         int d = (int)facing;
         if (_mask[d] is { } mask) sb.Draw(mask, feet, null, color, 0, _feet, 1f, _mirror[d] ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);

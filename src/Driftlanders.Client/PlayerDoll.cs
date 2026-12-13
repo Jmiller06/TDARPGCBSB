@@ -117,7 +117,7 @@ public sealed class PlayerDoll : IDisposable
     /// crouching, crouching to standing squashed down; walking to standing.
     /// </summary>
     /// <param name="rotation">Turns the whole doll about its feet, clockwise in radians (falling over when dying, 0.2.4).</param>
-    public void Draw(SpriteBatch sb, Vector2 feet, DollFacing facing, IReadOnlyDictionary<DollLayer, string>? worn, Color color, DollMove move = DollMove.Stand, float phase = 0f, float rotation = 0f)
+    public void Draw(Painter sb, Vector2 feet, DollFacing facing, IReadOnlyDictionary<DollLayer, string>? worn, Color color, DollMove move = DollMove.Stand, float phase = 0f, float rotation = 0f)
     {
         int d = (int)facing;
         // Seen from behind, what hangs on the back is in front of everything else.
@@ -129,7 +129,7 @@ public sealed class PlayerDoll : IDisposable
     /// <summary>How far down a crouch squashes a doll with no crouch art (its height times this).</summary>
     const float SquashCrouch = 0.62f;
 
-    void DrawLayer(SpriteBatch sb, Vector2 feet, int d, DollLayer layer, IReadOnlyDictionary<DollLayer, string>? worn, Color color, DollMove move, float phase, float rotation = 0f)
+    void DrawLayer(Painter sb, Vector2 feet, int d, DollLayer layer, IReadOnlyDictionary<DollLayer, string>? worn, Color color, DollMove move, float phase, float rotation = 0f)
     {
         string? piece = layer == DollLayer.Body ? BodyPiece : worn != null && worn.TryGetValue(layer, out var w) ? w : null;
         if (piece == null || !_pieces.TryGetValue((layer, piece), out var sheets) || sheets[d] is not { } sheet) return;

@@ -35,6 +35,7 @@ public sealed partial class WorldRenderer
     void Note(Texture2D tex, Vector2 at, Rectangle? src, Color color, SeenTag tag, bool flip = false)
     {
         if (color.A < 12 || tag.Kind == Seen.None) return;
+        if (_paint.Recording) { _paint.Note(tex, at, src ?? new Rectangle(0, 0, tex.Width, tex.Height), flip, tag, color); return; }   // it takes its place in the order with the picture
         _drawn.Add(new Drawn(tex, at.X, at.Y, src ?? new Rectangle(0, 0, tex.Width, tex.Height), flip, tag, color.A < 200));
     }
 
@@ -42,6 +43,7 @@ public sealed partial class WorldRenderer
     void NoteBox(Rectangle box, Color color, SeenTag tag)
     {
         if (color.A < 12 || tag.Kind == Seen.None) return;
+        if (_paint.Recording) { _paint.NoteBox(box, tag, color); return; }
         _drawn.Add(new Drawn(null, box.X, box.Y, new Rectangle(0, 0, box.Width, box.Height), false, tag, color.A < 200));
     }
 

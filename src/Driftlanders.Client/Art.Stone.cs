@@ -14,6 +14,31 @@ namespace Driftlanders.Client;
 public sealed partial class Art
 {
     public Texture2D PillarTop = null!, PillarWalls = null!, StonePlatform = null!;
+    /// <summary>A platform's picture in two: the hex that lies on the floor, and the edge that hangs under it (for the draw order).</summary>
+    public Texture2D PlatformTop = null!, PlatformEdge = null!, StonePlatformTop = null!, StonePlatformEdge = null!;
+
+    Texture2D[] SplitDeckParts(GraphicsDevice gd, Texture2D deck)
+    {
+        var px = new Color[deck.Width * deck.Height];
+        deck.GetData(px);
+        var hex = new Color[Iso.HexW * Iso.HexH];
+        Texture2D? tile = null;
+        foreach (var t in Tops) if (t != null) { tile = t; break; }
+        tile!.GetData(hex);
+        var top = new Color[px.Length];
+        var edge = new Color[px.Length];
+        for (int i = 0; i < px.Length; i++)
+        {
+            int x = i % deck.Width, y = i / deck.Width;
+            bool inHex = x < Iso.HexW && y < Iso.HexH && hex[y * Iso.HexW + x].A > 0;
+            (inHex ? top : edge)[i] = px[i];
+        }
+        var a = new Texture2D(gd, deck.Width, deck.Height); a.SetData(top);
+        var b = new Texture2D(gd, deck.Width, deck.Height); b.SetData(edge);
+        return new[] { a, b };
+    }
+
+    (Texture2D Top, Texture2D Edge) SplitDeck(GraphicsDevice gd, Texture2D deck) { var p = SplitDeckParts(gd, deck); return (p[0], p[1]); }
     public Texture2D[] StoneStairs = new Texture2D[6], StoneFloorPieces = new Texture2D[6];
     /// <summary>A Stone Wall, laid out like an Oak Wall's three pictures.</summary>
     public Texture2D StoneWallSouthEast = null!, StoneWallNorthEast = null!, StoneWallNorth = null!;
@@ -68,6 +93,8 @@ public sealed partial class Art
         PillarTop = TryLoad("block_stone_pillar_top.png") ?? Restone(gd, BeamTop, 0.35f);
         PillarWalls = TryLoad("block_stone_pillar.png") ?? Restone(gd, BeamWalls, 0.45f);
         StonePlatform = TryLoad("block_stone_platform.png") ?? Restone(gd, Platform, 0.8f);
+        (PlatformTop, PlatformEdge) = SplitDeck(gd, Platform);
+        (StonePlatformTop, StonePlatformEdge) = SplitDeck(gd, StonePlatform);
         for (int k = 0; k < 6; k++)
         {
             StoneStairs[k] = Restone(gd, Stairs[k], 0.8f);
