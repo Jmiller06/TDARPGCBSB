@@ -34,7 +34,8 @@ public sealed class DemoScenes
         if (options.DemoPlatforms && options.DemoRoom) demo.Room();
         else if (options.DemoPlatforms) demo.Platforms(options.DemoUnderDeck, options.DemoRoof);
         if (options.DemoCot != null) demo.Cots(options.DemoCot == "asleep");
-        if (options.DemoStone != null) demo.Stone(options.DemoStone != "cold");
+        if (options.DemoStone == "pillar") demo.PillarInFront();
+        else if (options.DemoStone != null) demo.Stone(options.DemoStone != "cold");
         if (options.StartDrops > 0) demo.Drops(options.StartDrops);
         return demo;
     }
@@ -423,6 +424,15 @@ public sealed class DemoScenes
     /// beside you, and behind you a Stone Wall, pillars, a Stone Platform, Stone Floor and Stone Stair Blocks. What the
     /// recipes take is in your pack.
     /// </summary>
+    /// <summary>A tall Stone Pillar on the tile south of you: it stands between you and the camera (picking goes through it, 0.2.4).</summary>
+    void PillarInFront()
+    {
+        var (sq, sr) = World.SpawnTile;
+        int lv = World.NaturalHeight(sq, sr);
+        for (int up = 0; up < 4; up++) _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, sq, sr + 1, Data: (byte)BlockKind.StonePillar, Level: lv + up));
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.StonePillar, 6);
+    }
+
     void Stone(bool fueled)
     {
         var (sq, sr) = World.SpawnTile;

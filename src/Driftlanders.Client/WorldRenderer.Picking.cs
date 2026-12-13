@@ -75,6 +75,25 @@ public sealed partial class WorldRenderer
         return found;
     }
 
+    /// <summary>
+    /// Is this a standing block (log, beam, pillar, post) between the viewer and the camera: nearer the camera than
+    /// they are, in a stack whose picture covers them or the tiles right round them? The mouse goes through such a
+    /// block to what is behind it (Miller, 0.2.4).
+    /// </summary>
+    public bool StandsBeforeViewer(SeenTag tag)
+    {
+        if (tag.Kind != Seen.Block || Viewer is not { } v || !_world.Edits.BlockAt(tag.Q, tag.R, tag.Level).IsSolid()) return false;
+        if (Iso.HalfRowOf(tag.Q, tag.R) <= Iso.Depth(v.X, v.Y)) return false;   // behind you or beside you: it covers nothing of yours
+        int lo = tag.Level, hi = tag.Level;
+        while (_world.Edits.BlockAt(tag.Q, tag.R, lo - 1).IsSolid()) lo--;
+        while (_world.Edits.BlockAt(tag.Q, tag.R, hi + 1).IsSolid()) hi++;
+        var c = Iso.HexCenter(tag.Q, tag.R);
+        var me = Iso.ToScreen(v.X, v.Y) - new Vector2(0, v.Z * Art.LevelPx);
+        // The stack's picture against you and the ground about you: a hex each side, from over your head to under your feet.
+        float left = c.X - Art.LogW / 2f, right = c.X + Art.LogW / 2f, top = c.Y - (hi + 1) * Art.LevelPx - Art.LogH / 2f, bottom = c.Y - lo * Art.LevelPx + Art.LogH / 2f;
+        return right > me.X - Iso.HexW && left < me.X + Iso.HexW && bottom > me.Y - 3 * Art.LevelPx && top < me.Y + Iso.HexH;
+    }
+
     /// <summary>The door a tag names, if it still stands.</summary>
     public Door? DoorOf(SeenTag tag)
     {

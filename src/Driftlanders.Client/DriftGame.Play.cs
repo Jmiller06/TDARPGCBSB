@@ -600,6 +600,19 @@ public sealed partial class DriftGame
     /// </summary>
     (Pick? Pick, (int Q, int R)? Tree, Door? Door, WallStair? Stairs)? FrontPick(IslandWorld world, PlayerState s, Point mouseView, Func<Pick, bool> ok, bool pickWalls, bool axe, bool shift)
     {
+        // A log, beam or pillar standing between you and the camera does not stop the mouse: what is behind it is
+        // selected (Miller, 0.2.4). The block itself is selected with Shift, or when nothing behind it can be.
+        _wentThrough = false;
+        var found = FrontPickFrom(world, s, mouseView, ok, pickWalls, axe, shift, through: !shift);
+        if (_wentThrough && found is not ({ Pick: not null } or { Tree: not null } or { Door: not null } or { Stairs: not null }))
+            found = FrontPickFrom(world, s, mouseView, ok, pickWalls, axe, shift, through: false);
+        return found;
+    }
+
+    bool _wentThrough;
+
+    (Pick? Pick, (int Q, int R)? Tree, Door? Door, WallStair? Stairs)? FrontPickFrom(IslandWorld world, PlayerState s, Point mouseView, Func<Pick, bool> ok, bool pickWalls, bool axe, bool shift, bool through)
+    {
         if (_renderer == null || !_renderer.HasDrawn) return null;
         var things = _renderer.ThingsAt(mouseView.ToVector2());
         bool any = false;
@@ -636,6 +649,7 @@ public sealed partial class DriftGame
                     return (null, null, null, null);
                 }
             }
+            if (through && tag.Kind == Seen.Block && _renderer.StandsBeforeViewer(tag)) { _wentThrough = true; continue; }
             any = true;
             if (faint && !shift && tag.Kind is Seen.GroundTop or Seen.GroundSide) continue;   // see-through ground: Shift picks it
             bool Fits(Pick p) => tag.Kind switch
