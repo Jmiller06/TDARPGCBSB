@@ -79,13 +79,26 @@ public sealed class Toolbar
 public sealed class InventoryUi
 {
     const int SlotSize = 22, SlotGap = 2;
-    const int PanelX = 410, PanelY = 18, PanelW = 222, PanelH = 300;
+    const int PanelX = 366, PanelY = 18, PanelW = 266, PanelH = 300;   // 44 wider for the Craftable tab (0.2.4)
     const int RowH = 18, ListTop = PanelY + 34, ListRows = 11;
 
-    static readonly (string Label, ItemCategory? Category)[] Filters =
+    /// <summary>
+    /// The tabs over the list. Craftable (Miller, 0.2.4) is first and the default: everything you hold the
+    /// materials to make, those you already have first, each part by name.
+    /// </summary>
+    static readonly (string Label, ItemCategory? Category, bool Craftable)[] Filters =
     {
-        ("All", null), ("Tools", ItemCategory.Tool), ("Materials", ItemCategory.Material), ("Seeds", ItemCategory.Seed), ("Furniture", ItemCategory.Furniture),
+        ("Craftable", null, true), ("All", null, false), ("Tools", ItemCategory.Tool, false), ("Materials", ItemCategory.Material, false),
+        ("Seeds", ItemCategory.Seed, false), ("Furniture", ItemCategory.Furniture, false),
     };
+
+    /// <summary>Do you hold everything one of the item's recipes takes? (A station you are away from doesn't count against it.)</summary>
+    static bool Craftable(Inventory inv, ItemId item)
+    {
+        foreach (var recipe in RecipeCatalog.Making(item))
+            if (Crafting.CanCraft(inv, recipe)) return true;
+        return false;
+    }
 
     readonly Art _art;
     readonly PixelFont _font;
@@ -486,9 +499,9 @@ public sealed class InventoryUi
     {
         RefreshVisible(inv);
         int at = _visible.FindIndex(x => x.Id == item);
-        if (at < 0 && Filters[_filter].Category != null)
+        if (at < 0 && (Filters[_filter].Category != null || Filters[_filter].Craftable))
         {
-            int all = Array.FindIndex(Filters, f => f.Category == null);
+            int all = Array.FindIndex(Filters, f => f.Category == null && !f.Craftable);
             if (all < 0) return;
             int was = _filter;
             _filter = all;
@@ -505,6 +518,19 @@ public sealed class InventoryUi
     {
         _visible.Clear();
         var cat = Filters[_filter].Category;
+        if (Filters[_filter].Craftable)
+        {
+            var byName = Comparer<ItemStack>.Create((x, y) => string.CompareOrdinal(ItemCatalog.Get(x.Id).Name, ItemCatalog.Get(y.Id).Name));
+            foreach (var row in inv.Rows)
+                if (Craftable(inv, row.Id)) _visible.Add(row);
+            _visible.Sort(byName);
+            int had = _visible.Count;
+            foreach (var def in ItemCatalog.All)
+                if (!inv.Has(def.Id) && Craftable(inv, def.Id)) _visible.Add(new ItemStack(def.Id, 0));
+            _visible.Sort(had, _visible.Count - had, byName);
+            _scroll = Math.Clamp(_scroll, 0, Math.Max(0, _visible.Count - ListRows));
+            return;
+        }
         foreach (var row in inv.Rows)
             if (cat == null || ItemCatalog.Get(row.Id).Category == cat) _visible.Add(row);
         // Then everything you have none of, faded and by name, so its recipes are a click away (Miller, 0.2.3).
@@ -517,9 +543,9 @@ public sealed class InventoryUi
 
     Rectangle FilterRect(int i)
     {
-        // Packed a little tighter since Furniture joined them (0.2.4), so all five fit across the panel.
+        // Packed tight since Furniture and Craftable joined them (0.2.4), so all six fit across the panel.
         int x = PanelX + 4;
-        for (int j = 0; j < i; j++) x += _font.Measure(Filters[j].Label) + 6;
+        for (int j = 0; j < i; j++) x += _font.Measure(Filters[j].Label) + 4;
         return new Rectangle(x, PanelY + 18, _font.Measure(Filters[i].Label) + 5, 11);
     }
 
@@ -689,7 +715,7 @@ public sealed class InventoryUi
         }
 
         if (_visible.Count == 0)
-            _font.Draw(sb, "Nothing here yet.", new Vector2(p.X + 8, ListTop + 6), Color.White * 0.5f);
+            _font.Draw(sb, Filters[_filter].Craftable ? "Nothing you can craft yet." : "Nothing here yet.", new Vector2(p.X + 8, ListTop + 6), Color.White * 0.5f);
 
         for (int row = 0; row < ListRows && row + _scroll < _visible.Count; row++)
         {
