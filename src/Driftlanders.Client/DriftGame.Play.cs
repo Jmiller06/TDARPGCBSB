@@ -78,6 +78,13 @@ public sealed partial class DriftGame
         if (_options.Bot is not ("build" or "dig"))
             _placeTarget = (_options.Bot == null && IsActive || _options.FakeMouse != null) && !overUi ? HoveredFace(m) : null;
 
+        // Ctrl held in the air with something to place in hand: the aim goes to what is under you, so a jump and a
+        // click (or a held click) puts a block under your feet, to pillar upward (Miller, 0.2.4).
+        bool pillaring = false;
+        if (placing && crouch && !overUi && _options.Bot == null && session.MyInventory.Has(item) && session.World is { } pw
+            && session.MyState is { Mode: PlayerMode.Walking, OnGround: false } ps && ItemUse.UnderFeet(pw, ps) is { } under)
+        { _placeTarget = under; pillaring = true; }
+
         var input = ReadPlayInput(keys, mouse, overUi);
         bool wallStairs = item == ItemId.OakWallStairs && session.MyInventory.Has(item);
         if (_renderer != null) _renderer.PickWalls = ItemCatalog.ToolOf(item) is ToolKind.Axe or ToolKind.Pickaxe || wallStairs;   // (a pickaxe only ever picks Stone Walls: see HoveredFace)
@@ -186,7 +193,7 @@ public sealed partial class DriftGame
                 if (input.ClickPressed) session.TakeFloorPiece(item, fat.Q, fat.R, boarded.Level, fat.Piece);
             }
         }
-        bool act = walling || dooring || flooring || wallStairs || doorUsed || overFloor || overStairs ? false : placing ? input.ClickPressed || _botWantsUse
+        bool act = walling || dooring || flooring || wallStairs || doorUsed || overFloor || overStairs ? false : placing ? input.ClickPressed || _botWantsUse || (pillaring && input.ClickHeld && _placeTarget is { } pillarAt && WouldActHere(item, pillarAt))
                            : input.ClickHeld || _botWantsUse;
         // A hatchet breaks one thing per click (Miller, 0.2.3): held down, it keeps at what it was aimed at when the button
         // went down (a tree takes several blows) and stops when that is gone, so it does not carry on into what was behind it.

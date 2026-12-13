@@ -72,18 +72,20 @@ public sealed partial class Art
 
     static readonly Color BrickLight = new(184, 188, 198), BrickMid = new(148, 152, 164), BrickDark = new(118, 122, 134), Mortar = new(78, 80, 92);
 
-    /// <summary>One pixel of a Stone Wall's face: a lit top edge over three courses of bricks, each course half a brick along from the last.</summary>
+    /// <summary>One pixel of a Stone Wall's face: a lit top edge over two courses of big bricks (Miller, 0.2.4: two layers, not three), the lower half a brick along from the upper.</summary>
     static Color StoneWallPixel(int u, int v, float light)
     {
         if (v < 0 || v >= WallTexH) return Color.Transparent;
         if (v < WallCap) return v == 0 ? new Color(214, 218, 226) : BrickLight;
-        int f = v - WallCap, course = f / 4, along = u + course * 4;
+        int high = (WallTexH - WallCap + 1) / 2, wide = high * 2;
+        int f = v - WallCap, course = Math.Min(f / high, 1), row = f - course * high, along = u + course * high;
         Color c;
-        if (f % 4 == 3 || along % 8 == 0) c = Mortar;
+        if ((course == 0 && row == high - 1) || along % wide == 0) c = Mortar;
         else
         {
-            c = Shade(BrickMid, 0.9f + 0.2f * Hash.Unit(17, along / 8, course, 41));
-            if (f % 4 == 0) c = Shade(c, 1.1f);
+            c = Shade(BrickMid, 0.9f + 0.2f * Hash.Unit(17, along / wide, course, 41));
+            if (row == 0) c = Shade(c, 1.1f);
+            else if (row >= high - 2 + course) c = Shade(c, 0.92f);
         }
         return Shade(c, light);
     }
@@ -122,9 +124,9 @@ public sealed partial class Art
         {
             if (x < 1 || x > 14 || y < 2 || y > 14) return Color.Transparent;
             if (x == 1 || x == 14 || y == 2 || y == 14) return Ink;
-            int f = y - 3, course = f / 4, along = x + course * 3;
-            if (f % 4 == 3 || along % 6 == 0) return Mortar;
-            return f % 4 == 0 ? BrickLight : Shade(BrickMid, 0.92f + 0.16f * Hash.Unit(17, along / 6, course, 43));
+            int f = y - 3, course = f < 6 ? 0 : 1, row = f - course * 6, along = x + course * 5;
+            if ((course == 0 && row == 5) || along % 10 == 0) return Mortar;
+            return row == 0 ? BrickLight : Shade(BrickMid, 0.92f + 0.16f * Hash.Unit(17, along / 10, course, 43));
         });
         var brick = new System.Collections.Generic.Dictionary<char, Color> { ['o'] = Ink, ['L'] = BrickLight, ['M'] = BrickMid, ['D'] = BrickDark };
         Icons[ItemId.StoneBrick] = TryLoad("icon_stone_brick.png") ?? FromRows(gd, new[]

@@ -28,7 +28,7 @@ public sealed class DemoScenes
         if (options.DemoWalls) demo.Walls(options.DemoWallsOn);
         if (options.DemoFences) demo.Fences();
         if (options.DemoFloor) demo.Floor(options.DemoFloorMode == "void", options.DemoFloorMode is "roof" or "under", options.DemoFloorMode == "under", options.DemoFloorMode is "corner" or "parapet", options.DemoFloorMode == "parapet");
-        if (options.DemoStairs && options.DemoStairsMode is { } wm && wm.StartsWith("wall")) demo.WallStairs(wm == "wall-on", wm == "wall-roof");
+        if (options.DemoStairs && options.DemoStairsMode is { } wm && wm.StartsWith("wall")) demo.WallStairs(wm == "wall-on", wm == "wall-roof", wm == "wall-kinds");
         else if (options.DemoStairs) demo.Stairs(options.DemoStairsMode == "on");
         if (options.DemoDoors != null) { demo.FarHinges = options.DemoDoors.Contains("-far"); demo.DoorsRoofed = options.DemoDoors.Contains("-roof"); string dm = options.DemoDoors.Replace("-far", "").Replace("-roof", ""); demo.Doors(dm is "open" or "back", dm == "back"); }
         if (options.DemoPlatforms && options.DemoRoom) demo.Room();
@@ -352,14 +352,17 @@ public sealed class DemoScenes
 
     /// <summary>Oak Stairs turned each of the six ways in a ring round you, a flight up onto a platform on beams to the right, and some to place.</summary>
     /// <summary>Oak Wall Stairs on walls running each of the three ways, on the near and the far side, one flight up to a platform.</summary>
-    void WallStairs(bool onThem, bool roofed = false)
+    void WallStairs(bool onThem, bool roofed = false, bool kinds = false)
     {
         var (sq, sr) = World.SpawnTile;
         int lv = World.NaturalHeight(sq, sr);
         void Put(int q, int r, BlockKind kind, int level) => _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)kind, Level: level));
+        // With kinds: each run is of another kind of wall (stone, fence, window frame), since stairs go on any (0.2.4).
+        int made = 0;
         void Wall(int q, int r, int dir, int flags = -1)
         {
-            _host.ApplyEdit(new EditOp(EditKind.PlaceWall, q, r, Data: (byte)dir, Level: lv));
+            var kind = kinds ? (WallKind)(new[] { 3, 3, 1, 2, 3, 0 })[made++ % 6] : WallKind.OakWall;
+            _host.ApplyEdit(new EditOp(EditKind.PlaceWall, q, r, Data: (byte)(dir | (int)kind << 2), Level: lv));
             if (flags >= 0) _host.ApplyEdit(new EditOp(EditKind.PlaceWallStairs, q, r, Data: (byte)(dir | flags << 2), Level: lv));
         }
         // South-east run: plain wall, then stairs on the near side up to a platform on a beam.

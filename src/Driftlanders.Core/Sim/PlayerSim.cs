@@ -118,7 +118,8 @@ public static class PlayerSim
         // Going down stairs your feet follow them: no little fall at every step (Miller, 0.2.3).
         else if (s.OnGround && floor != IslandWorld.NoGround && s.Z > floor && s.Z - floor <= 0.3f
             && (floor != MathF.Floor(floor) || s.Z != MathF.Floor(s.Z))) s.Z = floor;
-        if (s.OnGround && input.Jump && !s.Crouched)
+        // You can jump from a crouch (Miller, 0.2.4), if there is room over your head to go up.
+        if (s.OnGround && input.Jump && !(s.Crouched && world.BodyBlockedAtPixel(s.X, s.Y, s.Z, SimConfig.BodyRadius, SimConfig.BodyHeight, 0f)))
         {
             s.VZ = SimConfig.JumpVelocity;
             s.OnGround = false;

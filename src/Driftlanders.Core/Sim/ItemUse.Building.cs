@@ -265,6 +265,22 @@ public static partial class ItemUse
     }
 
     /// <summary>
+    /// The top of whatever is under a player's feet, up to three levels down: what Ctrl aims at in the air, so a
+    /// block can be put under you as you jump (Miller, 0.2.4). Null over a drop.
+    /// </summary>
+    public static Pick? UnderFeet(IslandWorld world, in PlayerState s)
+    {
+        var (q, r) = Hex.FromPixel(s.X, s.Y);
+        int feet = (int)MathF.Floor(s.Z + 0.001f);
+        for (int level = feet; level >= feet - 3; level--)
+        {
+            if (world.IsSolid(q, r, level)) return new Pick(q, r, level);
+            if (world.Edits.BlockAt(q, r, level).IsPlatform()) return new Pick(q, r, level, Pick.Floor);
+        }
+        return null;
+    }
+
+    /// <summary>
     /// Where a block, torch or wall goes when you pick a face: as <see cref="Pick.PlaceCell"/>, but
     /// on the top of a platform it is the platform's own cell, since a platform is that cell's floor.
     /// </summary>
