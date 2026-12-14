@@ -281,6 +281,7 @@ public sealed class HostSim
         s.FaceX = dirX; s.FaceY = dirY;
         _states[id] = s;
         World.Mobs.Attack(World, s, dirX, dirY, ItemCatalog.Get(item).Damage, out int counter, out float knockX, out float knockY, ItemCatalog.Get(item).Tool);
+        ItemUse.Slash(World, s, dirX, dirY, _pendingEdits);   // and cuts what grows or lies in its arc
         if (counter > 0)
         {
             // Creatures that were facing the swing hit back, and the blow shoves the player a little.

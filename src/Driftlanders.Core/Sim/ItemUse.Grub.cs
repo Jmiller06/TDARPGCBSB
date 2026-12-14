@@ -47,6 +47,41 @@ public static partial class ItemUse
         }
     }
 
+    /// <summary>What a swing through the air harvests as it passes (Miller, 0.2.4): tall grass, Grub Roots and loose rocks.</summary>
+    public static bool Slashable(BlockKind kind) => kind is BlockKind.TallGrass or BlockKind.GrubRoot or BlockKind.Rock;
+
+    /// <summary>
+    /// Host: a weapon swung along (dirX, dirY) knocks loose every slashable thing in its arc, the same arc that hurts
+    /// creatures: within <see cref="Mobs.AttackReach"/> and <see cref="Mobs.AttackHalfAngle"/> of the aim (anything
+    /// right at the feet whichever way), on the level of the feet or one either side. Returns how many came away.
+    /// </summary>
+    public static int Slash(IslandWorld world, in PlayerState s, float dirX, float dirY, List<EditOp> edits)
+    {
+        var (pq, pr) = Hex.FromPixel(s.X, s.Y);
+        int feet = (int)System.MathF.Round(s.Z), cut = 0;
+        for (int dq = -2; dq <= 2; dq++)
+            for (int dr = -2; dr <= 2; dr++)
+            {
+                int q = pq + dq, r = pr + dr;
+                if (Hex.Distance(pq, pr, q, r) > 2) continue;
+                var (cx, cy) = Hex.Center(q, r);
+                float dx = cx - s.X, dy = cy - s.Y, dist = System.MathF.Sqrt(dx * dx + dy * dy);
+                if (dist > Mobs.AttackReach + 4f) continue;
+                if (dist > Mobs.AttackPointBlank && (dx * dirX + dy * dirY) / dist < System.MathF.Cos(Mobs.AttackHalfAngle)) continue;
+                for (int level = feet - 1; level <= feet + 1; level++)
+                {
+                    var kind = world.Edits.BlockAt(q, r, level);
+                    if (!Slashable(kind)) continue;
+                    var op = new EditOp(EditKind.RemoveBlock, q, r, Level: level);
+                    world.Edits.Apply(op);
+                    edits.Add(op);
+                    SpillBlock(world, kind, q, r, level);
+                    cut++;
+                }
+            }
+        return cut;
+    }
+
     /// <summary>Host: the Grub Root or sprout in a cell comes out of the ground and lies there as an item. Returns the drop's id (0: there was none).</summary>
     public static int UnearthGrub(IslandWorld world, int q, int r, int level, List<EditOp> edits)
     {

@@ -326,4 +326,34 @@ public class GrubRootTests
         Assert.Equal((true, false, MobAct.Idle), (other.All[0].Baby, other.All[0].Love > 0, other.All[0].Act));
         Assert.Equal((false, true, MobAct.Court), (other.All[1].Baby, other.All[1].Love > 0, other.All[1].Act));
     }
+
+    [Fact]
+    public void ASwingThroughTheAirHarvestsGrassGrubRootsAndRocksInItsArcAndNothingElse()
+    {
+        var host = NewHost();
+        var (sq, sr) = host.World.SpawnTile;
+        var s = host.States[1];
+        int lv = host.World.ColumnTop(sq, sr);
+        // South of you (the way you face): grass, a root and a rock side by side; a torch among them; a rock behind you.
+        var south = Hex.Neighbors[Hex.South]; var se = Hex.Neighbors[Hex.SouthEast]; var sw = Hex.Neighbors[Hex.SouthWest];
+        void Clear(int q, int r) { if (host.World.Edits.BlockAt(q, r, lv) != BlockKind.None) host.ApplyEdit(new EditOp(EditKind.RemoveBlock, q, r, Level: lv)); }
+        void Put(int q, int r, BlockKind kind) { Clear(q, r); host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)kind, Level: lv)); }
+        Put(sq + south.Dq, sr + south.Dr, BlockKind.TallGrass);
+        Put(sq + se.Dq, sr + se.Dr, BlockKind.GrubRoot);
+        Put(sq + sw.Dq, sr + sw.Dr, BlockKind.Rock);
+        Put(sq - south.Dq, sr - south.Dr, BlockKind.Rock);
+        Put(sq + south.Dq * 2, sr + south.Dr * 2, BlockKind.GrubSprout);
+        var (fx, fy) = Hex.Center(sq + south.Dq, sr + south.Dr);
+        float ax = fx - s.X, ay = fy - s.Y;
+        host.Now += 1;
+        host.Attack(HostSim.HostId, ItemId.SimpleAxe, ax, ay, tryUse: false);
+        Assert.Equal(BlockKind.None, host.World.Edits.BlockAt(sq + south.Dq, sr + south.Dr, lv));
+        Assert.Equal(BlockKind.None, host.World.Edits.BlockAt(sq + se.Dq, sr + se.Dr, lv));
+        Assert.Equal(BlockKind.None, host.World.Edits.BlockAt(sq + sw.Dq, sr + sw.Dr, lv));
+        Assert.Equal(BlockKind.Rock, host.World.Edits.BlockAt(sq - south.Dq, sr - south.Dr, lv));              // behind you
+        Assert.Equal(BlockKind.GrubSprout, host.World.Edits.BlockAt(sq + south.Dq * 2, sr + south.Dr * 2, lv));   // a sprout is left to grow
+        Assert.Contains(host.World.Drops.All, d => d.Item == ItemId.GrubRoot);
+        Assert.Contains(host.World.Drops.All, d => d.Item == ItemId.Rock);
+        Assert.Contains(host.World.Drops.All, d => d.Item == ItemId.Fiber);
+    }
 }
