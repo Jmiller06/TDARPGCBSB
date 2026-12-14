@@ -99,7 +99,7 @@ public static class ItemCatalog
     const ItemSupertype P = ItemSupertype.Placeable;
     const ItemCategory Tool = ItemCategory.Tool, Material = ItemCategory.Material;
 
-    static readonly Dictionary<ItemId, ItemDef> Defs = Build(
+    static readonly Catalog<ItemId, ItemDef> Defs = new(d => d.Id,
         new(ItemId.SimpleAxe, "Worn Hatchet", Tool, "Chops down trees, and takes placed wood back. Swing it at a creature to fight.", Tool: ToolKind.Axe, Damage: HatchetDamage),
         new(ItemId.SimpleShovel, "Simple Shovel", Tool, "Digs up grass, dirt and gravel.", Tool: ToolKind.Shovel),
         new(ItemId.SimplePickaxe, "Simple Pickaxe", Tool, "Breaks stone, and the ore in it. The only thing that cracks a Doom Dropper.", Tool: ToolKind.Pickaxe, Damage: PickaxeDamage),
@@ -150,17 +150,10 @@ public static class ItemCatalog
         new(ItemId.GrubRootSeeds, "Grub Root Seeds", ItemCategory.Seed, "Plant on a dirt block. Grows into a Grub Root in a day.", Supertypes: P),
         new(ItemId.OakAcorn, "Oak Acorn", ItemCategory.Seed, "Plant on grass. Grows into an oak in a day.", Supertypes: P));
 
-    static Dictionary<ItemId, ItemDef> Build(params ItemDef[] defs)
-    {
-        var d = new Dictionary<ItemId, ItemDef>();
-        foreach (var def in defs) d[def.Id] = def;
-        return d;
-    }
-
-    public static ItemDef Get(ItemId id) => Defs[id];
+    public static ItemDef Get(ItemId id) => Defs.Get(id);
 
     /// <summary>The tool kind of an item (None for anything that isn't a tool, or isn't an item).</summary>
-    public static ToolKind ToolOf(ItemId id) => Defs.TryGetValue(id, out var d) ? d.Tool : ToolKind.None;
+    public static ToolKind ToolOf(ItemId id) => Defs.Find(id)?.Tool ?? ToolKind.None;
 
     /// <summary>The item you get back when a block is taken off.</summary>
     public static ItemId ItemFor(BlockKind block) => BlockCatalog.Find(block)?.Item ?? ItemId.None;
@@ -182,6 +175,6 @@ public static class ItemCatalog
         TileKind.IncendiumOre => ItemId.Incendium, TileKind.FeroOre => ItemId.Fero, _ => ItemId.None,
     };
 
-    public static bool Exists(ItemId id) => Defs.ContainsKey(id);
-    public static IEnumerable<ItemDef> All => Defs.Values;
+    public static bool Exists(ItemId id) => Defs.Has(id);
+    public static IEnumerable<ItemDef> All => Defs.All;
 }

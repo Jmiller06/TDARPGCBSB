@@ -28,3 +28,20 @@ shot select       --solo --seed=42 --time=0.5 --logs=5 --mouse=350,200
 shot menu         --solo --seed=42 --time=0.5 --menu
 shot title
 shot saved-world  --solo --load
+
+# 0.2.1 to 0.2.4 features (added for the 0.3 refactor).
+shot doors        --solo --seed=42 --time=0.5 --demo-doors
+shot doors-open   --solo --seed=42 --time=0.5 --demo-doors=open
+shot fences       --solo --seed=42 --time=0.5 --demo-fences
+shot floor        --solo --seed=42 --time=0.5 --demo-floor
+shot floor-void   --solo --seed=42 --time=0.5 --demo-floor=void
+shot stairs       --solo --seed=42 --time=0.5 --demo-stairs
+shot cot          --solo --seed=42 --time=0.5 --demo-cot
+shot stone-night  --solo --seed=42 --time=0 --demo-stone
+shot grub         --solo --seed=42 --time=0.5 --demo-grub
+shot platforms    --solo --seed=42 --time=0.5 --demo-platforms
+shot roof-night   --solo --seed=42 --time=0 --demo-platforms=roof
+shot room         --solo --seed=42 --time=0.5 --demo-platforms=room
+shot gravel       --solo --seed=42 --time=0.5 --demo-gravel=3
+shot doom         --solo --seed=42 --time=0.5 --doom=dazed
+shot kiln         --solo --seed=42 --time=0.5 --demo-stone --inventory --give=Charcoal:5,Fero:10

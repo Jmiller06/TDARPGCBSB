@@ -108,7 +108,7 @@ public sealed record BlockDef(BlockKind Kind, string Name, BlockForm Form, ItemI
 /// </summary>
 public static class BlockCatalog
 {
-    static readonly Dictionary<BlockKind, BlockDef> Defs = Build(
+    static readonly Catalog<BlockKind, BlockDef> Defs = new(d => d.Kind,
         new(BlockKind.OakLog, "Oak Log", BlockForm.Solid, ItemId.OakLog),
         new(BlockKind.OakBeam, "Oak Beam", BlockForm.Solid, ItemId.OakBeam),
         new(BlockKind.Torch, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
@@ -156,18 +156,11 @@ public static class BlockCatalog
         new(BlockKind.GrubRoot, "Grub Root", BlockForm.Loose, ItemId.GrubRoot),
         new(BlockKind.GrubSprout, "Grub Root Sprout", BlockForm.Loose, ItemId.GrubRootSeeds));
 
-    static Dictionary<BlockKind, BlockDef> Build(params BlockDef[] defs)
-    {
-        var d = new Dictionary<BlockKind, BlockDef>();
-        foreach (var def in defs) d[def.Kind] = def;
-        return d;
-    }
-
     /// <summary>The facts about a block, or null for None and for values this version doesn't know.</summary>
-    public static BlockDef? Find(BlockKind kind) => Defs.GetValueOrDefault(kind);
+    public static BlockDef? Find(BlockKind kind) => Defs.Find(kind);
 
-    public static BlockDef Get(BlockKind kind) => Defs[kind];
-    public static IEnumerable<BlockDef> All => Defs.Values;
+    public static BlockDef Get(BlockKind kind) => Defs.Get(kind);
+    public static IEnumerable<BlockDef> All => Defs.All;
 }
 
 public static class BlockKindExtensions

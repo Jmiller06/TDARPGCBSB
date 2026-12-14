@@ -27,8 +27,7 @@ public static class RecipeCatalog
     /// <summary>Made at a Masonry Slab (cutting stone) or a Stone Kiln (cooking and smelting; each craft burns fuel), 0.2.4.</summary>
     const CraftStation M = CraftStation.MasonrySlab, K = CraftStation.Kiln;
 
-    static readonly Recipe[] Recipes =
-    {
+    static readonly Catalog<byte, Recipe> Recipes = new(r => r.Id,
         new(1, new[] { new ItemStack(ItemId.OakLog, 1) }, new ItemStack(ItemId.OakBeam, 1)),
         new(2, new[] { new ItemStack(ItemId.OakBeam, 1) }, new ItemStack(ItemId.OakPlanks, 4)),
         new(3, new[] { new ItemStack(ItemId.Stick, 1), new ItemStack(ItemId.Incendium, 1) }, new ItemStack(ItemId.Torch, 6)),
@@ -69,16 +68,11 @@ public static class RecipeCatalog
         new(36, new[] { new ItemStack(ItemId.Fero, 1) }, new ItemStack(ItemId.FeroIngot, 1), K),
         // Grub Roots (Miller, 0.2.4).
         new(37, new[] { new ItemStack(ItemId.GrubRoot, 1) }, new ItemStack(ItemId.GrubRootSeeds, 2)),
-        new(38, new[] { new ItemStack(ItemId.GrubRoot, 1) }, new ItemStack(ItemId.GrilledGrubRoot, 1), K),
-    };
+        new(38, new[] { new ItemStack(ItemId.GrubRoot, 1) }, new ItemStack(ItemId.GrilledGrubRoot, 1), K));
 
-    public static IReadOnlyList<Recipe> All => Recipes;
+    public static IReadOnlyList<Recipe> All => Recipes.All;
 
-    public static Recipe? Get(byte id)
-    {
-        foreach (var r in Recipes) if (r.Id == id) return r;
-        return null;
-    }
+    public static Recipe? Get(byte id) => Recipes.Find(id);
 
     /// <summary>Recipes that make this item, in book order.</summary>
     public static IEnumerable<Recipe> Making(ItemId item)
