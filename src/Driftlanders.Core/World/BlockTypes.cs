@@ -1,0 +1,192 @@
+using System.Collections.Generic;
+using Driftlanders.Core.Items;
+
+namespace Driftlanders.Core.World;
+
+/// <summary>
+/// A type of block (0.3): the facts and the rules that every placed block of that type shares. There is one
+/// object for each type, however many are placed; the world itself keeps only a <see cref="BlockKind"/> byte
+/// in each cell, and <see cref="BlockCatalog.Find"/> gets from that byte to the type.
+///
+/// A block that can be turned is one type with several kinds, one for each way it faces: <see cref="TurnOf"/>
+/// and <see cref="Turned"/> go between the two. Each family of block is a class of its own below.
+/// </summary>
+public abstract class BlockType
+{
+    protected BlockType(string name, ItemId item, IReadOnlyList<BlockKind> kinds)
+    {
+        Name = name;
+        Item = item;
+        Kinds = kinds;
+    }
+
+    public string Name { get; }
+
+    /// <summary>The item it comes back as when knocked loose (and is placed from), or None.</summary>
+    public ItemId Item { get; }
+
+    /// <summary>The numbers this type is saved as: one for each way it can be turned (or hung).</summary>
+    public IReadOnlyList<BlockKind> Kinds { get; }
+
+    /// <summary>The first of its kinds: the one to name the type by.</summary>
+    public BlockKind Kind => Kinds[0];
+
+    /// <summary>How it sits in its cell.</summary>
+    public abstract BlockForm Form { get; }
+
+    /// <summary>Tool hits to knock it loose.</summary>
+    public int Hits { get; init; } = 1;
+
+    /// <summary>Instead of coming back whole it breaks into 1 to 3 of this item and (with <see cref="BreaksRocks"/>) 1 to 3 rocks.</summary>
+    public ItemId BreaksInto { get; init; } = ItemId.None;
+    public bool BreaksRocks { get; init; } = true;
+
+    public BlockLight Light { get; init; } = BlockLight.None;
+
+    /// <summary>How far its post reaches from the hex's centre, in world pixels (what matters for a Core Block).</summary>
+    public float Radius { get; init; } = 5f;
+
+    /// <summary>Built of stone (0.2.4): a pickaxe takes it back, not a hatchet.</summary>
+    public bool Stone { get; init; }
+
+    /// <summary>How many ways it can be turned.</summary>
+    public virtual int Turns => Kinds.Count;
+
+    /// <summary>Which way this kind of it is turned, 0 to <see cref="Turns"/> - 1; -1 if the kind isn't one of its own.</summary>
+    public virtual int TurnOf(BlockKind kind)
+    {
+        for (int i = 0; i < Turns; i++) if (Kinds[i] == kind) return i;
+        return -1;
+    }
+
+    /// <summary>The kind of it turned that way. Turns wrap round, either way.</summary>
+    public virtual BlockKind Turned(int turn) => Kinds[(turn % Turns + Turns) % Turns];
+
+    public override string ToString() => Name;
+
+    /// <summary>The kinds numbered on from <paramref name="first"/>: a block turned <paramref name="count"/> ways has that many values in a row.</summary>
+    protected static BlockKind[] Run(BlockKind first, int count)
+    {
+        var kinds = new BlockKind[count];
+        for (int i = 0; i < count; i++) kinds[i] = (BlockKind)((int)first + i);
+        return kinds;
+    }
+}
+
+/// <summary>
+/// A Core Block (Miller's word, 0.2.4, for logs, beams, pillars and posts as a kind): fills its hex one level
+/// high; it stops you, holds you up, and other things rest on it.
+/// </summary>
+public sealed class CoreBlock : BlockType
+{
+    public CoreBlock(string name, ItemId item, BlockKind kind) : base(name, item, new[] { kind }) { }
+    public override BlockForm Form => BlockForm.Solid;
+}
+
+/// <summary>A thin floor a whole hex wide across the bottom of its cell: you stand on it and walk under it.</summary>
+public sealed class PlatformBlock : BlockType
+{
+    public PlatformBlock(string name, ItemId item, BlockKind kind) : base(name, item, new[] { kind }) { }
+    public override BlockForm Form => BlockForm.Platform;
+}
+
+/// <summary>A flight of stairs filling its cell, turned six ways: turn N climbs toward Hex.Neighbors[N].</summary>
+public sealed class StairBlock : BlockType
+{
+    public StairBlock(string name, ItemId item, BlockKind first) : base(name, item, Run(first, 6)) { }
+    public override BlockForm Form => BlockForm.Stairs;
+}
+
+/// <summary>
+/// A torch: standing on what is under its cell, hung like a sconce on the side of the solid cell next door
+/// (six ways), or hung on a side of the Core Block in its own cell (six ways). Thirteen kinds in all.
+/// </summary>
+public sealed class TorchBlock : BlockType
+{
+    readonly BlockKind _side0, _on0;
+
+    public TorchBlock(string name, ItemId item, BlockKind standing, BlockKind side0, BlockKind on0)
+        : base(name, item, Join(standing, Run(side0, 6), Run(on0, 6)))
+    {
+        _side0 = side0;
+        _on0 = on0;
+    }
+
+    public override BlockForm Form => BlockForm.Torch;
+
+    /// <summary>What it hangs on: -1 for the cell under it, else the neighbour (0 to 5) whose side it is fixed to.</summary>
+    public int MountOf(BlockKind kind) => kind >= _side0 && kind < _side0 + 6 ? kind - _side0 : -1;
+
+    /// <summary>For one hung on the block in its own cell: which of that block's sides (0 to 5). Else -1.</summary>
+    public int FaceOf(BlockKind kind) => kind >= _on0 && kind < _on0 + 6 ? kind - _on0 : -1;
+
+    /// <summary>The torch fixed to the side of the neighbour in direction <paramref name="dir"/> (0 to 5).</summary>
+    public BlockKind OnSideOf(int dir) => (BlockKind)((int)_side0 + dir);
+
+    /// <summary>The torch hung on side <paramref name="face"/> (0 to 5) of the block in its own cell.</summary>
+    public BlockKind On(int face) => (BlockKind)((int)_on0 + face);
+
+    static BlockKind[] Join(BlockKind standing, BlockKind[] sides, BlockKind[] ons)
+    {
+        var all = new List<BlockKind> { standing };
+        all.AddRange(sides);
+        all.AddRange(ons);
+        return all.ToArray();
+    }
+}
+
+/// <summary>
+/// Furniture (0.2.4): something low that stands on the floor of its cell. It takes the cell for itself; its top
+/// is a little step you can stand on, and nothing rests on it. Most furniture looks the same end for end, so it
+/// turns three ways (Miller: the standard for furniture); something the same all round turns one way.
+/// </summary>
+public abstract class FurnitureBlock : BlockType
+{
+    protected FurnitureBlock(string name, ItemId item, BlockKind first, int turns) : base(name, item, Run(first, turns)) { }
+    public override BlockForm Form => BlockForm.Furniture;
+
+    /// <summary>Half its length along its long side and half its width across it, in world pixels.</summary>
+    public float HalfLength { get; init; } = IslandWorld.CotHalfLength;
+    public float HalfWidth { get; init; } = IslandWorld.CotHalfWidth;
+
+    /// <summary>How high its top is above the floor it stands on, in levels.</summary>
+    public float Top { get; init; } = IslandWorld.CotTop;
+
+    /// <summary>Round, the same all ways: its footprint is a circle of radius <see cref="HalfLength"/>.</summary>
+    public bool Round { get; init; }
+
+    /// <summary>Is a point this far (world pixels) from the centre of one of these, turned as <paramref name="kind"/> is, over it?</summary>
+    public bool Covers(BlockKind kind, float dx, float dy)
+    {
+        if (Round) return dx * dx + dy * dy <= HalfLength * HalfLength;
+        var (ax, ay) = IslandWorld.CotAxisVector(TurnOf(kind));
+        float along = dx * ax + dy * ay, across = -dx * ay + dy * ax;
+        return System.MathF.Abs(along) <= HalfLength && System.MathF.Abs(across) <= HalfWidth;
+    }
+}
+
+/// <summary>A bed: press E on it to sleep until dawn, and it becomes where you come back to.</summary>
+public sealed class CotBlock : FurnitureBlock
+{
+    public CotBlock(string name, ItemId item, BlockKind first, int turns) : base(name, item, first, turns) { }
+}
+
+/// <summary>Furniture that is a crafting station: recipes that need its station can be made near it.</summary>
+public sealed class StationBlock : FurnitureBlock
+{
+    public StationBlock(string name, ItemId item, CraftStation station, BlockKind first, int turns) : base(name, item, first, turns) => Station = station;
+    public CraftStation Station { get; }
+}
+
+/// <summary>A small thing lying on what is under it. You walk through it, and it comes away when its support goes.</summary>
+public class LooseBlock : BlockType
+{
+    public LooseBlock(string name, ItemId item, BlockKind kind) : base(name, item, new[] { kind }) { }
+    public override BlockForm Form => BlockForm.Loose;
+}
+
+/// <summary>A loose thing that grows in the ground.</summary>
+public sealed class PlantBlock : LooseBlock
+{
+    public PlantBlock(string name, ItemId item, BlockKind kind) : base(name, item, kind) { }
+}

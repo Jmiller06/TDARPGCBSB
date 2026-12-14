@@ -86,7 +86,7 @@ public static partial class ItemUse
     public static int UnearthGrub(IslandWorld world, int q, int r, int level, List<EditOp> edits)
     {
         var kind = world.Edits.BlockAt(q, r, level);
-        if (kind is not (BlockKind.GrubRoot or BlockKind.GrubSprout)) return 0;
+        if (BlockCatalog.Find(kind) is not PlantBlock) return 0;
         var op = new EditOp(EditKind.RemoveBlock, q, r, Level: level);
         world.Edits.Apply(op);
         edits.Add(op);

@@ -17,19 +17,25 @@ public sealed class Catalog<TKey, TDef> : IReadOnlyCollection<TDef>
 {
     readonly Dictionary<TKey, TDef> _byKey = new();
     readonly List<TDef> _inOrder = new();
-    readonly Func<TDef, TKey> _keyOf;
 
     public Catalog(Func<TDef, TKey> keyOf, params TDef[] defs)
     {
-        _keyOf = keyOf;
-        foreach (var def in defs) Add(def);
+        foreach (var def in defs) { Add(keyOf(def), def); _inOrder.Add(def); }
     }
 
-    void Add(TDef def)
+    /// <summary>For definitions found under several keys each (a block that turns six ways has six numbers).</summary>
+    public Catalog(Func<TDef, IEnumerable<TKey>> keysOf, params TDef[] defs)
     {
-        var key = _keyOf(def);
+        foreach (var def in defs)
+        {
+            foreach (var key in keysOf(def)) Add(key, def);
+            _inOrder.Add(def);
+        }
+    }
+
+    void Add(TKey key, TDef def)
+    {
         if (!_byKey.TryAdd(key, def)) throw new ArgumentException($"{typeof(TDef).Name} catalog: {key} is listed twice.");
-        _inOrder.Add(def);
     }
 
     /// <summary>The definition for a key, or null for one this version doesn't know.</summary>

@@ -427,8 +427,8 @@ public sealed partial class WorldRenderer
             var at = new Vector2(c.X, c.Y - level * Art.LevelPx) - Art.FurnitureAnchor;
             if (sb.Recording) sb.Stand(row, c.Y, level);
             bool burning = kind == BlockKind.StoneKiln && _noteCell is { } kc && _world.Edits.KilnAt(kc.Q, kc.R, level).Fueled;
-            var pic = kind == BlockKind.StoneKiln ? (burning ? _art.KilnLit : _art.Kiln) : kind.IsMasonrySlab() ? _art.MasonrySlabs[kind.FurnitureAxis()]
-                : kind.IsWorkbench() ? _art.Workbenches[kind.FurnitureAxis()] : _art.Cots[kind.FurnitureAxis()];
+            var pic = kind == BlockKind.StoneKiln ? (burning ? _art.KilnLit : _art.Kiln) : kind.StationOf() == CraftStation.MasonrySlab ? _art.MasonrySlabs[kind.FurnitureAxis()]
+                : kind.StationOf() == CraftStation.Workbench ? _art.Workbenches[kind.FurnitureAxis()] : _art.Cots[kind.FurnitureAxis()];
             sb.Draw(pic, at, color);
             Note(pic, at, null, color, seen);
             // A fueled kiln glows red (Miller, 0.2.4).
@@ -437,7 +437,7 @@ public sealed partial class WorldRenderer
         }
         if (kind.IsStairs())
         {
-            var flight = (kind.IsStoneStairs() ? _art.StoneStairs : _art.Stairs)[kind.StairDir()];
+            var flight = ((kind.IsStairs() && kind.IsStone()) ? _art.StoneStairs : _art.Stairs)[kind.StairDir()];
             sb.Draw(flight, new Vector2(c.X - Iso.HexW / 2, c.Y - (level + 1) * Art.LevelPx - Iso.HexH / 2), color);
             Note(flight, new Vector2(c.X - Iso.HexW / 2, c.Y - (level + 1) * Art.LevelPx - Iso.HexH / 2), null, color, seen);
             return;
