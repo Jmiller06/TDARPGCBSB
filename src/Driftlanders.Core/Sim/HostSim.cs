@@ -305,6 +305,22 @@ public sealed class HostSim
         InventoryChanged?.Invoke(id);
     }
 
+    /// <summary>A baby Spork was born (its id): for a sound, or a cheer.</summary>
+    public event Action<int>? MobBorn;
+
+    /// <summary>
+    /// One player holds a Grub Root out to a Spork in reach (Miller, 0.2.4): it eats it and goes into mating mode.
+    /// Returns whether it took it.
+    /// </summary>
+    public bool FeedMob(int id, int mob)
+    {
+        if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return false;
+        if (s.Mode != PlayerMode.Walking || !inv.Has(ItemId.GrubRoot) || !World.Mobs.Feed(mob, s)) return false;
+        inv.Remove(ItemId.GrubRoot);
+        InventoryChanged?.Invoke(id);
+        return true;
+    }
+
     /// <summary>One player takes the torch they picked back into their inventory.</summary>
     public void TakeAt(int id, Pick pick)
     {
@@ -514,7 +530,9 @@ public sealed class HostSim
         Tick++;
 
         // Creatures turn up by day, amble, root and run.
-        World.Mobs.Step(World, SimConfig.TickSeconds, _states, Mobs.IsDaylight(Clock));
+        World.Mobs.Step(World, SimConfig.TickSeconds, _states, Mobs.IsDaylight(Clock), _held, Clock.TotalDays);
+        _pendingEdits.AddRange(World.Mobs.Edits);   // a Spork rooted a Grub Root up
+        if (World.Mobs.Born != 0) MobBorn?.Invoke(World.Mobs.Born);
         // A Doom Dropper came down on someone: the health comes off, and they are shoved clear of it.
         foreach (var hit in World.Mobs.Hits)
         {
@@ -561,6 +579,7 @@ public sealed class HostSim
         }
 
         ItemUse.SproutGrass(World, Clock.TotalDays, _states.Values, _pendingEdits);
+        ItemUse.GrowGrubs(World, Clock.TotalDays, _pendingEdits);
         ItemUse.SettleFloors(World, _pendingEdits);
         ItemUse.SettleWallStairs(World, _pendingEdits);
 

@@ -98,6 +98,8 @@ public sealed class LaunchOptions
     public string? DemoCot;
     /// <summary>Test aid (0.2.4): the stone pieces, a Masonry Slab each way round and a Stone Kiln by the start, with what their recipes take; =cold leaves the kiln without fuel.</summary>
     public string? DemoStone;
+    /// <summary>Test scene: a dirt patch with Grub Roots, sprouts and Sporks (a baby, one in mating mode). "love": two about to mate; "root": one rooting by a Grub Root.</summary>
+    public string? DemoGrub;
     /// <summary>Test aid: which recipe --craft makes (its id; the first in the book if unset), and when it starts (--craft-at=S, else 1 s in).</summary>
     public int CraftRecipe = -1;
     public float CraftAt = 1f;
@@ -224,6 +226,7 @@ public sealed class LaunchOptions
                 case "demo-stairs": o.DemoStairs = true; o.DemoStairsMode = val; break;
                 case "demo-cot": o.DemoCot = val ?? ""; break;
                 case "demo-stone": o.DemoStone = val ?? "lit"; break;
+                case "demo-grub": o.DemoGrub = val ?? "all"; break;
                 case "craft-recipe": int.TryParse(val, out o.CraftRecipe); break;
                 case "craft-at": float.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.CraftAt); break;
                 case "sleep-at": float.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.SleepAt); break;

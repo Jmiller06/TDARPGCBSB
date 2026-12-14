@@ -42,7 +42,7 @@ public sealed class MobSprites : IDisposable
         if (_stand[0] is { } south) _feet = new Vector2(south.Height / 2f, LowestRow(south) + 1);
     }
 
-    public void Draw(Painter sb, Vector2 feet, DollFacing facing, MobPose pose, float phase, Color color)
+    public void Draw(Painter sb, Vector2 feet, DollFacing facing, MobPose pose, float phase, Color color, float scale = 1f)
     {
         int d = (int)facing;
         if (_stand[d] is not { } stand)
@@ -50,7 +50,7 @@ public sealed class MobSprites : IDisposable
             // Placeholder: one side view, turned to match left or right.
             var fx = facing == DollFacing.West ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
             float bob = pose == MobPose.Stand ? 0 : MathF.Round(MathF.Sin(phase * MathF.PI * 4f) * 0.6f);
-            sb.Draw(_fallback, feet + new Vector2(0, pose == MobPose.Root ? 1 + bob : bob), null, color, 0, new Vector2(_fallback.Width / 2f, _fallback.Height - 1), 1f, fx, 0);
+            sb.Draw(_fallback, feet + new Vector2(0, pose == MobPose.Root ? 1 + bob : bob), null, color, 0, new Vector2(_fallback.Width / 2f, _fallback.Height - 1), scale, fx, 0);
             return;
         }
         var flip = _mirror[d] ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
@@ -60,17 +60,17 @@ public sealed class MobSprites : IDisposable
         {
             int frames = Math.Max(1, strip.Width / strip.Height);
             int frame = Math.Min((int)(phase * frames), frames - 1);
-            sb.Draw(strip, feet, new Rectangle(frame * strip.Height, 0, strip.Height, strip.Height), color, 0, _feet, 1f, flip, 0);
+            sb.Draw(strip, feet, new Rectangle(frame * strip.Height, 0, strip.Height, strip.Height), color, 0, _feet, scale, flip, 0);
         }
-        else sb.Draw(stand, feet, new Rectangle(0, 0, size, size), color, 0, _feet, 1f, flip, 0);
+        else sb.Draw(stand, feet, new Rectangle(0, 0, size, size), color, 0, _feet, scale, flip, 0);
     }
 
     /// <summary>The creature's standing shape in one flat colour, for the flash when it is hit.</summary>
-    public void DrawFlash(Painter sb, Vector2 feet, DollFacing facing, Color color)
+    public void DrawFlash(Painter sb, Vector2 feet, DollFacing facing, Color color, float scale = 1f)
     {
         int d = (int)facing;
-        if (_mask[d] is { } mask) sb.Draw(mask, feet, null, color, 0, _feet, 1f, _mirror[d] ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
-        else sb.Draw(_fallbackMask, feet, null, color, 0, new Vector2(_fallback.Width / 2f, _fallback.Height - 1), 1f, facing == DollFacing.West ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
+        if (_mask[d] is { } mask) sb.Draw(mask, feet, null, color, 0, _feet, scale, _mirror[d] ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
+        else sb.Draw(_fallbackMask, feet, null, color, 0, new Vector2(_fallback.Width / 2f, _fallback.Height - 1), scale, facing == DollFacing.West ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
     }
 
     static int LowestRow(Texture2D tex)

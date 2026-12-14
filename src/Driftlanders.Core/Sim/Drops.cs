@@ -44,12 +44,31 @@ public sealed class Drops
     /// <summary>Goes up when a drop appears or goes away (not when one moves).</summary>
     public int Version { get; private set; }
 
-    public void Spawn(ItemId item, int count, float x, float y, float z, float vz = 0f)
+    /// <summary>Returns the new drop's id (0 when nothing was dropped).</summary>
+    public int Spawn(ItemId item, int count, float x, float y, float z, float vz = 0f)
     {
-        if (count <= 0 || !ItemCatalog.Exists(item)) return;
+        if (count <= 0 || !ItemCatalog.Exists(item)) return 0;
         if (_list.Count >= MaxDrops) _list.RemoveAt(0);
         _list.Add(new Drop { Id = _nextId++, Item = item, Count = count, X = x, Y = y, Z = z, VZ = vz });
         Version++;
+        return _nextId - 1;
+    }
+
+    /// <summary>The drop with that id, if it still lies there.</summary>
+    public Drop? Find(int id)
+    {
+        foreach (var d in _list) if (d.Id == id) return d;
+        return null;
+    }
+
+    /// <summary>Host: a drop is gone without anyone picking it up (a Spork ate it). False if it was no longer there.</summary>
+    public bool Take(int id)
+    {
+        int i = _list.FindIndex(d => d.Id == id);
+        if (i < 0) return false;
+        _list.RemoveAt(i);
+        Version++;
+        return true;
     }
 
     /// <summary>Can this player reach a drop at this height? From a block below their feet to just over their head.</summary>

@@ -53,6 +53,9 @@ public enum ItemId : byte
     Charcoal = 44,
     FeroIngot = 45,
     CookedSpam = 46,
+    GrubRoot = 47,
+    GrilledGrubRoot = 48,
+    GrubRootSeeds = 49,
 }
 
 /// <summary>Inventory filter groups.</summary>
@@ -142,6 +145,9 @@ public static class ItemCatalog
         new(ItemId.Fero, "Fero", Material, "A chunk of rusty iron ore. Smelt it in a kiln into a Fero Ingot."),
         new(ItemId.DoomCore, "Doom Core", Material, "A green crystal from the heart of a Doom Dropper. It glows, and hums a little. No use for it yet."),
         new(ItemId.RawSpam, "Raw Spam", Material, "A pink slab of Spork meat. Eat it to get 5 health back.", Supertypes: ItemSupertype.Consumable, Heals: 5),
+        new(ItemId.GrubRoot, "Grub Root", Material, "A fat white root, curled like a larva, with a leafy green top where its head should be. Eat it to get 2 health back. Sporks love them: hold one and they follow you, and click a Spork with it to feed it.", Supertypes: ItemSupertype.Consumable, Heals: 2),
+        new(ItemId.GrilledGrubRoot, "Grilled Grub Root", Material, "A Grub Root grilled brown in a kiln. Eat it to get 5 health back.", Supertypes: ItemSupertype.Consumable, Heals: 5),
+        new(ItemId.GrubRootSeeds, "Grub Root Seeds", ItemCategory.Seed, "Plant on a dirt block. Grows into a Grub Root in a day.", Supertypes: P),
         new(ItemId.OakAcorn, "Oak Acorn", ItemCategory.Seed, "Plant on grass. Grows into an oak in a day.", Supertypes: P));
 
     static Dictionary<ItemId, ItemDef> Build(params ItemDef[] defs)

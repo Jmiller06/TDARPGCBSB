@@ -287,6 +287,14 @@ public sealed partial class GameSession : IDisposable
     }
 
     /// <summary>Eat or drink one of an item. The host checks it and sends the new inventory and health.</summary>
+    /// <summary>Hold the Grub Root in hand out to a Spork (0.2.4): it eats it and goes into mating mode.</summary>
+    public void FeedMob(int mob)
+    {
+        if (MyState is not { Mode: PlayerMode.Walking }) return;
+        if (_host != null) _host.FeedMob(HostId, mob);
+        else _net!.Send(new FeedMobMsg(mob).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
     public void Consume(ItemId item)
     {
         if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
@@ -599,6 +607,9 @@ public sealed partial class GameSession : IDisposable
             case Msg.Attack:
                 if (AttackMsg.Decode(payload) is { } attack) host.Attack(from, attack.Item, attack.DirX, attack.DirY, attack.TryUse);
                 break;
+            case Msg.FeedMob:
+                if (FeedMobMsg.Decode(payload) is { } feed) host.FeedMob(from, feed.Mob);
+                break;
             case Msg.Consume:
                 if (ConsumeMsg.Decode(payload) is { } eat) host.Consume(from, eat.Item);
                 break;
@@ -894,7 +905,9 @@ public sealed partial class GameSession : IDisposable
             var (pos, z, walked) = _mobShown.TryGetValue(m.Id, out var shown) ? shown : (target, m.Z, 0f);
             if (Vector2.Distance(pos, target) > 60f) pos = target;
             var next = pos + (target - pos) * ease;
-            walked = m.Act is MobAct.Wander or MobAct.Flee or MobAct.Strike ? walked + Vector2.Distance(next, pos) : 0f;
+            // (Following, courting or going to a root it stops and starts: it walks only while it covers ground.)
+            bool stopStart = m.Act is MobAct.Follow or MobAct.Court or MobAct.Eye;
+            walked = m.Act is MobAct.Wander or MobAct.Flee or MobAct.Strike || stopStart && Vector2.Distance(target, pos) > 0.6f ? walked + Vector2.Distance(next, pos) : 0f;
             z += (m.Z - z) * ease;
             _mobShown[m.Id] = (next, z, walked);
             // How high a Doom Dropper is comes in steps too.

@@ -66,6 +66,8 @@ public enum Msg : byte
     Respawn = 27,
     /// <summary>Player to host: fuel a Stone Kiln, take fuel out, or switch its fuel (0.2.4).</summary>
     Kiln = 28,
+    /// <summary>Player to host: I hold a Grub Root out to this Spork (0.2.4).</summary>
+    FeedMob = 29,
 }
 
 /// <summary>
@@ -199,6 +201,12 @@ public readonly record struct ConsumeMsg(ItemId Item)
 {
     public byte[] Encode() { var m = this; return Wire.Packet(Msg.Consume, w => w.Write((byte)m.Item)); }
     public static ConsumeMsg? Decode(byte[] payload) => Wire.Read<ConsumeMsg>(payload, r => new ConsumeMsg((ItemId)r.ReadByte()));
+}
+
+public readonly record struct FeedMobMsg(int Mob)
+{
+    public byte[] Encode() { var m = this; return Wire.Packet(Msg.FeedMob, w => w.Write((ushort)m.Mob)); }
+    public static FeedMobMsg? Decode(byte[] payload) => Wire.Read<FeedMobMsg>(payload, r => new FeedMobMsg(r.ReadUInt16()));
 }
 
 public readonly record struct UseAtMsg(ItemId Item, Pick Pick)

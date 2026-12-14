@@ -95,6 +95,9 @@ public class HeightTests
         inv.Add(ItemId.OakLog, 10);
         var edits = new List<EditOp>();
         var players = new[] { s };
+        // (Whatever the seed left lying on these tiles, a rock or a Grub Root, is cleared off first.)
+        for (int dq = 2; dq <= 4; dq++)
+            if (world.Edits.BlockAt(q + dq, r, 0) != BlockKind.None) world.Edits.Apply(new EditOp(EditKind.RemoveBlock, q + dq, r, Level: 0));
         UseOutcome Put(int dq, int level, Inventory? i = null, ItemId item = ItemId.OakLog) =>
             ItemUse.Place(world, item, s, i ?? inv, q + dq, r, level, players, edits).Outcome;
 

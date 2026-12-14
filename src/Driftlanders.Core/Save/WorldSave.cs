@@ -32,6 +32,8 @@ public sealed class WorldSave
     /// and builds from before it existed load these saves and skip it.
     /// </summary>
     public byte[] Toolbar { get; set; } = Array.Empty<byte>();
+    /// <summary>The Sporks (0.2.4), as <see cref="Mobs.EncodeSave"/> packs them; empty when there are none. Written last of all.</summary>
+    public byte[] Sporks { get; init; } = Array.Empty<byte>();
 
     /// <summary>Captures a running world. Players are added by the caller, who knows their names.</summary>
     public static WorldSave Capture(IslandWorld world, DayNightClock clock) => new()
@@ -41,6 +43,7 @@ public sealed class WorldSave
         TotalDays = clock.TotalDays,
         Edits = world.Edits.ToOps(),
         Drops = world.Drops.Encode(),
+        Sporks = world.Mobs.EncodeSave(),
     };
 
     /// <summary>Builds the world this save describes and sets the clock to match.</summary>
@@ -49,6 +52,7 @@ public sealed class WorldSave
         var world = new IslandWorld(Seed);
         foreach (var op in Edits) world.Edits.Apply(op);
         world.Drops.Decode(Drops);
+        world.Mobs.DecodeSave(Sporks);
         clock.TimeOfDay = TimeOfDay;
         clock.TotalDays = TotalDays;
         return world;
@@ -79,8 +83,8 @@ public sealed class WorldSave
         }
         // Spawn cots (0.2.4) come after the toolbar, so that goes in (maybe empty) whenever there are any.
         bool spawns = Players.Exists(p => p.State.HasSpawn);
-        if (Toolbar.Length > 0 || spawns) Blob(w, Toolbar);   // only when needed: a save without either is byte for byte what it always was
-        if (spawns)
+        if (Toolbar.Length > 0 || spawns || Sporks.Length > 0) Blob(w, Toolbar);   // only when needed: a save without any of these is byte for byte what it always was
+        if (spawns || Sporks.Length > 0)
         {
             using var sm = new MemoryStream();
             using var sw = new BinaryWriter(sm);
@@ -93,6 +97,8 @@ public sealed class WorldSave
             sw.Flush();
             Blob(w, sm.ToArray());
         }
+        // The Sporks (0.2.4) come after those two, which are then always written, empty or not.
+        if (Sporks.Length > 0) Blob(w, Sporks);
         w.Flush();
         return ms.ToArray();
     }
@@ -152,7 +158,13 @@ public sealed class WorldSave
                 }
                 catch (Exception e) when (e is EndOfStreamException or FormatException) { }
             }
-            return new WorldSave { Seed = seed, TimeOfDay = tod, TotalDays = days, Edits = edits, Drops = drops, Players = players, Toolbar = toolbar };
+            byte[] sporks = Array.Empty<byte>();
+            if (r.BaseStream.Position < r.BaseStream.Length)
+            {
+                try { sporks = Blob(r); }
+                catch (Exception e) when (e is EndOfStreamException or FormatException) { }
+            }
+            return new WorldSave { Seed = seed, TimeOfDay = tod, TotalDays = days, Edits = edits, Drops = drops, Players = players, Toolbar = toolbar, Sporks = sporks };
         }
         catch (Exception e) when (e is EndOfStreamException or IOException or ArgumentException or FormatException)
         {

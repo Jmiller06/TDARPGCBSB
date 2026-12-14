@@ -272,6 +272,10 @@ public sealed partial class WorldRenderer
         var foot = new Vector2(MathF.Round(c.X), MathF.Round(c.Y - level * Art.LevelPx));
         if (kind == BlockKind.IncendiumNode)
             return (_art.NodeSprite, _art.NodeMask, foot - new Vector2(_art.NodeSprite.Width / 2, _art.NodeSprite.Height - 3));
+        if (kind == BlockKind.GrubRoot)
+            return (_art.GrubPlant, _art.GrubPlantMask, foot - new Vector2(_art.GrubPlant.Width / 2, _art.GrubPlant.Height - 2));
+        if (kind == BlockKind.GrubSprout)
+            return (_art.GrubSprout, _art.GrubSproutMask, foot - new Vector2(_art.GrubSprout.Width / 2, _art.GrubSprout.Height - 2));
         int v = (int)(roll & 1);
         foot += new Vector2((int)((roll >> 4) % 9) - 4, (int)((roll >> 8) % 5) - 2);
         if (kind == BlockKind.TallGrass)

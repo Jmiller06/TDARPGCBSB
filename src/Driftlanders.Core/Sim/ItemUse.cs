@@ -131,6 +131,7 @@ public static partial class ItemUse
             case ToolKind.Shovel or ToolKind.Pickaxe:
                 return DigCell(world, item, s, p) is { } cell && CanDig(world, item, cell.Q, cell.R, cell.Level);
         }
+        if (item == ItemId.GrubRootSeeds) return CanPlantGrub(world, p);
         return item == ItemId.OakAcorn && p.IsTop && IsGroundTop(world, p) && world.CanPlantAt(p.Q, p.R);
     }
 
@@ -175,6 +176,7 @@ public static partial class ItemUse
             case ToolKind.Shovel or ToolKind.Pickaxe:
                 return DigCell(world, item, s, p) is { } cell ? Dig(world, item, cell.Q, cell.R, cell.Level, peer, edits) : default;
         }
+        if (item == ItemId.GrubRootSeeds) return PlantGrub(world, inv, p, nowDays, edits);
         return item == ItemId.OakAcorn && p.IsTop && IsGroundTop(world, p) ? PlantAt(world, p.Q, p.R, inv, nowDays, edits) : default;
     }
 

@@ -48,6 +48,10 @@ public enum BlockKind : byte
     MasonrySlab0 = 41, MasonrySlab1 = 42, MasonrySlab2 = 43,
     /// <summary>A Stone Kiln (Furniture and a crafting station, 0.2.4): six-sided and the same all round, so it has one way.</summary>
     StoneKiln = 44,
+    /// <summary>A Grub Root (0.2.4): a small white tuber with a leafy top, growing in dirt. Any tool pops it out; Sporks root them up and eat them.</summary>
+    GrubRoot = 45,
+    /// <summary>Grub Root Seeds planted in dirt: a sprout that becomes a full Grub Root after a day.</summary>
+    GrubSprout = 46,
 }
 
 /// <summary>How a block sits in its cell.</summary>
@@ -148,7 +152,9 @@ public static class BlockCatalog
         new(BlockKind.MasonrySlab0, "Masonry Slab", BlockForm.Furniture, ItemId.MasonrySlab, Stone: true),
         new(BlockKind.MasonrySlab1, "Masonry Slab", BlockForm.Furniture, ItemId.MasonrySlab, Stone: true),
         new(BlockKind.MasonrySlab2, "Masonry Slab", BlockForm.Furniture, ItemId.MasonrySlab, Stone: true),
-        new(BlockKind.StoneKiln, "Stone Kiln", BlockForm.Furniture, ItemId.StoneKiln, Stone: true));
+        new(BlockKind.StoneKiln, "Stone Kiln", BlockForm.Furniture, ItemId.StoneKiln, Stone: true),
+        new(BlockKind.GrubRoot, "Grub Root", BlockForm.Loose, ItemId.GrubRoot),
+        new(BlockKind.GrubSprout, "Grub Root Sprout", BlockForm.Loose, ItemId.GrubRootSeeds));
 
     static Dictionary<BlockKind, BlockDef> Build(params BlockDef[] defs)
     {

@@ -33,6 +33,32 @@ public sealed partial class WorldRenderer
         }
     }
 
+    public const float BabyScale = 0.6f;
+    /// <summary>The Spork a click would feed (its id), or 0.</summary>
+    public int FeedTarget;
+
+    /// <summary>
+    /// The Spork drawn under a point of the view, if any passes <paramref name="ok"/>: the nearest whose body the
+    /// point is on (a box about its picture).
+    /// </summary>
+    public int SporkAt(Vector2 view, Func<Mob, bool> ok)
+    {
+        int best = 0;
+        float bestDist = float.MaxValue;
+        foreach (var v in Mobs)
+        {
+            if (v.Mob.Kind != MobKind.Spork || !ok(v.Mob)) continue;
+            float scale = (v.Mob.Baby ? BabyScale : 1f) * Zoom;
+            var ground = Iso.ToScreen(v.WorldPos.X, v.WorldPos.Y);
+            var feet = WorldToView(new Vector2(ground.X, ground.Y - v.Z * Art.LevelPx));
+            float dx = view.X - feet.X, dy = view.Y - (feet.Y - 8f * scale);
+            if (MathF.Abs(dx) > 14f * scale || MathF.Abs(dy) > 11f * scale) continue;
+            float d = dx * dx + dy * dy;
+            if (d < bestDist) { bestDist = d; best = v.Mob.Id; }
+        }
+        return best;
+    }
+
     /// <summary>A creature: its shadow, then the frame for what it is doing and which way it faces. It flashes white when hit.</summary>
     void DrawMob(Painter sb, MobVisual v)
     {
@@ -41,14 +67,22 @@ public sealed partial class WorldRenderer
         var feet = new Vector2(MathF.Round(ground.X), MathF.Round(ground.Y - v.Z * Art.LevelPx));
         if (sb.Recording) sb.Stand(Iso.Depth(v.WorldPos.X, v.WorldPos.Y), ground.Y, v.Z);
         if (m.Kind == MobKind.DoomDropper) { DrawDoomDropper(sb, v, feet); return; }
-        sb.Draw(_art.Shadow, feet, null, Color.White * 0.9f, 0, new Vector2(7, 3), 1f, SpriteEffects.None, 0);
+        // A baby is the same Spork drawn small (Miller, 0.2.4).
+        float scale = m.Baby ? BabyScale : 1f;
+        sb.Draw(_art.Shadow, feet, null, Color.White * 0.9f, 0, new Vector2(7, 3), scale, SpriteEffects.None, 0);
         var facing = PlayerDoll.FacingOf(Iso.ToScreen(m.FaceX, m.FaceY));
         var sprites = _art.Spork;
         // Legs follow the ground covered; rooting runs on the clock (offset per creature so a clump is not in step).
-        float phase = m.Act == MobAct.Root ? (float)((Now * 1.6 + m.Id * 0.37) % 1.0)
-            : m.Act is MobAct.Wander or MobAct.Flee or MobAct.Strike ? v.Walked / MobSprites.Stride % 1f : -1f;
-        sprites.Draw(sb, feet, facing, m.Act == MobAct.Root ? MobPose.Root : phase >= 0 ? MobPose.Walk : MobPose.Stand, MathF.Max(phase, 0f), Color.White);
-        if (m.Hurt < 0.12f) sprites.DrawFlash(sb, feet, facing, Color.White * 0.8f);
+        // One standing over a Grub Root it turned up snuffles at it; one following or courting walks only while it moves.
+        bool rooting = m.Act == MobAct.Root || m.Act == MobAct.Eye && v.Walked <= 0f;
+        float phase = rooting ? (float)((Now * 1.6 + m.Id * 0.37) % 1.0)
+            : m.Act is MobAct.Wander or MobAct.Flee or MobAct.Strike || m.Act is MobAct.Follow or MobAct.Court or MobAct.Eye && v.Walked > 0f ? v.Walked / (MobSprites.Stride * scale) % 1f : -1f;
+        sprites.Draw(sb, feet, facing, rooting ? MobPose.Root : phase >= 0 ? MobPose.Walk : MobPose.Stand, MathF.Max(phase, 0f), Color.White, scale);
+        if (m.Hurt < 0.12f) sprites.DrawFlash(sb, feet, facing, Color.White * 0.8f, scale);
+        // A heart over one in mating mode; the outline of one over the Spork a held Grub Root would go to.
+        var over = feet - new Vector2(3, MathF.Round(13f * scale) + 9 + MathF.Round(MathF.Sin((float)Now * 4f + m.Id)));
+        if (m.Love > 0f) sb.Draw(_art.Heart, over, Color.White);
+        else if (m.Id == FeedTarget) sb.Draw(_art.HeartOutline, over, Color.White * 0.8f);
     }
 
     /// <summary>

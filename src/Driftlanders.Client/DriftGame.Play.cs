@@ -207,10 +207,18 @@ public sealed partial class DriftGame
         }
         bool weapon = item != ItemId.None && ItemCatalog.Get(item).Damage > 0;
         bool food = item != ItemId.None && ItemCatalog.Get(item).IsConsumable;
+        // A Grub Root in hand (Miller, 0.2.4): a click on a grown Spork in reach feeds it, and it goes into mating mode.
+        int feed = 0;
+        if (item == ItemId.GrubRoot && session.MyInventory.Has(item) && _renderer != null && !overUi && session.MyState is { Mode: PlayerMode.Walking } feeder
+            && (_options.Bot == null && IsActive || _options.FakeMouse != null))
+            feed = _renderer.SporkAt(m.ToVector2(), mob => !mob.Baby && mob.Love <= 0f && mob.Act is not (MobAct.Flee or MobAct.Strike)
+                && MathF.Abs(mob.Z - feeder.Z) <= 1.5f && (mob.X - feeder.X) * (mob.X - feeder.X) + (mob.Y - feeder.Y) * (mob.Y - feeder.Y) <= Mobs.FeedReach * Mobs.FeedReach);
+        if (_renderer != null) _renderer.FeedTarget = feed;
         if (food)
         {
             // Eating: one per press, like putting a block down.
-            if (input.ClickPressed && session.MyInventory.Has(item)) session.Consume(item);
+            if (input.ClickPressed && feed != 0) session.FeedMob(feed);
+            else if (input.ClickPressed && session.MyInventory.Has(item)) session.Consume(item);
         }
         else if (act && item != ItemId.None)
         {

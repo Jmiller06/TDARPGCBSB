@@ -56,6 +56,8 @@ public static partial class ItemUse
             world.Edits.DigHits[(q, r, level)] = hits;
             return new UseResult(UseOutcome.DugHit, q, r);
         }
+        // A Grub Root or its sprout growing in this cell comes out first.
+        if (world.Edits.BlockAt(q, r, level + 1) is BlockKind.GrubRoot or BlockKind.GrubSprout) UnearthGrub(world, q, r, level + 1, edits);
         var op = new EditOp(EditKind.DigGround, q, r, Level: level);
         world.Edits.Apply(op);
         edits.Add(op);

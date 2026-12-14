@@ -36,6 +36,7 @@ public sealed class DemoScenes
         if (options.DemoCot != null) demo.Cots(options.DemoCot == "asleep");
         if (options.DemoStone == "pillar") demo.PillarInFront();
         else if (options.DemoStone != null) demo.Stone(options.DemoStone != "cold");
+        if (options.DemoGrub != null) demo.Grub(options.DemoGrub);
         if (options.StartDrops > 0) demo.Drops(options.StartDrops);
         return demo;
     }
@@ -463,6 +464,60 @@ public sealed class DemoScenes
         foreach (var (item, n) in new[] { (ItemId.StoneBlock, 6), (ItemId.OakPlanks, 14), (ItemId.Rock, 10), (ItemId.Stick, 10), (ItemId.Fiber, 12), (ItemId.OakLog, 6), (ItemId.Fero, 12),
             (ItemId.RawSpam, 3), (ItemId.Incendium, 4), (ItemId.Charcoal, 3), (ItemId.StoneBrick, 20), (ItemId.StoneFloor, 12), (ItemId.StoneWall, 6), (ItemId.StoneStairs, 2), (ItemId.StoneKiln, 1), (ItemId.SimplePickaxe, 1) })
             inv?.Add(item, n);
+    }
+
+    /// <summary>Grub Roots (0.2.4): a patch of dirt with roots and sprouts in it, Sporks about, and the items in hand.</summary>
+    void Grub(string mode)
+    {
+        var (sq, sr) = World.SpawnTile;
+        int lv = World.NaturalHeight(sq, sr);
+        void Put(int q, int r, BlockKind kind) => _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)kind, Level: lv));
+        // Bare dirt for three hexes round a spot east of you, where the ground is level with you.
+        int cq = sq + 3, cr = sr - 1;
+        for (int dq = -2; dq <= 2; dq++)
+            for (int dr = -2; dr <= 2; dr++)
+            {
+                int q = cq + dq, r = cr + dr;
+                if (Hex.Distance(cq, cr, q, r) > 2 || World.ColumnTop(q, r) != lv || World.TreeAt(q, r) != null) continue;
+                if (World.Edits.BlockAt(q, r, lv) != BlockKind.None) _host.ApplyEdit(new EditOp(EditKind.RemoveBlock, q, r, Level: lv));
+                _host.ApplyEdit(new EditOp(EditKind.FillGround, q, r, Data: (byte)TileKind.Dirt, Level: lv - 1));
+            }
+        Put(cq, cr, BlockKind.GrubRoot); Put(cq + 1, cr - 1, BlockKind.GrubRoot); Put(cq - 1, cr + 1, BlockKind.GrubRoot); Put(cq + 1, cr, BlockKind.GrubRoot);
+        foreach (var (q, r) in new[] { (cq - 1, cr), (cq, cr + 1), (cq, cr - 1) })
+        {
+            Put(q, r, BlockKind.GrubSprout);
+            _host.ApplyEdit(new EditOp(EditKind.GrubSprout, q, r, _host.Clock.TotalDays + SimConfig.GrubGrowDays, Level: lv));
+        }
+        var inv = _host.InventoryOf(HostSim.HostId);
+        foreach (var (item, n) in new[] { (ItemId.GrubRoot, 6), (ItemId.GrilledGrubRoot, 2), (ItemId.GrubRootSeeds, 8), (ItemId.SimpleShovel, 1) }) inv?.Add(item, n);
+        var me = _host.States[HostSim.HostId];
+        int Spork(float dx, float dy, float fx = 1f, float fy = 0f)
+        {
+            int id = World.Mobs.Add(MobKind.Spork, me.X + dx, me.Y + dy, lv);
+            World.Mobs.Face(id, fx, fy);
+            return id;
+        }
+        if (mode == "love")
+        {
+            int a = Spork(-34, 22), b = Spork(34, 30, -1f);
+            World.Mobs.Change(a, m => m with { Love = Mobs.LoveSeconds, Tame = true });
+            World.Mobs.Change(b, m => m with { Love = Mobs.LoveSeconds, Tame = true });
+        }
+        else if (mode == "root")
+        {
+            // Rooting right beside a Grub Root: it turns it up, stands over it, and eats it five seconds on.
+            var (gx, gy) = Hex.Center(cq, cr);
+            int id = World.Mobs.Add(MobKind.Spork, gx - 14f, gy + 4f, lv);
+            World.Mobs.Face(id, 1f, 0f);
+            World.Mobs.Change(id, m => m with { Act = MobAct.Root, ActTime = 1.5f });
+        }
+        else
+        {
+            int inLove = Spork(-30, 26), baby = Spork(18, 34, -1f);
+            Spork(-52, -8, 1f, 0.4f);
+            World.Mobs.Change(inLove, m => m with { Love = Mobs.LoveSeconds, Tame = true });
+            World.Mobs.MakeBaby(baby, _host.Clock.TotalDays + Mobs.BabyGrowDays);
+        }
     }
 
     void Stairs(bool onThem = false)

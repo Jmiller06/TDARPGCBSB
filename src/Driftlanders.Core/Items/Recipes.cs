@@ -67,6 +67,9 @@ public static class RecipeCatalog
         new(34, new[] { new ItemStack(ItemId.OakBeam, 1) }, new ItemStack(ItemId.Charcoal, 1), K),
         new(35, new[] { new ItemStack(ItemId.RawSpam, 1) }, new ItemStack(ItemId.CookedSpam, 1), K),
         new(36, new[] { new ItemStack(ItemId.Fero, 1) }, new ItemStack(ItemId.FeroIngot, 1), K),
+        // Grub Roots (Miller, 0.2.4).
+        new(37, new[] { new ItemStack(ItemId.GrubRoot, 1) }, new ItemStack(ItemId.GrubRootSeeds, 2)),
+        new(38, new[] { new ItemStack(ItemId.GrubRoot, 1) }, new ItemStack(ItemId.GrilledGrubRoot, 1), K),
     };
 
     public static IReadOnlyList<Recipe> All => Recipes;

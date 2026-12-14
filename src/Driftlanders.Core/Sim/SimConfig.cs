@@ -59,6 +59,8 @@ public static class SimConfig
     public const double AcornGrowDays = 1.0;
     /// <summary>How long tall grass takes to grow back on Lush Grass once its cell is clear.</summary>
     public const double LushRegrowDays = 0.5;
+    /// <summary>Days from planting Grub Root Seeds to a full Grub Root (Miller, 0.2.4).</summary>
+    public const double GrubGrowDays = 1.0;
 
     /// <summary>Length of one full day and night cycle.</summary>
     public const float DayLengthSeconds = 24f * 60f;

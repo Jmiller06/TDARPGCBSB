@@ -100,7 +100,12 @@ public class BlockCatalogTests
         Assert.Equal(new[] { 22, 23 }, new[] { (int)EditKind.KilnFuel, (int)EditKind.KilnPuff });
         Assert.Equal(28, (int)Driftlanders.Core.Net.Msg.Kiln);
         Assert.Equal(0x40, (int)WorldEdits.StoneFloorBit);
-        Assert.Equal(Enumerable.Range(0, 47).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
+        // 0.2.4 Grub Roots and Spork breeding.
+        Assert.Equal(new[] { 47, 48, 49 }, new[] { (int)ItemId.GrubRoot, (int)ItemId.GrilledGrubRoot, (int)ItemId.GrubRootSeeds });
+        Assert.Equal(new[] { 45, 46 }, new[] { (int)BlockKind.GrubRoot, (int)BlockKind.GrubSprout });
+        Assert.Equal(24, (int)EditKind.GrubSprout);
+        Assert.Equal(29, (int)Driftlanders.Core.Net.Msg.FeedMob);
+        Assert.Equal(Enumerable.Range(0, 50).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
     }
 
     [Fact]

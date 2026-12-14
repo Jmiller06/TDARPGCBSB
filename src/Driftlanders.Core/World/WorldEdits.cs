@@ -52,6 +52,8 @@ public enum EditKind : byte
     KilnFuel = 22,
     /// <summary>Something was crafted in the kiln in cell (Q, R, Level): a puff of smoke (effect only, not stored; 0.2.4).</summary>
     KilnPuff = 23,
+    /// <summary>The Grub Root sprout in cell (Q, R, Level) will be a full Grub Root once it is day Day (0.2.4). Host bookkeeping, kept in saves.</summary>
+    GrubSprout = 24,
 }
 
 /// <summary>
@@ -252,8 +254,18 @@ public sealed partial class WorldEdits
     readonly Dictionary<(int, int), List<KeyValuePair<int, BlockKind>>> _merged = new();
     readonly Dictionary<(int, int), KeyValuePair<int, BlockKind>[]> _alone = new();
 
-    (int Level, BlockKind Kind)? NaturalAt(int q, int r) =>
-        Natural == null || _taken.ContainsKey((q, r)) ? null : Natural(q, r);
+    (int Level, BlockKind Kind)? NaturalAt(int q, int r)
+    {
+        if (Natural == null || _taken.ContainsKey((q, r)) || Natural(q, r) is not { } n) return null;
+        // A Grub Root grows only in dirt nobody has dug or put back: worlds from before there were Grub Roots
+        // get none hanging over their old diggings. (Dug from under a live one, it is knocked out first: ItemUse.Dig.)
+        if (n.Kind == BlockKind.GrubRoot && _cells.TryGetValue((q, r), out var col) && col.ContainsKey(n.Level - 1)) return null;
+        return n;
+    }
+
+    /// <summary>Grub Root sprouts, and the day each is full grown.</summary>
+    readonly Dictionary<(int, int, int), double> _grubs = new();
+    public IReadOnlyDictionary<(int, int, int), double> GrubSprouts => _grubs;
 
     /// <summary>The block at (q, r, level), or None.</summary>
     public BlockKind BlockAt(int q, int r, int level)
@@ -344,6 +356,7 @@ public sealed partial class WorldEdits
             case EditKind.PlaceBlock:
             {
                 _sprouts.Remove((op.Q, op.R, op.Level));
+                if ((BlockKind)op.Data != BlockKind.GrubSprout) _grubs.Remove((op.Q, op.R, op.Level));
                 // Tall grass put down by regrowth is trampled too (a new tuft just takes its place).
                 if (_blocks.TryGetValue(key, out var had) && (BlockKind)op.Data != BlockKind.TallGrass)
                     had.RemoveAll(e => e.Key == op.Level && e.Value == BlockKind.TallGrass);
@@ -368,6 +381,7 @@ public sealed partial class WorldEdits
             {
                 // What stands in the cell goes first; the platform under it only once the cell is otherwise empty.
                 // Data names a kind when it is the platform that is taken from under what stands on it.
+                if (op.Data == 0) _grubs.Remove((op.Q, op.R, op.Level));
                 int i = _blocks.TryGetValue(key, out var col) ? col.FindLastIndex(e => e.Key == op.Level && (op.Data == 0 ? e.Value.TorchFace() < 0 : (byte)e.Value == op.Data)) : -1;
                 if (i < 0 && op.Data != 0) return;
                 if (i < 0)
@@ -406,6 +420,9 @@ public sealed partial class WorldEdits
             case EditKind.SproutGrass:
                 _sprouts[(op.Q, op.R, op.Level)] = op.Day;
                 break;
+            case EditKind.GrubSprout:
+                _grubs[(op.Q, op.R, op.Level)] = op.Day;
+                break;
             case EditKind.KilnFuel:
                 if (op.Peer == 0) _kilns.Remove((op.Q, op.R, op.Level)); else _kilns[(op.Q, op.R, op.Level)] = KilnFuel.Unpack(op.Peer);
                 break;
@@ -428,6 +445,7 @@ public sealed partial class WorldEdits
                 if (!_cells.TryGetValue(key, out var col)) _cells[key] = col = new();
                 col[op.Level] = op.Kind == EditKind.DigGround ? TileKind.Sky : (TileKind)op.Data;
                 DigHits.Remove((op.Q, op.R, op.Level));
+                _alone.Remove(key); _merged.Remove(key);
                 TerrainVersion++;
                 break;
             }
@@ -467,6 +485,7 @@ public sealed partial class WorldEdits
         FloorOps(ops);
         WallStairOps(ops);
         foreach (var ((x, y, level), day) in _sprouts) ops.Add(new EditOp(EditKind.SproutGrass, x, y, day, Level: level));
+        foreach (var ((x, y, level), day) in _grubs) ops.Add(new EditOp(EditKind.GrubSprout, x, y, day, Level: level));
         foreach (var ((x, y, level), fuel) in _kilns) ops.Add(new EditOp(EditKind.KilnFuel, x, y, Peer: fuel.Pack(), Level: level));
         return ops;
     }
