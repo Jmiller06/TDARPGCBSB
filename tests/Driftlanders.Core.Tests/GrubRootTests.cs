@@ -356,4 +356,110 @@ public class GrubRootTests
         Assert.Contains(host.World.Drops.All, d => d.Item == ItemId.Rock);
         Assert.Contains(host.World.Drops.All, d => d.Item == ItemId.Fiber);
     }
+
+    /// <summary>A ring of fence two hexes out from a tile: twelve sections, corner to corner.</summary>
+    static void FenceRing(HostSim host, int cq, int cr, int lv)
+    {
+        int q = cq + Hex.Neighbors[4].Dq * 2, r = cr + Hex.Neighbors[4].Dr * 2;
+        for (int side = 0; side < 6; side++)
+            for (int step = 0; step < 2; step++)
+            {
+                var (hq, hr, hd) = WorldEdits.WallHome(q, r, side);
+                host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)(hd | (int)WallKind.OakFence << 2), Level: lv));
+                q += Hex.Neighbors[side].Dq; r += Hex.Neighbors[side].Dr;
+            }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void SporksDoNotGetOverAFence(int round)
+    {
+        var host = NewHost();
+        var (sq, sr) = host.World.SpawnTile;
+        // Somewhere near the start with no tree within four hexes, and ground all round.
+        var w0 = host.World;
+        var (cq, cr) = (from dq0 in Enumerable.Range(-20, 41) from dr0 in Enumerable.Range(-20, 41)
+                        let q0 = sq + dq0 let r0 = sr + dr0
+                        where Hex.Distance(sq, sr, q0, r0) >= 6
+                            && (from a in Enumerable.Range(-4, 9) from b in Enumerable.Range(-4, 9) where Hex.Distance(0, 0, a, b) <= 4 select (a, b)).All(o => w0.IsGround(q0 + o.a, r0 + o.b) && w0.TreeAt(q0 + o.a, r0 + o.b) == null)
+                        orderby Hex.Distance(sq, sr, q0, r0) select (q0, r0)).First();
+        int lv = host.World.ColumnTop(cq, cr);
+        var (cx, cy) = Hex.Center(cq, cr);
+        // Level the ground under and round the pen, so only the fence is in question; in round 3 the middle is a block higher.
+        for (int dq = -4; dq <= 4; dq++)
+            for (int dr = -4; dr <= 4; dr++)
+            {
+                int q = cq + dq, r = cr + dr, d = Hex.Distance(cq, cr, q, r);
+                if (d > 4) continue;
+                if (host.World.Edits.BlockAt(q, r, host.World.ColumnTop(q, r)) != BlockKind.None) host.ApplyEdit(new EditOp(EditKind.RemoveBlock, q, r, Level: host.World.ColumnTop(q, r)));
+                Assert.Null(host.World.TreeAt(q, r));
+                for (int level = host.World.ColumnTop(q, r) - 1; level >= lv; level--) host.ApplyEdit(new EditOp(EditKind.DigGround, q, r, Level: level));
+                for (int level = host.World.ColumnTop(q, r); level < lv; level++) host.ApplyEdit(new EditOp(EditKind.FillGround, q, r, Data: (byte)TileKind.Dirt, Level: level));
+                if (round == 3 && d <= 1) host.ApplyEdit(new EditOp(EditKind.FillGround, q, r, Data: (byte)TileKind.Dirt, Level: lv));
+            }
+        FenceRing(host, cq, cr, lv);
+        // Round 2: an Oak Post at each corner of the ring, as fences are built (they got out over these).
+        if (round == 2)
+            for (int side = 0; side < 6; side++)
+                host.ApplyEdit(new EditOp(EditKind.PlaceBlock, cq + Hex.Neighbors[side].Dq * 2, cr + Hex.Neighbors[side].Dr * 2, Data: (byte)BlockKind.OakPost, Level: lv));
+        var rng = new Random(round);
+        var ids = new List<int>();
+        for (int i = 0; i < 6; i++) ids.Add(host.World.Mobs.Add(MobKind.Spork, cx + rng.Next(-8, 9), cy + rng.Next(-8, 9), host.World.ColumnTop(cq, cr)));
+        // The player stands outside holding a Grub Root, and the Sporks are sent running every so often, every which way.
+        Move(host, cx + 70f, cy, lv);
+        host.InventoryOf(1)!.Add(ItemId.GrubRoot);
+        host.SetHeld(1, ItemId.GrubRoot);
+        float limit = Hex.Width * 2 + 1f;
+        for (int t = 0; t < 30 * 120; t++)
+        {
+            if (t % 45 == 0)
+            {
+                int id = ids[rng.Next(ids.Count)];
+                double a = rng.NextDouble() * Math.PI * 2;
+                host.World.Mobs.Change(id, m => m with { Act = MobAct.Flee, ActTime = 2f, FaceX = (float)Math.Cos(a), FaceY = (float)Math.Sin(a) });
+            }
+            if (t == 30 * 60) Move(host, cx - 40f, cy + 60f, lv);
+            host.Now += SimConfig.TickSeconds; host.Step(0, 0, false, 0f);
+            foreach (var m in host.World.Mobs.All)
+                Assert.True(MathF.Sqrt((m.X - cx) * (m.X - cx) + (m.Y - cy) * (m.Y - cy)) < limit, $"Spork {m.Id} got out at tick {t}: {m.X - cx:0.0},{m.Y - cy:0.0} z {m.Z} {m.Act}");
+        }
+        Assert.Equal(6, host.World.Mobs.All.Count);
+    }
+
+    [Fact]
+    public void NoWildSporkTurnsUpNearWallsOrFences()
+    {
+        var world = new IslandWorld(42);
+        var (sq, sr) = world.SpawnTile;
+        var at = (from q in Enumerable.Range(sq - 30, 61) from r in Enumerable.Range(sr - 30, 61) where Mobs.CanSpawnAt(world, q, r) select (Q: q, R: r)).First();
+        var (hq, hr, hd) = WorldEdits.WallHome(at.Q + 4, at.R, 0);
+        world.Edits.Apply(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)(hd | (int)WallKind.OakFence << 2), Level: world.ColumnTop(hq, hr)));
+        Assert.False(Mobs.CanSpawnAt(world, at.Q, at.R));
+        world.Edits.Apply(new EditOp(EditKind.RemoveWall, hq, hr, Data: (byte)hd, Level: world.ColumnTop(hq, hr)));
+        Assert.True(Mobs.CanSpawnAt(world, at.Q, at.R));
+    }
+
+    [Fact]
+    public void SporksDoNotStandInTheSameSpot()
+    {
+        var host = NewHost();
+        var s = host.States[1];
+        // Five put down on the very same point, and then all called to the player's side.
+        for (int i = 0; i < 5; i++) host.World.Mobs.Add(MobKind.Spork, s.X + 40f, s.Y + 10f, s.Z);
+        host.World.Mobs.MakeBaby(host.World.Mobs.All[4].Id, 99);
+        float Closest() => (from a in host.World.Mobs.All from b in host.World.Mobs.All where a.Id < b.Id
+                            select MathF.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y)) / (a.Baby || b.Baby ? 0.8f : 1f)).Min();
+        Run(host, 2.0);
+        Assert.True(Closest() > Mobs.SporkGap - 1.5f, $"two are {Closest():0.0} apart");
+        host.InventoryOf(1)!.Add(ItemId.GrubRoot);
+        host.SetHeld(1, ItemId.GrubRoot);
+        for (int i = 0; i < 8; i++)
+        {
+            Run(host, 1.0);
+            Assert.True(Closest() > Mobs.SporkGap - 2.5f, $"following, two are {Closest():0.0} apart");
+        }
+        Assert.All(host.World.Mobs.All, m => Assert.True(MathF.Sqrt((m.X - s.X) * (m.X - s.X) + (m.Y - s.Y) * (m.Y - s.Y)) < 50f, "one was crowded right out"));
+    }
 }

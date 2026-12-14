@@ -334,6 +334,50 @@ public sealed class Mobs
             }
             _list[i] = m;
         }
+        KeepApart(world, dt);
+    }
+
+    /// <summary>Sporks keep this far apart, centre to centre (a baby takes up less room), and ease apart this fast when they are closer.</summary>
+    public const float SporkGap = 9f, BabyGapScale = 0.6f, PartSpeed = 30f;
+
+    /// <summary>
+    /// No two Sporks in the same spot (Miller, 0.2.4): any two closer than their gap ease away from each other, as far
+    /// as the ground, walls and fences let them. Two right on top of each other part along a line their ids pick.
+    /// </summary>
+    void KeepApart(IslandWorld world, float dt)
+    {
+        for (int i = 0; i < _list.Count; i++)
+        {
+            var a = _list[i];
+            if (a.Kind != MobKind.Spork) continue;
+            for (int j = i + 1; j < _list.Count; j++)
+            {
+                var b = _list[j];
+                if (b.Kind != MobKind.Spork || MathF.Abs(a.Z - b.Z) > 0.9f) continue;
+                float gap = SporkGap * ((a.Baby ? BabyGapScale : 1f) + (b.Baby ? BabyGapScale : 1f)) / 2f;
+                float dx = b.X - a.X, dy = b.Y - a.Y, dist = MathF.Sqrt(dx * dx + dy * dy);
+                if (dist >= gap) continue;
+                if (dist < 0.05f) { float turn = (a.Id * 7 + b.Id * 13) % 16 * MathF.PI / 8f; dx = MathF.Cos(turn); dy = MathF.Sin(turn); dist = 1f; }
+                float push = MathF.Min((gap - MathF.Min(dist, gap)) / 2f, PartSpeed * dt);
+                float ux = dx / dist, uy = dy / dist;
+                bool movedA = Nudge(world, ref a, -ux * push, -uy * push);
+                bool movedB = Nudge(world, ref b, ux * push, uy * push);
+                // One hemmed in (a fence at its back): the other gives all the ground.
+                if (!movedA && movedB) Nudge(world, ref b, ux * push, uy * push);
+                if (!movedB && movedA) Nudge(world, ref a, -ux * push, -uy * push);
+                _list[j] = b;
+            }
+            _list[i] = a;
+        }
+    }
+
+    /// <summary>Shifts a creature a little, if it can stand there and no wall or fence is in the way.</summary>
+    static bool Nudge(IslandWorld world, ref Mob m, float dx, float dy)
+    {
+        float nx = m.X + dx, ny = m.Y + dy;
+        if (!CanStand(world, nx, ny, m.Z) || world.WallBlocksMove(m.X, m.Y, nx, ny, m.Z, BodyRadius, BodyHeight)) return false;
+        m.X = nx; m.Y = ny;
+        return true;
     }
 
     /// <summary>The nearest full Grub Root within rooting distance of a Spork, on its own level.</summary>
@@ -428,7 +472,16 @@ public sealed class Mobs
     {
         int floor = world.FloorBelowAtPixel(x, y, z, 1f);
         if (floor == IslandWorld.NoGround || floor < z - 1.001f) return false;
+        // Up a level of ground, yes; up onto something built (a post in a fence, a log, a platform), no (Miller, 0.2.4).
+        if (floor > z + 0.01f && !GroundTop(world, x, y, floor)) return false;
         return !world.BodyBlockedAtPixel(x, y, z, BodyRadius, BodyHeight, 1f) && !world.HitsTree(x, y, BodyRadius, z);
+    }
+
+    /// <summary>Is the floor at that height under a point the ground itself, not the top of something placed?</summary>
+    static bool GroundTop(IslandWorld world, float x, float y, int floor)
+    {
+        var (q, r) = Hex.FromPixel(x, y);
+        return world.GroundAt(q, r, floor - 1) && !world.GroundAt(q, r, floor);
     }
 
     /// <summary>Moves a creature a step if the way is clear, also a little further on, so it turns before an edge instead of at it.</summary>
@@ -451,11 +504,19 @@ public sealed class Mobs
 
     // ---------------------------------------------------------------- spawning
 
+    /// <summary>Wild Sporks turn up at least this many hexes from any wall or fence.</summary>
+    public const int BuiltClear = 6;
+
     /// <summary>Open natural grass with ground all round it: no tree, nothing built or dug there.</summary>
     public static bool CanSpawnAt(IslandWorld world, int q, int r)
     {
         if (!world.IsGround(q, r) || world.GetTile(q, r) is not (TileKind.Grass or TileKind.GrassDark or TileKind.Flowers)) return false;
         if (world.ColumnTop(q, r) != world.NaturalHeight(q, r) || world.Edits.BlocksIn(q, r).Count > 0 || world.TreeAt(q, r) != null) return false;
+        // Not in among what the players have built: a wild Spork does not turn up inside a pen or a house (0.2.4).
+        if (world.Edits.WallCount > 0)
+            for (int dq = -BuiltClear; dq <= BuiltClear; dq++)
+                for (int dr = -BuiltClear; dr <= BuiltClear; dr++)
+                    if (Hex.Distance(0, 0, dq, dr) <= BuiltClear && world.Edits.WallsFrom(q + dq, r + dr).Count > 0) return false;
         foreach (var (dq, dr) in Hex.Neighbors)
             if (!world.IsGround(q + dq, r + dr) || Math.Abs(world.ColumnTop(q + dq, r + dr) - world.ColumnTop(q, r)) > 1) return false;
         return true;
