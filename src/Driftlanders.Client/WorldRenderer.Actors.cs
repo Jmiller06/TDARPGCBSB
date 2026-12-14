@@ -59,71 +59,13 @@ public sealed partial class WorldRenderer
         return best;
     }
 
-    /// <summary>A creature: its shadow, then the frame for what it is doing and which way it faces. It flashes white when hit.</summary>
+    /// <summary>A creature: placed in the draw order where it stands, then drawn by the view of its kind (see Views/).</summary>
     void DrawMob(Painter sb, MobVisual v)
     {
-        var m = v.Mob;
         var ground = Iso.ToScreen(v.WorldPos.X, v.WorldPos.Y);
         var feet = new Vector2(MathF.Round(ground.X), MathF.Round(ground.Y - v.Z * Art.LevelPx));
         if (sb.Recording) sb.Stand(Iso.Depth(v.WorldPos.X, v.WorldPos.Y), ground.Y, v.Z);
-        if (m.Kind == MobKind.DoomDropper) { DrawDoomDropper(sb, v, feet); return; }
-        // A baby is the same Spork drawn small (Miller, 0.2.4).
-        float scale = m is Spork { Baby: true } ? BabyScale : 1f;
-        sb.Draw(_art.Shadow, feet, null, Color.White * 0.9f, 0, new Vector2(7, 3), scale, SpriteEffects.None, 0);
-        var facing = PlayerDoll.FacingOf(Iso.ToScreen(m.FaceX, m.FaceY));
-        var sprites = _art.Spork;
-        // Legs follow the ground covered; rooting runs on the clock (offset per creature so a clump is not in step).
-        // One standing over a Grub Root it turned up snuffles at it; one following or courting walks only while it moves.
-        bool rooting = m.Act == MobAct.Root || m.Act == MobAct.Eye && v.Walked <= 0f;
-        float phase = rooting ? (float)((Now * 1.6 + m.Id * 0.37) % 1.0)
-            : m.Act is MobAct.Wander or MobAct.Flee or MobAct.Strike || m.Act is MobAct.Follow or MobAct.Court or MobAct.Eye && v.Walked > 0f ? v.Walked / (MobSprites.Stride * scale) % 1f : -1f;
-        sprites.Draw(sb, feet, facing, rooting ? MobPose.Root : phase >= 0 ? MobPose.Walk : MobPose.Stand, MathF.Max(phase, 0f), Color.White, scale);
-        if (m.Hurt < 0.12f) sprites.DrawFlash(sb, feet, facing, Color.White * 0.8f, scale);
-        // A heart over one in mating mode; the outline of one over the Spork a held Grub Root would go to.
-        var over = feet - new Vector2(3, MathF.Round(13f * scale) + 9 + MathF.Round(MathF.Sin((float)Now * 4f + m.Id)));
-        if (m is Spork { Love: > 0f }) sb.Draw(_art.Heart, over, Color.White);
-        else if (m.Id == FeedTarget) sb.Draw(_art.HeartOutline, over, Color.White * 0.8f);
-    }
-
-    /// <summary>
-    /// A Doom Dropper: its shadow on the ground under it, faint while it is far up and darkening as it comes down,
-    /// the stone skull itself that much higher, and stars going round its head while it sits dazed.
-    /// </summary>
-    readonly Dictionary<int, float> _doomAir = new();
-
-    void DrawDoomDropper(Painter sb, MobVisual v, Vector2 feet)
-    {
-        var m = v.Mob;
-        if (m.Act != MobAct.Plunge)
-        {
-            float near = 1f - Math.Clamp(v.Air / DoomDropper.FallHeight, 0f, 1f);
-            float dark = 0.12f + 0.88f * near * near;
-            float wide = 1.6f - 0.4f * near;   // a wide soft patch from high up, tightening as it nears
-            sb.Draw(_art.Shadow, feet, null, Color.White * dark, 0, new Vector2(7, 3), new Vector2(2.2f * wide, 1.8f * wide), SpriteEffects.None, 0);
-        }
-        var at = feet - new Vector2(0, MathF.Round(v.Air));
-        var facing = PlayerDoll.FacingOf(Iso.ToScreen(m.FaceX, m.FaceY));
-        // Falling, it comes face first; dazed, it rocks a little.
-        if (m.Act == MobAct.Fall) facing = DollFacing.South;
-        if (m.Act == MobAct.Stunned) at.X += MathF.Round(MathF.Sin((float)Now * 5f + m.Id));
-        // The hop's six pictures (rest, squash, rise, top, fall, land) follow how high it is and whether it is still going up.
-        float up = Math.Clamp(v.Air / DoomDropper.HopHeight, 0f, 1f);
-        bool rising = !_doomAir.TryGetValue(m.Id, out float lastAir) || v.Air >= lastAir;
-        _doomAir[m.Id] = v.Air;
-        int frame = m.Act != MobAct.Hop ? -1 : rising ? (up < 0.15f ? 1 : up < 0.8f ? 2 : 3) : up > 0.8f ? 3 : up > 0.15f ? 4 : 5;
-        _art.DoomDropper.Draw(sb, at, facing, frame < 0 ? MobPose.Stand : MobPose.Walk, (frame + 0.5f) / 6f, Color.White);
-        if (m.Hurt < 0.12f) _art.DoomDropper.DrawFlash(sb, at, facing, Color.White * 0.8f);
-        // Its eyes burn: a small glow in the dark, from the front and the sides.
-        if (facing != DollFacing.North && m.Act != MobAct.Plunge) _glows.Add(WorldToView(at + new Vector2(0, -17)));
-        if (m.Act == MobAct.Stunned)
-            for (int k = 0; k < 3; k++)
-            {
-                float a = (float)Now * 4.5f + k * MathF.PI * 2f / 3f;
-                var star = at + new Vector2(MathF.Round(MathF.Cos(a) * 12f), -36 + MathF.Round(MathF.Sin(a) * 3f));
-                var color = MathF.Sin(a) > 0 ? new Color(255, 236, 130) : new Color(214, 180, 90);   // dimmer round the back
-                sb.Draw(_art.Pixel, new Rectangle((int)star.X - 1, (int)star.Y, 3, 1), color);
-                sb.Draw(_art.Pixel, new Rectangle((int)star.X, (int)star.Y - 1, 1, 3), color);
-            }
+        _mobViews.Of(v.Mob).Draw(sb, v, feet);
     }
 
     /// <summary>
