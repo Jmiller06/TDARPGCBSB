@@ -38,6 +38,9 @@ public class ItemTypeTests
         (ItemId.StoneFloor, "Stone Floor", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.StoneWall, "Stone Wall", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.StoneStairs, "Stone Stair Block", ItemCategory.Material, BlockKind.StoneStairs0, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        // Added in 0.3 (railed stairs), in their place in the catalogue.
+        (ItemId.OakRailStairs, "Railed Oak Stair Block", ItemCategory.Material, BlockKind.OakRailStairs0, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.StoneRailStairs, "Railed Stone Stair Block", ItemCategory.Material, BlockKind.StoneRailStairs0, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.Charcoal, "Charcoal", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.FeroIngot, "Fero Ingot", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.CookedSpam, "Cooked Spam", ItemCategory.Material, BlockKind.None, false, true, TileKind.Sky, ToolKind.None, 1f, 0, 10),

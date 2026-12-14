@@ -52,6 +52,10 @@ public enum BlockKind : byte
     GrubRoot = 45,
     /// <summary>Grub Root Seeds planted in dirt: a sprout that becomes a full Grub Root after a day.</summary>
     GrubSprout = 46,
+    /// <summary>A Railed Oak Stair Block (0.3): an Oak Stair Block with a fence rail along each side, climbing toward Hex.Neighbors[0] to [5].</summary>
+    OakRailStairs0 = 47, OakRailStairs1 = 48, OakRailStairs2 = 49, OakRailStairs3 = 50, OakRailStairs4 = 51, OakRailStairs5 = 52,
+    /// <summary>A Railed Stone Stair Block (0.3): a Stone Stair Block with oak fence rails along its sides.</summary>
+    StoneRailStairs0 = 53, StoneRailStairs1 = 54, StoneRailStairs2 = 55, StoneRailStairs3 = 56, StoneRailStairs4 = 57, StoneRailStairs5 = 58,
 }
 
 /// <summary>How a block sits in its cell.</summary>
@@ -112,6 +116,8 @@ public static class BlockCatalog
     // ---- Stair Blocks, turned six ways
     public static readonly StairBlock OakStairs = new("Oak Stair Block", ItemId.OakStairs, BlockKind.OakStairs0);
     public static readonly StairBlock StoneStairs = new("Stone Stair Block", ItemId.StoneStairs, BlockKind.StoneStairs0) { Material = BuildMaterial.Stone };
+    public static readonly StairBlock OakRailStairs = new("Railed Oak Stair Block", ItemId.OakRailStairs, BlockKind.OakRailStairs0) { Railed = true };
+    public static readonly StairBlock StoneRailStairs = new("Railed Stone Stair Block", ItemId.StoneRailStairs, BlockKind.StoneRailStairs0) { Material = BuildMaterial.Stone, Railed = true };
 
     // ---- Torches
     public static readonly TorchBlock Torch = new("Torch", ItemId.Torch, BlockKind.Torch, BlockKind.TorchSide0, BlockKind.TorchOn0) { Light = BlockLight.Lamp };
@@ -134,7 +140,7 @@ public static class BlockCatalog
 
     static readonly Catalog<BlockKind, BlockType> Types = new(t => t.Kinds,
         OakLog, OakBeam, Torch, Rock, IncendiumNode, OakPlatform, TallGrass, OakPost, OakStairs, SimpleCot, Workbench,
-        StonePillar, StonePlatform, StoneStairs, MasonrySlab, StoneKiln, GrubRoot, GrubSprout);
+        StonePillar, StonePlatform, StoneStairs, MasonrySlab, StoneKiln, GrubRoot, GrubSprout, OakRailStairs, StoneRailStairs);
 
     /// <summary>The type of a block, or null for None and for values this version doesn't know.</summary>
     public static BlockType? Find(BlockKind kind) => Types.Find(kind);
@@ -181,6 +187,9 @@ public static class BlockKindExtensions
     public static bool IsStairs(this BlockKind kind) => BlockCatalog.Find(kind) is StairBlock;
 
     /// <summary>For stairs: the neighbour (0 to 5) they climb toward. Else -1.</summary>
+    /// <summary>Stairs with a rail along each side (0.3)?</summary>
+    public static bool IsRailedStairs(this BlockKind kind) => BlockCatalog.Find(kind) is StairBlock { Railed: true };
+
     public static int StairDir(this BlockKind kind) => BlockCatalog.Find(kind) is StairBlock s ? s.TurnOf(kind) : -1;
 
     /// <summary>The oak stairs that climb toward neighbour <paramref name="dir"/> (0 to 5).</summary>

@@ -112,10 +112,25 @@ public sealed partial class WorldRenderer
 
         public override void Draw(Painter sb, in BlockSpot s)
         {
-            var flight = (Type.Stone ? Art.StoneStairs : Art.Stairs)[s.Kind.StairDir()];
+            int dir = s.Kind.StairDir();
+            var flight = (Type.Stone ? Art.StoneStairs : Art.Stairs)[dir];
             var at = new Vector2(s.C.X - Iso.HexW / 2, s.C.Y - (s.Level + 1) * Art.LevelPx - Iso.HexH / 2);
             sb.Draw(flight, at, s.Color);
             R.Note(flight, at, null, s.Color, s.Seen);
+            if (!s.Kind.IsRailedStairs()) return;
+            // Each rail stands where it is, north to south, so someone on the flight is between the far rail and the near one.
+            var (nx, ny) = Hex.Center(Hex.Neighbors[dir].Dq, Hex.Neighbors[dir].Dr);
+            float len = MathF.Sqrt(nx * nx + ny * ny);
+            var railAt = at - new Vector2(0, Art.RailLift);
+            for (int side = 0; side < 2; side++)
+            {
+                float across = (side == 0 ? -1f : 1f) * IslandWorld.StairHalfWidth;
+                float off = Iso.Depth(-ny / len * across, nx / len * across);
+                if (sb.Recording) sb.Stand(s.Row + off, s.C.Y + off * Iso.HalfRow, s.Level, levels: 3);
+                var rail = Art.StairRails[dir, side];
+                sb.Draw(rail, railAt, s.Color);
+                R.Note(rail, railAt, null, s.Color, s.Seen);
+            }
         }
     }
 

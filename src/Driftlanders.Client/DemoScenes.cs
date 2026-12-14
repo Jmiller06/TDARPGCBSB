@@ -29,7 +29,7 @@ public sealed class DemoScenes
         if (options.DemoFences) demo.Fences();
         if (options.DemoFloor) demo.Floor(options.DemoFloorMode == "void", options.DemoFloorMode is "roof" or "under", options.DemoFloorMode == "under", options.DemoFloorMode is "corner" or "parapet", options.DemoFloorMode == "parapet");
         if (options.DemoStairs && options.DemoStairsMode is { } wm && wm.StartsWith("wall")) demo.WallStairs(wm == "wall-on", wm == "wall-roof", wm == "wall-kinds");
-        else if (options.DemoStairs) demo.Stairs(options.DemoStairsMode == "on");
+        else if (options.DemoStairs) demo.Stairs(options.DemoStairsMode is "on" or "railed-on", options.DemoStairsMode?.StartsWith("railed") == true);
         if (options.DemoDoors != null) { demo.FarHinges = options.DemoDoors.Contains("-far"); demo.DoorsRoofed = options.DemoDoors.Contains("-roof"); string dm = options.DemoDoors.Replace("-far", "").Replace("-roof", ""); demo.Doors(dm is "open" or "back", dm == "back"); }
         if (options.DemoPlatforms && options.DemoRoom) demo.Room();
         else if (options.DemoPlatforms) demo.Platforms(options.DemoUnderDeck, options.DemoRoof);
@@ -520,17 +520,20 @@ public sealed class DemoScenes
         }
     }
 
-    void Stairs(bool onThem = false)
+    /// <summary>Stairs climbing all six ways round you, and a flight up onto a deck. <paramref name="railed"/> (0.3): railed ones, oak and stone in turn.</summary>
+    void Stairs(bool onThem = false, bool railed = false)
     {
         var (sq, sr) = World.SpawnTile;
         int lv = World.NaturalHeight(sq, sr);
         void Put(int q, int r, BlockKind kind, int level) => _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)kind, Level: level));
+        BlockKind Flight(int d) => !railed ? BlockKindExtensions.Stairs(d)
+            : BlockKindExtensions.Stairs(d % 2 == 0 ? BlockKind.OakRailStairs0 : BlockKind.StoneRailStairs0, d);
         // Each flight two tiles out from you, climbing away from you.
         for (int d = 0; d < 6; d++)
-            Put(sq + Hex.Neighbors[d].Dq * 2, sr + Hex.Neighbors[d].Dr * 2, BlockKindExtensions.Stairs(d), lv);
+            Put(sq + Hex.Neighbors[d].Dq * 2, sr + Hex.Neighbors[d].Dr * 2, Flight(d), lv);
         // South-east of that ring: a flight climbing south-east onto a deck two tiles long, held up by a beam.
         int fq = sq + 4, fr = sr + 1;
-        Put(fq, fr, BlockKindExtensions.Stairs(0), lv);
+        Put(fq, fr, railed ? BlockKindExtensions.Stairs(BlockKind.OakRailStairs0, 0) : BlockKindExtensions.Stairs(0), lv);
         Put(fq + 1, fr, BlockKind.OakBeam, lv);
         Put(fq + 1, fr, BlockKind.OakPlatform, lv + 1);
         Put(fq + 2, fr, BlockKind.OakPlatform, lv + 1);
@@ -545,6 +548,12 @@ public sealed class DemoScenes
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakWall, 6);
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakStairs, 6);
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakPlanks, 8);
+        if (railed)
+        {
+            _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakRailStairs, 4);
+            _host.InventoryOf(HostSim.HostId)?.Add(ItemId.StoneRailStairs, 4);
+            _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakFence, 4);
+        }
     }
 
     /// <summary>An Oak Floor behind the start with walls along two of its edges, a smaller patch beside you, and some to lay.</summary>

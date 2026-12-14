@@ -56,6 +56,8 @@ public enum ItemId : byte
     GrubRoot = 47,
     GrilledGrubRoot = 48,
     GrubRootSeeds = 49,
+    OakRailStairs = 50,
+    StoneRailStairs = 51,
 }
 
 /// <summary>Inventory filter groups.</summary>
@@ -106,6 +108,8 @@ public static class ItemCatalog
         new FloorItem(ItemId.StoneFloor, "Stone Floor", "Flagstones. Lay them like Oak Floor: click a part of a tile, or hold and drag out an area. A pickaxe takes them up.", BuildMaterial.Stone),
         new RunItem(ItemId.StoneWall, "Stone Wall", "A brick wall. Pick a tile, then a second one in line with it, to run a wall between them. A pickaxe takes it down.", WallKind.StoneWall),
         new StairsItem(ItemId.StoneStairs, "Stone Stair Block", "A solid flight of stone stairs that fills a tile and climbs one block. Press R to turn it before you put it down. It needs a tile of its own, clear of walls.", BlockCatalog.StoneStairs),
+        new StairsItem(ItemId.OakRailStairs, "Railed Oak Stair Block", "An Oak Stair Block with a fence rail along each side, so you can't walk off its edges. You can still jump onto a rail or over it. Press R to turn it before you put it down.", BlockCatalog.OakRailStairs),
+        new StairsItem(ItemId.StoneRailStairs, "Railed Stone Stair Block", "A Stone Stair Block with an oak fence rail along each side, so you can't walk off its edges. You can still jump onto a rail or over it. Press R to turn it before you put it down.", BlockCatalog.StoneRailStairs),
         new MaterialItem(ItemId.Charcoal, "Charcoal", "Wood burned black in a kiln. Fuel for a Stone Kiln: one piece lasts 5 crafts."),
         new MaterialItem(ItemId.FeroIngot, "Fero Ingot", "A bar of Fero smelted in a kiln. Makes Fero tools."),
         new ConsumableItem(ItemId.CookedSpam, "Cooked Spam", "A slab of Spork meat cooked in a kiln. Eat it to get 10 health back.", heals: 10),

@@ -101,11 +101,17 @@ public sealed class PlatformBlock : BlockType
     public override BlockForm Form => BlockForm.Platform;
 }
 
-/// <summary>A flight of stairs filling its cell, turned six ways: turn N climbs toward Hex.Neighbors[N].</summary>
+/// <summary>
+/// A flight of stairs in its cell, turned six ways: turn N climbs toward Hex.Neighbors[N]. Since 0.3 (Miller) the flight
+/// is a rectangle, from the side of the hex it starts at to the side opposite, as wide as a side of the hex
+/// (see IslandWorld.StairSpot). A railed one has a fence rail along each long side that you can't walk through.
+/// </summary>
 public sealed class StairBlock : BlockType
 {
     public StairBlock(string name, ItemId item, BlockKind first) : base(name, item, Run(first, 6)) { }
     public override BlockForm Form => BlockForm.Stairs;
+    /// <summary>A rail along each side (0.3): stops you walking off, or on, sideways; you can jump onto it or over it.</summary>
+    public bool Railed { get; init; }
 }
 
 /// <summary>

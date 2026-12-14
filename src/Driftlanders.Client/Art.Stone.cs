@@ -120,6 +120,13 @@ public sealed partial class Art
         Icons[ItemId.StonePlatform] = TryLoad("icon_stone_platform.png") ?? Restone(gd, Icons[ItemId.OakPlatform], 0.8f);
         Icons[ItemId.StoneFloor] = TryLoad("icon_stone_floor.png") ?? Restone(gd, Icons[ItemId.OakFloor], 0.8f);
         Icons[ItemId.StoneStairs] = TryLoad("icon_stone_stairs.png") ?? Restone(gd, Icons[ItemId.OakStairs], 0.8f);
+        if (TryLoad("icon_stone_rail_stairs.png") is { } stoneRailIcon) Icons[ItemId.StoneRailStairs] = stoneRailIcon;
+        else
+        {
+            var steps = new Color[16 * 16];
+            Icons[ItemId.StoneStairs].GetData(steps);
+            Icons[ItemId.StoneRailStairs] = Make(gd, 16, 16, (x, y) => RailIconPixel(x, y) ?? steps[y * 16 + x]);   // stone steps, oak rails
+        }
         Icons[ItemId.StoneWall] = TryLoad("icon_stone_wall.png") ?? Make(gd, 16, 16, (x, y) =>
         {
             if (x < 1 || x > 14 || y < 2 || y > 14) return Color.Transparent;

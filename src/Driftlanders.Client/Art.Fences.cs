@@ -27,6 +27,12 @@ public sealed partial class Art
     /// </summary>
     public Texture2D[] Stairs = new Texture2D[6];
     /// <summary>
+    /// The rails of railed stairs (0.3): [climb direction, side], side 0 on the left going up, 1 on the right. Each is
+    /// laid out like <see cref="Stairs"/> but <see cref="RailLift"/> taller, so its top-left is that much higher.
+    /// </summary>
+    public Texture2D[,] StairRails = new Texture2D[6, 2];
+    public const int RailLift = LevelPx;
+    /// <summary>
     /// Oak Wall Stairs: for a section direction (0 to 2) and WallStair.Flags (0 to 3), the four steps along it,
     /// nearest the home hex first. Each picture's point <see cref="WallStairOrigin"/> goes on the home hex's centre.
     /// </summary>
@@ -143,6 +149,8 @@ public sealed partial class Art
             return cross && !frame ? new Color(112, 78, 46) : (x + y) % 2 == 0 ? new Color(150, 104, 62) : new Color(122, 84, 50);
         });
         for (int d = 0; d < 6; d++) Stairs[d] = MakeStairs(gd, d);
+        for (int d = 0; d < 6; d++)
+            for (int side = 0; side < 2; side++) StairRails[d, side] = MakeStairRail(gd, d, side);
         for (int d = 0; d < 3; d++)
             for (int f = 0; f < 4; f++)
                 for (int k = 0; k < 4; k++) WallStairSteps[d, f, k] = MakeWallStairStep(gd, d, (f & 1) != 0, (f & 2) != 0, k);
@@ -160,17 +168,8 @@ public sealed partial class Art
             if (x >= 3 && x <= 14 && (y == by + 1 || y == by + 2) && y <= 14) return y == by + 1 ? new Color(176, 130, 80) : new Color(112, 78, 46);
             return Color.Transparent;
         });
-        Icons[ItemId.OakStairs] = TryLoad("icon_oak_stairs.png") ?? Make(gd, 16, 16, (x, y) =>
-        {
-            // Three steps seen from the side, climbing to the right.
-            int step = x < 1 || x > 14 ? -1 : (x - 1) * 3 / 14;
-            if (step < 0 || y > 14) return Color.Transparent;
-            int top = 11 - step * 4;
-            if (y < top) return Color.Transparent;
-            bool edge = y == top || x == 1 || x == 14 || y == 14 || (step > 0 && (x - 1) * 3 / 14 != (x - 2) * 3 / 14 && y < top + 4);
-            if (edge) return Ink;
-            return y == top + 1 ? new Color(226, 188, 128) : (y - top) % 4 == 0 ? new Color(150, 108, 64) : new Color(190, 146, 92);
-        });
+        Icons[ItemId.OakStairs] = TryLoad("icon_oak_stairs.png") ?? Make(gd, 16, 16, StairIconPixel);
+        Icons[ItemId.OakRailStairs] = TryLoad("icon_oak_rail_stairs.png") ?? Make(gd, 16, 16, (x, y) => RailIconPixel(x, y) ?? StairIconPixel(x, y));
         GateFace = TryLoad("gate_oak.png") ?? Make(gd, GateTexW, WallTexH, (u, v) =>
         {
             bool stile = u <= 1 || u >= GateTexW - 2;
@@ -213,6 +212,7 @@ public sealed partial class Art
         foreach (var t in WallStairSteps) t.Dispose();
         foreach (var t in FloorPieces) t.Dispose();
         foreach (var t in Stairs) t.Dispose();
+        foreach (var t in StairRails) t.Dispose();
     }
 
     /// <summary>
@@ -264,15 +264,87 @@ public sealed partial class Art
         return Make(gd, W, H, (x, y) => colors[y * W + x]);
     }
 
+    /// <summary>The Oak Stair Block icon: three steps seen from the side, climbing to the right.</summary>
+    static Color StairIconPixel(int x, int y)
+    {
+        int step = x < 1 || x > 14 ? -1 : (x - 1) * 3 / 14;
+        if (step < 0 || y > 14) return Color.Transparent;
+        int top = 11 - step * 4;
+        if (y < top) return Color.Transparent;
+        bool edge = y == top || x == 1 || x == 14 || y == 14 || (step > 0 && (x - 1) * 3 / 14 != (x - 2) * 3 / 14 && y < top + 4);
+        if (edge) return Ink;
+        return y == top + 1 ? new Color(226, 188, 128) : (y - top) % 4 == 0 ? new Color(150, 108, 64) : new Color(190, 146, 92);
+    }
+
+    /// <summary>The rail over the steps of the railed stairs icon: a top rail rising with the steps on three posts. Null where there is none.</summary>
+    static Color? RailIconPixel(int x, int y)
+    {
+        if (x < 1 || x > 14) return null;
+        int rail = (int)MathF.Round(8f - (x - 1) * 8f / 13f);
+        int step = 11 - (x - 1) * 3 / 14 * 4;
+        if (y == rail) return new Color(214, 170, 110);
+        if (y == rail + 1) return new Color(112, 78, 46);
+        if ((x is 2 or 8 or 13) && y > rail + 1 && y < step) return x == 2 ? new Color(150, 104, 62) : new Color(122, 84, 50);
+        return null;
+    }
+
+    /// <summary>
+    /// One rail of railed stairs: a top rail and a lower one following the slope, on posts at the foot, the middle and the
+    /// head, along one long side of the flight. Painted point by point with a depth test, nearest the viewer wins.
+    /// </summary>
+    static Texture2D MakeStairRail(GraphicsDevice gd, int dir, int side)
+    {
+        int W = Iso.HexW, H = Iso.HexH + LevelPx + RailLift;
+        var colors = new Color[W * H];
+        var depth = new float[W * H];
+        Array.Fill(depth, float.MinValue);
+        float ox = W / 2f, oy = RailLift + LevelPx + Iso.HexH / 2f;   // the tile's centre, at the foot of the flight's level
+        var (nx, ny) = Hex.Center(Hex.Neighbors[dir].Dq, Hex.Neighbors[dir].Dr);
+        float len = MathF.Sqrt(nx * nx + ny * ny), ux = nx / len, uy = ny / len;
+        float sgn = side == 0 ? -1f : 1f;
+        // Across to this side: (-uy, ux) is to the right of the climb.
+        float ax = -uy * sgn * IslandWorld.StairHalfWidth, ay = ux * sgn * IslandWorld.StairHalfWidth;
+        // Facing the light (south-west) is brighter; a rail that faces away is darker.
+        float lit = (-uy * sgn) * -0.6f + (ux * sgn) * 0.8f > 0 ? 1f : 0.82f;
+        void Put(float wx, float wy, float h, Color c)
+        {
+            var g = Iso.ToScreen(wx, wy);
+            int x = (int)MathF.Floor(ox + g.X), y = (int)MathF.Floor(oy + g.Y - h);
+            if (x < 0 || y < 0 || x >= W || y >= H) return;
+            float d = wy;   // further south is nearer the viewer
+            if (d < depth[y * W + x]) return;
+            depth[y * W + x] = d;
+            colors[y * W + x] = Shade(c, lit);
+        }
+        float railPx = IslandWorld.RailHeight * LevelPx;
+        const float L = IslandWorld.StairHalfLength;
+        for (float a = -L; a <= L; a += 0.2f)
+        {
+            float rise = (a + L) / (2 * L) * LevelPx;
+            float wx = ux * a + ax, wy = uy * a + ay;
+            Put(wx, wy, rise + railPx, new Color(222, 180, 118));          // the top rail: a lit edge
+            Put(wx, wy, rise + railPx - 1, new Color(132, 92, 54));        // and its shaded side
+            Put(wx, wy, rise + railPx / 2f, new Color(168, 120, 72));      // the lower rail
+        }
+        foreach (float a in new[] { -L + 1f, 0f, L - 1f })
+        {
+            float rise = (a + L) / (2 * L) * LevelPx;
+            for (float h = 0; h <= railPx; h += 0.5f)
+                for (float w = -0.6f; w <= 0.6f; w += 0.6f)
+                    Put(ux * (a + w) + ax, uy * (a + w) + ay, rise + h, w < 0 ? new Color(150, 104, 62) : new Color(116, 80, 48));
+        }
+        return Make(gd, W, H, (x, y) => colors[y * W + x]);
+    }
+
     static Texture2D MakeStairs(GraphicsDevice gd, int dir)
     {
         const int Steps = 4;
         // How high the flight stands (in pixels) over a point of the tile, given as an offset on screen from its centre. -1 off the tile.
         float Height(float sx, float sy)
         {
-            int px = (int)MathF.Floor(sx + Iso.HexW / 2f), py = (int)MathF.Floor(sy + Iso.HexH / 2f);
-            if (!InHex(px, py)) return -1;
+            // A rectangle from the side of the tile it starts at to the side opposite (0.3, Miller), not the whole hex.
             var w = Iso.ToWorld(sx, sy);
+            if (!IslandWorld.OnFlight(w.X, w.Y, dir)) return -1;
             float t = IslandWorld.StairRise(w.X, w.Y, dir);
             return MathF.Min(Steps, MathF.Floor(t * Steps) + 1) * LevelPx / Steps;
         }
