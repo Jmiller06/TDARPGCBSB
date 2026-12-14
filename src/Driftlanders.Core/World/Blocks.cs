@@ -102,16 +102,16 @@ public static class BlockCatalog
     // ---- Core Blocks
     public static readonly CoreBlock OakLog = new("Oak Log", ItemId.OakLog, BlockKind.OakLog);
     public static readonly CoreBlock OakBeam = new("Oak Beam", ItemId.OakBeam, BlockKind.OakBeam);
-    public static readonly CoreBlock OakPost = new("Oak Post", ItemId.OakPost, BlockKind.OakPost) { Radius = 2.5f };
-    public static readonly CoreBlock StonePillar = new("Stone Pillar", ItemId.StonePillar, BlockKind.StonePillar) { Stone = true };
+    public static readonly CoreBlock OakPost = new("Oak Post", ItemId.OakPost, BlockKind.OakPost) { Radius = 2.5f, Sound = HitSound.None };   // silent in 0.2.4 (probably an oversight; kept so nothing changes)
+    public static readonly CoreBlock StonePillar = new("Stone Pillar", ItemId.StonePillar, BlockKind.StonePillar) { Material = BuildMaterial.Stone };
 
     // ---- Platforms
     public static readonly PlatformBlock OakPlatform = new("Oak Platform", ItemId.OakPlatform, BlockKind.OakPlatform);
-    public static readonly PlatformBlock StonePlatform = new("Stone Platform", ItemId.StonePlatform, BlockKind.StonePlatform) { Stone = true };
+    public static readonly PlatformBlock StonePlatform = new("Stone Platform", ItemId.StonePlatform, BlockKind.StonePlatform) { Material = BuildMaterial.Stone };
 
     // ---- Stair Blocks, turned six ways
     public static readonly StairBlock OakStairs = new("Oak Stair Block", ItemId.OakStairs, BlockKind.OakStairs0);
-    public static readonly StairBlock StoneStairs = new("Stone Stair Block", ItemId.StoneStairs, BlockKind.StoneStairs0) { Stone = true };
+    public static readonly StairBlock StoneStairs = new("Stone Stair Block", ItemId.StoneStairs, BlockKind.StoneStairs0) { Material = BuildMaterial.Stone };
 
     // ---- Torches
     public static readonly TorchBlock Torch = new("Torch", ItemId.Torch, BlockKind.Torch, BlockKind.TorchSide0, BlockKind.TorchOn0) { Light = BlockLight.Lamp };
@@ -121,13 +121,13 @@ public static class BlockCatalog
     public static readonly StationBlock Workbench = new("Workbench", ItemId.Workbench, CraftStation.Workbench, BlockKind.Workbench0, turns: 3)
         { HalfLength = IslandWorld.WorkbenchHalfLength, HalfWidth = IslandWorld.WorkbenchHalfWidth, Top = IslandWorld.WorkbenchTop };
     public static readonly StationBlock MasonrySlab = new("Masonry Slab", ItemId.MasonrySlab, CraftStation.MasonrySlab, BlockKind.MasonrySlab0, turns: 3)
-        { Stone = true, HalfLength = IslandWorld.SlabHalfLength, HalfWidth = IslandWorld.SlabHalfWidth, Top = IslandWorld.SlabTop };
+        { Material = BuildMaterial.Stone, HalfLength = IslandWorld.SlabHalfLength, HalfWidth = IslandWorld.SlabHalfWidth, Top = IslandWorld.SlabTop };
     public static readonly StationBlock StoneKiln = new("Stone Kiln", ItemId.StoneKiln, CraftStation.Kiln, BlockKind.StoneKiln, turns: 1)
-        { Stone = true, HalfLength = IslandWorld.KilnRadius, HalfWidth = IslandWorld.KilnRadius, Top = IslandWorld.KilnTop, Round = true };
+        { Material = BuildMaterial.Stone, HalfLength = IslandWorld.KilnRadius, HalfWidth = IslandWorld.KilnRadius, Top = IslandWorld.KilnTop, Round = true };
 
     // ---- Loose things and plants
-    public static readonly LooseBlock Rock = new("Rock", ItemId.Rock, BlockKind.Rock);
-    public static readonly LooseBlock IncendiumNode = new("Incendium Node", ItemId.None, BlockKind.IncendiumNode) { Hits = 3, BreaksInto = ItemId.Incendium, Light = BlockLight.Glow };
+    public static readonly LooseBlock Rock = new("Rock", ItemId.Rock, BlockKind.Rock) { Sound = HitSound.Stone };
+    public static readonly LooseBlock IncendiumNode = new("Incendium Node", ItemId.None, BlockKind.IncendiumNode) { Hits = 3, BreaksInto = ItemId.Incendium, Light = BlockLight.Glow, Sound = HitSound.Stone };
     public static readonly LooseBlock TallGrass = new("Tall Grass", ItemId.None, BlockKind.TallGrass) { BreaksInto = ItemId.Fiber, BreaksRocks = false };
     public static readonly PlantBlock GrubRoot = new("Grub Root", ItemId.GrubRoot, BlockKind.GrubRoot);
     public static readonly PlantBlock GrubSprout = new("Grub Root Sprout", ItemId.GrubRootSeeds, BlockKind.GrubSprout);
@@ -191,6 +191,9 @@ public static class BlockKindExtensions
 
     /// <summary>Made of stone: a pickaxe takes it back (0.2.4).</summary>
     public static bool IsStone(this BlockKind kind) => BlockCatalog.Find(kind)?.Stone == true;
+
+    /// <summary>What a block is made of, or null for no block.</summary>
+    public static BuildMaterial? Material(this BlockKind kind) => BlockCatalog.Find(kind)?.Material;
 
     public static bool IsFurniture(this BlockKind kind) => BlockCatalog.Find(kind) is FurnitureBlock;
 

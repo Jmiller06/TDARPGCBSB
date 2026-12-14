@@ -47,12 +47,10 @@ public sealed partial class GameSession
         _ => Material.Stone,
     };
 
-    static Material MaterialOf(BlockKind kind) => kind switch
+    static Material MaterialOf(BlockKind kind) => BlockCatalog.Find(kind)?.Sound switch
     {
-        BlockKind.OakLog or BlockKind.OakBeam or BlockKind.OakPlatform => Material.Wood,
-        BlockKind.Rock or BlockKind.IncendiumNode => Material.Stone,
-        _ when kind.IsStairs() && !kind.IsStone() || kind.IsFurniture() && !kind.IsStone() => Material.Wood,
-        _ when kind.IsStone() => Material.Stone,
+        Core.World.HitSound.Wood => Material.Wood,
+        Core.World.HitSound.Stone => Material.Stone,
         _ => Material.None,
     };
 

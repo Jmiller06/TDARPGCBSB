@@ -1,0 +1,58 @@
+using System.Collections.Generic;
+using Driftlanders.Core.Items;
+
+namespace Driftlanders.Core.World;
+
+/// <summary>What something sounds like when a tool hits it.</summary>
+public enum HitSound : byte { None, Wood, Stone }
+
+/// <summary>
+/// What a built thing is made of (0.3): Oak or Stone. Blocks, walls and floors each carry one, and it settles
+/// what is the same for everything of that make: the tool that takes it back, the sound it makes, the floor
+/// item its boards come up as. A new make (Fero, brick, glass) is one more line here.
+/// </summary>
+public sealed class BuildMaterial
+{
+    public static readonly BuildMaterial Oak = new("Oak", ToolKind.Axe, "hatchet", HitSound.Wood, ItemId.OakFloor);
+    public static readonly BuildMaterial Stone = new("Stone", ToolKind.Pickaxe, "pickaxe", HitSound.Stone, ItemId.StoneFloor);
+
+    public static IReadOnlyList<BuildMaterial> All { get; } = new[] { Oak, Stone };
+
+    BuildMaterial(string name, ToolKind takenWith, string toolName, HitSound sound, ItemId floor)
+    {
+        Name = name;
+        TakenWith = takenWith;
+        ToolName = toolName;
+        Sound = sound;
+        Floor = floor;
+    }
+
+    public string Name { get; }
+
+    /// <summary>The kind of tool that takes back what is built of it.</summary>
+    public ToolKind TakenWith { get; }
+
+    /// <summary>What players call that tool.</summary>
+    public string ToolName { get; }
+
+    public HitSound Sound { get; }
+
+    /// <summary>The floor item made of it: what its floor pieces are laid from and come up as.</summary>
+    public ItemId Floor { get; }
+
+    /// <summary>The make a kind of tool takes back, or null for a tool that takes back nothing built.</summary>
+    public static BuildMaterial? TakenBy(ToolKind tool)
+    {
+        foreach (var m in All) if (m.TakenWith == tool) return m;
+        return null;
+    }
+
+    /// <summary>The make of a floor item, or null for anything else.</summary>
+    public static BuildMaterial? OfFloor(ItemId item)
+    {
+        foreach (var m in All) if (m.Floor == item) return m;
+        return null;
+    }
+
+    public override string ToString() => Name;
+}

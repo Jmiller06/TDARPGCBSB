@@ -122,10 +122,10 @@ public static partial class ItemUse
     }
 
     /// <summary>Is this item a floor (Oak Floor or, since 0.2.4, Stone Floor)?</summary>
-    public static bool IsFloorItem(ItemId item) => item is ItemId.OakFloor or ItemId.StoneFloor;
+    public static bool IsFloorItem(ItemId item) => BuildMaterial.OfFloor(item) != null;
 
     /// <summary>The bits a PlaceFloor of this floor item carries besides its pieces.</summary>
-    static byte FloorBits(ItemId item) => item == ItemId.StoneFloor ? WorldEdits.StoneFloorBit : (byte)0;
+    static byte FloorBits(ItemId item) => BuildMaterial.OfFloor(item) == BuildMaterial.Stone ? WorldEdits.StoneFloorBit : (byte)0;
 
     /// <summary>Why one piece (0 to 5) of the floor of cell (q, r, level) can't be boarded, or null if it can. It costs one Oak (or Stone) Floor.</summary>
     public static string? FloorPieceProblem(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int piece, ItemId item = ItemId.OakFloor)
@@ -201,8 +201,8 @@ public static partial class ItemUse
     {
         if (s.Mode != PlayerMode.Walking) return "You can't do that right now.";
         if (piece < 0 || piece > 5 || (world.Edits.BoardsAt(q, r, level) & 1 << piece) == 0) return "No floor there.";
-        bool stone = (world.Edits.StoneBoardsAt(q, r, level) & 1 << piece) != 0;
-        if (ItemCatalog.ToolOf(tool) != (stone ? ToolKind.Pickaxe : ToolKind.Axe) || !inv.Has(tool)) return stone ? "Needs a pickaxe." : "Needs a hatchet.";
+        var made = world.Edits.BoardMaterial(q, r, level, piece);
+        if (ItemCatalog.ToolOf(tool) != made.TakenWith || !inv.Has(tool)) return $"Needs a {made.ToolName}.";
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
         if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange || MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return "Out of reach.";
         return null;
@@ -212,12 +212,12 @@ public static partial class ItemUse
     public static UseResult TakeFloorPiece(IslandWorld world, in PlayerState s, Inventory inv, ItemId tool, int q, int r, int level, int piece, List<EditOp> edits)
     {
         if (TakeFloorPieceProblem(world, s, inv, tool, q, r, level, piece) != null) return default;
-        bool stone = (world.Edits.StoneBoardsAt(q, r, level) & 1 << piece) != 0;
+        var made = world.Edits.BoardMaterial(q, r, level, piece);
         Relay(world, q, r, level, (byte)(world.Edits.BoardsAt(q, r, level) & ~(1 << piece)), edits);
         var (x, y) = Hex.Center(q, r);
         var (ax, ay) = Hex.Center(Hex.Neighbors[piece].Dq, Hex.Neighbors[piece].Dr);
         var (bx, by) = Hex.Center(Hex.Neighbors[(piece + 1) % 6].Dq, Hex.Neighbors[(piece + 1) % 6].Dr);
-        world.Drops.Spawn(stone ? ItemId.StoneFloor : ItemId.OakFloor, 1, x + (ax + bx) * 0.2f, y + (ay + by) * 0.2f, level + 0.3f, 3f);
+        world.Drops.Spawn(made.Floor, 1, x + (ax + bx) * 0.2f, y + (ay + by) * 0.2f, level + 0.3f, 3f);
         return new UseResult(UseOutcome.TookBlock, q, r);
     }
 
@@ -235,10 +235,10 @@ public static partial class ItemUse
     /// Host: takes up the floor of one tile, which drops as an Oak or Stone Floor for each piece that was down. With
     /// <paramref name="only"/> set, only the pieces made of that (a hatchet takes boards, a pickaxe flagstones).
     /// </summary>
-    static UseResult TakeFloor(IslandWorld world, int q, int r, int level, List<EditOp> edits, ItemId? only = null)
+    static UseResult TakeFloor(IslandWorld world, int q, int r, int level, List<EditOp> edits, BuildMaterial? only = null)
     {
         byte all = world.Edits.BoardsAt(q, r, level), stone = world.Edits.StoneBoardsAt(q, r, level), oak = (byte)(all & ~stone);
-        byte take = only == ItemId.StoneFloor ? stone : only == ItemId.OakFloor ? oak : all;
+        byte take = only == null ? all : world.Edits.BoardsOf(q, r, level, only);
         if (take == 0) return default;
         int stones = System.Numerics.BitOperations.PopCount((uint)(take & stone)), oaks = System.Numerics.BitOperations.PopCount((uint)(take & oak));
         if (take == all)

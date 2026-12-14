@@ -21,6 +21,14 @@ public sealed partial class WorldEdits
     /// <summary>Which pieces of the floor of cell (q, r, level) are Stone Floor: bit k for piece k.</summary>
     public byte StoneBoardsAt(int q, int r, int level) => _stoneBoards.TryGetValue((q, r, level), out var m) ? m : (byte)0;
 
+    /// <summary>The pieces of a cell's floor that are of this make, a bit for each of the six.</summary>
+    public byte BoardsOf(int q, int r, int level, BuildMaterial material) =>
+        material == BuildMaterial.Stone ? StoneBoardsAt(q, r, level) : (byte)(BoardsAt(q, r, level) & ~StoneBoardsAt(q, r, level));
+
+    /// <summary>What piece (0 to 5) of a cell's floor is made of.</summary>
+    public BuildMaterial BoardMaterial(int q, int r, int level, int piece) =>
+        (StoneBoardsAt(q, r, level) & 1 << piece) != 0 ? BuildMaterial.Stone : BuildMaterial.Oak;
+
     /// <summary>Which pieces of the floor of cell (q, r, level) have boards on: bit k for piece k. 0 for none.</summary>
     public byte BoardsAt(int q, int r, int level) => _boards.TryGetValue((q, r, level), out var m) ? m : (byte)0;
 

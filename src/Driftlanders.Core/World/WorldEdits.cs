@@ -148,6 +148,9 @@ public static class WallKindExtensions
     public static bool LetsLightThrough(this WallKind kind) => kind is WallKind.OakFence or WallKind.WoodWindowFrame;
 
     public static bool IsStone(this WallKind kind) => kind == WallKind.StoneWall;
+
+    /// <summary>What a wall section is made of: that settles which tool takes it down.</summary>
+    public static BuildMaterial Material(this WallKind kind) => kind == WallKind.StoneWall ? BuildMaterial.Stone : BuildMaterial.Oak;
 }
 
 public sealed partial class WorldEdits

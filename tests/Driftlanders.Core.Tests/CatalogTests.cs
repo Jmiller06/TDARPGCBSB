@@ -108,3 +108,34 @@ public class BlockTypeTests
         Assert.Equal(5f, IslandWorld.RadiusOf(BlockKind.Torch));
     }
 }
+
+public class BuildMaterialTests
+{
+    [Fact]
+    public void EachMakeHasItsToolAndFloor()
+    {
+        Assert.Same(BuildMaterial.Oak, BuildMaterial.TakenBy(ToolKind.Axe));
+        Assert.Same(BuildMaterial.Stone, BuildMaterial.TakenBy(ToolKind.Pickaxe));
+        Assert.Null(BuildMaterial.TakenBy(ToolKind.Shovel));
+        Assert.Same(BuildMaterial.Stone, BuildMaterial.OfFloor(ItemId.StoneFloor));
+        Assert.Same(BuildMaterial.Oak, BuildMaterial.OfFloor(ItemId.OakFloor));
+        Assert.Null(BuildMaterial.OfFloor(ItemId.OakPlanks));
+        Assert.Same(BuildMaterial.Stone, WallKind.StoneWall.Material());
+        Assert.Same(BuildMaterial.Oak, WallKind.OakFence.Material());
+    }
+
+    [Fact]
+    public void BlocksSoundAsTheyDidIn024()
+    {
+        HitSound Old(BlockKind kind) => kind switch
+        {
+            BlockKind.OakLog or BlockKind.OakBeam or BlockKind.OakPlatform => HitSound.Wood,
+            BlockKind.Rock or BlockKind.IncendiumNode => HitSound.Stone,
+            _ when kind.IsStairs() && !kind.IsStone() || kind.IsFurniture() && !kind.IsStone() => HitSound.Wood,
+            _ when kind.IsStone() => HitSound.Stone,
+            _ => HitSound.None,
+        };
+        foreach (var kind in Enum.GetValues<BlockKind>())
+            if (kind != BlockKind.None) Assert.Equal(Old(kind), BlockCatalog.Get(kind).Sound);
+    }
+}

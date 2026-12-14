@@ -46,8 +46,19 @@ public abstract class BlockType
     /// <summary>How far its post reaches from the hex's centre, in world pixels (what matters for a Core Block).</summary>
     public float Radius { get; init; } = 5f;
 
-    /// <summary>Built of stone (0.2.4): a pickaxe takes it back, not a hatchet.</summary>
-    public bool Stone { get; init; }
+    /// <summary>What it is made of: that settles which tool takes it back (a pickaxe for stone, a hatchet for oak).</summary>
+    public BuildMaterial Material { get; init; } = BuildMaterial.Oak;
+
+    /// <summary>Built of stone (0.2.4).</summary>
+    public bool Stone => Material == BuildMaterial.Stone;
+
+    readonly HitSound? _sound;
+
+    /// <summary>What it sounds like when hit or put down: that of what it is made of, unless its family or its own line says otherwise.</summary>
+    public HitSound Sound { get => _sound ?? FamilySound; init => _sound = value; }
+
+    /// <summary>The sound for this family of block when a type doesn't name its own.</summary>
+    protected virtual HitSound FamilySound => Material.Sound;
 
     /// <summary>How many ways it can be turned.</summary>
     public virtual int Turns => Kinds.Count;
@@ -113,6 +124,7 @@ public sealed class TorchBlock : BlockType
     }
 
     public override BlockForm Form => BlockForm.Torch;
+    protected override HitSound FamilySound => HitSound.None;
 
     /// <summary>What it hangs on: -1 for the cell under it, else the neighbour (0 to 5) whose side it is fixed to.</summary>
     public int MountOf(BlockKind kind) => kind >= _side0 && kind < _side0 + 6 ? kind - _side0 : -1;
@@ -183,6 +195,7 @@ public class LooseBlock : BlockType
 {
     public LooseBlock(string name, ItemId item, BlockKind kind) : base(name, item, new[] { kind }) { }
     public override BlockForm Form => BlockForm.Loose;
+    protected override HitSound FamilySound => HitSound.None;
 }
 
 /// <summary>A loose thing that grows in the ground.</summary>
