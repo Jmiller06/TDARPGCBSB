@@ -724,6 +724,9 @@ public sealed partial class DriftGame
         if (k.IsKeyDown(Keys.D) || k.IsKeyDown(Keys.Right)) v.X += 1;
         if (k.IsKeyDown(Keys.W) || k.IsKeyDown(Keys.Up)) v.Y -= 1;
         if (k.IsKeyDown(Keys.S) || k.IsKeyDown(Keys.Down)) v.Y += 1;
+        // Two keys at once walk along a hex axis (Miller, 0.3): straight at the north-east, south-east,
+        // south-west or north-west neighbour, 30 degrees off level in the world, not 45.
+        if (v.X != 0 && v.Y != 0) v = Iso.HexDiagonal(v.X, v.Y);
         var stick = pad.ThumbSticks.Left;
         if (stick.LengthSquared() > 0.04f) v += new Vector2(stick.X, -stick.Y);
         return v.LengthSquared() > 1f ? Vector2.Normalize(v) : v;

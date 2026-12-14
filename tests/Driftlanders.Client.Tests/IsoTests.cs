@@ -57,4 +57,19 @@ public class IsoTests
     {
         Assert.True(Iso.Depth(0, 0) < Iso.Depth(0, 10));
     }
+
+    [Theory]
+    [InlineData(1, -1, 1)]   // right + up: north-east neighbour
+    [InlineData(1, 1, 0)]    // right + down: south-east
+    [InlineData(-1, 1, 4)]   // left + down: south-west
+    [InlineData(-1, -1, 3)]  // left + up: north-west
+    public void TwoKeysWalkAlongAHexAxis(int x, int y, int side)
+    {
+        var d = Iso.HexDiagonal(x, y);
+        var (nx, ny) = Hex.Center(Hex.Neighbors[side].Dq, Hex.Neighbors[side].Dr);
+        Assert.Equal(1f, d.Length(), 4);
+        Assert.Equal(0f, d.X * ny - d.Y * nx, 3);   // same line
+        Assert.True(d.X * nx + d.Y * ny > 0);       // same way
+        Assert.Equal(0.5f, MathF.Abs(d.Y), 4);           // 30 degrees off level, not 45
+    }
 }
