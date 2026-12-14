@@ -21,7 +21,7 @@ public static partial class ItemUse
     }
 
     /// <summary>Host: plants one lot of seeds: a sprout goes in, due to be a full Grub Root a day from now.</summary>
-    static UseResult PlantGrub(IslandWorld world, Inventory inv, Pick p, double nowDays, List<EditOp> edits)
+    internal static UseResult PlantGrub(IslandWorld world, Inventory inv, Pick p, double nowDays, List<EditOp> edits)
     {
         if (!CanPlantGrub(world, p) || !inv.Remove(ItemId.GrubRootSeeds)) return default;
         var put = new EditOp(EditKind.PlaceBlock, p.Q, p.R, Data: (byte)BlockKind.GrubSprout, Level: p.Level + 1);

@@ -15,7 +15,7 @@ public static partial class ItemUse
     /// A tool knocks a block loose: it drops where it stood, as an item to pick
     /// up. An ore node takes a few hits, then breaks into ore and rocks.
     /// </summary>
-    static UseResult TakeBlock(IslandWorld world, int q, int r, int level, Inventory inv, List<EditOp> edits, int peer = 0, BlockKind which = BlockKind.None)
+    internal static UseResult TakeBlock(IslandWorld world, int q, int r, int level, Inventory inv, List<EditOp> edits, int peer = 0, BlockKind which = BlockKind.None)
     {
         // which: that very thing where the cell holds more than one (the platform from under what stands on it, a torch off a beam).
         var kind = which != BlockKind.None ? which : world.Edits.BlockAt(q, r, level);
@@ -209,10 +209,10 @@ public static partial class ItemUse
 
     /// <summary>Host: runs a wall from cell (q, r, level) for length steps toward dir, if allowed.</summary>
     /// <summary>The item a kind of wall section is placed from and comes back as.</summary>
-    public static ItemId WallItem(WallKind kind) => kind switch { WallKind.OakFence => ItemId.OakFence, WallKind.WoodWindowFrame => ItemId.WoodWindowFrame, WallKind.StoneWall => ItemId.StoneWall, _ => ItemId.OakWall };
+    public static ItemId WallItem(WallKind kind) => ItemCatalog.First<RunItem>(i => i.Wall == kind)?.Id ?? ItemId.OakWall;
 
     /// <summary>The kind of wall section an item runs, if it runs one.</summary>
-    public static WallKind? WallKindOf(ItemId item) => item switch { ItemId.OakWall => WallKind.OakWall, ItemId.OakFence => WallKind.OakFence, ItemId.WoodWindowFrame => WallKind.WoodWindowFrame, ItemId.StoneWall => WallKind.StoneWall, _ => null };
+    public static WallKind? WallKindOf(ItemId item) => (ItemCatalog.Find(item) as RunItem)?.Wall;
 
     public static UseResult PlaceWall(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int dir, int length, List<EditOp> edits, WallKind kind = WallKind.OakWall)
     {

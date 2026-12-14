@@ -122,7 +122,7 @@ public static partial class ItemUse
     }
 
     /// <summary>Is this item a floor (Oak Floor or, since 0.2.4, Stone Floor)?</summary>
-    public static bool IsFloorItem(ItemId item) => BuildMaterial.OfFloor(item) != null;
+    public static bool IsFloorItem(ItemId item) => ItemCatalog.Find(item) is FloorItem;
 
     /// <summary>The bits a PlaceFloor of this floor item carries besides its pieces.</summary>
     static byte FloorBits(ItemId item) => BuildMaterial.OfFloor(item) == BuildMaterial.Stone ? WorldEdits.StoneFloorBit : (byte)0;

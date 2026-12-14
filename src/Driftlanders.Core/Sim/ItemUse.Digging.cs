@@ -45,7 +45,7 @@ public static partial class ItemUse
     public static int OreChunks(IslandWorld world, int q, int r, int level) => 1 + (int)(Hash.Mix(world.Seed, q, r, 700 + level) % 3);
 
     /// <summary>One tool hit on a cell of ground. Enough hits dig the cell out, and it drops as a block (plus chunks, for ore).</summary>
-    static UseResult Dig(IslandWorld world, ItemId item, int q, int r, int level, int peer, List<EditOp> edits)
+    internal static UseResult Dig(IslandWorld world, ItemId item, int q, int r, int level, int peer, List<EditOp> edits)
     {
         if (!CanDig(world, item, q, r, level)) return default;
         var kind = world.CellKind(q, r, level);
@@ -91,7 +91,7 @@ public static partial class ItemUse
         return true;
     }
 
-    static UseResult Fill(IslandWorld world, ItemId item, in PlayerState s, Inventory inv, int q, int r, int level,
+    internal static UseResult Fill(IslandWorld world, ItemId item, in PlayerState s, Inventory inv, int q, int r, int level,
         IEnumerable<PlayerState> players, List<EditOp> edits)
     {
         var kind = ItemCatalog.Get(item).Fills;

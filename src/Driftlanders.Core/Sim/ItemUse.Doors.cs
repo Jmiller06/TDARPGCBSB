@@ -54,10 +54,10 @@ public static partial class ItemUse
     /// that has a wall, log or beam to turn on; failing that, at the tile picked first.
     /// </summary>
     /// <summary>The item a kind of door is hung from and comes back as.</summary>
-    public static ItemId DoorItem(DoorKind kind) => kind == DoorKind.OakFenceGate ? ItemId.OakFenceGate : ItemId.OakDoor;
+    public static ItemId DoorItem(DoorKind kind) => ItemCatalog.First<DoorItem>(i => i.Door == kind)?.Id ?? ItemId.OakDoor;
 
     /// <summary>The kind of door an item hangs, if it hangs one.</summary>
-    public static DoorKind? DoorKindOf(ItemId item) => item switch { ItemId.OakDoor => DoorKind.OakDoor, ItemId.OakFenceGate => DoorKind.OakFenceGate, _ => null };
+    public static DoorKind? DoorKindOf(ItemId item) => (ItemCatalog.Find(item) as DoorItem)?.Door;
 
     public static UseResult PlaceDoor(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int dir, List<EditOp> edits, DoorKind kind = DoorKind.OakDoor)
     {

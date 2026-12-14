@@ -38,7 +38,7 @@ public static partial class ItemUse
         return best;
     }
 
-    static UseResult Chop(IslandWorld world, in PlayerState s, Inventory inv, int peer, List<EditOp> edits)
+    internal static UseResult Chop(IslandWorld world, in PlayerState s, Inventory inv, int peer, List<EditOp> edits)
     {
         if (ChopTarget(world, s) is not { } tree)
         {
@@ -53,7 +53,7 @@ public static partial class ItemUse
         return Fell(world, tree, inv, peer, edits);
     }
 
-    static UseResult Fell(IslandWorld world, Tree tree, Inventory inv, int peer, List<EditOp> edits)
+    internal static UseResult Fell(IslandWorld world, Tree tree, Inventory inv, int peer, List<EditOp> edits)
     {
         var key = (tree.Q, tree.R);
         int hits = world.Edits.ChopHits.GetValueOrDefault(key) + 1;
@@ -86,13 +86,13 @@ public static partial class ItemUse
         return new UseResult(UseOutcome.Felled, tree.Q, tree.R, logs, acorns);
     }
 
-    static UseResult Plant(IslandWorld world, in PlayerState s, Inventory inv, double nowDays, List<EditOp> edits)
+    internal static UseResult Plant(IslandWorld world, in PlayerState s, Inventory inv, double nowDays, List<EditOp> edits)
     {
         var (tx, ty) = PlantTile(s);
         return PlantAt(world, tx, ty, inv, nowDays, edits);
     }
 
-    static UseResult PlantAt(IslandWorld world, int q, int r, Inventory inv, double nowDays, List<EditOp> edits)
+    internal static UseResult PlantAt(IslandWorld world, int q, int r, Inventory inv, double nowDays, List<EditOp> edits)
     {
         if (!world.CanPlantAt(q, r) || !inv.Remove(ItemId.OakAcorn)) return default;
         var op = new EditOp(EditKind.PlantSapling, q, r, nowDays);

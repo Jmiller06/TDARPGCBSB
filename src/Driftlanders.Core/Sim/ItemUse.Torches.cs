@@ -49,7 +49,7 @@ public static partial class ItemUse
         return !(inTreeSpace && (world.TreeAt(q, r) != null || world.Edits.HasSapling(q, r)));
     }
 
-    static UseResult PlaceTorch(IslandWorld world, ItemId item, in PlayerState s, Inventory inv, Pick p, List<EditOp> edits)
+    internal static UseResult PlaceTorch(IslandWorld world, ItemId item, in PlayerState s, Inventory inv, Pick p, List<EditOp> edits)
     {
         if (TorchSpot(world, p, ItemCatalog.Get(item).Places) is not { } spot || !CanPlaceTorch(world, s, spot.Q, spot.R, spot.Level, spot.Kind) || !inv.Remove(item)) return default;
         var op = new EditOp(EditKind.PlaceBlock, spot.Q, spot.R, Data: (byte)spot.Kind, Level: spot.Level);

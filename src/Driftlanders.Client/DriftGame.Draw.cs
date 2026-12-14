@@ -385,15 +385,15 @@ public sealed partial class DriftGame
             bool puts = item != ItemId.None && !ItemUse.IsFloorItem(item) && ItemCatalog.Get(item).IsPlaceable;   // (a floor is laid corner to corner: its own preview says where it can go)
             return (pt, puts && has ? new Color(255, 110, 110) : brightGreen, false);
         }
-        switch (item)
+        switch (ItemCatalog.Find(item))
         {
-            case ItemId.SimpleShovel or ItemId.FeroShovel or ItemId.SimplePickaxe or ItemId.FeroPickaxe:
+            case DiggingToolItem:
                 return ItemUse.FacingDigCell(world, item, s) is { } cell ? (new Pick(cell.Q, cell.R, cell.Level), new Color(255, 240, 200), false) : null;
-            case ItemId.SimpleAxe or ItemId.FeroAxe:
+            case AxeItem:
                 if (ItemUse.ChopTarget(world, s) is { } t)
                     return (new Pick(t.Q, t.R, world.NaturalHeight(t.Q, t.R) - 1), new Color(255, 240, 200), false);
                 return null;
-            case ItemId.OakAcorn when session.MyInventory.Has(ItemId.OakAcorn):
+            case AcornItem when session.MyInventory.Has(item):
                 var (x, y) = ItemUse.PlantTile(s);
                 int nat = world.NaturalHeight(x, y);
                 if (nat == IslandWorld.NoGround) return null;
