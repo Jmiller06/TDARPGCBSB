@@ -23,7 +23,7 @@ public sealed partial class DriftGame : Game
     Art _art = null!;
     PixelFont _font = null!;
     RenderTarget2D _scene = null!, _light = null!;
-    readonly System.Collections.Generic.List<Texture2D> _lightPics = new();
+    readonly System.Collections.Generic.List<Texture2D?> _lightPics = new();
     /// <summary>Zoomed out, the world is drawn here, bigger than the view, and the HUD goes on <see cref="_scene"/> over it.</summary>
     RenderTarget2D? _worldBig;
     /// <summary>This frame's world is in <see cref="_worldBig"/>.</summary>

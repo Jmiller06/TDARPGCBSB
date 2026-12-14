@@ -262,11 +262,13 @@ public sealed partial class DriftGame
             foreach (var l in _renderer.Lights)
                 _lightPics.Add(_renderer.LightTexture(_sb, l, l.Carried ? carried++ : 0, Multiply));
         }
+        if (_options.Log && _renderer.Bakes != _bakesSeen) { Console.Error.WriteLine($"light: painted {_renderer.Bakes - _bakesSeen}, lines of sight worked {_renderer.Worked - _workedSeen}, lights {_renderer.Lights.Count}"); _bakesSeen = _renderer.Bakes; _workedSeen = _renderer.Worked; }
         GraphicsDevice.SetRenderTarget(_light);
         GraphicsDevice.Clear(Color.Lerp(new Color(18, 20, 38), Color.White, brightness));
         _sb.Begin(blendState: BlendState.Additive, samplerState: SamplerState.LinearClamp);
         for (int i = 0; i < _lightPics.Count; i++)
         {
+            if (_lightPics[i] == null) continue;   // not painted yet: its turn comes in a frame or two
             var l = _renderer.Lights[i];
             // A slow, slight shimmer, paced by the light itself: where it is on screen must not come
             // into it, or every light flickers as the camera moves. Drawn at exact positions and
@@ -300,6 +302,7 @@ public sealed partial class DriftGame
         DrawHud(session);
     }
 
+    int _bakesSeen, _workedSeen;
     RenderTarget2D? _surfacePic;
     /// <summary>How much of the surface shows: 1 above ground, 0 underground, in between while it fades.</summary>
     float _surface = -1f;

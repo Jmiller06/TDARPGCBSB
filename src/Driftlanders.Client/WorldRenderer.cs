@@ -330,6 +330,7 @@ public sealed partial class WorldRenderer
         }
         _lights.Clear();
         _bakesLeft = BakesPerFrame;
+        _drawFrame++;
         _glows.Clear();
 
         // Everything is handed to the painter in whatever order it comes; the painter puts it in the one
