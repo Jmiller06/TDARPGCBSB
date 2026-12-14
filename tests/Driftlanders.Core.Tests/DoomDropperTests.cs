@@ -38,10 +38,10 @@ public class DoomDropperTests
         Assert.True(host.World.Mobs.DropOn(host.World, 1, host.States[1]));
         Run(host, 4.8f);
         Assert.Equal(MobAct.Fall, Dropper(host).Act);
-        Assert.True(Dropper(host).Air > 0 && Dropper(host).Air < Mobs.DoomFallHeight * 0.2f, "it should be nearly down");
+        Assert.True(Dropper(host).Air > 0 && Dropper(host).Air < DoomDropper.FallHeight * 0.2f, "it should be nearly down");
         Assert.Equal(SimConfig.MaxHealth, host.States[1].Health);
         Run(host, 0.3f);
-        Assert.Equal(SimConfig.MaxHealth - Mobs.DoomLandDamage, host.States[1].Health);
+        Assert.Equal(SimConfig.MaxHealth - DoomDropper.LandDamage, host.States[1].Health);
         Assert.NotEqual(MobAct.Stunned, Dropper(host).Act);
     }
 
@@ -67,9 +67,9 @@ public class DoomDropperTests
         var host = NewHost();
         var s = host.States[1];
         var (q, r) = Hex.FromPixel(s.X, s.Y);
-        Assert.True(Mobs.UnderOpenSky(host.World, s.X, s.Y, s.Z));
+        Assert.True(DoomDropper.UnderOpenSky(host.World, s.X, s.Y, s.Z));
         host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)BlockKind.OakPlatform, Level: (int)s.Z + 2));
-        Assert.False(Mobs.UnderOpenSky(host.World, s.X, s.Y, s.Z));
+        Assert.False(DoomDropper.UnderOpenSky(host.World, s.X, s.Y, s.Z));
         Assert.False(host.World.Mobs.DropOn(host.World, 1, host.States[1]));
         Assert.Empty(host.World.Mobs.All);
     }
@@ -92,7 +92,7 @@ public class DoomDropperTests
         var s = host.States[1];
         host.World.Mobs.AddDropper(s.X, s.Y + 24f, s.Z);
         Run(host, 1.2f);
-        Assert.Equal(SimConfig.MaxHealth - Mobs.DoomSlamDamage, host.States[1].Health);
+        Assert.Equal(SimConfig.MaxHealth - DoomDropper.SlamDamage, host.States[1].Health);
         var after = host.States[1];
         Assert.True(MathF.Abs(after.X - s.X) + MathF.Abs(after.Y - s.Y) > 5f, "the slam should shove you back");
     }
@@ -127,7 +127,7 @@ public class DoomDropperTests
         host.World.Mobs.AddDropper(s.X, s.Y + 12f, s.Z);
         Swing(host, ItemId.SimpleAxe);
         var m = Dropper(host);
-        Assert.Equal(Mobs.DoomHealth, m.Health);
+        Assert.Equal(DoomDropper.MaxHealth, m.Health);
         Assert.Equal(MobAct.Knocked, m.Act);
         Run(host, 0.3f);
         Assert.True(Dropper(host).Y > s.Y + 12f + 20f, "it should have slid away");

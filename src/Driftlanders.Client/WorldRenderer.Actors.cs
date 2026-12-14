@@ -41,14 +41,14 @@ public sealed partial class WorldRenderer
     /// The Spork drawn under a point of the view, if any passes <paramref name="ok"/>: the nearest whose body the
     /// point is on (a box about its picture).
     /// </summary>
-    public int SporkAt(Vector2 view, Func<Mob, bool> ok)
+    public int SporkAt(Vector2 view, Func<Spork, bool> ok)
     {
         int best = 0;
         float bestDist = float.MaxValue;
         foreach (var v in Mobs)
         {
-            if (v.Mob.Kind != MobKind.Spork || !ok(v.Mob)) continue;
-            float scale = (v.Mob.Baby ? BabyScale : 1f) * Zoom;
+            if (v.Mob is not Spork spork || !ok(spork)) continue;
+            float scale = (spork.Baby ? BabyScale : 1f) * Zoom;
             var ground = Iso.ToScreen(v.WorldPos.X, v.WorldPos.Y);
             var feet = WorldToView(new Vector2(ground.X, ground.Y - v.Z * Art.LevelPx));
             float dx = view.X - feet.X, dy = view.Y - (feet.Y - 8f * scale);
@@ -68,7 +68,7 @@ public sealed partial class WorldRenderer
         if (sb.Recording) sb.Stand(Iso.Depth(v.WorldPos.X, v.WorldPos.Y), ground.Y, v.Z);
         if (m.Kind == MobKind.DoomDropper) { DrawDoomDropper(sb, v, feet); return; }
         // A baby is the same Spork drawn small (Miller, 0.2.4).
-        float scale = m.Baby ? BabyScale : 1f;
+        float scale = m is Spork { Baby: true } ? BabyScale : 1f;
         sb.Draw(_art.Shadow, feet, null, Color.White * 0.9f, 0, new Vector2(7, 3), scale, SpriteEffects.None, 0);
         var facing = PlayerDoll.FacingOf(Iso.ToScreen(m.FaceX, m.FaceY));
         var sprites = _art.Spork;
@@ -81,7 +81,7 @@ public sealed partial class WorldRenderer
         if (m.Hurt < 0.12f) sprites.DrawFlash(sb, feet, facing, Color.White * 0.8f, scale);
         // A heart over one in mating mode; the outline of one over the Spork a held Grub Root would go to.
         var over = feet - new Vector2(3, MathF.Round(13f * scale) + 9 + MathF.Round(MathF.Sin((float)Now * 4f + m.Id)));
-        if (m.Love > 0f) sb.Draw(_art.Heart, over, Color.White);
+        if (m is Spork { Love: > 0f }) sb.Draw(_art.Heart, over, Color.White);
         else if (m.Id == FeedTarget) sb.Draw(_art.HeartOutline, over, Color.White * 0.8f);
     }
 
@@ -96,7 +96,7 @@ public sealed partial class WorldRenderer
         var m = v.Mob;
         if (m.Act != MobAct.Plunge)
         {
-            float near = 1f - Math.Clamp(v.Air / Driftlanders.Core.Sim.Mobs.DoomFallHeight, 0f, 1f);
+            float near = 1f - Math.Clamp(v.Air / DoomDropper.FallHeight, 0f, 1f);
             float dark = 0.12f + 0.88f * near * near;
             float wide = 1.6f - 0.4f * near;   // a wide soft patch from high up, tightening as it nears
             sb.Draw(_art.Shadow, feet, null, Color.White * dark, 0, new Vector2(7, 3), new Vector2(2.2f * wide, 1.8f * wide), SpriteEffects.None, 0);
@@ -107,7 +107,7 @@ public sealed partial class WorldRenderer
         if (m.Act == MobAct.Fall) facing = DollFacing.South;
         if (m.Act == MobAct.Stunned) at.X += MathF.Round(MathF.Sin((float)Now * 5f + m.Id));
         // The hop's six pictures (rest, squash, rise, top, fall, land) follow how high it is and whether it is still going up.
-        float up = Math.Clamp(v.Air / Driftlanders.Core.Sim.Mobs.DoomHopHeight, 0f, 1f);
+        float up = Math.Clamp(v.Air / DoomDropper.HopHeight, 0f, 1f);
         bool rising = !_doomAir.TryGetValue(m.Id, out float lastAir) || v.Air >= lastAir;
         _doomAir[m.Id] = v.Air;
         int frame = m.Act != MobAct.Hop ? -1 : rising ? (up < 0.15f ? 1 : up < 0.8f ? 2 : 3) : up > 0.8f ? 3 : up > 0.15f ? 4 : 5;

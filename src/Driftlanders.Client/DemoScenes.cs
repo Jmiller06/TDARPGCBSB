@@ -491,7 +491,7 @@ public sealed class DemoScenes
         var inv = _host.InventoryOf(HostSim.HostId);
         foreach (var (item, n) in new[] { (ItemId.GrubRoot, 6), (ItemId.GrilledGrubRoot, 2), (ItemId.GrubRootSeeds, 8), (ItemId.SimpleShovel, 1) }) inv?.Add(item, n);
         var me = _host.States[HostSim.HostId];
-        int Spork(float dx, float dy, float fx = 1f, float fy = 0f)
+        int AddSpork(float dx, float dy, float fx = 1f, float fy = 0f)
         {
             int id = World.Mobs.Add(MobKind.Spork, me.X + dx, me.Y + dy, lv);
             World.Mobs.Face(id, fx, fy);
@@ -499,9 +499,9 @@ public sealed class DemoScenes
         }
         if (mode == "love")
         {
-            int a = Spork(-34, 22), b = Spork(34, 30, -1f);
-            World.Mobs.Change(a, m => m with { Love = Mobs.LoveSeconds, Tame = true });
-            World.Mobs.Change(b, m => m with { Love = Mobs.LoveSeconds, Tame = true });
+            int a = AddSpork(-34, 22), b = AddSpork(34, 30, -1f);
+            World.Mobs.Change<Core.Sim.Spork>(a, m => { m.Love = Core.Sim.Spork.LoveSeconds; m.Tame = true; });
+            World.Mobs.Change<Core.Sim.Spork>(b, m => { m.Love = Core.Sim.Spork.LoveSeconds; m.Tame = true; });
         }
         else if (mode == "root")
         {
@@ -509,14 +509,14 @@ public sealed class DemoScenes
             var (gx, gy) = Hex.Center(cq, cr);
             int id = World.Mobs.Add(MobKind.Spork, gx - 14f, gy + 4f, lv);
             World.Mobs.Face(id, 1f, 0f);
-            World.Mobs.Change(id, m => m with { Act = MobAct.Root, ActTime = 1.5f });
+            World.Mobs.Change<Core.Sim.Spork>(id, m => { m.Act = MobAct.Root; m.ActTime = 1.5f; });
         }
         else
         {
-            int inLove = Spork(-30, 26), baby = Spork(18, 34, -1f);
-            Spork(-52, -8, 1f, 0.4f);
-            World.Mobs.Change(inLove, m => m with { Love = Mobs.LoveSeconds, Tame = true });
-            World.Mobs.MakeBaby(baby, _host.Clock.TotalDays + Mobs.BabyGrowDays);
+            int inLove = AddSpork(-30, 26), baby = AddSpork(18, 34, -1f);
+            AddSpork(-52, -8, 1f, 0.4f);
+            World.Mobs.Change<Core.Sim.Spork>(inLove, m => { m.Love = Core.Sim.Spork.LoveSeconds; m.Tame = true; });
+            World.Mobs.MakeBaby(baby, _host.Clock.TotalDays + Core.Sim.Spork.BabyGrowDays);
         }
     }
 

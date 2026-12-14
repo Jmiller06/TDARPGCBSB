@@ -44,7 +44,7 @@ public class MobTests
         Run(host, 30 * 20);
         var mobs = host.World.Mobs.All;
         Assert.NotEmpty(mobs);
-        Assert.True(mobs.Count <= Mobs.NearTarget + 2, $"{mobs.Count} sporks around one player");
+        Assert.True(mobs.Count <= Spork.NearTarget + 2, $"{mobs.Count} sporks around one player");
         var p = host.States[1];
         Assert.All(mobs, m => Assert.True(MathF.Abs(m.X - p.X) > 250 || MathF.Abs(m.Y - p.Y) > 300, "a spork appeared in view"));
         Assert.All(mobs, m => Assert.Equal(MobKind.Spork, m.Kind));
@@ -63,7 +63,7 @@ public class MobTests
     {
         var host = NewHost(time: 0.0f);
         int id = SporkInFront(host, 30f);
-        var start = host.World.Mobs.All[0];
+        var start = host.World.Mobs.All[0].Copy();   // as it stood: the creature itself moves on
         bool wandered = false, rooted = false;
         float far = 0;
         for (int i = 0; i < 30 * 60; i++)
@@ -90,7 +90,7 @@ public class MobTests
             var m = host.World.Mobs.All[0];
             Swing(host, ItemId.SimpleAxe, m.X - host.States[1].X, m.Y - host.States[1].Y);
             Assert.Single(host.World.Mobs.All);
-            Assert.Equal(Mobs.SporkHealth - hit * ItemCatalog.HatchetDamage, host.World.Mobs.All[0].Health);
+            Assert.Equal(Spork.MaxHealth - hit * ItemCatalog.HatchetDamage, host.World.Mobs.All[0].Health);
         }
         Assert.Empty(host.World.Drops.All);
         Swing(host, ItemId.SimpleAxe);
@@ -107,7 +107,7 @@ public class MobTests
         host.InventoryOf(1)!.Add(ItemId.FeroAxe);
         SporkInFront(host);
         Swing(host, ItemId.FeroAxe);
-        Assert.Equal(Mobs.SporkHealth - 12, host.World.Mobs.All[0].Health);
+        Assert.Equal(Spork.MaxHealth - 12, host.World.Mobs.All[0].Health);
         Assert.Equal(1.2, ItemCatalog.FeroHatchetDamage / (double)ItemCatalog.HatchetDamage, 3);
     }
 
@@ -117,14 +117,14 @@ public class MobTests
         var host = NewHost(time: 0.0f);
         SporkInFront(host, 14f);
         Swing(host, ItemId.SimpleAxe, 0, -1);   // the other way
-        Assert.Equal(Mobs.SporkHealth, host.World.Mobs.All[0].Health);
+        Assert.Equal(Spork.MaxHealth, host.World.Mobs.All[0].Health);
         Swing(host, ItemId.SimpleAxe, 0, 1);
-        Assert.Equal(Mobs.SporkHealth - 10, host.World.Mobs.All[0].Health);
+        Assert.Equal(Spork.MaxHealth - 10, host.World.Mobs.All[0].Health);
 
         var far = NewHost(time: 0.0f);
         SporkInFront(far, 45f);
         Swing(far, ItemId.SimpleAxe);
-        Assert.Equal(Mobs.SporkHealth, far.World.Mobs.All[0].Health);
+        Assert.Equal(Spork.MaxHealth, far.World.Mobs.All[0].Health);
     }
 
     [Fact]
@@ -136,13 +136,13 @@ public class MobTests
         Swing(host, ItemId.SimpleAxe);
         // Shoved a little way back, straight away from the Spork (which stood at +Y).
         Assert.Equal(was.X, host.States[1].X, 3);
-        Assert.Equal(was.Y - Mobs.CounterKnockback, host.States[1].Y, 3);
-        Assert.Equal(10, Mobs.CounterDamage);
+        Assert.Equal(was.Y - Spork.CounterKnockback, host.States[1].Y, 3);
+        Assert.Equal(10, Spork.CounterDamage);
         Assert.Equal(SimConfig.MaxHealth - 10, host.States[1].Health);
         Assert.Equal(MobAct.Strike, host.World.Mobs.All[0].Act);
         var p = host.States[1];
         float Dist() { var m = host.World.Mobs.All[0]; return MathF.Sqrt((m.X - p.X) * (m.X - p.X) + (m.Y - p.Y) * (m.Y - p.Y)); }
-        Run(host, (int)(30 * Mobs.StrikeSeconds) + 2);
+        Run(host, (int)(30 * Spork.StrikeSeconds) + 2);
         Assert.Equal(MobAct.Flee, host.World.Mobs.All[0].Act);
         float before = Dist();
         Run(host, 30);
@@ -196,7 +196,7 @@ public class MobTests
     {
         var host = NewHost(time: 0.0f);
         SporkInFront(host, facingPlayer: true);
-        int hits = host.World.Mobs.Attack(host.World, host.States[1], 0, 1, Mobs.SporkHealth, out int counter);
+        int hits = host.World.Mobs.Attack(host.World, host.States[1], 0, 1, Spork.MaxHealth, out int counter);
         Assert.Equal(1, hits);
         Assert.Equal(0, counter);
         Assert.Empty(host.World.Mobs.All);
@@ -215,7 +215,7 @@ public class MobTests
         Run(host, 30);
         Assert.True(Dist() > before + 20f, "it should have run from the player");
         Assert.Equal(MobAct.Flee, host.World.Mobs.All[0].Act);
-        Run(host, (int)(30 * Mobs.FleeSeconds));
+        Run(host, (int)(30 * Spork.FleeSeconds));
         Assert.NotEqual(MobAct.Flee, host.World.Mobs.All[0].Act);
     }
 
@@ -241,7 +241,7 @@ public class MobTests
         SporkInFront(host);
         Swing(host, ItemId.FeroAxe);      // not in the inventory
         Swing(host, ItemId.SimpleShovel); // not a weapon
-        Assert.Equal(Mobs.SporkHealth, host.World.Mobs.All[0].Health);
+        Assert.Equal(Spork.MaxHealth, host.World.Mobs.All[0].Health);
     }
 
     [Fact]
@@ -302,5 +302,49 @@ public class MobTests
         Assert.Equal(new AttackMsg(ItemId.FeroAxe, 0.6f, -0.8f, true), attack);
         Assert.Equal(new ConsumeMsg(ItemId.RawSpam), ConsumeMsg.Decode(new ConsumeMsg(ItemId.RawSpam).Encode()[1..]));
         Assert.Null(AttackMsg.Decode(new byte[] { 1, 2 }));
+    }
+}
+
+public class MobFactoryTests
+{
+    [Fact]
+    public void MakesEachKindAsItsOwnClassAtFullHealth()
+    {
+        Assert.IsType<Spork>(MobFactory.Create(MobKind.Spork));
+        Assert.IsType<DoomDropper>(MobFactory.Create(MobKind.DoomDropper));
+        Assert.Equal(Spork.MaxHealth, MobFactory.Create(MobKind.Spork)!.Health);
+        Assert.Equal(DoomDropper.MaxHealth, MobFactory.Create<DoomDropper>().Health);
+        foreach (var kind in Enum.GetValues<MobKind>())
+        {
+            Assert.True(MobFactory.Knows(kind));
+            Assert.Equal(kind, MobFactory.Create(kind)!.Kind);
+        }
+        Assert.Null(MobFactory.Create((MobKind)200));   // from a newer version
+    }
+
+    [Fact]
+    public void AKindFromANewerVersionIsLeftOutOfTheList()
+    {
+        var mobs = new Mobs();
+        mobs.Add(MobKind.Spork, 1, 2, 3);
+        mobs.Add(MobKind.DoomDropper, 4, 5, 6);
+        var bytes = mobs.Encode();
+        bytes[3] = 200;   // the first creature's kind byte
+        var other = new Mobs();
+        Assert.True(other.Decode(bytes));
+        Assert.Equal(MobKind.DoomDropper, Assert.Single(other.All).Kind);
+        Assert.Equal(0, new Mobs().Add((MobKind)200, 0, 0, 0));
+    }
+
+    [Fact]
+    public void ACopyStaysAsItWasWhileTheCreatureMovesOn()
+    {
+        var mobs = new Mobs();
+        int id = mobs.Add(MobKind.Spork, 10, 20, 0);
+        var was = (Spork)mobs.All[0].Copy();
+        Assert.True(mobs.Change<Spork>(id, s => { s.X = 99; s.Love = 5; }));
+        Assert.False(mobs.Change<DoomDropper>(id, d => d.Stun = 1));   // it is not one of those
+        Assert.Equal((10f, 0f), (was.X, was.Love));
+        Assert.Equal((99f, 5f), (mobs.Find<Spork>(id)!.X, mobs.Find<Spork>(id)!.Love));
     }
 }

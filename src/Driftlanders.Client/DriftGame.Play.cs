@@ -212,7 +212,7 @@ public sealed partial class DriftGame
         if (item == ItemId.GrubRoot && session.MyInventory.Has(item) && _renderer != null && !overUi && session.MyState is { Mode: PlayerMode.Walking } feeder
             && (_options.Bot == null && IsActive || _options.FakeMouse != null))
             feed = _renderer.SporkAt(m.ToVector2(), mob => !mob.Baby && mob.Love <= 0f && mob.Act is not (MobAct.Flee or MobAct.Strike)
-                && MathF.Abs(mob.Z - feeder.Z) <= 1.5f && (mob.X - feeder.X) * (mob.X - feeder.X) + (mob.Y - feeder.Y) * (mob.Y - feeder.Y) <= Mobs.FeedReach * Mobs.FeedReach);
+                && MathF.Abs(mob.Z - feeder.Z) <= 1.5f && (mob.X - feeder.X) * (mob.X - feeder.X) + (mob.Y - feeder.Y) * (mob.Y - feeder.Y) <= Spork.FeedReach * Spork.FeedReach);
         if (_renderer != null) _renderer.FeedTarget = feed;
         if (food)
         {

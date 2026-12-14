@@ -245,7 +245,7 @@ public sealed partial class GameSession
         if (!_doomHeard.TryGetValue(m.Id, out var was))
         {
             // The whistle is the warning: it is heard as loud as if it were beside you, wherever up there it is.
-            if (m.Act == MobAct.Fall && m.Air > Mobs.DoomFallHeight * 0.8f) Sfx.Play("doom_whistle", at, DoomWhistleVolume, 0f);
+            if (m.Act == MobAct.Fall && m.Air > DoomDropper.FallHeight * 0.8f) Sfx.Play("doom_whistle", at, DoomWhistleVolume, 0f);
             _doomHeard[m.Id] = (m.Health, m.Act, m.Hurt);
             return;
         }
@@ -266,7 +266,7 @@ public sealed partial class GameSession
             if (doom.Act is not (MobAct.Plunge or MobAct.Fall) && Sfx.Listener is { } near && Vector2.Distance(near, at) < Sfx.HearRange) Sfx.Play("doom_break", at, 0.9f, 0.05f);
             return;
         }
-        if (_mobHeard.Remove(id, out var was) && was.Health < Mobs.SporkHealth && Sfx.Listener is { } ear && Vector2.Distance(ear, at) < Sfx.HearRange)
+        if (_mobHeard.Remove(id, out var was) && was.Health < Spork.MaxHealth && Sfx.Listener is { } ear && Vector2.Distance(ear, at) < Sfx.HearRange)
         {
             Sfx.Play("hit_meat", at, MeatVolume);
             Sfx.Play("spork_squeal", at, SquealVolume, 0.15f);
