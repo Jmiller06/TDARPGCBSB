@@ -133,7 +133,7 @@ public sealed partial class WorldRenderer
     }
 
     /// <summary>One thing drawn into a light's reach picture: a shape in a grey, or a wall quarter.</summary>
-    readonly record struct ReachDraw(Texture2D? Shape, Vector2 At, Rectangle? Part, Color Shade, WallPiece? Wall, long Key = 0, byte Hide = 0, int HQ = 0, int HR = 0, int HL = 0, int HDir = 0, int Fan = -1);
+    readonly record struct ReachDraw(Texture2D? Shape, Vector2 At, Rectangle? Part, Color Shade, WallPiece? Wall, long Key = 0, byte Hide = 0, int HQ = 0, int HR = 0, int HL = 0, int HDir = 0, int Fan = -1, Vector4? Blend = null);
 
     /// <summary>
     /// Is this piece of a reach picture left out of the view just now (1 a wall section and 2 a block, by the indoor
@@ -294,11 +294,51 @@ public sealed partial class WorldRenderer
         _fanCount = 0;
     }
 
+    /// <summary>
+    /// Walls in one plane and Core Blocks (logs, beams, pillars, posts) in one stack are lit as one surface too
+    /// (Miller, 0.2.4): the light is tested where their pieces meet, once, and blended across each piece between.
+    /// </summary>
+    readonly System.Collections.Generic.Dictionary<(int, int, int, int), float> _edgeLit = new();
+
+    /// <summary>How lit a wall's south face is at a point along its foot (world px), at the line between two storeys (level) or its top or bottom edge.</summary>
+    float WallLit(LightSource l, float x, float y, float ux, float uy, int dir, int level, bool wallUnder, bool wallOver)
+    {
+        // Between two storeys the line itself; at the bottom of the lowest and the top of the highest, a quarter of a level in.
+        float h = wallUnder && wallOver ? level + 0.05f : wallOver ? level + 0.25f : level - 0.25f;
+        var key = ((int)MathF.Round(x * 4f), (int)MathF.Round(y * 4f) * 4 + dir, level, wallUnder && wallOver ? 0 : wallOver ? 1 : 2);
+        if (_edgeLit.TryGetValue(key, out float known)) return known;
+        // The side that shows is the south one.
+        int lit = 0;
+        for (int k = -1; k <= 1; k++)
+            if (Reaches(l, x + ux * 3f * k, y + 6f + uy * 3f * k, h, (int.MinValue, 0, 0))) lit++;
+        return _edgeLit[key] = lit / 3f;
+    }
+
+    /// <summary>How lit the sides of a Core Block stack are at the line between two of its blocks (level), or its foot or top: as its best lit side there.</summary>
+    float StackLit(LightSource l, int q, int r, int level)
+    {
+        var key = (q, r, level, 3);
+        if (_edgeLit.TryGetValue(key, out float known)) return known;
+        bool under = _world.Edits.BlockAt(q, r, level - 1).IsSolid(), over = _world.Edits.BlockAt(q, r, level).IsSolid();
+        float h = under && over ? level + 0.05f : over ? level + 0.3f : level - 0.3f;
+        int cell = (int)MathF.Floor(h);
+        var (wx, wy) = Hex.Center(q, r);
+        float best = 0f;
+        for (int side = 0; side < 6; side++)
+        {
+            int nq = q + Hex.Neighbors[side].Dq, nr = r + Hex.Neighbors[side].Dr;
+            if (_world.IsSolid(nq, nr, cell)) continue;
+            var (nx, ny) = Hex.Center(nq, nr);
+            best = MathF.Max(best, Share(l, (nx + wx) / 2, (ny + wy) / 2, h, (q, r, cell)).R / 255f);
+        }
+        return _edgeLit[key] = best;
+    }
+
     byte _hide; int _hq, _hr, _hl, _hdir;
     void Hides(byte kind, int q = 0, int r = 0, int level = 0, int dir = 0) { _hide = kind; _hq = q; _hr = r; _hl = level; _hdir = dir; }
     void PutAt(int level, float y, int phase = DrawOrder.Standing) { _recLevel = level; _recY = y; _recPhase = phase; }
     void Put(Texture2D shape, Vector2 at, Rectangle? part, Color shade) => _rec.Add(new ReachDraw(shape, at, part, shade, null, DrawOrder.Key(_recLevel, _recPhase, _recY, _rec.Count), _hide, _hq, _hr, _hl, _hdir));
-    void Put(WallPiece piece, int level, float y) => _rec.Add(new ReachDraw(null, default, null, default, piece, DrawOrder.Key(level, DrawOrder.Standing, y, _rec.Count), _hide, _hq, _hr, _hl, _hdir));
+    void Put(WallPiece piece, int level, float y, Vector4? blend = null) => _rec.Add(new ReachDraw(null, default, null, default, piece, DrawOrder.Key(level, DrawOrder.Standing, y, _rec.Count), _hide, _hq, _hr, _hl, _hdir, -1, blend));
 
     /// <summary>A baked light picture is this many world (screen-space) pixels each way from the light, at half size.</summary>
     const int BakeLeft = 96, BakeUp = 52, BakeW = 192, BakeH = 112;
@@ -367,6 +407,7 @@ public sealed partial class WorldRenderer
             _rec = kept.List;
             _recFans = kept.Fans;
             _cornerLit.Clear();
+            _edgeLit.Clear();
             Hides(0);
             WorkOutReach(l);
             kept.List.Sort(static (a, b) => a.Key.CompareTo(b.Key));
@@ -400,7 +441,7 @@ public sealed partial class WorldRenderer
                 continue;
             }
             if (!batching) { DrawFans(gd, toMask); sb.Begin(samplerState: SamplerState.LinearClamp, transformMatrix: toMask); batching = true; }
-            if (d.Wall is { } wall) DrawWallPiece(_paint.Direct(sb), wall, shape: true);
+            if (d.Wall is { } wall) DrawWallPiece(_paint.Direct(sb), wall, shape: true, blend: d.Blend);
             else sb.Draw(d.Shape, d.At, d.Part, d.Shade);
         }
         if (batching) sb.End(); else DrawFans(gd, toMask);
@@ -510,8 +551,20 @@ public sealed partial class WorldRenderer
                             float t = (i + 0.5f) / 4f, mx = ax + (bx - ax) * t, my = ay + (by - ay) * t;
                             // The side that shows is the south one; a wall seen end on shows whichever side the light is on.
                             float ox = dir == 2 ? (l.X < mx ? -6f : 6f) : 0f, oy = dir == 2 ? 0f : 6f;
-                            var piece = new WallPiece(foot, dir, i, Share(l, mx + ox, my + oy, level + 0.5f, none), float.MinValue, covered, Fence: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.OakFence, Window: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.WoodWindowFrame, Stone: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.StoneWall);
-                            Put(piece, level, h + dh * (i + 0.5f) / 4f);
+                            var kindHere = _world.Edits.WallKindAt(q, r, dir, level);
+                            // A solid wall seen from the side is part of its plane: lit at the four corners of this quarter and blended between.
+                            Vector4? blend = null;
+                            if (dir != 2 && kindHere is WallKind.OakWall or WallKind.StoneWall)
+                            {
+                                float len = MathF.Sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay)), ux = (bx - ax) / len, uy = (by - ay) / len;
+                                bool under = _world.Edits.HasWall(q, r, dir, level - 1);
+                                float t0 = i / 4f, t1 = (i + 1) / 4f;
+                                float x0 = ax + (bx - ax) * t0, y0 = ay + (by - ay) * t0, x1 = ax + (bx - ax) * t1, y1 = ay + (by - ay) * t1;
+                                blend = new Vector4(WallLit(l, x0, y0, ux, uy, dir, level, under, true), WallLit(l, x1, y1, ux, uy, dir, level, under, true),
+                                    WallLit(l, x0, y0, ux, uy, dir, level + 1, true, covered), WallLit(l, x1, y1, ux, uy, dir, level + 1, true, covered));
+                            }
+                            var piece = new WallPiece(foot, dir, i, blend != null ? Color.White : Share(l, mx + ox, my + oy, level + 0.5f, none), float.MinValue, covered, Fence: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.OakFence, Window: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.WoodWindowFrame, Stone: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.StoneWall);
+                            Put(piece, level, h + dh * (i + 0.5f) / 4f, blend);
                         }
                     }
         Hides(0);
@@ -570,21 +623,21 @@ public sealed partial class WorldRenderer
                     }
                     if (!blocks[i].Value.IsSolid()) return;
                     Hides(2, q, r, level);   // one left out indoors is skipped when the picture is painted
-                    // As lit as its best lit side, or its top.
-                    float best = _world.IsSolid(q, r, level + 1) ? 0f : Share(l, wx, wy, level + 1.1f, none).R;
-                    for (int side = 0; side < 6; side++)
-                    {
-                        int nq = q + Hex.Neighbors[side].Dq, nr = r + Hex.Neighbors[side].Dr;
-                        if (_world.IsSolid(nq, nr, level)) continue;
-                        var (nx, ny) = Hex.Center(nq, nr);
-                        best = MathF.Max(best, Share(l, (nx + wx) / 2, (ny + wy) / 2, level + 0.5f, (q, r, level)).R);
-                    }
+                    // Part of its stack: its sides are lit at its foot and its top edge (shared with the blocks under and over it)
+                    // and blended between; its top is as lit as its top edge, or as the light falling on it from above.
+                    float low = StackLit(l, q, r, level), high = StackLit(l, q, r, level + 1);
+                    float onTop = _world.IsSolid(q, r, level + 1) ? high : MathF.Max(high, Share(l, wx, wy, level + 1.1f, none).R / 255f);
                     var (walls, top) = _art.SolidBlockLook(blocks[i].Value);
                     float topY = c.Y - (level + 1) * Art.LevelPx;
-                    int grey = Math.Max((int)best, (int)(ShadeFloor * 255)); var shade = new Color(grey, grey, grey, 255);
                     PutAt(level, d);
-                    Put(_art.ShapeOf(walls), new Vector2(c.X - Art.LogW / 2, topY), null, shade);
-                    Put(_art.ShapeOf(top), new Vector2(c.X - Art.LogW / 2, topY - Art.LogH / 2), null, shade);
+                    var side = _art.ShapeOf(walls);
+                    const int Bands = 4;
+                    for (int band = 0; band < Bands; band++)
+                    {
+                        int y0 = side.Height * band / Bands, y1 = side.Height * (band + 1) / Bands;
+                        Put(side, new Vector2(c.X - Art.LogW / 2, topY + y0), new Rectangle(0, y0, side.Width, y1 - y0), Grey(MathHelper.Lerp(high, low, (band + 0.5f) / Bands)));
+                    }
+                    Put(_art.ShapeOf(top), new Vector2(c.X - Art.LogW / 2, topY - Art.LogH / 2), null, Grey(onTop));
                     Hides(0);
                 }
 

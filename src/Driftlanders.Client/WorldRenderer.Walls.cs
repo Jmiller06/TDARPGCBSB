@@ -174,8 +174,23 @@ public sealed partial class WorldRenderer
     }
 
     /// <summary>One quarter of a wall section; with <paramref name="shape"/>, only its shape in its colour (for the light map).</summary>
-    void DrawWallPiece(Painter sb, WallPiece w, bool shape = false)
+    void DrawWallPiece(Painter sb, WallPiece w, bool shape = false, Vector4? blend = null)
     {
+        // For the light map, a quarter lit as part of its wall's plane: how lit it is at its bottom left, bottom right,
+        // top left and top right, blended between them in thin strips of its shape.
+        void Blended(Texture2D tex, Vector2 at, Rectangle src, Vector4 lit)
+        {
+            const int Bands = 3;
+            for (int x = 0; x < src.Width; x++)
+            {
+                float u = (x + 0.5f) / src.Width, low = MathHelper.Lerp(lit.X, lit.Y, u), high = MathHelper.Lerp(lit.Z, lit.W, u);
+                for (int band = 0; band < Bands; band++)
+                {
+                    int y0 = src.Height * band / Bands, y1 = src.Height * (band + 1) / Bands;
+                    sb.Draw(tex, new Vector2(at.X + x, at.Y + y0), new Rectangle(src.X + x, src.Y + y0, 1, y1 - y0), Grey(MathHelper.Lerp(high, low, (band + 0.5f) / Bands)));
+                }
+            }
+        }
         if (w.Door is { } leaf) { DrawDoorPiece(sb, leaf, w.Quarter, w.Color, shape, w.Tag, w.Depth); return; }
         if (sb.Recording) sb.Cell(w.Level, w.Depth);
         if (w.Sprite is { } sprite) { sb.Draw(shape ? _art.ShapeOf(sprite.Tex) : sprite.Tex, sprite.At, w.Color); if (!shape) Note(sprite.Tex, sprite.At, null, w.Color, w.Tag); return; }   // a step of wall stairs under a floor
@@ -190,10 +205,12 @@ public sealed partial class WorldRenderer
         switch (w.Dir)
         {
             case 0:   // down to the south-east
+                if (shape && blend is { } b0) { Blended(Look(se), new Vector2(w.Foot.X + w.Quarter * Q, top), new Rectangle(w.Quarter * Q, 0, Q, Art.WallRise + Art.WallTexH), b0); break; }
                 sb.Draw(Look(se), new Vector2(w.Foot.X + w.Quarter * Q, top), new Rectangle(w.Quarter * Q, 0, Q, Art.WallRise + Art.WallTexH), w.Color);
                 if (!shape) Note(se, new Vector2(w.Foot.X + w.Quarter * Q, top), new Rectangle(w.Quarter * Q, 0, Q, Art.WallRise + Art.WallTexH), w.Color, w.Tag);
                 break;
             case 1:   // up to the north-east
+                if (shape && blend is { } b1) { Blended(Look(ne), new Vector2(w.Foot.X + w.Quarter * Q, top - (Art.WallRise - 1)), new Rectangle(w.Quarter * Q, 0, Q, Art.WallRise + Art.WallTexH), b1); break; }
                 sb.Draw(Look(ne), new Vector2(w.Foot.X + w.Quarter * Q, top - (Art.WallRise - 1)), new Rectangle(w.Quarter * Q, 0, Q, Art.WallRise + Art.WallTexH), w.Color);
                 if (!shape) Note(ne, new Vector2(w.Foot.X + w.Quarter * Q, top - (Art.WallRise - 1)), new Rectangle(w.Quarter * Q, 0, Q, Art.WallRise + Art.WallTexH), w.Color, w.Tag);
                 break;

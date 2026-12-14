@@ -53,7 +53,10 @@ public enum BlockKind : byte
 /// <summary>How a block sits in its cell.</summary>
 public enum BlockForm : byte
 {
-    /// <summary>Fills its hex one level high: it stops you, holds you up, and other things rest on it.</summary>
+    /// <summary>
+    /// A Core Block (Miller's word, 0.2.4, for logs, beams, pillars and posts as a kind): fills its hex one level high;
+    /// it stops you, holds you up, and other things rest on it.
+    /// </summary>
     Solid,
     /// <summary>A small thing lying on what is under it. You walk through it, and it comes away when its support goes.</summary>
     Loose,
