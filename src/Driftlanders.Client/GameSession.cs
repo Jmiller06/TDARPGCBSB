@@ -592,130 +592,79 @@ public sealed partial class GameSession : IDisposable
     void OnHostReceived(HostSim host, int from, Msg type, byte[] payload)
     {
         host.Now = _now;
-        switch (type)
-        {
-            case Msg.Inputs:
-                if (InputsMsg.Decode(payload) is { } inputs)
-                    foreach (var frame in inputs.Frames) host.EnqueueInput(from, frame);
-                break;
-            case Msg.UseItem:
-                if (UseItemMsg.Decode(payload) is { } use) host.Use(from, use.Item);
-                break;
-            case Msg.UseAt:
-                if (UseAtMsg.Decode(payload) is { } useAt) host.UseAt(from, useAt.Item, useAt.Pick);
-                break;
-            case Msg.Attack:
-                if (AttackMsg.Decode(payload) is { } attack) host.Attack(from, attack.Item, attack.DirX, attack.DirY, attack.TryUse);
-                break;
-            case Msg.FeedMob:
-                if (FeedMobMsg.Decode(payload) is { } feed) host.FeedMob(from, feed.Mob);
-                break;
-            case Msg.Consume:
-                if (ConsumeMsg.Decode(payload) is { } eat) host.Consume(from, eat.Item);
-                break;
-            case Msg.TakeAt:
-                if (TakeAtMsg.Decode(payload) is { } take) host.TakeAt(from, new Pick(take.Q, take.R, take.Level, take.Side));
-                break;
-            case Msg.PlaceWall:
-                if (PlaceWallMsg.Decode(payload) is { } wall) host.PlaceWall(from, wall.Q, wall.R, wall.Level, wall.Dir, wall.Length, (WallKind)Math.Min(wall.Kind, (byte)WallKind.StoneWall));
-                break;
-            case Msg.TakeFloorPiece:
-                if (TakeFloorPieceMsg.Decode(payload) is { } tf) host.TakeFloorPiece(from, (ItemId)tf.Tool, tf.Q, tf.R, tf.Level, tf.Piece);
-                break;
-            case Msg.SwapWalls:
-                if (SwapWallsMsg.Decode(payload) is { } swap) host.SwapWalls(from, swap.Q, swap.R, swap.Level, swap.Dir, swap.Length, (WallKind)Math.Min(swap.Kind, (byte)WallKind.StoneWall));
-                break;
-            case Msg.PlaceWallStairs:
-                if (PlaceWallStairsMsg.Decode(payload) is { } ws) host.PlaceWallStairs(from, ws.Q, ws.R, ws.Dir, ws.Level, (ws.Flags & 1) != 0, (ws.Flags & 2) != 0);
-                break;
-            case Msg.PlaceStairs:
-                if (PlaceStairsMsg.Decode(payload) is { } st) host.PlaceStairs(from, st.Q, st.R, st.Level, st.Dir, st.Item);
-                break;
-            case Msg.Respawn:
-                if (RespawnMsg.Decode(payload) is { } rs) host.Respawn(from, rs.AtCot);
-                break;
-            case Msg.Sleep:
-                if (SleepMsg.Decode(payload) is { } sl) host.Sleep(from, sl.Q, sl.R, sl.Level);
-                break;
-            case Msg.PlaceFloor:
-                if (PlaceFloorMsg.Decode(payload) is { } fl) host.PlaceFloor(from, fl.Q, fl.R, fl.Level, fl.Q2, fl.R2, fl.Piece, fl.Item);
-                break;
-            case Msg.Kiln:
-                if (KilnMsg.Decode(payload) is { } km) host.UseKiln(from, km.Q, km.R, km.Level, km.Action);
-                break;
-            case Msg.PlaceDoor:
-                if (PlaceDoorMsg.Decode(payload) is { } door) host.PlaceDoor(from, door.Q, door.R, door.Level, door.Dir, (DoorKind)Math.Min(door.Kind, (byte)DoorKind.OakFenceGate));
-                break;
-            case Msg.Door:
-                if (DoorMsg.Decode(payload) is { } dm) host.UseDoor(from, dm.Q, dm.R, dm.Level, dm.Dir, dm.Take);
-                break;
-            case Msg.Craft:
-                if (CraftMsg.Decode(payload) is { } craft) host.Craft(from, craft.RecipeId, craft.Times);
-                break;
-            case Msg.Hello:
-                if (HelloMsg.Decode(payload) is { } hello && host.Hello(from, hello.Name))
-                    Console.WriteLine($"[drift] player {from} is {host.Names[from]}, back where they left off");
-                break;
-            case Msg.Held:
-                if (HeldMsg.Decode(payload) is { } held) host.SetHeld(from, held.Item);
-                break;
-            case Msg.Chat:
-                if (ChatMsg.Decode(payload) is { } said) HostChat(host, from, said.Text);
-                break;
-        }
+        (_hostRouter ??= HostRoutes()).Route(type, (host, from), payload);
     }
 
-    /// <summary>Client: news from the host.</summary>
-    void OnClientReceived(Msg type, byte[] payload)
-    {
-        switch (type)
+    MessageRouter<(HostSim Host, int From)>? _hostRouter;
+
+    /// <summary>What the host listens for from players, message by message.</summary>
+    MessageRouter<(HostSim Host, int From)> HostRoutes() => new MessageRouter<(HostSim Host, int From)>()
+        .On<InputsMsg>((c, m) => { foreach (var frame in m.Frames) c.Host.EnqueueInput(c.From, frame); })
+        .On<UseItemMsg>((c, m) => c.Host.Use(c.From, m.Item))
+        .On<UseAtMsg>((c, m) => c.Host.UseAt(c.From, m.Item, m.Pick))
+        .On<AttackMsg>((c, m) => c.Host.Attack(c.From, m.Item, m.DirX, m.DirY, m.TryUse))
+        .On<FeedMobMsg>((c, m) => c.Host.FeedMob(c.From, m.Mob))
+        .On<ConsumeMsg>((c, m) => c.Host.Consume(c.From, m.Item))
+        .On<TakeAtMsg>((c, m) => c.Host.TakeAt(c.From, new Pick(m.Q, m.R, m.Level, m.Side)))
+        .On<PlaceWallMsg>((c, m) => c.Host.PlaceWall(c.From, m.Q, m.R, m.Level, m.Dir, m.Length, (WallKind)Math.Min(m.Kind, (byte)WallKind.StoneWall)))
+        .On<TakeFloorPieceMsg>((c, m) => c.Host.TakeFloorPiece(c.From, (ItemId)m.Tool, m.Q, m.R, m.Level, m.Piece))
+        .On<SwapWallsMsg>((c, m) => c.Host.SwapWalls(c.From, m.Q, m.R, m.Level, m.Dir, m.Length, (WallKind)Math.Min(m.Kind, (byte)WallKind.StoneWall)))
+        .On<PlaceWallStairsMsg>((c, m) => c.Host.PlaceWallStairs(c.From, m.Q, m.R, m.Dir, m.Level, (m.Flags & 1) != 0, (m.Flags & 2) != 0))
+        .On<PlaceStairsMsg>((c, m) => c.Host.PlaceStairs(c.From, m.Q, m.R, m.Level, m.Dir, m.Item))
+        .On<RespawnMsg>((c, m) => c.Host.Respawn(c.From, m.AtCot))
+        .On<SleepMsg>((c, m) => c.Host.Sleep(c.From, m.Q, m.R, m.Level))
+        .On<PlaceFloorMsg>((c, m) => c.Host.PlaceFloor(c.From, m.Q, m.R, m.Level, m.Q2, m.R2, m.Piece, m.Item))
+        .On<KilnMsg>((c, m) => c.Host.UseKiln(c.From, m.Q, m.R, m.Level, m.Action))
+        .On<PlaceDoorMsg>((c, m) => c.Host.PlaceDoor(c.From, m.Q, m.R, m.Level, m.Dir, (DoorKind)Math.Min(m.Kind, (byte)DoorKind.OakFenceGate)))
+        .On<DoorMsg>((c, m) => c.Host.UseDoor(c.From, m.Q, m.R, m.Level, m.Dir, m.Take))
+        .On<CraftMsg>((c, m) => c.Host.Craft(c.From, m.RecipeId, m.Times))
+        .On<HelloMsg>((c, m) =>
         {
-            case Msg.Welcome:
-                if (WelcomeMsg.Decode(payload) is not { } welcome) break;
-                _myId = welcome.PlayerId;
-                _renderTick = welcome.Tick;
-                World = new IslandWorld(welcome.Seed);
-                Status = "";
-                Console.WriteLine($"[drift] welcomed as player {_myId} into world with seed {welcome.Seed}");
-                _net!.Send(new HelloMsg(_myName).Encode(), DeliveryMethod.ReliableOrdered);
-                break;
-            case Msg.Snapshot:
-                OnSnapshot(payload);
-                break;
-            case Msg.Edits:
-                if (World != null && EditOp.DecodeList(payload) is { } ops)
-                {
-                    // The first list is everything changed before we came: no need to hear it all at once.
-                    _quietEdits = !_gotEdits || ops.Count > QuietEditCount;
-                    _gotEdits = true;
-                    foreach (var op in ops) { World.Edits.Apply(op); OnEditEffect(op); }
-                    _quietEdits = false;
-                }
-                break;
-            case Msg.Inventory:
-                if (Inventory.Decode(payload) is { } inv) MyInventory.CopyFrom(inv);
-                break;
-            case Msg.Mobs:
-                World?.Mobs.Decode(payload);
-                break;
-            case Msg.Chat:
-                if (ChatMsg.Decode(payload) is { } said && Chat.Clean(said.Text) is { Length: > 0 } shown) AddChat(said.From, shown);
-                break;
-            case Msg.Drops:
-                World?.Drops.Decode(payload);
-                break;
-            case Msg.Names:
-                if (NamesMsg.Decode(payload) is not { } names) break;
-                _clientNames.Clear();
-                foreach (var (who, name) in names.Names) _clientNames[who] = name;
-                break;
-            case Msg.Held:
-                if (HeldAllMsg.Decode(payload) is not { } all) break;
-                foreach (var (who, item) in all.Held)
-                    if (who != _myId) _clientHeld[who] = ItemCatalog.Exists(item) ? item : ItemId.None;
-                break;
-        }
-    }
+            if (c.Host.Hello(c.From, m.Name)) Console.WriteLine($"[drift] player {c.From} is {c.Host.Names[c.From]}, back where they left off");
+        })
+        .On<HeldMsg>((c, m) => c.Host.SetHeld(c.From, m.Item))
+        .On<ChatMsg>((c, m) => HostChat(c.Host, c.From, m.Text));
+
+    /// <summary>Client: news from the host.</summary>
+    void OnClientReceived(Msg type, byte[] payload) => (_clientRouter ??= ClientRoutes()).Route(type, this, payload);
+
+    MessageRouter<GameSession>? _clientRouter;
+
+    /// <summary>What a joining player listens for from the host, message by message.</summary>
+    static MessageRouter<GameSession> ClientRoutes() => new MessageRouter<GameSession>()
+        .On<WelcomeMsg>((g, welcome) =>
+        {
+            g._myId = welcome.PlayerId;
+            g._renderTick = welcome.Tick;
+            g.World = new IslandWorld(welcome.Seed);
+            g.Status = "";
+            Console.WriteLine($"[drift] welcomed as player {g._myId} into world with seed {welcome.Seed}");
+            g._net!.Send(new HelloMsg(g._myName).Encode(), DeliveryMethod.ReliableOrdered);
+        })
+        .OnBytes(Msg.Snapshot, (g, payload) => g.OnSnapshot(payload))
+        .OnBytes(Msg.Edits, (g, payload) =>
+        {
+            if (g.World == null || EditOp.DecodeList(payload) is not { } ops) return;
+            // The first list is everything changed before we came: no need to hear it all at once.
+            g._quietEdits = !g._gotEdits || ops.Count > QuietEditCount;
+            g._gotEdits = true;
+            foreach (var op in ops) { g.World.Edits.Apply(op); g.OnEditEffect(op); }
+            g._quietEdits = false;
+        })
+        .OnBytes(Msg.Inventory, (g, payload) => { if (Inventory.Decode(payload) is { } inv) g.MyInventory.CopyFrom(inv); })
+        .OnBytes(Msg.Mobs, (g, payload) => g.World?.Mobs.Decode(payload))
+        .On<ChatMsg>((g, said) => { if (Chat.Clean(said.Text) is { Length: > 0 } shown) g.AddChat(said.From, shown); })
+        .OnBytes(Msg.Drops, (g, payload) => g.World?.Drops.Decode(payload))
+        .On<NamesMsg>((g, names) =>
+        {
+            g._clientNames.Clear();
+            foreach (var (who, name) in names.Names) g._clientNames[who] = name;
+        })
+        .On<HeldAllMsg>((g, all) =>
+        {
+            foreach (var (who, item) in all.Held)
+                if (who != g._myId) g._clientHeld[who] = ItemCatalog.Exists(item) ? item : ItemId.None;
+        });
 
     // ---------------------------------------------------------------- client
 

@@ -71,6 +71,58 @@ public enum Msg : byte
 }
 
 /// <summary>
+/// A message with fields of its own (0.3). Each says once which <see cref="Msg"/> it travels as and how it is
+/// written and read; <see cref="MessageRouter{TContext}"/> uses that to hand an arriving packet to whoever
+/// asked for that message, so there is no list of cases to keep in step.
+/// </summary>
+public interface IMessage<TSelf> where TSelf : struct, IMessage<TSelf>
+{
+    /// <summary>The type byte its packet starts with.</summary>
+    static abstract Msg Type { get; }
+
+    /// <summary>The whole packet: the type byte, then its fields.</summary>
+    byte[] Encode();
+
+    /// <summary>Reads the fields after the type byte; null if they are cut short or make no sense.</summary>
+    static abstract TSelf? Decode(byte[] payload);
+}
+
+/// <summary>
+/// Hands arriving packets to their handlers by message type. One side of a connection builds one of these
+/// (the host one, a joining player another), naming each message it listens for once with <see cref="On{T}"/>.
+/// A packet that doesn't decode, or that nobody listens for, is dropped.
+/// </summary>
+/// <typeparam name="TContext">What every handler is given besides the message (who it came from, say).</typeparam>
+public sealed class MessageRouter<TContext>
+{
+    readonly Dictionary<Msg, Action<TContext, byte[]>> _routes = new();
+
+    /// <summary>Listen for a message: it is decoded, and the handler runs if it is sound.</summary>
+    public MessageRouter<TContext> On<T>(Action<TContext, T> handle) where T : struct, IMessage<T>
+    {
+        _routes.Add(T.Type, (context, payload) => { if (T.Decode(payload) is { } message) handle(context, message); });
+        return this;
+    }
+
+    /// <summary>Listen for a packet whose body is ready-made bytes (a snapshot, an inventory, an edit list).</summary>
+    public MessageRouter<TContext> OnBytes(Msg type, Action<TContext, byte[]> handle)
+    {
+        _routes.Add(type, handle);
+        return this;
+    }
+
+    public bool Handles(Msg type) => _routes.ContainsKey(type);
+
+    /// <summary>Hands a packet's body to the handler for its type. False if nobody listens for that type.</summary>
+    public bool Route(Msg type, TContext context, byte[] payload)
+    {
+        if (!_routes.TryGetValue(type, out var route)) return false;
+        route(context, payload);
+        return true;
+    }
+}
+
+/// <summary>
 /// How messages are laid out in bytes. A packet is the <see cref="Msg"/> byte
 /// followed by the message's own fields, little-endian. Each message type
 /// below has one Encode (the whole packet) and one Decode (the fields after
@@ -132,12 +184,14 @@ public static class Wire
     }
 }
 
-public readonly record struct WelcomeMsg(int PlayerId, int Seed, int Tick)
+public readonly record struct WelcomeMsg(int PlayerId, int Seed, int Tick) : IMessage<WelcomeMsg>
 {
+    public static Msg Type => Msg.Welcome;
+
     public byte[] Encode()
     {
         var m = this;
-        return Wire.Packet(Msg.Welcome, w => { w.Write(m.PlayerId); w.Write(m.Seed); w.Write(m.Tick); });
+        return Wire.Packet(Type, w => { w.Write(m.PlayerId); w.Write(m.Seed); w.Write(m.Tick); });
     }
     public static WelcomeMsg? Decode(byte[] payload) =>
         Wire.Read<WelcomeMsg>(payload, r => new WelcomeMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32()));
@@ -147,15 +201,17 @@ public readonly record struct WelcomeMsg(int PlayerId, int Seed, int Tick)
 /// A player's newest inputs, oldest first. The last few are sent again each
 /// tick so a lost packet doesn't lose an input.
 /// </summary>
-public readonly record struct InputsMsg(IReadOnlyList<InputFrame> Frames)
+public readonly record struct InputsMsg(IReadOnlyList<InputFrame> Frames) : IMessage<InputsMsg>
 {
+    public static Msg Type => Msg.Inputs;
+
     /// <summary>How many recent inputs ride along in each packet.</summary>
     public const int Redundancy = 3;
 
     public byte[] Encode()
     {
         var frames = Frames;
-        return Wire.Packet(Msg.Inputs, w =>
+        return Wire.Packet(Type, w =>
         {
             w.Write(frames.Count > 0 ? frames[^1].Seq : 0);
             w.Write((byte)frames.Count);
@@ -178,43 +234,53 @@ public readonly record struct InputsMsg(IReadOnlyList<InputFrame> Frames)
     });
 }
 
-public readonly record struct UseItemMsg(ItemId Item)
+public readonly record struct UseItemMsg(ItemId Item) : IMessage<UseItemMsg>
 {
-    public byte[] Encode() { var m = this; return Wire.Packet(Msg.UseItem, w => w.Write((byte)m.Item)); }
+    public static Msg Type => Msg.UseItem;
+
+    public byte[] Encode() { var m = this; return Wire.Packet(Type, w => w.Write((byte)m.Item)); }
     public static UseItemMsg? Decode(byte[] payload) => Wire.Read<UseItemMsg>(payload, r => new UseItemMsg((ItemId)r.ReadByte()));
 }
 
 /// <param name="DirX">Where the swing is aimed, in world space; zero for "the way I face".</param>
 /// <param name="TryUse">Nothing was picked with the mouse: first try the tool on what the player faces (a tree), and swing only if that does nothing.</param>
-public readonly record struct AttackMsg(ItemId Item, float DirX, float DirY, bool TryUse)
+public readonly record struct AttackMsg(ItemId Item, float DirX, float DirY, bool TryUse) : IMessage<AttackMsg>
 {
+    public static Msg Type => Msg.Attack;
+
     public byte[] Encode()
     {
         var m = this;
-        return Wire.Packet(Msg.Attack, w => { w.Write((byte)m.Item); w.Write(m.DirX); w.Write(m.DirY); w.Write(m.TryUse); });
+        return Wire.Packet(Type, w => { w.Write((byte)m.Item); w.Write(m.DirX); w.Write(m.DirY); w.Write(m.TryUse); });
     }
     public static AttackMsg? Decode(byte[] payload) =>
         Wire.Read<AttackMsg>(payload, r => new AttackMsg((ItemId)r.ReadByte(), r.ReadSingle(), r.ReadSingle(), r.ReadBoolean()));
 }
 
-public readonly record struct ConsumeMsg(ItemId Item)
+public readonly record struct ConsumeMsg(ItemId Item) : IMessage<ConsumeMsg>
 {
-    public byte[] Encode() { var m = this; return Wire.Packet(Msg.Consume, w => w.Write((byte)m.Item)); }
+    public static Msg Type => Msg.Consume;
+
+    public byte[] Encode() { var m = this; return Wire.Packet(Type, w => w.Write((byte)m.Item)); }
     public static ConsumeMsg? Decode(byte[] payload) => Wire.Read<ConsumeMsg>(payload, r => new ConsumeMsg((ItemId)r.ReadByte()));
 }
 
-public readonly record struct FeedMobMsg(int Mob)
+public readonly record struct FeedMobMsg(int Mob) : IMessage<FeedMobMsg>
 {
-    public byte[] Encode() { var m = this; return Wire.Packet(Msg.FeedMob, w => w.Write((ushort)m.Mob)); }
+    public static Msg Type => Msg.FeedMob;
+
+    public byte[] Encode() { var m = this; return Wire.Packet(Type, w => w.Write((ushort)m.Mob)); }
     public static FeedMobMsg? Decode(byte[] payload) => Wire.Read<FeedMobMsg>(payload, r => new FeedMobMsg(r.ReadUInt16()));
 }
 
-public readonly record struct UseAtMsg(ItemId Item, Pick Pick)
+public readonly record struct UseAtMsg(ItemId Item, Pick Pick) : IMessage<UseAtMsg>
 {
+    public static Msg Type => Msg.UseAt;
+
     public byte[] Encode()
     {
         var m = this;
-        return Wire.Packet(Msg.UseAt, w =>
+        return Wire.Packet(Type, w =>
         {
             w.Write((byte)m.Item); w.Write(m.Pick.Q); w.Write(m.Pick.R); w.Write(m.Pick.Level); w.Write(m.Pick.Side);
         });
@@ -231,9 +297,11 @@ public readonly record struct UseAtMsg(ItemId Item, Pick Pick)
 }
 
 /// <param name="Side">The pick's side when it names a torch hung on a block (sent only then; else -1).</param>
-public readonly record struct TakeAtMsg(int Q, int R, int Level, sbyte Side = -1)
+public readonly record struct TakeAtMsg(int Q, int R, int Level, sbyte Side = -1) : IMessage<TakeAtMsg>
 {
-    public byte[] Encode() { var m = this; return Wire.Packet(Msg.TakeAt, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); if (m.Side >= Pick.HungTorch) w.Write(m.Side); }); }
+    public static Msg Type => Msg.TakeAt;
+
+    public byte[] Encode() { var m = this; return Wire.Packet(Type, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); if (m.Side >= Pick.HungTorch) w.Write(m.Side); }); }
     public static TakeAtMsg? Decode(byte[] payload) =>
         Wire.Read<TakeAtMsg>(payload, r =>
         {
@@ -245,12 +313,14 @@ public readonly record struct TakeAtMsg(int Q, int R, int Level, sbyte Side = -1
 }
 
 /// <param name="Kind">What it is made of (a <see cref="Driftlanders.Core.World.WallKind"/>); sent only when not an Oak Wall (added in 0.2.3).</param>
-public readonly record struct PlaceWallMsg(int Q, int R, int Level, byte Dir, byte Length, byte Kind = 0)
+public readonly record struct PlaceWallMsg(int Q, int R, int Level, byte Dir, byte Length, byte Kind = 0) : IMessage<PlaceWallMsg>
 {
+    public static Msg Type => Msg.PlaceWall;
+
     public byte[] Encode()
     {
         var m = this;
-        return Wire.Packet(Msg.PlaceWall, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Dir); w.Write(m.Length); if (m.Kind != 0) w.Write(m.Kind); });
+        return Wire.Packet(Type, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Dir); w.Write(m.Length); if (m.Kind != 0) w.Write(m.Kind); });
     }
     public static PlaceWallMsg? Decode(byte[] payload) =>
         Wire.Read<PlaceWallMsg>(payload, r => new PlaceWallMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadByte(), r.ReadByte(),
@@ -258,17 +328,21 @@ public readonly record struct PlaceWallMsg(int Q, int R, int Level, byte Dir, by
 }
 
 /// <summary>Swap the sections from a cell toward Dir, Length of them, for sections of Kind (a <see cref="Driftlanders.Core.World.WallKind"/>).</summary>
-public readonly record struct SwapWallsMsg(int Q, int R, int Level, byte Dir, byte Length, byte Kind)
+public readonly record struct SwapWallsMsg(int Q, int R, int Level, byte Dir, byte Length, byte Kind) : IMessage<SwapWallsMsg>
 {
-    public byte[] Encode() { var m = this; return Wire.Packet(Msg.SwapWalls, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Dir); w.Write(m.Length); w.Write(m.Kind); }); }
+    public static Msg Type => Msg.SwapWalls;
+
+    public byte[] Encode() { var m = this; return Wire.Packet(Type, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Dir); w.Write(m.Length); w.Write(m.Kind); }); }
     public static SwapWallsMsg? Decode(byte[] payload) =>
         Wire.Read<SwapWallsMsg>(payload, r => new SwapWallsMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadByte(), r.ReadByte(), r.ReadByte()));
 }
 
 /// <param name="Kind">A <see cref="Driftlanders.Core.World.DoorKind"/>: an Oak Door or an Oak Fence Gate.</param>
-public readonly record struct PlaceDoorMsg(int Q, int R, int Level, byte Dir, byte Kind = 0)
+public readonly record struct PlaceDoorMsg(int Q, int R, int Level, byte Dir, byte Kind = 0) : IMessage<PlaceDoorMsg>
 {
-    public byte[] Encode() { var m = this; return Wire.Packet(Msg.PlaceDoor, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Dir); w.Write(m.Kind); }); }
+    public static Msg Type => Msg.PlaceDoor;
+
+    public byte[] Encode() { var m = this; return Wire.Packet(Type, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Dir); w.Write(m.Kind); }); }
     public static PlaceDoorMsg? Decode(byte[] payload) =>
         Wire.Read<PlaceDoorMsg>(payload, r => new PlaceDoorMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadByte(),
             r.BaseStream.Position < r.BaseStream.Length ? r.ReadByte() : (byte)0));
@@ -276,12 +350,14 @@ public readonly record struct PlaceDoorMsg(int Q, int R, int Level, byte Dir, by
 
 /// <summary>Oak Floor over the area with cell (Q, R, Level) at one corner and tile (Q2, R2) at the opposite one.</summary>
 /// <param name="Piece">0 to 5: just that piece of the tile at (Q, R), and Q2, R2 mean nothing. 255: the whole area.</param>
-public readonly record struct PlaceFloorMsg(int Q, int R, int Level, int Q2, int R2, byte Piece = 255, ItemId Item = ItemId.OakFloor)
+public readonly record struct PlaceFloorMsg(int Q, int R, int Level, int Q2, int R2, byte Piece = 255, ItemId Item = ItemId.OakFloor) : IMessage<PlaceFloorMsg>
 {
+    public static Msg Type => Msg.PlaceFloor;
+
     public byte[] Encode()
     {
         var m = this;
-        return Wire.Packet(Msg.PlaceFloor, w =>
+        return Wire.Packet(Type, w =>
         {
             w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Q2); w.Write(m.R2); w.Write(m.Piece);
             if (m.Item != ItemId.OakFloor) w.Write((byte)m.Item);   // Stone Floor (0.2.4); oak goes as before
@@ -294,17 +370,21 @@ public readonly record struct PlaceFloorMsg(int Q, int R, int Level, int Q2, int
 }
 
 /// <summary>Put fuel in the Stone Kiln in cell (Q, R, Level), take unlit fuel out, or switch which fuel it lights (0.2.4).</summary>
-public readonly record struct KilnMsg(int Q, int R, int Level, KilnAction Action)
+public readonly record struct KilnMsg(int Q, int R, int Level, KilnAction Action) : IMessage<KilnMsg>
 {
-    public byte[] Encode() { var m = this; return Wire.Packet(Msg.Kiln, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write((byte)m.Action); }); }
+    public static Msg Type => Msg.Kiln;
+
+    public byte[] Encode() { var m = this; return Wire.Packet(Type, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write((byte)m.Action); }); }
     public static KilnMsg? Decode(byte[] payload) =>
         Wire.Read<KilnMsg>(payload, r => new KilnMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), (KilnAction)r.ReadByte()));
 }
 
 /// <summary>Take up piece Piece (0 to 5) of the Oak Floor in cell (Q, R, Level) with the hatchet Tool (an ItemId).</summary>
-public readonly record struct TakeFloorPieceMsg(int Q, int R, int Level, byte Piece, ushort Tool)
+public readonly record struct TakeFloorPieceMsg(int Q, int R, int Level, byte Piece, ushort Tool) : IMessage<TakeFloorPieceMsg>
 {
-    public byte[] Encode() { var m = this; return Wire.Packet(Msg.TakeFloorPiece, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Piece); w.Write(m.Tool); }); }
+    public static Msg Type => Msg.TakeFloorPiece;
+
+    public byte[] Encode() { var m = this; return Wire.Packet(Type, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Piece); w.Write(m.Tool); }); }
     public static TakeFloorPieceMsg? Decode(byte[] payload) =>
         Wire.Read<TakeFloorPieceMsg>(payload, r => new TakeFloorPieceMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadByte(), r.ReadUInt16()));
 }
@@ -313,12 +393,14 @@ public readonly record struct TakeFloorPieceMsg(int Q, int R, int Level, byte Pi
 /// Oak Stairs in cell (Q, R, Level), climbing toward neighbour Dir (0 to 5); or, with Item a piece of furniture
 /// (0.2.4), that turned Dir sixths. Item is a trailing byte, left off for stairs.
 /// </summary>
-public readonly record struct PlaceStairsMsg(int Q, int R, int Level, byte Dir, ItemId Item = ItemId.OakStairs)
+public readonly record struct PlaceStairsMsg(int Q, int R, int Level, byte Dir, ItemId Item = ItemId.OakStairs) : IMessage<PlaceStairsMsg>
 {
+    public static Msg Type => Msg.PlaceStairs;
+
     public byte[] Encode()
     {
         var m = this;
-        return Wire.Packet(Msg.PlaceStairs, w =>
+        return Wire.Packet(Type, w =>
         {
             w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Dir);
             if (m.Item != ItemId.OakStairs) w.Write((byte)m.Item);
@@ -330,31 +412,39 @@ public readonly record struct PlaceStairsMsg(int Q, int R, int Level, byte Dir, 
 }
 
 /// <summary>Lie down on the cot in cell (Q, R, Level) (0.2.4).</summary>
-public readonly record struct SleepMsg(int Q, int R, int Level)
+public readonly record struct SleepMsg(int Q, int R, int Level) : IMessage<SleepMsg>
 {
-    public byte[] Encode() { var m = this; return Wire.Packet(Msg.Sleep, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); }); }
+    public static Msg Type => Msg.Sleep;
+
+    public byte[] Encode() { var m = this; return Wire.Packet(Type, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); }); }
     public static SleepMsg? Decode(byte[] payload) =>
         Wire.Read<SleepMsg>(payload, r => new SleepMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32()));
 }
 
 /// <summary>A dead player picks where to come back: at their cot, or at the origin (0.2.4).</summary>
-public readonly record struct RespawnMsg(bool AtCot)
+public readonly record struct RespawnMsg(bool AtCot) : IMessage<RespawnMsg>
 {
-    public byte[] Encode() { var m = this; return Wire.Packet(Msg.Respawn, w => w.Write(m.AtCot)); }
+    public static Msg Type => Msg.Respawn;
+
+    public byte[] Encode() { var m = this; return Wire.Packet(Type, w => w.Write(m.AtCot)); }
     public static RespawnMsg? Decode(byte[] payload) => Wire.Read<RespawnMsg>(payload, r => new RespawnMsg(r.ReadBoolean()));
 }
 
 /// <summary>A door named by its home hex, direction and foot level. Take: bring it down (hatchet) instead of opening or shutting it.</summary>
-public readonly record struct DoorMsg(int Q, int R, int Level, byte Dir, bool Take)
+public readonly record struct DoorMsg(int Q, int R, int Level, byte Dir, bool Take) : IMessage<DoorMsg>
 {
-    public byte[] Encode() { var m = this; return Wire.Packet(Msg.Door, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Dir); w.Write(m.Take); }); }
+    public static Msg Type => Msg.Door;
+
+    public byte[] Encode() { var m = this; return Wire.Packet(Type, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Dir); w.Write(m.Take); }); }
     public static DoorMsg? Decode(byte[] payload) =>
         Wire.Read<DoorMsg>(payload, r => new DoorMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadByte(), r.ReadBoolean()));
 }
 
-public readonly record struct CraftMsg(byte RecipeId, ushort Times)
+public readonly record struct CraftMsg(byte RecipeId, ushort Times) : IMessage<CraftMsg>
 {
-    public byte[] Encode() { var m = this; return Wire.Packet(Msg.Craft, w => { w.Write(m.RecipeId); w.Write(m.Times); }); }
+    public static Msg Type => Msg.Craft;
+
+    public byte[] Encode() { var m = this; return Wire.Packet(Type, w => { w.Write(m.RecipeId); w.Write(m.Times); }); }
 
     public static CraftMsg? Decode(byte[] payload) => Wire.Read<CraftMsg>(payload, r =>
     {
@@ -364,26 +454,32 @@ public readonly record struct CraftMsg(byte RecipeId, ushort Times)
     });
 }
 
-public readonly record struct HelloMsg(string Name)
+public readonly record struct HelloMsg(string Name) : IMessage<HelloMsg>
 {
-    public byte[] Encode() { var m = this; return Wire.Packet(Msg.Hello, w => Wire.WriteString(w, m.Name)); }
+    public static Msg Type => Msg.Hello;
+
+    public byte[] Encode() { var m = this; return Wire.Packet(Type, w => Wire.WriteString(w, m.Name)); }
     public static HelloMsg? Decode(byte[] payload) => Wire.Read<HelloMsg>(payload, r => new HelloMsg(Wire.ReadString(r, 64)));
 }
 
 /// <summary>Player to host: the item in my hand.</summary>
-public readonly record struct HeldMsg(ItemId Item)
+public readonly record struct HeldMsg(ItemId Item) : IMessage<HeldMsg>
 {
-    public byte[] Encode() { var m = this; return Wire.Packet(Msg.Held, w => w.Write((byte)m.Item)); }
+    public static Msg Type => Msg.Held;
+
+    public byte[] Encode() { var m = this; return Wire.Packet(Type, w => w.Write((byte)m.Item)); }
     public static HeldMsg? Decode(byte[] payload) => Wire.Read<HeldMsg>(payload, r => new HeldMsg((ItemId)r.ReadByte()));
 }
 
 /// <summary>Host to players: the item in everyone's hand, by player id.</summary>
-public readonly record struct HeldAllMsg(IReadOnlyList<KeyValuePair<int, ItemId>> Held)
+public readonly record struct HeldAllMsg(IReadOnlyList<KeyValuePair<int, ItemId>> Held) : IMessage<HeldAllMsg>
 {
+    public static Msg Type => Msg.Held;
+
     public byte[] Encode()
     {
         var held = Held;
-        return Wire.Packet(Msg.Held, w =>
+        return Wire.Packet(Type, w =>
         {
             w.Write((byte)held.Count);
             foreach (var (id, item) in held) { w.Write(id); w.Write((byte)item); }
@@ -400,19 +496,23 @@ public readonly record struct HeldAllMsg(IReadOnlyList<KeyValuePair<int, ItemId>
 }
 
 /// <summary>A line of chat. To the host, From is ignored (the host knows who sent it); from the host, From is the player who said it, or 0 for a note from the game.</summary>
-public readonly record struct ChatMsg(int From, string Text)
+public readonly record struct ChatMsg(int From, string Text) : IMessage<ChatMsg>
 {
-    public byte[] Encode() { var m = this; return Wire.Packet(Msg.Chat, w => { w.Write(m.From); Wire.WriteString(w, m.Text); }); }
+    public static Msg Type => Msg.Chat;
+
+    public byte[] Encode() { var m = this; return Wire.Packet(Type, w => { w.Write(m.From); Wire.WriteString(w, m.Text); }); }
     public static ChatMsg? Decode(byte[] payload) => Wire.Read<ChatMsg>(payload, r => new ChatMsg(r.ReadInt32(), Wire.ReadString(r, Chat.MaxLength)));
 }
 
 /// <summary>Host to players: everyone's display name, by player id.</summary>
-public readonly record struct NamesMsg(IReadOnlyList<KeyValuePair<int, string>> Names)
+public readonly record struct NamesMsg(IReadOnlyList<KeyValuePair<int, string>> Names) : IMessage<NamesMsg>
 {
+    public static Msg Type => Msg.Names;
+
     public byte[] Encode()
     {
         var names = Names;
-        return Wire.Packet(Msg.Names, w =>
+        return Wire.Packet(Type, w =>
         {
             w.Write((byte)names.Count);
             foreach (var (id, name) in names) { w.Write(id); Wire.WriteString(w, name); }
@@ -429,9 +529,11 @@ public readonly record struct NamesMsg(IReadOnlyList<KeyValuePair<int, string>> 
 }
 
 /// <summary>Build wall stairs into the section from home hex (Q, R) toward Dir (0 to 2) at Level. Flags: 1 climbs toward that neighbour, 2 on the left of that climb.</summary>
-public readonly record struct PlaceWallStairsMsg(int Q, int R, int Level, byte Dir, byte Flags)
+public readonly record struct PlaceWallStairsMsg(int Q, int R, int Level, byte Dir, byte Flags) : IMessage<PlaceWallStairsMsg>
 {
-    public byte[] Encode() { var m = this; return Wire.Packet(Msg.PlaceWallStairs, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Dir); w.Write(m.Flags); }); }
+    public static Msg Type => Msg.PlaceWallStairs;
+
+    public byte[] Encode() { var m = this; return Wire.Packet(Type, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Dir); w.Write(m.Flags); }); }
     public static PlaceWallStairsMsg? Decode(byte[] payload) =>
         Wire.Read<PlaceWallStairsMsg>(payload, r => new PlaceWallStairsMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadByte(), r.ReadByte()));
 }
