@@ -50,6 +50,7 @@ public sealed class HostSim
     int _joinCount;
     int _hostInputSeq;
     int _dropsSeen;
+    float _asleepFor;
 
     /// <summary>Everyone in the world now, by player id, as of the latest tick.</summary>
     public IReadOnlyDictionary<int, PlayerState> States => _states;
@@ -108,7 +109,7 @@ public sealed class HostSim
     public void RemovePlayer(int id)
     {
         if (_names.GetValueOrDefault(id, "") is { Length: > 0 } name && _states.TryGetValue(id, out var left) && _inventories.TryGetValue(id, out var items))
-            _away[name] = WorldSave.PlayerOf(name, false, left, items);
+            _away[name] = WorldSave.PlayerOf(name, false, Revived(left), items);
         _states.Remove(id);
         _prevStates.Remove(id);
         _queues.Remove(id);
@@ -280,11 +281,12 @@ public sealed class HostSim
         s.FaceX = dirX; s.FaceY = dirY;
         _states[id] = s;
         World.Mobs.Attack(World, s, dirX, dirY, ItemCatalog.Get(item).Damage, out int counter, out float knockX, out float knockY, ItemCatalog.Get(item).Tool);
+        ItemUse.Slash(World, s, dirX, dirY, _pendingEdits);   // and cuts what grows or lies in its arc
         if (counter > 0)
         {
             // Creatures that were facing the swing hit back, and the blow shoves the player a little.
             s.Health -= counter;
-            if (s.Health <= 0) PlayerSim.Respawn(ref s, World);
+            if (s.Health <= 0) PlayerSim.Die(ref s);
             else PlayerSim.Knockback(ref s, World, knockX, knockY, Mobs.CounterKnockback);
             _states[id] = s;
         }
@@ -302,6 +304,22 @@ public sealed class HostSim
         s.Health = Math.Min(SimConfig.MaxHealth, s.Health + def.Heals);
         _states[id] = s;
         InventoryChanged?.Invoke(id);
+    }
+
+    /// <summary>A baby Spork was born (its id): for a sound, or a cheer.</summary>
+    public event Action<int>? MobBorn;
+
+    /// <summary>
+    /// One player holds a Grub Root out to a Spork in reach (Miller, 0.2.4): it eats it and goes into mating mode.
+    /// Returns whether it took it.
+    /// </summary>
+    public bool FeedMob(int id, int mob)
+    {
+        if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return false;
+        if (s.Mode != PlayerMode.Walking || !inv.Has(ItemId.GrubRoot) || !World.Mobs.Feed(mob, s)) return false;
+        inv.Remove(ItemId.GrubRoot);
+        InventoryChanged?.Invoke(id);
+        return true;
     }
 
     /// <summary>One player takes the torch they picked back into their inventory.</summary>
@@ -347,12 +365,12 @@ public sealed class HostSim
         if (inv.Version != before) InventoryChanged?.Invoke(id);
     }
 
-    /// <summary>One player puts Oak Stairs in a cell, climbing toward a neighbour.</summary>
-    public void PlaceStairs(int id, int q, int r, int level, int dir)
+    /// <summary>One player puts Oak Stairs in a cell, climbing toward a neighbour, or a piece of furniture turned that many sixths.</summary>
+    public void PlaceStairs(int id, int q, int r, int level, int dir, ItemId item = ItemId.OakStairs)
     {
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
         int before = inv.Version;
-        ItemUse.PlaceStairs(World, s, inv, q, r, level, dir, _states.Values, _pendingEdits);
+        ItemUse.PlaceStairs(World, s, inv, q, r, level, dir, _states.Values, _pendingEdits, item);
         if (inv.Version != before) InventoryChanged?.Invoke(id);
     }
 
@@ -366,12 +384,12 @@ public sealed class HostSim
     }
 
     /// <summary>One player lays Oak Floor over the area between two tiles.</summary>
-    public void PlaceFloor(int id, int aq, int ar, int level, int bq, int br, int piece = 255)
+    public void PlaceFloor(int id, int aq, int ar, int level, int bq, int br, int piece = 255, ItemId item = ItemId.OakFloor)
     {
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
         int before = inv.Version;
-        if (piece < 6) ItemUse.PlaceFloorPiece(World, s, inv, aq, ar, level, piece, _pendingEdits);
-        else ItemUse.PlaceFloor(World, s, inv, aq, ar, level, bq, br, _pendingEdits);
+        if (piece < 6) ItemUse.PlaceFloorPiece(World, s, inv, aq, ar, level, piece, _pendingEdits, item);
+        else ItemUse.PlaceFloor(World, s, inv, aq, ar, level, bq, br, _pendingEdits, item);
         if (inv.Version != before) InventoryChanged?.Invoke(id);
     }
 
@@ -382,11 +400,87 @@ public sealed class HostSim
         ItemUse.UseDoor(World, s, inv, q, r, dir, level, take, _pendingEdits);
     }
 
+    /// <summary>One player lies down to sleep on the cot in cell (q, r, level).</summary>
+    public void Sleep(int id, int q, int r, int level)
+    {
+        if (!_states.TryGetValue(id, out var s)) return;
+        if (!ItemUse.Sleep(World, ref s, q, r, level, _states.Where(kv => kv.Key != id).Select(kv => kv.Value))) return;
+        _states[id] = s;
+        _prevStates[id] = s;
+    }
+
+    /// <summary>
+    /// A dead player chose where to come back (0.2.4): at the cot they last slept on, or at the origin (the start
+    /// island). At a cot that is gone they come back at the origin.
+    /// </summary>
+    public void Respawn(int id, bool atCot)
+    {
+        if (!_states.TryGetValue(id, out var s) || s.Mode != PlayerMode.Dead) return;
+        if (!atCot || !PlayerSim.RespawnAtCot(ref s, World)) PlayerSim.Respawn(ref s, World);
+        _buriedFor.Remove(id);
+        SetState(id, s);
+    }
+
+    /// <summary>Someone dead is written to a save back on their feet: at their cot if it stands, else at the origin.</summary>
+    PlayerState Revived(PlayerState s)
+    {
+        if (s.Mode != PlayerMode.Dead) return s;
+        if (!PlayerSim.RespawnAtCot(ref s, World)) PlayerSim.Respawn(ref s, World);
+        return s;
+    }
+
+    /// <summary>How many players are asleep now.</summary>
+    public int SleepingCount => _states.Values.Count(p => p.Mode == PlayerMode.Sleeping);
+
+    /// <summary>
+    /// Once at least half of everyone has been asleep for <see cref="SimConfig.SleepFadeSeconds"/> (the screen
+    /// fades out meanwhile), the clock jumps to the next dawn and the sleepers wake (Miller, 0.2.4).
+    /// </summary>
+    void SleepThroughNight()
+    {
+        if (!ItemUse.EnoughAsleep(SleepingCount, _states.Count)) { _asleepFor = 0; return; }
+        _asleepFor += SimConfig.TickSeconds;
+        if (_asleepFor < SimConfig.SleepFadeSeconds) return;
+        _asleepFor = 0;
+        Clock.Advance(ItemUse.UntilDawn(Clock.TimeOfDay) * SimConfig.DayLengthSeconds);
+        Clock.TimeOfDay = SimConfig.DawnTime;   // exactly, whatever the float sums came to
+        foreach (var id in _states.Keys.ToList())
+        {
+            var s = _states[id];
+            if (s.Mode != PlayerMode.Sleeping) continue;
+            s.Mode = PlayerMode.Walking;
+            _states[id] = s;
+        }
+        _pendingEdits.Add(new EditOp(EditKind.Dawn, 0, 0));
+    }
+
     /// <summary>One player crafts a recipe. Checked against what they really hold.</summary>
     public void Craft(int id, byte recipeId, int times = 1)
     {
         if (RecipeCatalog.Get(recipeId) is not { } recipe || !_inventories.TryGetValue(id, out var inv)) return;
-        if (Crafting.Craft(inv, recipe, Math.Max(1, times)) > 0) InventoryChanged?.Invoke(id);
+        // Some recipes are only made at a crafting station: a Workbench near you (Miller, 0.2.4).
+        _states.TryGetValue(id, out var s);
+        if (recipe.Station != CraftStation.None && (!_states.ContainsKey(id) || !World.StationNear(recipe.Station, s.X, s.Y, s.Z))) return;
+        times = Math.Max(1, times);
+        // At a kiln each craft burns fuel: no more crafts than the fuel allows, and a puff of smoke (Miller, 0.2.4).
+        (int Q, int R, int Level)? kiln = null;
+        if (recipe.Station == CraftStation.Kiln)
+        {
+            if (ItemUse.FueledKiln(World, s) is not { } at) return;
+            kiln = at;
+            times = Math.Min(times, World.Edits.KilnAt(at.Q, at.R, at.Level).CraftsLeft);
+        }
+        int made = Crafting.Craft(inv, recipe, times);
+        if (made <= 0) return;
+        if (kiln is { } burn) ItemUse.BurnKiln(World, burn.Q, burn.R, burn.Level, made, _pendingEdits);
+        InventoryChanged?.Invoke(id);
+    }
+
+    /// <summary>A player puts fuel in a Stone Kiln, takes unlit fuel out, or switches which fuel it lights (0.2.4).</summary>
+    public void UseKiln(int id, int q, int r, int level, KilnAction action)
+    {
+        if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
+        if (ItemUse.UseKiln(World, s, inv, q, r, level, action, _pendingEdits)) InventoryChanged?.Invoke(id);
     }
 
     /// <summary>Changes the world outright and tells everyone on the next tick (set-up and test scenes).</summary>
@@ -423,17 +517,29 @@ public sealed class HostSim
             _states[id] = s;
         }
 
+        // A cot taken up or broken is no longer anyone's spawn point.
+        foreach (var id in _states.Keys.ToList())
+        {
+            var s = _states[id];
+            if (!s.HasSpawn || PlayerSim.SpawnCotStands(World, s)) continue;
+            s.HasSpawn = false;
+            _states[id] = s;
+        }
+
         if (clockScale > 0f) Clock.Advance(SimConfig.TickSeconds * clockScale);
+        SleepThroughNight();
         Tick++;
 
         // Creatures turn up by day, amble, root and run.
-        World.Mobs.Step(World, SimConfig.TickSeconds, _states, Mobs.IsDaylight(Clock));
+        World.Mobs.Step(World, SimConfig.TickSeconds, _states, Mobs.IsDaylight(Clock), _held, Clock.TotalDays);
+        _pendingEdits.AddRange(World.Mobs.Edits);   // a Spork rooted a Grub Root up
+        if (World.Mobs.Born != 0) MobBorn?.Invoke(World.Mobs.Born);
         // A Doom Dropper came down on someone: the health comes off, and they are shoved clear of it.
         foreach (var hit in World.Mobs.Hits)
         {
             if (!_states.TryGetValue(hit.Player, out var hs) || hs.Mode != PlayerMode.Walking) continue;
             hs.Health -= hit.Damage;
-            if (hs.Health <= 0) PlayerSim.Respawn(ref hs, World);
+            if (hs.Health <= 0) PlayerSim.Die(ref hs);
             else PlayerSim.Knockback(ref hs, World, hit.DirX, hit.DirY, hit.Knockback);
             _states[hit.Player] = hs;
         }
@@ -474,6 +580,7 @@ public sealed class HostSim
         }
 
         ItemUse.SproutGrass(World, Clock.TotalDays, _states.Values, _pendingEdits);
+        ItemUse.GrowGrubs(World, Clock.TotalDays, _pendingEdits);
         ItemUse.SettleFloors(World, _pendingEdits);
         ItemUse.SettleWallStairs(World, _pendingEdits);
 
@@ -500,7 +607,7 @@ public sealed class HostSim
         {
             string name = _names.GetValueOrDefault(id, "");
             if (id != HostId && name.Length == 0) continue;   // nameless guests can't be matched up later
-            save.Players.Add(WorldSave.PlayerOf(name, id == HostId, s, _inventories[id]));
+            save.Players.Add(WorldSave.PlayerOf(name, id == HostId, Revived(s), _inventories[id]));
         }
         foreach (var p in _away.Values)
             if (!save.Players.Exists(q => !q.IsHost && string.Equals(q.Name, p.Name, StringComparison.OrdinalIgnoreCase))) save.Players.Add(p);

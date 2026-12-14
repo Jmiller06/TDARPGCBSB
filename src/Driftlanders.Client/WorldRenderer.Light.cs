@@ -124,7 +124,7 @@ public sealed partial class WorldRenderer
                 if (_world.Edits.WallCount == 0) continue;
                 foreach (var (dir, level) in _world.Edits.WallsFrom(q, r))
                 {
-                    if (_world.Edits.WallKindAt(q, r, dir, level) != WallKind.OakWall) continue;   // light passes between a fence's rails and through a window frame
+                    if (_world.Edits.WallKindAt(q, r, dir, level).LetsLightThrough()) continue;   // light passes between a fence's rails and through a window frame
                     var (ax, ay) = Hex.Center(q, r);
                     var (bx, by) = Hex.Center(q + Hex.Neighbors[dir].Dq, r + Hex.Neighbors[dir].Dr);
                     _nearWalls.Add((ax, ay, bx, by, level));
@@ -133,7 +133,20 @@ public sealed partial class WorldRenderer
     }
 
     /// <summary>One thing drawn into a light's reach picture: a shape in a grey, or a wall quarter.</summary>
-    readonly record struct ReachDraw(Texture2D? Shape, Vector2 At, Rectangle? Part, Color Shade, WallPiece? Wall);
+    readonly record struct ReachDraw(Texture2D? Shape, Vector2 At, Rectangle? Part, Color Shade, WallPiece? Wall, long Key = 0, byte Hide = 0, int HQ = 0, int HR = 0, int HL = 0, int HDir = 0, int Fan = -1, Vector4? Blend = null);
+
+    /// <summary>
+    /// Is this piece of a reach picture left out of the view just now (1 a wall section and 2 a block, by the indoor
+    /// lens; 3 a platform or boards, as the deck over your head)? Left-out things stay in the worked-out list and are
+    /// only skipped when the picture is painted: so hiding and showing them costs a repaint, not the lines of sight again.
+    /// </summary>
+    bool HiddenNow(in ReachDraw d) => d.Hide switch
+    {
+        1 => _under.LensHidesWall(d.HQ, d.HR, d.HDir, d.HL),
+        2 => _under.LensHidesBlock(d.HQ, d.HR, d.HL),
+        3 => _under.DeckHidden((d.HQ, d.HR, d.HL)),
+        _ => false,
+    };
 
     /// <summary>
     /// A light's reach as last worked out, kept while nothing changes: the light itself (to a pixel
@@ -142,16 +155,190 @@ public sealed partial class WorldRenderer
     /// </summary>
     sealed class ReachCache
     {
-        public int Edits, Shown, Used;
+        public int Edits, Shown, Used, Space, Hidden, WorkedAt;
+        /// <summary>What goes into the picture, in draw order, as last worked out (while the world and the light stay as they were).</summary>
+        public readonly System.Collections.Generic.List<ReachDraw> List = new();
+        public bool Listed;
+        public readonly System.Collections.Generic.List<Fan> Fans = new();
         public (int, int, int) At;
         /// <summary>The light's pool with its shadows already in it, half size, the light itself at LightSpot.</summary>
         public RenderTarget2D? Baked;
     }
     readonly System.Collections.Generic.Dictionary<(int, int, int), ReachCache> _reach = new();
-    int _reachFrame;
+    int _reachFrame, _drawFrame;
     System.Collections.Generic.List<ReachDraw> _rec = null!;
 
-    void Put(Texture2D shape, Vector2 at, Rectangle? part, Color shade) => _rec.Add(new ReachDraw(shape, at, part, shade, null));
+    /// <summary>Where what is put next stands in the one draw order (<see cref="DrawOrder"/>): the reach picture is drawn in the world's own order.</summary>
+    int _recLevel, _recPhase;
+    float _recY;
+    /// <summary>
+    /// A top lit as part of one surface (Miller, 0.2.4: contiguous floors, platforms and flat ground lit as a single
+    /// surface): how lit it is at its middle and at each of its six corners. A corner is worked out once for the
+    /// plane and shared by the tiles that meet there, so they agree along their edges and light fades evenly across
+    /// them. Pieces: which sixths of the tile are there (all, but for part-laid boards).
+    /// </summary>
+    struct Fan
+    {
+        public Vector2 Mid;
+        public float Lit, C0, C1, C2, C3, C4, C5;
+        public byte Pieces;
+        public readonly float Corner(int k) => k switch { 0 => C0, 1 => C1, 2 => C2, 3 => C3, 4 => C4, _ => C5 };
+    }
+    System.Collections.Generic.List<Fan> _recFans = null!;
+    readonly System.Collections.Generic.Dictionary<(int, int, int), float> _cornerLit = new();
+    static readonly Vector2[] CornerAt = MakeCorners(), EdgeAt = MakeEdges();
+    static Vector2[] MakeCorners()
+    {
+        var c = new Vector2[6];
+        for (int k = 0; k < 6; k++) c[k] = (Iso.HexCenter(Hex.Neighbors[k].Dq, Hex.Neighbors[k].Dr) + Iso.HexCenter(Hex.Neighbors[(k + 1) % 6].Dq, Hex.Neighbors[(k + 1) % 6].Dr)) / 3f;
+        return c;
+    }
+    static Vector2[] MakeEdges()
+    {
+        var e = new Vector2[6];
+        for (int k = 0; k < 6; k++) e[k] = Iso.HexCenter(Hex.Neighbors[k].Dq, Hex.Neighbors[k].Dr) / 2f;
+        return e;
+    }
+
+    /// <summary>Is there a top to stand on across the bottom of this cell: ground under it, a platform, or floor boards?</summary>
+    bool TopIn(int q, int r, int plane) =>
+        (_tiles.GroundAt(_tiles.Span(q, r), q, r, plane - 1) && !_tiles.GroundAt(_tiles.Span(q, r), q, r, plane))
+        || _world.Edits.FloorAt(q, r, plane) || _world.Edits.BoardsAt(q, r, plane) != 0;
+
+    /// <summary>
+    /// How much of the light reaches corner k of a tile's top in a plane, 0 to 1: tested a little way in from the
+    /// corner toward each tile of the plane that meets there, and shared by them all.
+    /// </summary>
+    float CornerLit(LightSource l, int q, int r, int k, int plane)
+    {
+        var (aq, ar) = (q + Hex.Neighbors[k].Dq, r + Hex.Neighbors[k].Dr);
+        var (bq, br) = (q + Hex.Neighbors[(k + 1) % 6].Dq, r + Hex.Neighbors[(k + 1) % 6].Dr);
+        var key = (q + aq + bq, r + ar + br, plane);   // the three tiles round a corner name it
+        if (_cornerLit.TryGetValue(key, out float known)) return known;
+        var (x0, y0) = Hex.Center(q, r);
+        var (x1, y1) = Hex.Center(aq, ar);
+        var (x2, y2) = Hex.Center(bq, br);
+        float cx = (x0 + x1 + x2) / 3f, cy = (y0 + y1 + y2) / 3f;
+        int tiles = 0, lit = 0;
+        void Try(int tq, int tr, float tx, float ty)
+        {
+            if (!TopIn(tq, tr, plane)) return;
+            tiles++;
+            if (Reaches(l, cx + (tx - cx) * 0.25f, cy + (ty - cy) * 0.25f, plane + 0.1f, (tq, tr, plane))) lit++;
+        }
+        Try(q, r, x0, y0); Try(aq, ar, x1, y1); Try(bq, br, x2, y2);
+        return _cornerLit[key] = tiles == 0 ? 0f : lit / (float)tiles;
+    }
+
+    /// <summary>Puts a tile's top into the reach picture as part of its plane's one surface.</summary>
+    void PutTop(LightSource l, Vector2 mid, int q, int r, int plane, float y, byte pieces = 63)
+    {
+        var fan = new Fan { Mid = mid, Pieces = pieces };
+        float sum = 0;
+        for (int k = 0; k < 6; k++)
+        {
+            float v = CornerLit(l, q, r, k, plane);
+            sum += v;
+            switch (k) { case 0: fan.C0 = v; break; case 1: fan.C1 = v; break; case 2: fan.C2 = v; break; case 3: fan.C3 = v; break; case 4: fan.C4 = v; break; default: fan.C5 = v; break; }
+        }
+        // The middle: as its corners where a block or a wall stands on it (the middle is under that), else tested itself as well.
+        var (wx, wy) = Hex.Center(q, r);
+        bool stoodOn = _world.Edits.BlockAt(q, r, plane).IsSolid() || WallOn(q, r, plane);
+        fan.Lit = stoodOn ? sum / 6f : 0.5f * sum / 6f + (Reaches(l, wx, wy, plane + 0.1f, (q, r, plane)) ? 0.5f : 0f);
+        _recFans.Add(fan);
+        _rec.Add(new ReachDraw(null, default, null, default, null, DrawOrder.Key(plane, DrawOrder.OnFloor, y, _rec.Count), _hide, _hq, _hr, _hl, _hdir, _recFans.Count - 1));
+    }
+
+    static Color Grey(float lit) { float k = ShadeFloor + (1f - ShadeFloor) * lit; return new Color(k, k, k, 1f); }
+
+    VertexPositionColor[] _fanVerts = new VertexPositionColor[1024];
+    int _fanCount;
+    BasicEffect? _fanEffect;
+
+    void AddFan(in Fan f)
+    {
+        if (_fanCount + 36 > _fanVerts.Length) Array.Resize(ref _fanVerts, _fanVerts.Length * 2);
+        var mid = new Vector3(f.Mid, 0);
+        var midC = Grey(f.Lit);
+        for (int k = 0; k < 6; k++)
+        {
+            if ((f.Pieces & 1 << k) == 0) continue;
+            // Piece k: the kite from the middle out to corner k, between the middles of the edges either side of it.
+            // (Drawn a touch large, so no line of the cleared picture shows between tiles.)
+            float ck = f.Corner(k), cPrev = f.Corner((k + 5) % 6), cNext = f.Corner((k + 1) % 6);
+            var corner = new VertexPositionColor(new Vector3(f.Mid + CornerAt[k] * 1.04f, 0), Grey(ck));
+            var e0 = new VertexPositionColor(new Vector3(f.Mid + EdgeAt[k] * 1.04f, 0), Grey((ck + cPrev) / 2f));
+            var e1 = new VertexPositionColor(new Vector3(f.Mid + EdgeAt[(k + 1) % 6] * 1.04f, 0), Grey((ck + cNext) / 2f));
+            var m = new VertexPositionColor(mid, midC);
+            _fanVerts[_fanCount++] = m; _fanVerts[_fanCount++] = e0; _fanVerts[_fanCount++] = corner;
+            _fanVerts[_fanCount++] = m; _fanVerts[_fanCount++] = corner; _fanVerts[_fanCount++] = e1;
+        }
+    }
+
+    void DrawFans(GraphicsDevice gd, Matrix transform)
+    {
+        if (_fanCount == 0) return;
+        _fanEffect ??= new BasicEffect(gd) { VertexColorEnabled = true, TextureEnabled = false, LightingEnabled = false };
+        var vp = gd.Viewport;
+        _fanEffect.World = transform;
+        _fanEffect.View = Matrix.Identity;
+        _fanEffect.Projection = Matrix.CreateOrthographicOffCenter(0, vp.Width, vp.Height, 0, 0, -1);
+        gd.BlendState = BlendState.Opaque;
+        gd.DepthStencilState = DepthStencilState.None;
+        gd.RasterizerState = RasterizerState.CullNone;
+        foreach (var pass in _fanEffect.CurrentTechnique.Passes)
+        {
+            pass.Apply();
+            gd.DrawUserPrimitives(PrimitiveType.TriangleList, _fanVerts, 0, _fanCount / 3);
+        }
+        _fanCount = 0;
+    }
+
+    /// <summary>
+    /// Walls in one plane and Core Blocks (logs, beams, pillars, posts) in one stack are lit as one surface too
+    /// (Miller, 0.2.4): the light is tested where their pieces meet, once, and blended across each piece between.
+    /// </summary>
+    readonly System.Collections.Generic.Dictionary<(int, int, int, int), float> _edgeLit = new();
+
+    /// <summary>How lit a wall's south face is at a point along its foot (world px), at the line between two storeys (level) or its top or bottom edge.</summary>
+    float WallLit(LightSource l, float x, float y, float ux, float uy, int dir, int level, bool wallUnder, bool wallOver)
+    {
+        // Between two storeys the line itself; at the bottom of the lowest and the top of the highest, a quarter of a level in.
+        float h = wallUnder && wallOver ? level + 0.05f : wallOver ? level + 0.25f : level - 0.25f;
+        var key = ((int)MathF.Round(x * 4f), (int)MathF.Round(y * 4f) * 4 + dir, level, wallUnder && wallOver ? 0 : wallOver ? 1 : 2);
+        if (_edgeLit.TryGetValue(key, out float known)) return known;
+        // The side that shows is the south one.
+        int lit = 0;
+        for (int k = -1; k <= 1; k++)
+            if (Reaches(l, x + ux * 3f * k, y + 6f + uy * 3f * k, h, (int.MinValue, 0, 0))) lit++;
+        return _edgeLit[key] = lit / 3f;
+    }
+
+    /// <summary>How lit the sides of a Core Block stack are at the line between two of its blocks (level), or its foot or top: as its best lit side there.</summary>
+    float StackLit(LightSource l, int q, int r, int level)
+    {
+        var key = (q, r, level, 3);
+        if (_edgeLit.TryGetValue(key, out float known)) return known;
+        bool under = _world.Edits.BlockAt(q, r, level - 1).IsSolid(), over = _world.Edits.BlockAt(q, r, level).IsSolid();
+        float h = under && over ? level + 0.05f : over ? level + 0.3f : level - 0.3f;
+        int cell = (int)MathF.Floor(h);
+        var (wx, wy) = Hex.Center(q, r);
+        float best = 0f;
+        for (int side = 0; side < 6; side++)
+        {
+            int nq = q + Hex.Neighbors[side].Dq, nr = r + Hex.Neighbors[side].Dr;
+            if (_world.IsSolid(nq, nr, cell)) continue;
+            var (nx, ny) = Hex.Center(nq, nr);
+            best = MathF.Max(best, Share(l, (nx + wx) / 2, (ny + wy) / 2, h, (q, r, cell)).R / 255f);
+        }
+        return _edgeLit[key] = best;
+    }
+
+    byte _hide; int _hq, _hr, _hl, _hdir;
+    void Hides(byte kind, int q = 0, int r = 0, int level = 0, int dir = 0) { _hide = kind; _hq = q; _hr = r; _hl = level; _hdir = dir; }
+    void PutAt(int level, float y, int phase = DrawOrder.Standing) { _recLevel = level; _recY = y; _recPhase = phase; }
+    void Put(Texture2D shape, Vector2 at, Rectangle? part, Color shade) => _rec.Add(new ReachDraw(shape, at, part, shade, null, DrawOrder.Key(_recLevel, _recPhase, _recY, _rec.Count), _hide, _hq, _hr, _hl, _hdir));
+    void Put(WallPiece piece, int level, float y, Vector4? blend = null) => _rec.Add(new ReachDraw(null, default, null, default, piece, DrawOrder.Key(level, DrawOrder.Standing, y, _rec.Count), _hide, _hq, _hr, _hl, _hdir, -1, blend));
 
     /// <summary>A baked light picture is this many world (screen-space) pixels each way from the light, at half size.</summary>
     const int BakeLeft = 96, BakeUp = 52, BakeW = 192, BakeH = 112;
@@ -160,7 +347,6 @@ public sealed partial class WorldRenderer
     /// <summary>A light's pool reaches this far, in world (screen-space) pixels.</summary>
     public const float LightRadius = 78f;
     RenderTarget2D? _bakeMask;
-    readonly System.Collections.Generic.List<ReachDraw> _recList = new();
 
     /// <summary>
     /// A light's whole contribution as one small picture: its warm pool, already cut by what the
@@ -171,9 +357,10 @@ public sealed partial class WorldRenderer
     /// </summary>
     /// <summary>How many out-of-date light pictures may still be repainted this frame.</summary>
     int _bakesLeft;
+    public int Bakes, Worked;
     const int BakesPerFrame = 2;
 
-    public Texture2D LightTexture(SpriteBatch sb, LightSource l, int carried, BlendState multiply)
+    public Texture2D? LightTexture(SpriteBatch sb, LightSource l, int carried, BlendState multiply)
     {
         // The light to the nearest two pixels and fifth of a level: a carried one is worked out afresh only as it moves.
         var at = ((int)MathF.Round(l.X / 2f), (int)MathF.Round(l.Y / 2f), (int)MathF.Round(l.Z * 5f));
@@ -181,7 +368,11 @@ public sealed partial class WorldRenderer
         var key = l.Carried ? (int.MinValue, carried, 0) : at;
         var view = l.View;
         l = l with { X = at.Item1 * 2f, Y = at.Item2 * 2f, Z = at.Item3 / 5f };
-        int shown = ((_under.IsUnderground ? _under.Stamp : _under.Ghost.Count > 0 ? -2 - _under.Stamp : -1) * 100003 + _under.DeckStamp) * 1009 + _under.LensStamp;
+        // What is shown round this light: the underground view as a whole (it decides what is in the picture at all),
+        // and whatever the indoor lens or a deck overhead leaves out near it (that only decides what is skipped when painting).
+        var (nearQ, nearR) = Hex.FromPixel(l.X, l.Y);
+        int space = _under.IsUnderground ? _under.Stamp : _under.Ghost.Count > 0 ? -2 - _under.Stamp : -1;
+        int hidden = _under.HiddenNear(nearQ, nearR, LightReach + 2);
         if (!_reach.TryGetValue(key, out var kept))
         {
             if (_reach.Count > 300)
@@ -194,17 +385,38 @@ public sealed partial class WorldRenderer
             _reach[key] = kept = new ReachCache { Edits = -1 };
         }
         kept.Used = ++_reachFrame;
-        if (kept.Baked != null && !kept.Baked.IsContentLost && kept.Edits == _world.Edits.Version && kept.Shown == shown && kept.At == at) return kept.Baked;
+        bool listGood = kept.Listed && kept.Edits == _world.Edits.Version && kept.Space == space && kept.At == at;
+        bool have = kept.Baked != null && !kept.Baked.IsContentLost;
+        if (have && listGood && kept.Hidden == hidden) return kept.Baked!;
         // When the world changes (a block placed, a roof hidden or shown as you step in or out) every
         // light's picture is out of date at once. Repainting them all on one frame is a hitch, so only
-        // a few are redone each frame; the rest show their old picture for the few frames until their turn.
-        if (kept.Baked != null && !kept.Baked.IsContentLost && kept.At == at && !l.Carried && _bakesLeft <= 0) return kept.Baked;
+        // a few are done each frame; the rest show their old picture for the few frames until their turn.
+        // One with no picture yet waits its turn too, unlit (null): or dusk falling on a base full of
+        // torches painted every one of them in the same frame (Miller, 0.2.4: frame drops going into night).
+        if (!l.Carried && _bakesLeft <= 0 && (!have || kept.At == at)) return have ? kept.Baked : null;
+        // A carried lantern's shadows are worked out afresh as it moves, but not on two frames running: the
+        // picture glides with the light meanwhile, and the lines of sight cost half as much while you walk.
+        if (l.Carried && have && kept.Listed && kept.Edits == _world.Edits.Version && kept.Space == space && kept.Hidden == hidden && _drawFrame - kept.WorkedAt < 2) return kept.Baked!;
         _bakesLeft--;
-        kept.Edits = _world.Edits.Version; kept.Shown = shown; kept.At = at;
-
-        _recList.Clear();
-        _rec = _recList;
-        WorkOutReach(l);
+        Bakes++;
+        if (!listGood)
+        {
+            kept.Edits = _world.Edits.Version; kept.Space = space; kept.At = at;
+            kept.List.Clear();
+            kept.Fans.Clear();
+            _rec = kept.List;
+            _recFans = kept.Fans;
+            _cornerLit.Clear();
+            _edgeLit.Clear();
+            Hides(0);
+            WorkOutReach(l);
+            kept.List.Sort(static (a, b) => a.Key.CompareTo(b.Key));
+            kept.Listed = true;
+            kept.WorkedAt = _drawFrame;
+            Worked++;
+        }
+        kept.Hidden = hidden;
+        var _recList = kept.List;
         var gd = sb.GraphicsDevice;
         _bakeMask ??= new RenderTarget2D(gd, BakeW / 2, BakeH / 2);
         kept.Baked ??= new RenderTarget2D(gd, BakeW / 2, BakeH / 2);
@@ -214,11 +426,25 @@ public sealed partial class WorldRenderer
 
         gd.SetRenderTarget(_bakeMask);
         gd.Clear(Color.White);
-        sb.Begin(samplerState: SamplerState.LinearClamp, transformMatrix: Matrix.CreateTranslation(BakeLeft - spot.X, BakeUp - spot.Y, 0) * Matrix.CreateScale(0.5f, 0.5f, 1));
+        var toMask = Matrix.CreateTranslation(BakeLeft - spot.X, BakeUp - spot.Y, 0) * Matrix.CreateScale(0.5f, 0.5f, 1);
+        // In the world's own order. The tops of a level come together in it (they lie on the floor): those are drawn
+        // as blended triangles in one go, between two runs of ordinary pictures.
+        bool batching = false;
+        _fanCount = 0;
         foreach (var d in _recList)
-            if (d.Wall is { } wall) DrawWallPiece(sb, wall, shape: true);
+        {
+            if (d.Hide != 0 && HiddenNow(d)) continue;
+            if (d.Fan >= 0)
+            {
+                if (batching) { sb.End(); batching = false; }
+                AddFan(kept.Fans[d.Fan]);
+                continue;
+            }
+            if (!batching) { DrawFans(gd, toMask); sb.Begin(samplerState: SamplerState.LinearClamp, transformMatrix: toMask); batching = true; }
+            if (d.Wall is { } wall) DrawWallPiece(_paint.Direct(sb), wall, shape: true, blend: d.Blend);
             else sb.Draw(d.Shape, d.At, d.Part, d.Shade);
-        sb.End();
+        }
+        if (batching) sb.End(); else DrawFans(gd, toMask);
         // Whoever carries a lantern is always lit by it. (Not so a torch: that glow showed
         // straight through a floor laid over the torch, as a bright patch on a dark roof.)
         if (l.Carried)
@@ -242,8 +468,6 @@ public sealed partial class WorldRenderer
         return kept.Baked;
     }
 
-    readonly System.Collections.Generic.List<(int Slot, WallPiece Piece)> _litWalls = new();
-    readonly System.Collections.Generic.List<(int Q, int R, int Level, WallPiece Piece)> _litUnder = new();
 
     /// <summary>What an unlit face still gets of a light: a little, so shade reads as shade and not as a hole.</summary>
     const float ShadeFloor = 0.1f;
@@ -252,6 +476,11 @@ public sealed partial class WorldRenderer
     /// <summary>How much of a patch round a point the light reaches, as a grey: tested at seven spots, so shade comes on by degrees.</summary>
     Color Share(LightSource l, float x, float y, float h, (int Q, int R, int Level) skip)
     {
+        // Outside the picture kept for this light (and a hex over), nothing of it shows: no lines of sight are spent on it.
+        var off = Iso.ToScreen(x - l.X, y - l.Y);
+        float up = (h - l.Z) * Art.LevelPx;
+        if (MathF.Abs(off.X) > BakeLeft + Iso.HexW || off.Y - up < -BakeUp - Iso.HexH - Art.LevelPx || off.Y - up > BakeH - BakeUp + Iso.HexH + Art.LevelPx)
+            return new Color(ShadeFloor, ShadeFloor, ShadeFloor, 1f);
         int lit = 0;
         foreach (var (ox, oy) in Spread)
             if (Reaches(l, x + ox, y + oy, h, skip)) lit++;
@@ -303,8 +532,6 @@ public sealed partial class WorldRenderer
         const int W = Iso.HexW, WallH = Iso.HexW / 4 + Art.LevelPx;
         var none = (int.MinValue, 0, 0);
         // Oak Walls near it, a quarter at a time as the world draws them: each as lit as the side of it that faces the camera.
-        _litWalls.Clear();
-        _litUnder.Clear();
         if (_world.Edits.WallCount > 0)
             for (int q = lq - LightReach; q <= lq + LightReach; q++)
                 for (int r = lr - LightReach; r <= lr + LightReach; r++)
@@ -312,7 +539,7 @@ public sealed partial class WorldRenderer
                     {
                         var (dq, dr) = Hex.Neighbors[dir];
                         if (!_under.Shows((q, r, level)) && !_under.Shows((q + dq, r + dr, level))) continue;
-                        if (_under.LensHidesWall(q, r, dir, level)) continue;   // left out indoors
+                        Hides(1, q, r, level, dir);   // left out indoors, it is skipped when the picture is painted
                         var (ax, ay) = Hex.Center(q, r);
                         var (bx, by) = Hex.Center(q + dq, r + dr);
                         var foot = Iso.HexCenter(q, r) - new Vector2(0, level * Art.LevelPx);
@@ -324,18 +551,23 @@ public sealed partial class WorldRenderer
                             float t = (i + 0.5f) / 4f, mx = ax + (bx - ax) * t, my = ay + (by - ay) * t;
                             // The side that shows is the south one; a wall seen end on shows whichever side the light is on.
                             float ox = dir == 2 ? (l.X < mx ? -6f : 6f) : 0f, oy = dir == 2 ? 0f : 6f;
-                            var piece = new WallPiece(foot, dir, i, Share(l, mx + ox, my + oy, level + 0.5f, none), float.MinValue, covered, Fence: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.OakFence, Window: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.WoodWindowFrame);
-                            // Under a platform it goes in with that tile, before the platform, as the world draws it.
-                            int hq = i < 2 ? q : q + dq, hr = i < 2 ? r : r + dr, over = int.MaxValue;
-                            foreach (var b in _world.Edits.BlocksIn(hq, hr))
-                                if (b.Key > level && b.Key < over && b.Value.IsPlatform()) over = b.Key;
-                            // ...or under Oak Floor laid over it: the boards take the light, not the wall beneath them.
-                            foreach (int lv in _world.Edits.BoardLevels(hq, hr))
-                                if (lv > level && lv < over && !ItemUse.FloorHeld(_world, hq, hr, lv)) over = lv;
-                            if (over != int.MaxValue) _litUnder.Add((hq, hr, over, piece));
-                            else _litWalls.Add((i < 2 ? h : h + dh, piece));
+                            var kindHere = _world.Edits.WallKindAt(q, r, dir, level);
+                            // A solid wall seen from the side is part of its plane: lit at the four corners of this quarter and blended between.
+                            Vector4? blend = null;
+                            if (dir != 2 && kindHere is WallKind.OakWall or WallKind.StoneWall)
+                            {
+                                float len = MathF.Sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay)), ux = (bx - ax) / len, uy = (by - ay) / len;
+                                bool under = _world.Edits.HasWall(q, r, dir, level - 1);
+                                float t0 = i / 4f, t1 = (i + 1) / 4f;
+                                float x0 = ax + (bx - ax) * t0, y0 = ay + (by - ay) * t0, x1 = ax + (bx - ax) * t1, y1 = ay + (by - ay) * t1;
+                                blend = new Vector4(WallLit(l, x0, y0, ux, uy, dir, level, under, true), WallLit(l, x1, y1, ux, uy, dir, level, under, true),
+                                    WallLit(l, x0, y0, ux, uy, dir, level + 1, true, covered), WallLit(l, x1, y1, ux, uy, dir, level + 1, true, covered));
+                            }
+                            var piece = new WallPiece(foot, dir, i, blend != null ? Color.White : Share(l, mx + ox, my + oy, level + 0.5f, none), float.MinValue, covered, Fence: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.OakFence, Window: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.WoodWindowFrame, Stone: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.StoneWall);
+                            Put(piece, level, h + dh * (i + 0.5f) / 4f, blend);
                         }
                     }
+        Hides(0);
         // Doors near it, a quarter at a time as the world draws them, each as lit as its south side.
         foreach (var door in _world.Edits.Doors)
         {
@@ -352,8 +584,7 @@ public sealed partial class WorldRenderer
                 bool endOn = MathF.Abs(fx - hx) < 2f;
                 float ox = endOn ? (l.X < mx ? -6f : 6f) : 0f, oy = endOn ? 0f : 6f;
                 var piece = new WallPiece(leaf.Hinge, 0, i, Share(l, mx + ox, my + oy, door.Level + 1f, none), Door: leaf);
-                var (mq, mr) = Hex.FromPixel(mx, my);
-                _litWalls.Add((Iso.HalfRowOf(mq, mr), piece));
+                Put(piece, door.Level, Iso.Depth(mx, my));
             }
             }
         }
@@ -378,32 +609,36 @@ public sealed partial class WorldRenderer
                     if (!_under.Shows((q, r, level))) return;
                     if (blocks[i].Value.IsPlatform())
                     {
-                        foreach (var under in _litUnder)
-                            if (under.Q == q && under.R == r && under.Level == level) _rec.Add(new ReachDraw(null, default, null, default, under.Piece));
-                        // A platform: lit across its top, by whatever reaches it from above.
-                        if (!_under.DeckHidden((q, r, level)))
+                        // A platform: lit across its top, by whatever reaches it from above. (Skipped in painting while it is the deck hidden over your head.)
                         {
-                            // With a log or beam standing on it, what shows of the platform is the ring round that block.
-                            var lit = _world.Edits.BlockAt(q, r, level).IsSolid() ? RingShare(l, q, r, level + 0.2f, (q, r, level)) : WallOn(q, r, level) ? RingShare(l, q, r, level + 0.2f, none) : Share(l, wx, wy, level + 0.2f, none);
-                            Put(_art.ShapeOf(_art.Platform), new Vector2(c.X - Iso.HexW / 2, c.Y - level * Art.LevelPx - Iso.HexH / 2), null, lit);
+                            Hides(3, q, r, level);
+                            // Its top is part of the surface of its plane; its edge, hanging under it, takes the top's light.
+                            PutTop(l, new Vector2(c.X, c.Y - level * Art.LevelPx), q, r, level, d);
+                            var deckFan = _recFans[^1];
+                            PutAt(level - 1, d + 0.99f);
+                            Put(_art.ShapeOf(_art.PlatformEdge), new Vector2(c.X - Iso.HexW / 2, c.Y - level * Art.LevelPx - Iso.HexH / 2), null, Grey((deckFan.C3 + deckFan.C4 + deckFan.C5) / 3f));
+                            Hides(0);
                         }
                         return;
                     }
-                    if (!blocks[i].Value.IsSolid() || _under.LensHidesBlock(q, r, level)) return;   // one left out indoors is not there to be lit
-                    // As lit as its best lit side, or its top.
-                    float best = _world.IsSolid(q, r, level + 1) ? 0f : Share(l, wx, wy, level + 1.1f, none).R;
-                    for (int side = 0; side < 6; side++)
-                    {
-                        int nq = q + Hex.Neighbors[side].Dq, nr = r + Hex.Neighbors[side].Dr;
-                        if (_world.IsSolid(nq, nr, level)) continue;
-                        var (nx, ny) = Hex.Center(nq, nr);
-                        best = MathF.Max(best, Share(l, (nx + wx) / 2, (ny + wy) / 2, level + 0.5f, (q, r, level)).R);
-                    }
+                    if (!blocks[i].Value.IsSolid()) return;
+                    Hides(2, q, r, level);   // one left out indoors is skipped when the picture is painted
+                    // Part of its stack: its sides are lit at its foot and its top edge (shared with the blocks under and over it)
+                    // and blended between; its top is as lit as its top edge, or as the light falling on it from above.
+                    float low = StackLit(l, q, r, level), high = StackLit(l, q, r, level + 1);
+                    float onTop = _world.IsSolid(q, r, level + 1) ? high : MathF.Max(high, Share(l, wx, wy, level + 1.1f, none).R / 255f);
                     var (walls, top) = _art.SolidBlockLook(blocks[i].Value);
                     float topY = c.Y - (level + 1) * Art.LevelPx;
-                    int grey = Math.Max((int)best, (int)(ShadeFloor * 255)); var shade = new Color(grey, grey, grey, 255);
-                    Put(_art.ShapeOf(walls), new Vector2(c.X - Art.LogW / 2, topY), null, shade);
-                    Put(_art.ShapeOf(top), new Vector2(c.X - Art.LogW / 2, topY - Art.LogH / 2), null, shade);
+                    PutAt(level, d);
+                    var side = _art.ShapeOf(walls);
+                    const int Bands = 4;
+                    for (int band = 0; band < Bands; band++)
+                    {
+                        int y0 = side.Height * band / Bands, y1 = side.Height * (band + 1) / Bands;
+                        Put(side, new Vector2(c.X - Art.LogW / 2, topY + y0), new Rectangle(0, y0, side.Width, y1 - y0), Grey(MathHelper.Lerp(high, low, (band + 0.5f) / Bands)));
+                    }
+                    Put(_art.ShapeOf(top), new Vector2(c.X - Art.LogW / 2, topY - Art.LogH / 2), null, Grey(onTop));
+                    Hides(0);
                 }
 
                 if (col.Any)
@@ -415,6 +650,7 @@ public sealed partial class WorldRenderer
                         if (!_tiles.GroundAt(col, q, r, level) || !_under.Shows((q, r, level))) continue;
                         if (_under.Ghost.Contains((q, r, level))) continue;   // see-through: what shows behind it keeps its own light
                         var kind = _world.CellKind(q, r, level);
+                        PutAt(level, d);
                         // The three sides that face the camera: south-west, south, south-east.
                         for (int f = 0; f < 3; f++)
                         {
@@ -426,8 +662,7 @@ public sealed partial class WorldRenderer
                                 Share(l, nx, ny, level + 0.5f, none));
                         }
                         if (_tiles.GroundAt(col, q, r, level + 1) || !_under.InSpace((q, r, level + 1))) continue;
-                        Put(_art.ShapeOf(_art.Tops[(int)kind, variant]), new Vector2(c.X - W / 2, c.Y - Iso.HexH / 2 - (level + 1) * Art.LevelPx), null,
-                            _world.Edits.BlockAt(q, r, level + 1).IsSolid() || WallOn(q, r, level + 1) ? RingShare(l, q, r, level + 1.1f, (q, r, level + 1)) : Share(l, wx, wy, level + 1.1f, (q, r, level + 1)));
+                        PutTop(l, new Vector2(c.X, c.Y - (level + 1) * Art.LevelPx), q, r, level + 1, d);
                     }
                 }
                 while (bi < blocks.Count) Block(bi++);
@@ -437,17 +672,12 @@ public sealed partial class WorldRenderer
                 {
                     int lv = looseBoards[n];
                     if (ItemUse.FloorHeld(_world, q, r, lv)) continue;
-                    foreach (var under in _litUnder)
-                        if (under.Q == q && under.R == r && under.Level == lv && !_world.Edits.FloorAt(q, r, lv)) _rec.Add(new ReachDraw(null, default, null, default, under.Piece));
-                    if (_under.DeckHidden((q, r, lv)) || !_under.Shows((q, r, lv))) continue;
-                    var lit = WallOn(q, r, lv) ? RingShare(l, q, r, lv + 0.2f, none) : Share(l, wx, wy, lv + 0.2f, none);
-                    byte mask = _world.Edits.BoardsAt(q, r, lv);
-                    for (int k = 0; k < 6; k++)
-                        if ((mask & 1 << k) != 0) Put(_art.ShapeOf(_art.FloorPieces[k]), new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - lv * Art.LevelPx), null, lit);
+                    if (!_under.Shows((q, r, lv))) continue;
+                    Hides(3, q, r, lv);
+                    PutTop(l, new Vector2(c.X, c.Y - lv * Art.LevelPx), q, r, lv, d, _world.Edits.BoardsAt(q, r, lv));
+                    Hides(0);
                 }
             }
-            foreach (var (slot, piece) in _litWalls)
-                if (slot == d) _rec.Add(new ReachDraw(null, default, null, default, piece));
         }
     }
 }

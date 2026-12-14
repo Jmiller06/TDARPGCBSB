@@ -23,7 +23,7 @@ public sealed partial class DriftGame : Game
     Art _art = null!;
     PixelFont _font = null!;
     RenderTarget2D _scene = null!, _light = null!;
-    readonly System.Collections.Generic.List<Texture2D> _lightPics = new();
+    readonly System.Collections.Generic.List<Texture2D?> _lightPics = new();
     /// <summary>Zoomed out, the world is drawn here, bigger than the view, and the HUD goes on <see cref="_scene"/> over it.</summary>
     RenderTarget2D? _worldBig;
     /// <summary>This frame's world is in <see cref="_worldBig"/>.</summary>
@@ -120,6 +120,13 @@ public sealed partial class DriftGame : Game
         _session = session;
         _ui = new InventoryUi(_art, _font) { Open = _options.OpenInventory };
         _ui.CraftRequested = (recipe, times) => _session?.Craft(recipe, times);
+        _ui.StationNear = station => _session?.World is { } sw && _session.MyState is { } me && sw.StationNear(station, me.X, me.Y, me.Z);
+        // The kiln the fuel panel works: the nearest in reach.
+        (int Q, int R, int Level)? Kiln() => _session?.World is { } kw && _session.MyState is { Mode: PlayerMode.Walking } km
+            && kw.StationsNear(CraftStation.Kiln, km.X, km.Y, km.Z) is { Count: > 0 } near ? near[0] : null;
+        _ui.KilnNear = () => Kiln() is { } k ? _session!.World!.Edits.KilnAt(k.Q, k.R, k.Level) : null;
+        _ui.KilnCrafts = () => _session?.World is { } kw && _session.MyState is { } km ? ItemUse.KilnCraftsLeft(kw, km) : 0;
+        _ui.KilnUse = action => { if (Kiln() is { } k) _session?.UseKiln(k.Q, k.R, k.Level, action); };
         _ui.ForceCraftMode = _options.CraftMod == "shift" ? 1 : _options.CraftMod == "all" ? 2 : 0;
         if (_options.Inspect is { } inspect && Enum.TryParse<ItemId>(inspect, true, out var inspected)) { _ui.Inspect(inspected); _ui.RecipeScroll = _options.RecipeScroll; }
         _renderer = null;
@@ -183,6 +190,7 @@ public sealed partial class DriftGame : Game
         else
         {
             var ui = _ui!;
+            UpdateDeath(_session);
             bool ctrl = keys.IsKeyDown(Keys.LeftControl) || keys.IsKeyDown(Keys.RightControl);
             // Test aids: lines said at the start, and a line left half typed.
             if (_options.Say is { } say && _elapsed > 0.4) { _options.Say = null; foreach (string line in say.Split('|')) _session.Say(line); }

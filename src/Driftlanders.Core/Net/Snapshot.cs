@@ -39,7 +39,7 @@ public sealed class Snapshot
             w.Write(s.SafeX); w.Write(s.SafeY);
             w.Write(s.FaceX); w.Write(s.FaceY);
             w.Write(s.Z); w.Write(s.VZ); w.Write(s.OnGround);
-            w.Write((byte)((s.Crouched ? 1 : 0) | (s.Sprinting ? 2 : 0)));
+            w.Write((byte)((s.Crouched ? 1 : 0) | (s.Sprinting ? 2 : 0) | (s.HasSpawn ? 4 : 0)));
         }
         w.Flush();
         return ms.ToArray();
@@ -73,6 +73,7 @@ public sealed class Snapshot
                 byte pose = r.ReadByte();
                 s.Crouched = (pose & 1) != 0;
                 s.Sprinting = (pose & 2) != 0;
+                s.HasSpawn = (pose & 4) != 0;   // whether you have a cot to respawn at (0.2.4); where is the host's business
                 players.Add(new PlayerSnapshot(peer, seq, s));
             }
             return new Snapshot { Tick = tick, TimeOfDay = tod, Players = players };

@@ -2,6 +2,8 @@ using System.Linq;
 using System;
 using System.Collections.Generic;
 using Driftlanders.Core.Items;
+using Driftlanders.Core.Sim;
+using Driftlanders.Core.World;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
@@ -79,13 +81,26 @@ public sealed class Toolbar
 public sealed class InventoryUi
 {
     const int SlotSize = 22, SlotGap = 2;
-    const int PanelX = 410, PanelY = 18, PanelW = 222, PanelH = 300;
+    const int PanelX = 366, PanelY = 18, PanelW = 266, PanelH = 300;   // 44 wider for the Craftable tab (0.2.4)
     const int RowH = 18, ListTop = PanelY + 34, ListRows = 11;
 
-    static readonly (string Label, ItemCategory? Category)[] Filters =
+    /// <summary>
+    /// The tabs over the list. Craftable (Miller, 0.2.4) is first and the default: everything you hold the
+    /// materials to make, those you already have first, each part by name.
+    /// </summary>
+    static readonly (string Label, ItemCategory? Category, bool Craftable)[] Filters =
     {
-        ("All", null), ("Tools", ItemCategory.Tool), ("Materials", ItemCategory.Material), ("Seeds", ItemCategory.Seed),
+        ("Craftable", null, true), ("All", null, false), ("Tools", ItemCategory.Tool, false), ("Materials", ItemCategory.Material, false),
+        ("Seeds", ItemCategory.Seed, false), ("Furniture", ItemCategory.Furniture, false),
     };
+
+    /// <summary>Do you hold everything one of the item's recipes takes? (A station you are away from doesn't count against it.)</summary>
+    static bool Craftable(Inventory inv, ItemId item)
+    {
+        foreach (var recipe in RecipeCatalog.Making(item))
+            if (Crafting.CanCraft(inv, recipe)) return true;
+        return false;
+    }
 
     readonly Art _art;
     readonly PixelFont _font;
@@ -137,6 +152,96 @@ public sealed class InventoryUi
     public ItemId Inspected { get; private set; }
     /// <summary>Called when the player presses CRAFT on a recipe.</summary>
     public Action<Recipe, int>? CraftRequested;
+
+    /// <summary>Is a crafting station of this kind near the player now? Set by the game (0.2.4). Unset: none is.</summary>
+    public Func<CraftStation, bool>? StationNear;
+
+    bool AtStation(CraftStation station) => station == CraftStation.None || StationNear?.Invoke(station) == true;
+
+    /// <summary>Can this recipe be made now: everything it takes in hand, and its station (if any) near.</summary>
+    bool CanMake(Inventory inv, Recipe recipe) => Crafting.CanCraft(inv, recipe) && AtStation(recipe.Station) && !Cold(recipe);
+
+    /// <summary>A kiln recipe with a kiln near, but no fuel in it (0.2.4).</summary>
+    bool Cold(Recipe recipe) => recipe.Station == CraftStation.Kiln && AtStation(recipe.Station) && (KilnCrafts?.Invoke() ?? 0) <= 0;
+
+    static string NeedsText(Recipe recipe) => StationItem(recipe.Station) is var st && st != ItemId.None ? $"Needs a {ItemCatalog.Get(st).Name}" : "";
+
+    static ItemId StationItem(CraftStation station) => station switch
+    {
+        CraftStation.Workbench => ItemId.Workbench,
+        CraftStation.MasonrySlab => ItemId.MasonrySlab,
+        CraftStation.Kiln => ItemId.StoneKiln,
+        _ => ItemId.None,
+    };
+
+    // The Stone Kiln's fuel panel (Miller, 0.2.4), at the left of the screen while the inventory is open by a kiln.
+    /// <summary>What the kiln in reach holds, or null with none near. Set by the game.</summary>
+    public Func<KilnFuel?>? KilnNear;
+    /// <summary>How many crafts the fuel in reach allows. Set by the game.</summary>
+    public Func<int>? KilnCrafts;
+    /// <summary>Called when the player presses one of the fuel panel's buttons.</summary>
+    public Action<KilnAction>? KilnUse;
+    static Rectangle KilnRect => new(8, PanelY, 160, 106);
+    static Rectangle KilnMinus(int row) => new(KilnRect.Right - 42, KilnRect.Y + 20 + row * 22, 16, 16);
+    static Rectangle KilnPlus(int row) => new(KilnRect.Right - 22, KilnRect.Y + 20 + row * 22, 16, 16);
+    static Rectangle KilnToggle => new(KilnRect.X + 6, KilnRect.Y + 66, KilnRect.Width - 12, 14);
+    bool KilnShown => Open && KilnNear?.Invoke() != null;
+
+    void ClickKiln(Point m)
+    {
+        // Shift moves five pieces at a time.
+        int n = _craftMode != 0 ? 5 : 1;
+        KilnAction? action = KilnMinus(0).Contains(m) ? KilnAction.TakeCharcoal : KilnPlus(0).Contains(m) ? KilnAction.AddCharcoal
+            : KilnMinus(1).Contains(m) ? KilnAction.TakeIncendium : KilnPlus(1).Contains(m) ? KilnAction.AddIncendium : null;
+        if (KilnToggle.Contains(m)) { action = KilnAction.ToggleFuel; n = 1; }
+        if (action is not { } act) return;
+        for (int i = 0; i < n; i++) KilnUse?.Invoke(act);
+        Sfx.Play("ui_click", 0.4f, 0.05f);
+    }
+
+    void DrawKiln(SpriteBatch sb, Inventory inv, KilnFuel fuel, Color bg, Color line)
+    {
+        var k = KilnRect;
+        sb.Draw(_art.Pixel, k, bg);
+        Outline(sb, k, line);
+        sb.Draw(_art.Icons[ItemId.StoneKiln], new Vector2(k.X + 4, k.Y + 2), Color.White);
+        _font.Draw(sb, "Stone Kiln", new Vector2(k.X + 24, k.Y + 6), Color.White);
+        void Row(int row, ItemId item, int inKiln, bool chosen)
+        {
+            int y = k.Y + 20 + row * 22;
+            if (chosen) sb.Draw(_art.Pixel, new Rectangle(k.X + 3, y - 2, k.Width - 6, 20), new Color(120, 60, 30) * 0.45f);
+            sb.Draw(_art.Icons[item], new Vector2(k.X + 6, y), Color.White);
+            _font.Draw(sb, $"{ItemCatalog.Get(item).Name} x{inKiln}", new Vector2(k.X + 26, y), Color.White);
+            _font.Draw(sb, $"You have {inv.Count(item)}", new Vector2(k.X + 26, y + 9), Color.White * 0.5f);
+            Button(KilnMinus(row), "-", inKiln > 0);
+            Button(KilnPlus(row), "+", inv.Has(item) && inKiln < KilnFuel.MaxPieces);
+        }
+        void Button(Rectangle r, string label, bool live)
+        {
+            bool hot = live && r.Contains(_mouse);
+            sb.Draw(_art.Pixel, r, !live ? new Color(40, 44, 56) : hot ? new Color(96, 150, 90) : new Color(62, 110, 66));
+            Outline(sb, r, !live ? new Color(70, 76, 92) : hot ? new Color(220, 255, 200) : new Color(140, 200, 130));
+            _font.Draw(sb, label, new Vector2(r.X + (r.Width - _font.Measure(label)) / 2 + 1, r.Y + 5), live ? Color.White : Color.White * 0.35f);
+        }
+        Row(0, ItemId.Charcoal, fuel.Charcoal, !fuel.UseIncendium);
+        Row(1, ItemId.Incendium, fuel.Incendium, fuel.UseIncendium);
+        // Which fuel it lights next.
+        var t = KilnToggle;
+        bool over = t.Contains(_mouse);
+        sb.Draw(_art.Pixel, t, over ? new Color(150, 84, 40) : new Color(110, 60, 32));
+        Outline(sb, t, over ? new Color(255, 220, 160) : new Color(220, 150, 90));
+        string burn = $"Fuel in use: {(fuel.UseIncendium ? "Incendium" : "Charcoal")}";
+        _font.Draw(sb, burn, new Vector2(t.X + (t.Width - _font.Measure(burn)) / 2, t.Y + 4), Color.White);
+        // The meter: a pip a craft. Bright for the piece burning now, dimmer for the fuel waiting.
+        int left = fuel.CraftsLeft;
+        const int Pips = 20;
+        for (int i = 0; i < Pips; i++)
+        {
+            var pip = new Rectangle(k.X + 7 + i * 7, k.Y + 84, 6, 7);
+            sb.Draw(_art.Pixel, pip, i < fuel.Left ? new Color(255, 150, 40) : i < left ? new Color(170, 70, 34) : new Color(34, 38, 50));
+        }
+        _font.Draw(sb, $"Crafts left: {left}", new Vector2(k.X + 7, k.Y + 94), left > 0 ? new Color(255, 214, 150) : new Color(255, 130, 130));
+    }
     /// <summary>Test aid: 1 acts as if Shift were held, 2 as if Ctrl+Shift were.</summary>
     public int ForceCraftMode;
     /// <summary>0: one at a time. 1 (Shift): up to five. 2 (Ctrl+Shift): as many as the materials make.</summary>
@@ -146,6 +251,7 @@ public sealed class InventoryUi
     int CraftBatch(Inventory inv, Recipe recipe)
     {
         int most = Crafting.MaxCrafts(inv, recipe);
+        if (recipe.Station == CraftStation.Kiln) most = Math.Min(most, KilnCrafts?.Invoke() ?? 0);   // a craft burns a craft's worth of fuel
         return _craftMode == 2 ? most : _craftMode == 1 ? Math.Min(5, most) : Math.Min(1, most);
     }
     ItemId _detailShown;          // what the panel draws: stays set while it slides shut
@@ -207,12 +313,12 @@ public sealed class InventoryUi
     }
 
     /// <summary>The recipe a Shift click on a toolbar item uses: the first that makes it which you can craft now, else the first that makes it.</summary>
-    static Recipe? ToolbarRecipe(Inventory inv, ItemId item)
+    Recipe? ToolbarRecipe(Inventory inv, ItemId item)
     {
         Recipe? first = null;
         foreach (var r in RecipeCatalog.Making(item))
         {
-            if (Crafting.CanCraft(inv, r)) return r;
+            if (CanMake(inv, r)) return r;
             first ??= r;
         }
         return first;
@@ -235,9 +341,9 @@ public sealed class InventoryUi
                 _font.Draw(sb, none, new Vector2(nb.X + 4, nb.Y + 3), Color.White * 0.7f);
                 return;
             }
-            bool can = Crafting.CanCraft(inv, recipe);
+            bool can = CanMake(inv, recipe);
             int times = !can ? 0 : _craftMode == 2 ? Crafting.MaxCrafts(inv, recipe) : 1;
-            string hint = can ? $"Click: make {times * recipe.Output.Count}" : "Missing materials";
+            string hint = can ? $"Click: make {times * recipe.Output.Count}" : Crafting.CanCraft(inv, recipe) ? NeedsText(recipe) : "Missing materials";
             int w = 8;
             foreach (var input in recipe.Inputs) w += 20 + _font.Measure($"x{input.Count}") + 4;
             w += 10 + 20 + _font.Measure($"x{recipe.Output.Count}") + 4;
@@ -283,6 +389,7 @@ public sealed class InventoryUi
     public bool MouseOverUi(Point m)
     {
         if (Open && PanelRect.Contains(m)) return true;
+        if (KilnShown && KilnRect.Contains(m)) return true;
         if (Open && _slide > 0f && DetailRect.Contains(m)) return true;
         for (int i = 0; i < Toolbar.Slots; i++) if (SlotRect(i).Contains(m)) return true;
         return _dragging;
@@ -373,6 +480,7 @@ public sealed class InventoryUi
         bool shift = keys.IsKeyDown(Keys.LeftShift) || keys.IsKeyDown(Keys.RightShift);
         bool ctrl = keys.IsKeyDown(Keys.LeftControl) || keys.IsKeyDown(Keys.RightControl);
         _craftMode = ForceCraftMode != 0 ? ForceCraftMode : shift && ctrl ? 2 : shift ? 1 : 0;
+        if (down && !wasDown && KilnShown && KilnRect.Contains(m)) ClickKiln(m);
 
         // CRAFT: once per click, then (with no modifier) repeating while the button is held.
         if (!down || !Open || Inspected == ItemId.None) _recipeDrag = false;
@@ -392,7 +500,7 @@ public sealed class InventoryUi
         {
             foreach (var (recipe, _, button) in RecipeRows())
             {
-                if (!button.Contains(m) || !Crafting.CanCraft(inv, recipe)) continue;
+                if (!button.Contains(m) || !CanMake(inv, recipe)) continue;
                 if (!wasDown) { CraftRequested?.Invoke(recipe, CraftBatch(inv, recipe)); _nextCraftRepeat = _now + 0.4; }
                 else if (_craftMode == 0 && _now >= _nextCraftRepeat) { CraftRequested?.Invoke(recipe, 1); _nextCraftRepeat = _now + 0.1; }
             }
@@ -427,7 +535,7 @@ public sealed class InventoryUi
                 // a quick refill for a block that has run out. It doesn't select the slot or start a drag.
                 if (_craftMode != 0 && Toolbar[i] != ItemId.None)
                 {
-                    if (ToolbarRecipe(inv, Toolbar[i]) is { } quick && Crafting.CanCraft(inv, quick))
+                    if (ToolbarRecipe(inv, Toolbar[i]) is { } quick && CanMake(inv, quick))
                         CraftRequested?.Invoke(quick, _craftMode == 2 ? Crafting.MaxCrafts(inv, quick) : 1);
                     continue;
                 }
@@ -474,9 +582,9 @@ public sealed class InventoryUi
     {
         RefreshVisible(inv);
         int at = _visible.FindIndex(x => x.Id == item);
-        if (at < 0 && Filters[_filter].Category != null)
+        if (at < 0 && (Filters[_filter].Category != null || Filters[_filter].Craftable))
         {
-            int all = Array.FindIndex(Filters, f => f.Category == null);
+            int all = Array.FindIndex(Filters, f => f.Category == null && !f.Craftable);
             if (all < 0) return;
             int was = _filter;
             _filter = all;
@@ -493,6 +601,19 @@ public sealed class InventoryUi
     {
         _visible.Clear();
         var cat = Filters[_filter].Category;
+        if (Filters[_filter].Craftable)
+        {
+            var byName = Comparer<ItemStack>.Create((x, y) => string.CompareOrdinal(ItemCatalog.Get(x.Id).Name, ItemCatalog.Get(y.Id).Name));
+            foreach (var row in inv.Rows)
+                if (Craftable(inv, row.Id)) _visible.Add(row);
+            _visible.Sort(byName);
+            int had = _visible.Count;
+            foreach (var def in ItemCatalog.All)
+                if (!inv.Has(def.Id) && Craftable(inv, def.Id)) _visible.Add(new ItemStack(def.Id, 0));
+            _visible.Sort(had, _visible.Count - had, byName);
+            _scroll = Math.Clamp(_scroll, 0, Math.Max(0, _visible.Count - ListRows));
+            return;
+        }
         foreach (var row in inv.Rows)
             if (cat == null || ItemCatalog.Get(row.Id).Category == cat) _visible.Add(row);
         // Then everything you have none of, faded and by name, so its recipes are a click away (Miller, 0.2.3).
@@ -505,9 +626,10 @@ public sealed class InventoryUi
 
     Rectangle FilterRect(int i)
     {
-        int x = PanelX + 6;
-        for (int j = 0; j < i; j++) x += _font.Measure(Filters[j].Label) + 10;
-        return new Rectangle(x, PanelY + 18, _font.Measure(Filters[i].Label) + 6, 11);
+        // Packed tight since Furniture and Craftable joined them (0.2.4), so all six fit across the panel.
+        int x = PanelX + 4;
+        for (int j = 0; j < i; j++) x += _font.Measure(Filters[j].Label) + 4;
+        return new Rectangle(x, PanelY + 18, _font.Measure(Filters[i].Label) + 5, 11);
     }
 
     public void Draw(SpriteBatch sb, Inventory inv)
@@ -572,6 +694,7 @@ public sealed class InventoryUi
         }
 
         if (Open) DrawPanel(sb, inv, panelBg, line);
+        if (Open && KilnNear?.Invoke() is { } kilnFuel) DrawKiln(sb, inv, kilnFuel, panelBg, line);
 
         if (_dragging && _dragItem != ItemId.None)
             sb.Draw(_art.Icons[_dragItem], new Vector2(_mouse.X - 8, _mouse.Y - 8), Color.White * 0.9f);
@@ -617,10 +740,30 @@ public sealed class InventoryUi
             x += 10;
             sb.Draw(_art.Icons[recipe.Output.Id], new Vector2(x, row.Y + 2), Color.White);
             _font.Draw(sb, $"x{recipe.Output.Count}", new Vector2(x + 18, row.Y + 7), Color.White);
-            _font.Draw(sb, ItemCatalog.Get(recipe.Output.Id).Name, new Vector2(row.X + 4, row.Y + 20), Color.White * 0.7f);
-
-            // CRAFT only shows when you hold everything the recipe needs.
-            if (Crafting.CanCraft(inv, recipe))
+            // A recipe made at a station says so while you are away from one (0.2.4): the station's picture where CRAFT
+            // would be, and with the mouse on the row, what it means in place of the name.
+            bool away = recipe.Station != CraftStation.None && !AtStation(recipe.Station);
+            bool cold = Cold(recipe);
+            if (away && row.Contains(_mouse)) _font.Draw(sb, NeedsText(recipe) + " nearby", new Vector2(row.X + 4, row.Y + 20), new Color(255, 200, 120));
+            else if (cold && row.Contains(_mouse)) _font.Draw(sb, "The kiln needs fuel", new Vector2(row.X + 4, row.Y + 20), new Color(255, 200, 120));
+            else _font.Draw(sb, ItemCatalog.Get(recipe.Output.Id).Name, new Vector2(row.X + 4, row.Y + 20), Color.White * 0.7f);
+            if (away)
+            {
+                var mark = new Rectangle(button.Right - 20, button.Y - 3, 20, 18);
+                sb.Draw(_art.Pixel, mark, new Color(70, 50, 30));
+                Outline(sb, mark, new Color(255, 200, 120));
+                if (_art.Icons.TryGetValue(StationItem(recipe.Station), out var station)) sb.Draw(station, new Vector2(mark.X + 2, mark.Y + 1), Color.White);
+            }
+            else if (cold)
+            {
+                // At a kiln with nothing to burn: the fuel's picture where CRAFT would be.
+                var mark = new Rectangle(button.Right - 20, button.Y - 3, 20, 18);
+                sb.Draw(_art.Pixel, mark, new Color(70, 50, 30));
+                Outline(sb, mark, new Color(255, 200, 120));
+                sb.Draw(_art.Icons[ItemId.Charcoal], new Vector2(mark.X + 2, mark.Y + 1), Color.White * 0.8f);
+            }
+            // CRAFT only shows when you hold everything the recipe needs, where it can be made.
+            else if (Crafting.CanCraft(inv, recipe))
             {
                 bool hot = button.Contains(_mouse);
                 sb.Draw(_art.Pixel, button, hot ? new Color(96, 150, 90) : new Color(62, 110, 66));
@@ -666,7 +809,7 @@ public sealed class InventoryUi
         }
 
         if (_visible.Count == 0)
-            _font.Draw(sb, "Nothing here yet.", new Vector2(p.X + 8, ListTop + 6), Color.White * 0.5f);
+            _font.Draw(sb, Filters[_filter].Craftable ? "Nothing you can craft yet." : "Nothing here yet.", new Vector2(p.X + 8, ListTop + 6), Color.White * 0.5f);
 
         for (int row = 0; row < ListRows && row + _scroll < _visible.Count; row++)
         {

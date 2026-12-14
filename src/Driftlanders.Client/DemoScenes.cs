@@ -28,11 +28,15 @@ public sealed class DemoScenes
         if (options.DemoWalls) demo.Walls(options.DemoWallsOn);
         if (options.DemoFences) demo.Fences();
         if (options.DemoFloor) demo.Floor(options.DemoFloorMode == "void", options.DemoFloorMode is "roof" or "under", options.DemoFloorMode == "under", options.DemoFloorMode is "corner" or "parapet", options.DemoFloorMode == "parapet");
-        if (options.DemoStairs && options.DemoStairsMode is { } wm && wm.StartsWith("wall")) demo.WallStairs(wm == "wall-on", wm == "wall-roof");
+        if (options.DemoStairs && options.DemoStairsMode is { } wm && wm.StartsWith("wall")) demo.WallStairs(wm == "wall-on", wm == "wall-roof", wm == "wall-kinds");
         else if (options.DemoStairs) demo.Stairs(options.DemoStairsMode == "on");
         if (options.DemoDoors != null) { demo.FarHinges = options.DemoDoors.Contains("-far"); demo.DoorsRoofed = options.DemoDoors.Contains("-roof"); string dm = options.DemoDoors.Replace("-far", "").Replace("-roof", ""); demo.Doors(dm is "open" or "back", dm == "back"); }
         if (options.DemoPlatforms && options.DemoRoom) demo.Room();
         else if (options.DemoPlatforms) demo.Platforms(options.DemoUnderDeck, options.DemoRoof);
+        if (options.DemoCot != null) demo.Cots(options.DemoCot == "asleep");
+        if (options.DemoStone == "pillar") demo.PillarInFront();
+        else if (options.DemoStone != null) demo.Stone(options.DemoStone != "cold");
+        if (options.DemoGrub != null) demo.Grub(options.DemoGrub);
         if (options.StartDrops > 0) demo.Drops(options.StartDrops);
         return demo;
     }
@@ -104,6 +108,21 @@ public sealed class DemoScenes
                 }
             (spawn.X, spawn.Y) = Hex.Center(sq, sr + 3);
             spawn.Z = top - 3;
+            _host.SetState(HostSim.HostId, spawn);
+            return;
+        }
+        if (kind == "bottom")
+        {
+            // Down to the island's Aetherroot bottom, a short tunnel there, and a hole through its floor into the
+            // sky beneath: the space under the island must not count as underground (0.2.4).
+            int top = World.NaturalHeight(sq, sr);
+            int lo = int.MinValue;   // the tunnel runs one over the highest bottom of its columns, so it has a floor
+            for (int i = 0; i <= 3; i++) lo = Math.Max(lo, World.GroundSpan(sq + i, sr).Lo);
+            for (int level = top - 1; level > lo; level--) Cell(sq, sr, level);
+            for (int i = 1; i <= 3; i++) { Cell(sq + i, sr, lo + 1); Cell(sq + i, sr, lo + 2); }
+            for (int level = lo + 1; level >= World.GroundSpan(sq + 3, sr).Lo; level--) Cell(sq + 3, sr, level);
+            spawn.Z = lo + 1;
+            (spawn.X, spawn.Y) = Hex.Center(sq + 1, sr);
             _host.SetState(HostSim.HostId, spawn);
             return;
         }
@@ -335,14 +354,17 @@ public sealed class DemoScenes
 
     /// <summary>Oak Stairs turned each of the six ways in a ring round you, a flight up onto a platform on beams to the right, and some to place.</summary>
     /// <summary>Oak Wall Stairs on walls running each of the three ways, on the near and the far side, one flight up to a platform.</summary>
-    void WallStairs(bool onThem, bool roofed = false)
+    void WallStairs(bool onThem, bool roofed = false, bool kinds = false)
     {
         var (sq, sr) = World.SpawnTile;
         int lv = World.NaturalHeight(sq, sr);
         void Put(int q, int r, BlockKind kind, int level) => _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)kind, Level: level));
+        // With kinds: each run is of another kind of wall (stone, fence, window frame), since stairs go on any (0.2.4).
+        int made = 0;
         void Wall(int q, int r, int dir, int flags = -1)
         {
-            _host.ApplyEdit(new EditOp(EditKind.PlaceWall, q, r, Data: (byte)dir, Level: lv));
+            var kind = kinds ? (WallKind)(new[] { 3, 3, 1, 2, 3, 0 })[made++ % 6] : WallKind.OakWall;
+            _host.ApplyEdit(new EditOp(EditKind.PlaceWall, q, r, Data: (byte)(dir | (int)kind << 2), Level: lv));
             if (flags >= 0) _host.ApplyEdit(new EditOp(EditKind.PlaceWallStairs, q, r, Data: (byte)(dir | flags << 2), Level: lv));
         }
         // South-east run: plain wall, then stairs on the near side up to a platform on a beam.
@@ -372,6 +394,130 @@ public sealed class DemoScenes
         }
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakWallStairs, 6);
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakWall, 6);
+    }
+
+    /// <summary>
+    /// Simple Cots (0.2.4) turned each of their three ways in a row in front of you: on the grass, on a platform,
+    /// on Oak Floor boards; a Workbench behind you. Some to place, and what makes them. With asleep you start lying on the middle one.
+    /// </summary>
+    void Cots(bool asleep)
+    {
+        var (sq, sr) = World.SpawnTile;
+        int lv = World.NaturalHeight(sq, sr);
+        void Put(int q, int r, BlockKind kind, int level) => _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)kind, Level: level));
+        Put(sq - 2, sr + 2, BlockKindExtensions.Cot(0), lv);
+        Put(sq, sr + 2, BlockKind.OakPlatform, lv);
+        Put(sq, sr + 2, BlockKindExtensions.Cot(1), lv);
+        _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, sq + 2, sr + 1, Data: WorldEdits.WholeFloor, Level: lv));
+        Put(sq + 2, sr + 1, BlockKindExtensions.Cot(2), lv);
+        // A Workbench behind you (0.2.4), and what its recipes take.
+        Put(sq + 1, sr - 2, BlockKindExtensions.Furniture(BlockKind.Workbench0, 0), lv);
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.Workbench, 1);
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.Rock, 10);
+        if (asleep) _host.Sleep(HostSim.HostId, sq, sr + 2, lv);
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.SimpleCot, 3);
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.Stick, 10);
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.Fiber, 10);
+    }
+
+    /// <summary>
+    /// Stonework (0.2.4) round the start: a Masonry Slab each way round in front of you, a Stone Kiln and a Workbench
+    /// beside you, and behind you a Stone Wall, pillars, a Stone Platform, Stone Floor and Stone Stair Blocks. What the
+    /// recipes take is in your pack.
+    /// </summary>
+    /// <summary>A tall Stone Pillar on the tile south of you: it stands between you and the camera (picking goes through it, 0.2.4).</summary>
+    void PillarInFront()
+    {
+        var (sq, sr) = World.SpawnTile;
+        int lv = World.NaturalHeight(sq, sr);
+        for (int up = 0; up < 4; up++) _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, sq, sr + 1, Data: (byte)BlockKind.StonePillar, Level: lv + up));
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.StonePillar, 6);
+    }
+
+    void Stone(bool fueled)
+    {
+        var (sq, sr) = World.SpawnTile;
+        int lv = World.NaturalHeight(sq, sr);
+        void Put(int q, int r, BlockKind kind, int level) => _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)kind, Level: level));
+        for (int turn = 0; turn < 3; turn++) Put(sq - 2 + turn * 2, sr + 3 - turn, BlockKindExtensions.Furniture(BlockKind.MasonrySlab0, turn), lv);
+        Put(sq + 2, sr - 1, BlockKind.StoneKiln, lv);
+        if (fueled) _host.ApplyEdit(new EditOp(EditKind.KilnFuel, sq + 2, sr - 1, Peer: new KilnFuel(2, 1, 3, false).Pack(), Level: lv));
+        Put(sq - 2, sr, BlockKindExtensions.Furniture(BlockKind.Workbench0, 1), lv);
+        // Behind: a wall of three sections two high, with a pillar at each end.
+        for (int i = 0; i < 3; i++)
+            for (int up = 0; up < 2; up++)
+            {
+                var (hq, hr, hd) = WorldEdits.WallHome(sq - 2 + i, sr - 2, 0);
+                _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)(hd | (int)WallKind.StoneWall << 2), Level: lv + up));
+            }
+        Put(sq - 2, sr - 2, BlockKind.StonePillar, lv); Put(sq - 2, sr - 2, BlockKind.StonePillar, lv + 1);
+        Put(sq + 1, sr - 2, BlockKind.StonePillar, lv); Put(sq + 1, sr - 2, BlockKind.StonePillar, lv + 1);
+        // To the east: a pillar holding a platform, stairs up to it, and a tile of floor at its foot, half stone and half oak.
+        Put(sq + 4, sr - 1, BlockKind.StonePillar, lv);
+        Put(sq + 4, sr - 1, BlockKind.StonePlatform, lv + 1);
+        Put(sq + 5, sr - 1, BlockKind.StonePlatform, lv + 1);
+        Put(sq + 4, sr, BlockKindExtensions.Stairs(BlockKind.StoneStairs0, 2), lv);
+        _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, sq + 3, sr + 1, Data: (byte)(WorldEdits.WholeFloor | WorldEdits.StoneFloorBit), Level: lv));
+        _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, sq + 4, sr + 1, Data: (byte)(0b000111 | WorldEdits.StoneFloorBit), Level: lv));
+        _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, sq + 4, sr + 1, Data: 0b111000, Level: lv));
+        var inv = _host.InventoryOf(HostSim.HostId);
+        foreach (var (item, n) in new[] { (ItemId.StoneBlock, 6), (ItemId.OakPlanks, 14), (ItemId.Rock, 10), (ItemId.Stick, 10), (ItemId.Fiber, 12), (ItemId.OakLog, 6), (ItemId.Fero, 12),
+            (ItemId.RawSpam, 3), (ItemId.Incendium, 4), (ItemId.Charcoal, 3), (ItemId.StoneBrick, 20), (ItemId.StoneFloor, 12), (ItemId.StoneWall, 6), (ItemId.StoneStairs, 2), (ItemId.StoneKiln, 1), (ItemId.SimplePickaxe, 1) })
+            inv?.Add(item, n);
+    }
+
+    /// <summary>Grub Roots (0.2.4): a patch of dirt with roots and sprouts in it, Sporks about, and the items in hand.</summary>
+    void Grub(string mode)
+    {
+        var (sq, sr) = World.SpawnTile;
+        int lv = World.NaturalHeight(sq, sr);
+        void Put(int q, int r, BlockKind kind) => _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)kind, Level: lv));
+        // Bare dirt for three hexes round a spot east of you, where the ground is level with you.
+        int cq = sq + 3, cr = sr - 1;
+        for (int dq = -2; dq <= 2; dq++)
+            for (int dr = -2; dr <= 2; dr++)
+            {
+                int q = cq + dq, r = cr + dr;
+                if (Hex.Distance(cq, cr, q, r) > 2 || World.ColumnTop(q, r) != lv || World.TreeAt(q, r) != null) continue;
+                if (World.Edits.BlockAt(q, r, lv) != BlockKind.None) _host.ApplyEdit(new EditOp(EditKind.RemoveBlock, q, r, Level: lv));
+                _host.ApplyEdit(new EditOp(EditKind.FillGround, q, r, Data: (byte)TileKind.Dirt, Level: lv - 1));
+            }
+        Put(cq, cr, BlockKind.GrubRoot); Put(cq + 1, cr - 1, BlockKind.GrubRoot); Put(cq - 1, cr + 1, BlockKind.GrubRoot); Put(cq + 1, cr, BlockKind.GrubRoot);
+        foreach (var (q, r) in new[] { (cq - 1, cr), (cq, cr + 1), (cq, cr - 1) })
+        {
+            Put(q, r, BlockKind.GrubSprout);
+            _host.ApplyEdit(new EditOp(EditKind.GrubSprout, q, r, _host.Clock.TotalDays + SimConfig.GrubGrowDays, Level: lv));
+        }
+        var inv = _host.InventoryOf(HostSim.HostId);
+        foreach (var (item, n) in new[] { (ItemId.GrubRoot, 6), (ItemId.GrilledGrubRoot, 2), (ItemId.GrubRootSeeds, 8), (ItemId.SimpleShovel, 1) }) inv?.Add(item, n);
+        var me = _host.States[HostSim.HostId];
+        int Spork(float dx, float dy, float fx = 1f, float fy = 0f)
+        {
+            int id = World.Mobs.Add(MobKind.Spork, me.X + dx, me.Y + dy, lv);
+            World.Mobs.Face(id, fx, fy);
+            return id;
+        }
+        if (mode == "love")
+        {
+            int a = Spork(-34, 22), b = Spork(34, 30, -1f);
+            World.Mobs.Change(a, m => m with { Love = Mobs.LoveSeconds, Tame = true });
+            World.Mobs.Change(b, m => m with { Love = Mobs.LoveSeconds, Tame = true });
+        }
+        else if (mode == "root")
+        {
+            // Rooting right beside a Grub Root: it turns it up, stands over it, and eats it five seconds on.
+            var (gx, gy) = Hex.Center(cq, cr);
+            int id = World.Mobs.Add(MobKind.Spork, gx - 14f, gy + 4f, lv);
+            World.Mobs.Face(id, 1f, 0f);
+            World.Mobs.Change(id, m => m with { Act = MobAct.Root, ActTime = 1.5f });
+        }
+        else
+        {
+            int inLove = Spork(-30, 26), baby = Spork(18, 34, -1f);
+            Spork(-52, -8, 1f, 0.4f);
+            World.Mobs.Change(inLove, m => m with { Love = Mobs.LoveSeconds, Tame = true });
+            World.Mobs.MakeBaby(baby, _host.Clock.TotalDays + Mobs.BabyGrowDays);
+        }
     }
 
     void Stairs(bool onThem = false)

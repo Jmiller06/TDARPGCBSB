@@ -79,7 +79,33 @@ public class BlockCatalogTests
         // 0.2.3 Doom Core and the Doom Dropper.
         Assert.Equal(33, (int)ItemId.DoomCore);
         Assert.Equal(2, (int)Driftlanders.Core.Sim.MobKind.DoomDropper);
-        Assert.Equal(Enumerable.Range(0, 34).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
+        // 0.2.4 Simple Cot (Furniture): three blocks, one for each way it lies; lying down on it; the dawn after sleeping.
+        Assert.Equal(34, (int)ItemId.SimpleCot);
+        Assert.Equal(new[] { 27, 29 }, new[] { (int)BlockKind.SimpleCot0, (int)BlockKind.SimpleCot2 });
+        Assert.Equal(26, (int)Driftlanders.Core.Net.Msg.Sleep);
+        Assert.Equal(27, (int)Driftlanders.Core.Net.Msg.Respawn);
+        Assert.Equal(3, (int)Driftlanders.Core.Sim.PlayerMode.Dead);
+        Assert.Equal(21, (int)EditKind.Dawn);
+        // 0.2.4 Workbench (Furniture, a crafting station).
+        Assert.Equal(35, (int)ItemId.Workbench);
+        Assert.Equal(new[] { 30, 32 }, new[] { (int)BlockKind.Workbench0, (int)BlockKind.Workbench2 });
+        Assert.Equal(1, (int)CraftStation.Workbench);
+        // 0.2.4 stone and the kiln.
+        Assert.Equal(new[] { 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46 }, new[] { ItemId.StonePillar, ItemId.StoneBrick, ItemId.StonePlatform, ItemId.StoneFloor,
+            ItemId.StoneWall, ItemId.StoneStairs, ItemId.MasonrySlab, ItemId.StoneKiln, ItemId.Charcoal, ItemId.FeroIngot, ItemId.CookedSpam }.Select(i => (int)i).ToArray());
+        Assert.Equal(new[] { 33, 34, 35, 40, 41, 43, 44 }, new[] { BlockKind.StonePillar, BlockKind.StonePlatform, BlockKind.StoneStairs0, BlockKind.StoneStairs5,
+            BlockKind.MasonrySlab0, BlockKind.MasonrySlab2, BlockKind.StoneKiln }.Select(b => (int)b).ToArray());
+        Assert.Equal(new[] { 2, 3 }, new[] { (int)CraftStation.MasonrySlab, (int)CraftStation.Kiln });
+        Assert.Equal(3, (int)WallKind.StoneWall);
+        Assert.Equal(new[] { 22, 23 }, new[] { (int)EditKind.KilnFuel, (int)EditKind.KilnPuff });
+        Assert.Equal(28, (int)Driftlanders.Core.Net.Msg.Kiln);
+        Assert.Equal(0x40, (int)WorldEdits.StoneFloorBit);
+        // 0.2.4 Grub Roots and Spork breeding.
+        Assert.Equal(new[] { 47, 48, 49 }, new[] { (int)ItemId.GrubRoot, (int)ItemId.GrilledGrubRoot, (int)ItemId.GrubRootSeeds });
+        Assert.Equal(new[] { 45, 46 }, new[] { (int)BlockKind.GrubRoot, (int)BlockKind.GrubSprout });
+        Assert.Equal(24, (int)EditKind.GrubSprout);
+        Assert.Equal(29, (int)Driftlanders.Core.Net.Msg.FeedMob);
+        Assert.Equal(Enumerable.Range(0, 50).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
     }
 
     [Fact]

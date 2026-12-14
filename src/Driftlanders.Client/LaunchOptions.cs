@@ -94,6 +94,24 @@ public sealed class LaunchOptions
     public bool DemoStairs;
     /// <summary>Test aid with --demo-stairs: =on starts you half way up the long flight; =N holds the stairs turned N sixths.</summary>
     public string? DemoStairsMode;
+    /// <summary>Test aid: Simple Cots turned each of their three ways by the start, on grass, a platform and floorboards; =asleep lies you down on one; =N holds a cot turned N sixths.</summary>
+    public string? DemoCot;
+    /// <summary>Test aid (0.2.4): the stone pieces, a Masonry Slab each way round and a Stone Kiln by the start, with what their recipes take; =cold leaves the kiln without fuel.</summary>
+    public string? DemoStone;
+    /// <summary>Test scene: a dirt patch with Grub Roots, sprouts and Sporks (a baby, one in mating mode). "love": two about to mate; "root": one rooting by a Grub Root.</summary>
+    public string? DemoGrub;
+    /// <summary>Test aid: which recipe --craft makes (its id; the first in the book if unset), and when it starts (--craft-at=S, else 1 s in).</summary>
+    public int CraftRecipe = -1;
+    public float CraftAt = 1f;
+    /// <summary>Test aid: how far the cot in hand starts turned (from --demo-cot=N).</summary>
+    public int DemoCotTurn => int.TryParse(DemoCot, out int n) ? ((n % 6) + 6) % 6 : 0;
+    /// <summary>Test aid: press E on the nearest cot this many seconds in.</summary>
+    public float SleepAt;
+    /// <summary>Test aid (single player or host): you drop dead this many seconds in.</summary>
+    public float DieAt;
+    /// <summary>Test aid: press a respawn button this many seconds in (--respawn-at=S or S,cot).</summary>
+    public float RespawnAt;
+    public bool RespawnAtCot;
     /// <summary>Test aid: press E on the nearest door this many seconds in.</summary>
     public float DoorAt;
     /// <summary>Test aid: Oak Platforms near the start (flooring, a raised deck, a step) and some in the pack.</summary>
@@ -206,6 +224,17 @@ public sealed class LaunchOptions
                 case "demo-fences": o.DemoFences = true; break;
                 case "demo-floor": o.DemoFloor = true; o.DemoFloorMode = val; break;
                 case "demo-stairs": o.DemoStairs = true; o.DemoStairsMode = val; break;
+                case "demo-cot": o.DemoCot = val ?? ""; break;
+                case "demo-stone": o.DemoStone = val ?? "lit"; break;
+                case "demo-grub": o.DemoGrub = val ?? "all"; break;
+                case "craft-recipe": int.TryParse(val, out o.CraftRecipe); break;
+                case "craft-at": float.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.CraftAt); break;
+                case "sleep-at": float.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.SleepAt); break;
+                case "die-at": float.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.DieAt); break;
+                case "respawn-at":
+                    o.RespawnAtCot = val?.EndsWith(",cot") == true;
+                    float.TryParse(val?.Replace(",cot", ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.RespawnAt);
+                    break;
                 case "door-at": float.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.DoorAt); break;
                 case "demo-platforms": o.DemoPlatforms = true; o.DemoUnderDeck = val == "under"; o.DemoRoof = val == "roof"; o.DemoRoom = val == "room"; break;
                 case "demo-torches": o.DemoTorches = true; break;

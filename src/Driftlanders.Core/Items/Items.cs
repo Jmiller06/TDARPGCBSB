@@ -40,10 +40,26 @@ public enum ItemId : byte
     OakStairs = 31,
     OakWallStairs = 32,
     DoomCore = 33,
+    SimpleCot = 34,
+    Workbench = 35,
+    StonePillar = 36,
+    StoneBrick = 37,
+    StonePlatform = 38,
+    StoneFloor = 39,
+    StoneWall = 40,
+    StoneStairs = 41,
+    MasonrySlab = 42,
+    StoneKiln = 43,
+    Charcoal = 44,
+    FeroIngot = 45,
+    CookedSpam = 46,
+    GrubRoot = 47,
+    GrilledGrubRoot = 48,
+    GrubRootSeeds = 49,
 }
 
 /// <summary>Inventory filter groups.</summary>
-public enum ItemCategory : byte { Tool, Material, Seed }
+public enum ItemCategory : byte { Tool, Material, Seed, Furniture }
 
 /// <summary>
 /// Broad kinds an item belongs to, on top of its category. An item can have
@@ -101,7 +117,20 @@ public static class ItemCatalog
         new(ItemId.OakFloor, "Oak Floor", Material, "Floorboards. Click a part of a tile to board it, or hold and drag out an area. Its edges line up with walls.", Supertypes: P),
         new(ItemId.WoodWindowFrame, "Wood Window Frame", Material, "An empty four-pane window frame of sticks bound with fiber. Run it like a wall, in line with walls. Light comes through; you don't.", Supertypes: P),
         new(ItemId.OakStairs, "Oak Stair Block", Material, "A solid flight of stairs that fills a tile and climbs one block. Press R to turn it before you put it down. Walk up and down it without jumping. It needs a tile of its own, clear of walls.", BlockKind.OakStairs0, P),
-        new(ItemId.OakWallStairs, "Oak Wall Stairs", Material, "Plank steps built into the side of an Oak Wall, with a brace along their outer edge. Point at a wall, press R to turn them, click to build. They climb one block along the wall.", Supertypes: P),
+        new(ItemId.OakWallStairs, "Oak Wall Stairs", Material, "Plank steps built into the side of any wall, window frame or fence, with a brace along their outer edge. Point at a wall, press R to turn them, click to build. They climb one block along the wall.", Supertypes: P),
+        new(ItemId.SimpleCot, "Simple Cot", ItemCategory.Furniture, "A low cot of sticks lashed together, with fiber woven across it. Press R to turn it before you put it down on a floor. Press E on it to sleep until dawn.", BlockKind.SimpleCot0, P),
+        new(ItemId.Workbench, "Workbench", ItemCategory.Furniture, "A sturdy plank table with some simple hand tools on it: a crafting station. Recipes that need fiber can only be made near one. Press R to turn it before you put it down; press E on it to craft.", BlockKind.Workbench0, P),
+        new(ItemId.MasonrySlab, "Masonry Slab", ItemCategory.Furniture, "A slab of stone topped with planks, with chisels and a saw laid on it: a crafting station for cutting stone. Press R to turn it before you put it down; press E on it to craft.", BlockKind.MasonrySlab0, P),
+        new(ItemId.StoneKiln, "Stone Kiln", ItemCategory.Furniture, "A six-sided brick furnace, open at the top: a crafting station for cooking and smelting. Feed it Charcoal or Incendium; each craft in it burns some. Press E on it to craft and to fuel it.", BlockKind.StoneKiln, P),
+        new(ItemId.StonePillar, "Stone Pillar", Material, "A smooth column of cut stone. Place it as a block to build with; a pickaxe takes it back.", BlockKind.StonePillar, P),
+        new(ItemId.StoneBrick, "Stone Brick", Material, "A small block of dressed stone, for building."),
+        new(ItemId.StonePlatform, "Stone Platform", Material, "A flat floor of stone slabs, a hex wide. Lay it like an Oak Platform; a pickaxe takes it back.", BlockKind.StonePlatform, P),
+        new(ItemId.StoneFloor, "Stone Floor", Material, "Flagstones. Lay them like Oak Floor: click a part of a tile, or hold and drag out an area. A pickaxe takes them up.", Supertypes: P),
+        new(ItemId.StoneWall, "Stone Wall", Material, "A brick wall. Pick a tile, then a second one in line with it, to run a wall between them. A pickaxe takes it down.", Supertypes: P),
+        new(ItemId.StoneStairs, "Stone Stair Block", Material, "A solid flight of stone stairs that fills a tile and climbs one block. Press R to turn it before you put it down. It needs a tile of its own, clear of walls.", BlockKind.StoneStairs0, P),
+        new(ItemId.Charcoal, "Charcoal", Material, "Wood burned black in a kiln. Fuel for a Stone Kiln: one piece lasts 5 crafts."),
+        new(ItemId.FeroIngot, "Fero Ingot", Material, "A bar of Fero smelted in a kiln. Makes Fero tools."),
+        new(ItemId.CookedSpam, "Cooked Spam", Material, "A slab of Spork meat cooked in a kiln. Eat it to get 10 health back.", Supertypes: ItemSupertype.Consumable, Heals: 10),
         new(ItemId.OakPost, "Oak Post", Material, "A slim post of sticks bound with fiber. Place it like a log; it takes up less room.", BlockKind.OakPost, P),
         new(ItemId.Fiber, "Fiber", Material, "Tough strands from tall grass. Binds tools and fences together."),
         new(ItemId.Stick, "Stick", Material, "A straight bit of branch. Handy for handles and torches."),
@@ -112,10 +141,13 @@ public static class ItemCatalog
         new(ItemId.Gravel, "Gravel", Material, "Loose stones. Put it back on the ground.", Supertypes: P, Fills: TileKind.Gravel),
         new(ItemId.StoneBlock, "Stone Block", Material, "A block of solid stone. Put it back on the ground.", Supertypes: P, Fills: TileKind.Stone),
         new(ItemId.Rock, "Rock", Material, "A loose stone. Good for simple tools; set it down anywhere flat.", BlockKind.Rock, P),
-        new(ItemId.Incendium, "Incendium", Material, "A chunk of fiery orange ore. It glows in the dark."),
-        new(ItemId.Fero, "Fero", Material, "A chunk of rusty iron ore. Makes tools work faster."),
+        new(ItemId.Incendium, "Incendium", Material, "A chunk of fiery orange ore. It glows in the dark. Fuel for a Stone Kiln: one piece lasts 10 crafts."),
+        new(ItemId.Fero, "Fero", Material, "A chunk of rusty iron ore. Smelt it in a kiln into a Fero Ingot."),
         new(ItemId.DoomCore, "Doom Core", Material, "A green crystal from the heart of a Doom Dropper. It glows, and hums a little. No use for it yet."),
         new(ItemId.RawSpam, "Raw Spam", Material, "A pink slab of Spork meat. Eat it to get 5 health back.", Supertypes: ItemSupertype.Consumable, Heals: 5),
+        new(ItemId.GrubRoot, "Grub Root", Material, "A fat white root, curled like a larva, with a leafy green top where its head should be. Eat it to get 2 health back. Sporks love them: hold one and they follow you, and click a Spork with it to feed it.", Supertypes: ItemSupertype.Consumable, Heals: 2),
+        new(ItemId.GrilledGrubRoot, "Grilled Grub Root", Material, "A Grub Root grilled brown in a kiln. Eat it to get 5 health back.", Supertypes: ItemSupertype.Consumable, Heals: 5),
+        new(ItemId.GrubRootSeeds, "Grub Root Seeds", ItemCategory.Seed, "Plant on a dirt block. Grows into a Grub Root in a day.", Supertypes: P),
         new(ItemId.OakAcorn, "Oak Acorn", ItemCategory.Seed, "Plant on grass. Grows into an oak in a day.", Supertypes: P));
 
     static Dictionary<ItemId, ItemDef> Build(params ItemDef[] defs)

@@ -60,6 +60,14 @@ public enum Msg : byte
     TakeFloorPiece = 24,
     /// <summary>Player to host: a line I typed in the chat. Host to players: a line to show, and who said it (0 = the game).</summary>
     Chat = 25,
+    /// <summary>Player to host: lie down on the cot in this cell (0.2.4).</summary>
+    Sleep = 26,
+    /// <summary>Player to host: I am dead; bring me back at my cot (true) or at the origin (0.2.4).</summary>
+    Respawn = 27,
+    /// <summary>Player to host: fuel a Stone Kiln, take fuel out, or switch its fuel (0.2.4).</summary>
+    Kiln = 28,
+    /// <summary>Player to host: I hold a Grub Root out to this Spork (0.2.4).</summary>
+    FeedMob = 29,
 }
 
 /// <summary>
@@ -195,6 +203,12 @@ public readonly record struct ConsumeMsg(ItemId Item)
     public static ConsumeMsg? Decode(byte[] payload) => Wire.Read<ConsumeMsg>(payload, r => new ConsumeMsg((ItemId)r.ReadByte()));
 }
 
+public readonly record struct FeedMobMsg(int Mob)
+{
+    public byte[] Encode() { var m = this; return Wire.Packet(Msg.FeedMob, w => w.Write((ushort)m.Mob)); }
+    public static FeedMobMsg? Decode(byte[] payload) => Wire.Read<FeedMobMsg>(payload, r => new FeedMobMsg(r.ReadUInt16()));
+}
+
 public readonly record struct UseAtMsg(ItemId Item, Pick Pick)
 {
     public byte[] Encode()
@@ -262,12 +276,29 @@ public readonly record struct PlaceDoorMsg(int Q, int R, int Level, byte Dir, by
 
 /// <summary>Oak Floor over the area with cell (Q, R, Level) at one corner and tile (Q2, R2) at the opposite one.</summary>
 /// <param name="Piece">0 to 5: just that piece of the tile at (Q, R), and Q2, R2 mean nothing. 255: the whole area.</param>
-public readonly record struct PlaceFloorMsg(int Q, int R, int Level, int Q2, int R2, byte Piece = 255)
+public readonly record struct PlaceFloorMsg(int Q, int R, int Level, int Q2, int R2, byte Piece = 255, ItemId Item = ItemId.OakFloor)
 {
-    public byte[] Encode() { var m = this; return Wire.Packet(Msg.PlaceFloor, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Q2); w.Write(m.R2); w.Write(m.Piece); }); }
+    public byte[] Encode()
+    {
+        var m = this;
+        return Wire.Packet(Msg.PlaceFloor, w =>
+        {
+            w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Q2); w.Write(m.R2); w.Write(m.Piece);
+            if (m.Item != ItemId.OakFloor) w.Write((byte)m.Item);   // Stone Floor (0.2.4); oak goes as before
+        });
+    }
     public static PlaceFloorMsg? Decode(byte[] payload) =>
         Wire.Read<PlaceFloorMsg>(payload, r => new PlaceFloorMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(),
-            r.BaseStream.Position < r.BaseStream.Length ? r.ReadByte() : (byte)255));
+            r.BaseStream.Position < r.BaseStream.Length ? r.ReadByte() : (byte)255,
+            r.BaseStream.Position < r.BaseStream.Length ? (ItemId)r.ReadByte() : ItemId.OakFloor));
+}
+
+/// <summary>Put fuel in the Stone Kiln in cell (Q, R, Level), take unlit fuel out, or switch which fuel it lights (0.2.4).</summary>
+public readonly record struct KilnMsg(int Q, int R, int Level, KilnAction Action)
+{
+    public byte[] Encode() { var m = this; return Wire.Packet(Msg.Kiln, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write((byte)m.Action); }); }
+    public static KilnMsg? Decode(byte[] payload) =>
+        Wire.Read<KilnMsg>(payload, r => new KilnMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), (KilnAction)r.ReadByte()));
 }
 
 /// <summary>Take up piece Piece (0 to 5) of the Oak Floor in cell (Q, R, Level) with the hatchet Tool (an ItemId).</summary>
@@ -278,12 +309,39 @@ public readonly record struct TakeFloorPieceMsg(int Q, int R, int Level, byte Pi
         Wire.Read<TakeFloorPieceMsg>(payload, r => new TakeFloorPieceMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadByte(), r.ReadUInt16()));
 }
 
-/// <summary>Oak Stairs in cell (Q, R, Level), climbing toward neighbour Dir (0 to 5).</summary>
-public readonly record struct PlaceStairsMsg(int Q, int R, int Level, byte Dir)
+/// <summary>
+/// Oak Stairs in cell (Q, R, Level), climbing toward neighbour Dir (0 to 5); or, with Item a piece of furniture
+/// (0.2.4), that turned Dir sixths. Item is a trailing byte, left off for stairs.
+/// </summary>
+public readonly record struct PlaceStairsMsg(int Q, int R, int Level, byte Dir, ItemId Item = ItemId.OakStairs)
 {
-    public byte[] Encode() { var m = this; return Wire.Packet(Msg.PlaceStairs, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Dir); }); }
+    public byte[] Encode()
+    {
+        var m = this;
+        return Wire.Packet(Msg.PlaceStairs, w =>
+        {
+            w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Dir);
+            if (m.Item != ItemId.OakStairs) w.Write((byte)m.Item);
+        });
+    }
     public static PlaceStairsMsg? Decode(byte[] payload) =>
-        Wire.Read<PlaceStairsMsg>(payload, r => new PlaceStairsMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadByte()));
+        Wire.Read<PlaceStairsMsg>(payload, r => new PlaceStairsMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadByte(),
+            r.BaseStream.Position < r.BaseStream.Length ? (ItemId)r.ReadByte() : ItemId.OakStairs));
+}
+
+/// <summary>Lie down on the cot in cell (Q, R, Level) (0.2.4).</summary>
+public readonly record struct SleepMsg(int Q, int R, int Level)
+{
+    public byte[] Encode() { var m = this; return Wire.Packet(Msg.Sleep, w => { w.Write(m.Q); w.Write(m.R); w.Write(m.Level); }); }
+    public static SleepMsg? Decode(byte[] payload) =>
+        Wire.Read<SleepMsg>(payload, r => new SleepMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32()));
+}
+
+/// <summary>A dead player picks where to come back: at their cot, or at the origin (0.2.4).</summary>
+public readonly record struct RespawnMsg(bool AtCot)
+{
+    public byte[] Encode() { var m = this; return Wire.Packet(Msg.Respawn, w => w.Write(m.AtCot)); }
+    public static RespawnMsg? Decode(byte[] payload) => Wire.Read<RespawnMsg>(payload, r => new RespawnMsg(r.ReadBoolean()));
 }
 
 /// <summary>A door named by its home hex, direction and foot level. Take: bring it down (hatchet) instead of opening or shutting it.</summary>

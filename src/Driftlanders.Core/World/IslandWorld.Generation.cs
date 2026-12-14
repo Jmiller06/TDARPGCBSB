@@ -21,6 +21,8 @@ public sealed partial class IslandWorld
 
     /// <summary>Chance of a rock, and of an ore node, on each kind of surface.</summary>
     public const float GrassOnGrass = 0.12f;
+    /// <summary>Chance of a Grub Root on each hex of bare dirt (0.2.4).</summary>
+    public const float GrubOnDirt = 0.12f;
     public const float RockOnGrass = 0.02f, RockOnStone = 0.30f, NodeOnGrass = 0.004f, NodeOnStone = 0.03f;
 
     (int Level, BlockKind Kind)? GrowFeature(int q, int r)
@@ -35,6 +37,9 @@ public sealed partial class IslandWorld
         // Tall grass on grassy ground (0.2.3), rolled on its own so rocks and nodes stay where they were.
         if (gen.Surface is TileKind.Grass or TileKind.GrassDark or TileKind.Flowers && Hash.Unit(Seed, q, r, salt: 63) < GrassOnGrass)
             return (gen.Height, BlockKind.TallGrass);
+        // Grub Roots in patches of bare dirt (0.2.4), rolled on their own too.
+        if (gen.Surface == TileKind.Dirt && Hash.Unit(Seed, q, r, salt: 64) < GrubOnDirt)
+            return (gen.Height, BlockKind.GrubRoot);
         return null;
     }
 

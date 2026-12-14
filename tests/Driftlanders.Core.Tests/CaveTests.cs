@@ -187,7 +187,7 @@ public class CaveTests
     }
 
     [Fact]
-    public void SuffocatingToNothingSendsYouBackToTheStart()
+    public void SuffocatingToNothingKillsYouAndYouRespawnAtTheStart()
     {
         var (world, s, q, r) = UnderGravel();
         Cell(world, q, r, -1);
@@ -195,6 +195,8 @@ public class CaveTests
         float air = 0;
         for (int i = 0; i < SimConfig.TicksPerSecond * 9 && GravelFall.BuriedCell(world, s) != null; i++)
             GravelFall.Suffocate(world, ref s, ref air, SimConfig.TickSeconds);
+        Assert.Equal(PlayerMode.Dead, s.Mode);
+        PlayerSim.Respawn(ref s, world);
         Assert.Equal(SimConfig.MaxHealth, s.Health);
         Assert.Equal(world.SpawnTile, Hex.FromPixel(s.X, s.Y));
     }

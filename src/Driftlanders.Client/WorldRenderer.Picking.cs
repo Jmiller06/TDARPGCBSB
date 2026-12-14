@@ -35,6 +35,7 @@ public sealed partial class WorldRenderer
     void Note(Texture2D tex, Vector2 at, Rectangle? src, Color color, SeenTag tag, bool flip = false)
     {
         if (color.A < 12 || tag.Kind == Seen.None) return;
+        if (_paint.Recording) { _paint.Note(tex, at, src ?? new Rectangle(0, 0, tex.Width, tex.Height), flip, tag, color); return; }   // it takes its place in the order with the picture
         _drawn.Add(new Drawn(tex, at.X, at.Y, src ?? new Rectangle(0, 0, tex.Width, tex.Height), flip, tag, color.A < 200));
     }
 
@@ -42,6 +43,7 @@ public sealed partial class WorldRenderer
     void NoteBox(Rectangle box, Color color, SeenTag tag)
     {
         if (color.A < 12 || tag.Kind == Seen.None) return;
+        if (_paint.Recording) { _paint.NoteBox(box, tag, color); return; }
         _drawn.Add(new Drawn(null, box.X, box.Y, new Rectangle(0, 0, box.Width, box.Height), false, tag, color.A < 200));
     }
 
@@ -71,6 +73,25 @@ public sealed partial class WorldRenderer
             if (!seen) found.Add((d.Tag, d.Faint));
         }
         return found;
+    }
+
+    /// <summary>
+    /// Is this a standing block (log, beam, pillar, post) between the viewer and the camera: nearer the camera than
+    /// they are, in a stack whose picture covers them or the tiles right round them? The mouse goes through such a
+    /// block to what is behind it (Miller, 0.2.4).
+    /// </summary>
+    public bool StandsBeforeViewer(SeenTag tag)
+    {
+        if (tag.Kind != Seen.Block || Viewer is not { } v || !_world.Edits.BlockAt(tag.Q, tag.R, tag.Level).IsSolid()) return false;
+        if (Iso.HalfRowOf(tag.Q, tag.R) <= Iso.Depth(v.X, v.Y)) return false;   // behind you or beside you: it covers nothing of yours
+        int lo = tag.Level, hi = tag.Level;
+        while (_world.Edits.BlockAt(tag.Q, tag.R, lo - 1).IsSolid()) lo--;
+        while (_world.Edits.BlockAt(tag.Q, tag.R, hi + 1).IsSolid()) hi++;
+        var c = Iso.HexCenter(tag.Q, tag.R);
+        var me = Iso.ToScreen(v.X, v.Y) - new Vector2(0, v.Z * Art.LevelPx);
+        // The stack's picture against you and the ground about you: a hex each side, from over your head to under your feet.
+        float left = c.X - Art.LogW / 2f, right = c.X + Art.LogW / 2f, top = c.Y - (hi + 1) * Art.LevelPx - Art.LogH / 2f, bottom = c.Y - lo * Art.LevelPx + Art.LogH / 2f;
+        return right > me.X - Iso.HexW && left < me.X + Iso.HexW && bottom > me.Y - 3 * Art.LevelPx && top < me.Y + Iso.HexH;
     }
 
     /// <summary>The door a tag names, if it still stands.</summary>

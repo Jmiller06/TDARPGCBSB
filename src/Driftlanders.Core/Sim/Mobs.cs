@@ -25,6 +25,12 @@ public enum MobAct : byte
     Knocked = 8,
     /// <summary>Doom Dropper: gone over an edge, dropping out of the world.</summary>
     Plunge = 9,
+    /// <summary>Spork: trotting after someone who holds a Grub Root (0.2.4).</summary>
+    Follow = 10,
+    /// <summary>Spork: standing over a Grub Root it rooted up; it eats it when the time runs out, if it is still there.</summary>
+    Eye = 11,
+    /// <summary>Spork in mating mode: going to another that is too.</summary>
+    Court = 12,
 }
 
 /// <summary>A creature hurt a player this tick: the host takes the health off and shoves them.</summary>
@@ -52,13 +58,20 @@ public struct Mob
     public int Target;
     /// <summary>Seconds of daze a Doom Dropper still has to sit out.</summary>
     public float Stun;
+    /// <summary>A baby Spork (0.2.4): half the health, half the counterattack, drops nothing; grown on day <see cref="GrowAt"/>.</summary>
+    public bool Baby;
+    public double GrowAt;
+    /// <summary>Seconds of mating mode left (a Spork fed a Grub Root).</summary>
+    public float Love;
+    /// <summary>Fed, bred or born of the players' doing: it is kept however far everyone goes.</summary>
+    public bool Tame;
 }
 
 /// <summary>
 /// The creatures in the world. Only the host runs <see cref="Step"/> and
 /// <see cref="Attack"/>; it sends the whole list to the others a few times a
-/// second and they just draw it. Creatures are not saved: a loaded world
-/// fills up again by itself.
+/// second and they just draw it. Sporks are saved with the world (0.2.4);
+/// Doom Droppers are not.
 ///
 /// Sporks: six-legged wild pigs. They turn up in clumps of one to three
 /// during the day, amble about, root in the ground, and run for a few
@@ -120,6 +133,27 @@ public sealed class Mobs
     /// <summary>The players creatures hurt in the last <see cref="Step"/>.</summary>
     public IReadOnlyList<MobHit> Hits => _hits;
 
+    // ---- Grub Roots and breeding (Miller, 0.2.4).
+    /// <summary>A baby has half the health and hits back half as hard.</summary>
+    public const int BabyHealth = SporkHealth / 2, BabyCounterDamage = CounterDamage / 2;
+    /// <summary>Game days from birth to full grown.</summary>
+    public const double BabyGrowDays = 1.0;
+    /// <summary>A Spork that roots this near a Grub Root (world pixels: its own hex and the ones round it) turns it up.</summary>
+    public const float UnearthRange = 26f;
+    /// <summary>Seconds it stands over the root before eating it.</summary>
+    public const float EatSeconds = 5f;
+    /// <summary>Sporks this near someone holding a Grub Root come after them, at this speed, and stop this close.</summary>
+    public const float FollowRange = 150f, FollowSpeed = 60f, FollowStop = 22f;
+    /// <summary>How near a Spork has to be to be fed by hand.</summary>
+    public const float FeedReach = 30f;
+    /// <summary>Mating mode: how long it lasts, how far off a mate is noticed, how fast they go to each other, how close they get.</summary>
+    public const float LoveSeconds = 30f, CourtRange = 220f, CourtSpeed = 40f, CourtTouch = 10f;
+    readonly List<EditOp> _edits = new();
+    /// <summary>What creatures changed in the world in the last <see cref="Step"/> (a Grub Root rooted up): the host sends these on.</summary>
+    public IReadOnlyList<EditOp> Edits => _edits;
+    /// <summary>Babies born in the last <see cref="Step"/>, by id.</summary>
+    public int Born { get; private set; }
+
     readonly List<Mob> _list = new();
     readonly Random _rng;
     int _nextId = 1;
@@ -162,8 +196,13 @@ public sealed class Mobs
     // ---------------------------------------------------------------- tick
 
     /// <summary>One tick on the host: new clumps turn up by day, and everyone does their thing.</summary>
-    public void Step(IslandWorld world, float dt, IReadOnlyDictionary<int, PlayerState> players, bool daylight)
+    /// <param name="held">What each player has in hand (Sporks follow a Grub Root), if known.</param>
+    /// <param name="nowDays">The clock, for babies growing up.</param>
+    public void Step(IslandWorld world, float dt, IReadOnlyDictionary<int, PlayerState> players, bool daylight,
+        IReadOnlyDictionary<int, ItemId>? held = null, double nowDays = 0)
     {
+        _edits.Clear();
+        Born = 0;
         _spawnTimer -= dt;
         if (_spawnTimer <= 0f)
         {
@@ -176,7 +215,7 @@ public sealed class Mobs
         for (int i = _list.Count - 1; i >= 0; i--)
         {
             var m = _list[i];
-            if (!Near(players, m.X, m.Y, ForgetRange)) { _list.RemoveAt(i); continue; }
+            if (!m.Tame && !Near(players, m.X, m.Y, ForgetRange)) { _list.RemoveAt(i); continue; }
             if (m.Kind == MobKind.DoomDropper)
             {
                 if (StepDropper(world, dt, players, ref m)) _list[i] = m; else _list.RemoveAt(i);
@@ -190,8 +229,63 @@ public sealed class Mobs
 
             m.Hurt = MathF.Min(m.Hurt + dt, 99f);
             m.ActTime -= dt;
+            if (m.Baby && nowDays >= m.GrowAt) { m.Baby = false; m.Health = Math.Min(SporkHealth, m.Health * 2); }
+            m.Love = MathF.Max(0f, m.Love - dt);
+            // Calm (not hit, not busy with a root): a mate comes first, then a Grub Root in someone's hand.
+            if (m.Act is MobAct.Idle or MobAct.Wander or MobAct.Root or MobAct.Follow or MobAct.Court)
+            {
+                int mate = m.Love > 0f ? MateFor(i) : -1;
+                if (mate >= 0)
+                {
+                    var o = _list[mate];
+                    float dx = o.X - m.X, dy = o.Y - m.Y, dist = MathF.Sqrt(dx * dx + dy * dy);
+                    m.Act = MobAct.Court; m.ActTime = 1f; m.Target = o.Id;
+                    if (dist > 0.01f) { m.FaceX = dx / dist; m.FaceY = dy / dist; }
+                    if (dist > CourtTouch) Walk(world, ref m, m.FaceX, m.FaceY, MathF.Min(CourtSpeed * dt, dist - CourtTouch * 0.8f));
+                    else if (_list.Count < MaxMobs)
+                    {
+                        // They meet: a baby, between the two of them. Both are done with mating for now.
+                        m.Love = 0f; o.Love = 0f; m.Tame = o.Tame = true;
+                        m.Act = o.Act = MobAct.Idle; m.ActTime = o.ActTime = Range(1f, 2f);
+                        _list[mate] = o;
+                        int baby = Add(MobKind.Spork, (m.X + o.X) / 2f, (m.Y + o.Y) / 2f, m.Z);
+                        var b = _list[^1];
+                        b.Baby = true; b.Tame = true; b.Health = BabyHealth; b.GrowAt = nowDays + BabyGrowDays;
+                        _list[^1] = b;
+                        Born = baby;
+                    }
+                }
+                else if (m.Act == MobAct.Court) { m.Act = MobAct.Idle; m.ActTime = Range(0.4f, 1.2f); }
+                else if (Tempter(players, held, m) is { } p)
+                {
+                    float dx = p.X - m.X, dy = p.Y - m.Y, dist = MathF.Sqrt(dx * dx + dy * dy);
+                    m.Act = MobAct.Follow; m.ActTime = 1f;
+                    if (dist > 0.01f) { m.FaceX = dx / dist; m.FaceY = dy / dist; }
+                    if (dist > FollowStop) Walk(world, ref m, m.FaceX, m.FaceY, MathF.Min(FollowSpeed * dt, dist - FollowStop));
+                }
+                else if (m.Act == MobAct.Follow) { m.Act = MobAct.Idle; m.ActTime = Range(0.4f, 1.2f); }
+            }
             switch (m.Act)
             {
+                case MobAct.Follow:
+                case MobAct.Court:
+                    break;
+                case MobAct.Eye:
+                    // Watching the root it turned up. Someone takes it, and that is that; left alone, it eats it.
+                    if (world.Drops.Find(m.Target) is not { } root) { m.Act = MobAct.Idle; m.ActTime = Range(0.5f, 1.5f); }
+                    else
+                    {
+                        float dx = root.X - m.X, dy = root.Y - m.Y, dist = MathF.Sqrt(dx * dx + dy * dy);
+                        if (dist > 0.01f) { m.FaceX = dx / dist; m.FaceY = dy / dist; }
+                        if (dist > 7f) Walk(world, ref m, m.FaceX, m.FaceY, MathF.Min(WanderSpeed * dt, dist - 6f));
+                        if (m.ActTime <= 0f)
+                        {
+                            world.Drops.Take(m.Target);
+                            m.Health = Math.Min(m.Baby ? BabyHealth : SporkHealth, m.Health + 10);
+                            m.Act = MobAct.Idle; m.ActTime = Range(1f, 2f);
+                        }
+                    }
+                    break;
                 case MobAct.Idle:
                     if (m.ActTime <= 0f)
                     {
@@ -214,7 +308,13 @@ public sealed class Mobs
                     { m.Act = MobAct.Idle; m.ActTime = Range(0.4f, 1.5f); }
                     break;
                 case MobAct.Root:
-                    if (m.ActTime <= 0f) { m.Act = MobAct.Idle; m.ActTime = Range(0.5f, 1.5f); }
+                    if (m.ActTime <= 0f)
+                    {
+                        m.Act = MobAct.Idle; m.ActTime = Range(0.5f, 1.5f);
+                        // Rooting near a Grub Root turns it up (Miller, 0.2.4): it lies there, and the Spork stands over it.
+                        if (GrubNear(world, m) is { } g && ItemUse.UnearthGrub(world, g.Q, g.R, g.Level, _edits) is var drop && drop != 0)
+                        { m.Act = MobAct.Eye; m.ActTime = EatSeconds; m.Target = drop; }
+                    }
                     break;
                 case MobAct.Strike:
                     // A short lunge at whoever hit it, then it turns tail.
@@ -234,6 +334,137 @@ public sealed class Mobs
             }
             _list[i] = m;
         }
+        KeepApart(world, dt);
+    }
+
+    /// <summary>Sporks keep this far apart, centre to centre (a baby takes up less room), and ease apart this fast when they are closer.</summary>
+    public const float SporkGap = 9f, BabyGapScale = 0.6f, PartSpeed = 30f;
+
+    /// <summary>
+    /// No two Sporks in the same spot (Miller, 0.2.4): any two closer than their gap ease away from each other, as far
+    /// as the ground, walls and fences let them. Two right on top of each other part along a line their ids pick.
+    /// </summary>
+    void KeepApart(IslandWorld world, float dt)
+    {
+        for (int i = 0; i < _list.Count; i++)
+        {
+            var a = _list[i];
+            if (a.Kind != MobKind.Spork) continue;
+            for (int j = i + 1; j < _list.Count; j++)
+            {
+                var b = _list[j];
+                if (b.Kind != MobKind.Spork || MathF.Abs(a.Z - b.Z) > 0.9f) continue;
+                float gap = SporkGap * ((a.Baby ? BabyGapScale : 1f) + (b.Baby ? BabyGapScale : 1f)) / 2f;
+                float dx = b.X - a.X, dy = b.Y - a.Y, dist = MathF.Sqrt(dx * dx + dy * dy);
+                if (dist >= gap) continue;
+                if (dist < 0.05f) { float turn = (a.Id * 7 + b.Id * 13) % 16 * MathF.PI / 8f; dx = MathF.Cos(turn); dy = MathF.Sin(turn); dist = 1f; }
+                float push = MathF.Min((gap - MathF.Min(dist, gap)) / 2f, PartSpeed * dt);
+                float ux = dx / dist, uy = dy / dist;
+                bool movedA = Nudge(world, ref a, -ux * push, -uy * push);
+                bool movedB = Nudge(world, ref b, ux * push, uy * push);
+                // One hemmed in (a fence at its back): the other gives all the ground.
+                if (!movedA && movedB) Nudge(world, ref b, ux * push, uy * push);
+                if (!movedB && movedA) Nudge(world, ref a, -ux * push, -uy * push);
+                _list[j] = b;
+            }
+            _list[i] = a;
+        }
+    }
+
+    /// <summary>Shifts a creature a little, if it can stand there and no wall or fence is in the way.</summary>
+    static bool Nudge(IslandWorld world, ref Mob m, float dx, float dy)
+    {
+        float nx = m.X + dx, ny = m.Y + dy;
+        if (!CanStand(world, nx, ny, m.Z) || world.WallBlocksMove(m.X, m.Y, nx, ny, m.Z, BodyRadius, BodyHeight)) return false;
+        m.X = nx; m.Y = ny;
+        return true;
+    }
+
+    /// <summary>The nearest full Grub Root within rooting distance of a Spork, on its own level.</summary>
+    static (int Q, int R, int Level)? GrubNear(IslandWorld world, in Mob m)
+    {
+        var (hq, hr) = Hex.FromPixel(m.X, m.Y);
+        int level = (int)MathF.Round(m.Z);
+        (int, int, int)? best = null;
+        float bestDist = UnearthRange;
+        for (int i = -1; i < 6; i++)
+        {
+            int q = hq + (i < 0 ? 0 : Hex.Neighbors[i].Dq), r = hr + (i < 0 ? 0 : Hex.Neighbors[i].Dr);
+            if (world.Edits.BlockAt(q, r, level) != BlockKind.GrubRoot) continue;
+            var (cx, cy) = Hex.Center(q, r);
+            float d = MathF.Sqrt((cx - m.X) * (cx - m.X) + (cy - m.Y) * (cy - m.Y));
+            if (d < bestDist) { bestDist = d; best = (q, r, level); }
+        }
+        return best;
+    }
+
+    /// <summary>The nearest player in sight of a Spork who is holding a Grub Root.</summary>
+    static PlayerState? Tempter(IReadOnlyDictionary<int, PlayerState> players, IReadOnlyDictionary<int, ItemId>? held, in Mob m)
+    {
+        if (held == null) return null;
+        PlayerState? best = null;
+        float bestDist = FollowRange;
+        foreach (var (id, p) in players)
+        {
+            if (p.Mode != PlayerMode.Walking || held.GetValueOrDefault(id) != ItemId.GrubRoot || MathF.Abs(p.Z - m.Z) > 3f) continue;
+            float d = MathF.Sqrt((p.X - m.X) * (p.X - m.X) + (p.Y - m.Y) * (p.Y - m.Y));
+            if (d < bestDist) { bestDist = d; best = p; }
+        }
+        return best;
+    }
+
+    /// <summary>The nearest other Spork that is in mating mode too, or -1.</summary>
+    int MateFor(int i)
+    {
+        var m = _list[i];
+        int best = -1;
+        float bestDist = CourtRange;
+        for (int j = 0; j < _list.Count; j++)
+        {
+            var o = _list[j];
+            if (j == i || o.Kind != MobKind.Spork || o.Baby || o.Love <= 0f || o.Act is MobAct.Flee or MobAct.Strike || MathF.Abs(o.Z - m.Z) > 2f) continue;
+            float d = MathF.Sqrt((o.X - m.X) * (o.X - m.X) + (o.Y - m.Y) * (o.Y - m.Y));
+            if (d < bestDist) { bestDist = d; best = j; }
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// A player holds a Grub Root out to a Spork (Miller, 0.2.4): a grown one in reach takes it and goes into mating
+    /// mode. False when there is no such Spork, or it is already in that mood, running, or a baby.
+    /// </summary>
+    public bool Feed(int id, in PlayerState s)
+    {
+        int i = _list.FindIndex(m => m.Id == id && m.Kind == MobKind.Spork);
+        if (i < 0) return false;
+        var m = _list[i];
+        float dx = m.X - s.X, dy = m.Y - s.Y;
+        if (m.Baby || m.Love > 0f || m.Act is MobAct.Flee or MobAct.Strike || dx * dx + dy * dy > FeedReach * FeedReach || MathF.Abs(m.Z - s.Z) > 1.5f) return false;
+        m.Love = LoveSeconds; m.Tame = true;
+        if (m.Act == MobAct.Eye) { m.Act = MobAct.Idle; m.ActTime = 0.5f; }
+        _list[i] = m;
+        return true;
+    }
+
+    /// <summary>Changes a creature outright (tests and set-up). False when there is none with that id.</summary>
+    public bool Change(int id, Func<Mob, Mob> change)
+    {
+        int i = _list.FindIndex(m => m.Id == id);
+        if (i < 0) return false;
+        var m = change(_list[i]);
+        m.Id = id;
+        _list[i] = m;
+        return true;
+    }
+
+    /// <summary>Makes a Spork a baby, due to grow up on that day (tests and set-up).</summary>
+    public void MakeBaby(int id, double growAt)
+    {
+        int i = _list.FindIndex(m => m.Id == id && m.Kind == MobKind.Spork);
+        if (i < 0) return;
+        var m = _list[i];
+        m.Baby = true; m.Tame = true; m.GrowAt = growAt; m.Health = Math.Min(m.Health, BabyHealth);
+        _list[i] = m;
     }
 
     /// <summary>Can a creature stand at (x, y) coming from height z? Ground to stand on within a block up or down, and nothing in the way.</summary>
@@ -241,7 +472,16 @@ public sealed class Mobs
     {
         int floor = world.FloorBelowAtPixel(x, y, z, 1f);
         if (floor == IslandWorld.NoGround || floor < z - 1.001f) return false;
+        // Up a level of ground, yes; up onto something built (a post in a fence, a log, a platform), no (Miller, 0.2.4).
+        if (floor > z + 0.01f && !GroundTop(world, x, y, floor)) return false;
         return !world.BodyBlockedAtPixel(x, y, z, BodyRadius, BodyHeight, 1f) && !world.HitsTree(x, y, BodyRadius, z);
+    }
+
+    /// <summary>Is the floor at that height under a point the ground itself, not the top of something placed?</summary>
+    static bool GroundTop(IslandWorld world, float x, float y, int floor)
+    {
+        var (q, r) = Hex.FromPixel(x, y);
+        return world.GroundAt(q, r, floor - 1) && !world.GroundAt(q, r, floor);
     }
 
     /// <summary>Moves a creature a step if the way is clear, also a little further on, so it turns before an edge instead of at it.</summary>
@@ -264,11 +504,19 @@ public sealed class Mobs
 
     // ---------------------------------------------------------------- spawning
 
+    /// <summary>Wild Sporks turn up at least this many hexes from any wall or fence.</summary>
+    public const int BuiltClear = 6;
+
     /// <summary>Open natural grass with ground all round it: no tree, nothing built or dug there.</summary>
     public static bool CanSpawnAt(IslandWorld world, int q, int r)
     {
         if (!world.IsGround(q, r) || world.GetTile(q, r) is not (TileKind.Grass or TileKind.GrassDark or TileKind.Flowers)) return false;
         if (world.ColumnTop(q, r) != world.NaturalHeight(q, r) || world.Edits.BlocksIn(q, r).Count > 0 || world.TreeAt(q, r) != null) return false;
+        // Not in among what the players have built: a wild Spork does not turn up inside a pen or a house (0.2.4).
+        if (world.Edits.WallCount > 0)
+            for (int dq = -BuiltClear; dq <= BuiltClear; dq++)
+                for (int dr = -BuiltClear; dr <= BuiltClear; dr++)
+                    if (Hex.Distance(0, 0, dq, dr) <= BuiltClear && world.Edits.WallsFrom(q + dq, r + dr).Count > 0) return false;
         foreach (var (dq, dr) in Hex.Neighbors)
             if (!world.IsGround(q + dq, r + dr) || Math.Abs(world.ColumnTop(q + dq, r + dr) - world.ColumnTop(q, r)) > 1) return false;
         return true;
@@ -581,7 +829,7 @@ public sealed class Mobs
             if (m.Health <= 0)
             {
                 _list.RemoveAt(i);
-                world.Drops.Spawn(ItemId.RawSpam, 1, m.X, m.Y, m.Z + 0.4f, 4f);
+                if (!m.Baby) world.Drops.Spawn(ItemId.RawSpam, 1, m.X, m.Y, m.Z + 0.4f, 4f);   // a baby leaves nothing
                 continue;
             }
             m.Hurt = 0f;
@@ -592,7 +840,7 @@ public sealed class Mobs
                 && -(m.FaceX * awayX + m.FaceY * awayY) >= MathF.Cos(CounterHalfAngle);
             if (facing)
             {
-                counter += CounterDamage;
+                counter += m.Baby ? BabyCounterDamage : CounterDamage;
                 knockX -= awayX; knockY -= awayY;
                 m.Act = MobAct.Strike; m.ActTime = StrikeSeconds;
                 m.FaceX = -awayX; m.FaceY = -awayY;
@@ -611,6 +859,64 @@ public sealed class Mobs
 
     // ---------------------------------------------------------------- wire
 
+    const int BabyBit = 0x80, LoveBit = 0x40;
+
+    /// <summary>
+    /// The Sporks as a saved world keeps them (Miller, 0.2.4): where each is, what it is doing, and whether it is a
+    /// baby, in mating mode, or one the players have a hand in. Empty when there are none.
+    /// </summary>
+    public byte[] EncodeSave()
+    {
+        using var ms = new MemoryStream();
+        using var w = new BinaryWriter(ms);
+        int n = 0;
+        foreach (var m in _list) if (m.Kind == MobKind.Spork) n++;
+        if (n == 0) return Array.Empty<byte>();
+        w.Write((byte)1);   // layout version
+        w.Write((ushort)n);
+        foreach (var m in _list)
+        {
+            if (m.Kind != MobKind.Spork) continue;
+            w.Write(m.X); w.Write(m.Y); w.Write(m.Z); w.Write(m.FaceX); w.Write(m.FaceY);
+            w.Write((short)m.Health);
+            // Running, lunging or standing over a root does not keep: it comes back at ease.
+            w.Write((byte)(m.Act is MobAct.Wander or MobAct.Root ? m.Act : MobAct.Idle));
+            w.Write(MathF.Max(m.ActTime, 0f)); w.Write((byte)Math.Clamp(m.WandersLeft, 0, 255));
+            w.Write((byte)((m.Baby ? 1 : 0) | (m.Tame ? 2 : 0)));
+            w.Write(m.Love); w.Write(m.GrowAt);
+        }
+        w.Flush();
+        return ms.ToArray();
+    }
+
+    /// <summary>Puts saved Sporks back in the world (in place of any there). False if the data is not what <see cref="EncodeSave"/> writes.</summary>
+    public bool DecodeSave(byte[] data)
+    {
+        if (data.Length == 0) return true;
+        try
+        {
+            using var r = new BinaryReader(new MemoryStream(data));
+            if (r.ReadByte() != 1) return false;
+            int n = r.ReadUInt16();
+            var list = new List<Mob>(n);
+            for (int i = 0; i < n; i++)
+            {
+                var m = new Mob { Kind = MobKind.Spork, X = r.ReadSingle(), Y = r.ReadSingle(), Z = r.ReadSingle(), FaceX = r.ReadSingle(), FaceY = r.ReadSingle(), Hurt = 99f };
+                m.Health = r.ReadInt16(); m.Act = (MobAct)r.ReadByte(); m.ActTime = r.ReadSingle(); m.WandersLeft = r.ReadByte();
+                int flags = r.ReadByte();
+                m.Baby = (flags & 1) != 0; m.Tame = (flags & 2) != 0;
+                m.Love = r.ReadSingle(); m.GrowAt = r.ReadDouble();
+                bool sound = !float.IsNaN(m.X) && !float.IsNaN(m.Y) && !float.IsNaN(m.Z) && m.Health > 0 && m.Act is MobAct.Idle or MobAct.Wander or MobAct.Root;
+                if (!(MathF.Abs(m.FaceX) + MathF.Abs(m.FaceY) > 0.01f)) { m.FaceX = 0; m.FaceY = 1; }
+                if (sound && list.Count < MaxMobs) { m.Id = _nextId++; list.Add(m); }
+            }
+            _list.RemoveAll(m => m.Kind == MobKind.Spork);
+            _list.AddRange(list);
+            return true;
+        }
+        catch (EndOfStreamException) { return false; }
+    }
+
     /// <summary>The list as the host sends it: 19 bytes a creature, so a full world still fits one packet.</summary>
     public byte[] Encode()
     {
@@ -622,7 +928,7 @@ public sealed class Mobs
             w.Write((ushort)m.Id); w.Write((byte)m.Kind); w.Write(m.X); w.Write(m.Y);
             w.Write((short)Math.Clamp(MathF.Round(m.Z * 64f), short.MinValue, short.MaxValue));
             w.Write((byte)(int)MathF.Round((MathF.Atan2(m.FaceY, m.FaceX) + MathF.PI) / (2 * MathF.PI) * 255f));
-            w.Write((byte)m.Act);
+            w.Write((byte)((int)m.Act | (m.Baby ? BabyBit : 0) | (m.Love > 0f ? LoveBit : 0)));   // the act, and two flags in its top bits (0.2.4)
             w.Write((byte)Math.Clamp(m.Health, 0, 255));
             w.Write((byte)Math.Clamp((int)(m.Hurt * 30f), 0, 255));
             w.Write((ushort)Math.Clamp((int)MathF.Round(m.Air), 0, ushort.MaxValue));
@@ -644,7 +950,8 @@ public sealed class Mobs
                 var m = new Mob { Id = r.ReadUInt16(), Kind = (MobKind)r.ReadByte(), X = r.ReadSingle(), Y = r.ReadSingle(), Z = r.ReadInt16() / 64f };
                 float a = r.ReadByte() / 255f * 2 * MathF.PI - MathF.PI;
                 m.FaceX = MathF.Cos(a); m.FaceY = MathF.Sin(a);
-                m.Act = (MobAct)r.ReadByte();
+                int act = r.ReadByte();
+                m.Act = (MobAct)(act & 0x3F); m.Baby = (act & BabyBit) != 0; m.Love = (act & LoveBit) != 0 ? 1f : 0f;
                 m.Health = r.ReadByte();
                 m.Hurt = r.ReadByte() / 30f;
                 m.Air = r.ReadUInt16();

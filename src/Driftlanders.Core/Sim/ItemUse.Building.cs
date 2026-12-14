@@ -32,6 +32,7 @@ public static partial class ItemUse
             }
             world.Edits.DigHits.Remove((q, r, level));
         }
+        if (kind == BlockKind.StoneKiln) SpillKilnFuel(world, q, r, level);   // the fuel not yet lit comes out with it
         var op = new EditOp(EditKind.RemoveBlock, q, r, Data: (byte)which, Level: level);
         world.Edits.Apply(op);
         edits.Add(op);
@@ -208,10 +209,10 @@ public static partial class ItemUse
 
     /// <summary>Host: runs a wall from cell (q, r, level) for length steps toward dir, if allowed.</summary>
     /// <summary>The item a kind of wall section is placed from and comes back as.</summary>
-    public static ItemId WallItem(WallKind kind) => kind switch { WallKind.OakFence => ItemId.OakFence, WallKind.WoodWindowFrame => ItemId.WoodWindowFrame, _ => ItemId.OakWall };
+    public static ItemId WallItem(WallKind kind) => kind switch { WallKind.OakFence => ItemId.OakFence, WallKind.WoodWindowFrame => ItemId.WoodWindowFrame, WallKind.StoneWall => ItemId.StoneWall, _ => ItemId.OakWall };
 
     /// <summary>The kind of wall section an item runs, if it runs one.</summary>
-    public static WallKind? WallKindOf(ItemId item) => item switch { ItemId.OakWall => WallKind.OakWall, ItemId.OakFence => WallKind.OakFence, ItemId.WoodWindowFrame => WallKind.WoodWindowFrame, _ => null };
+    public static WallKind? WallKindOf(ItemId item) => item switch { ItemId.OakWall => WallKind.OakWall, ItemId.OakFence => WallKind.OakFence, ItemId.WoodWindowFrame => WallKind.WoodWindowFrame, ItemId.StoneWall => WallKind.StoneWall, _ => null };
 
     public static UseResult PlaceWall(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int dir, int length, List<EditOp> edits, WallKind kind = WallKind.OakWall)
     {
@@ -261,6 +262,22 @@ public static partial class ItemUse
             if (p.Mode == PlayerMode.Walking && IslandWorld.DistToCenter(p.X, p.Y, q, r) < IslandWorld.BlockRadius + SimConfig.BodyRadius + 0.5f
                 && level + 1 > p.Z + 0.01f && level < p.Z + p.Height) return false;
         return true;
+    }
+
+    /// <summary>
+    /// The top of whatever is under a player's feet, up to three levels down: what Ctrl aims at in the air, so a
+    /// block can be put under you as you jump (Miller, 0.2.4). Null over a drop.
+    /// </summary>
+    public static Pick? UnderFeet(IslandWorld world, in PlayerState s)
+    {
+        var (q, r) = Hex.FromPixel(s.X, s.Y);
+        int feet = (int)MathF.Floor(s.Z + 0.001f);
+        for (int level = feet; level >= feet - 3; level--)
+        {
+            if (world.IsSolid(q, r, level)) return new Pick(q, r, level);
+            if (world.Edits.BlockAt(q, r, level).IsPlatform()) return new Pick(q, r, level, Pick.Floor);
+        }
+        return null;
     }
 
     /// <summary>
@@ -334,14 +351,21 @@ public static partial class ItemUse
     }
 
     /// <summary>Host: puts the item's block in cell (q, r, level), if allowed.</summary>
-    /// <summary>Host: puts Oak Stairs in a cell, climbing toward neighbour <paramref name="dir"/> (0 to 5), under the rules for any block.</summary>
+    /// <summary>
+    /// Host: puts something that is turned before it goes down in a cell: Oak Stairs climbing toward neighbour
+    /// <paramref name="dir"/> (0 to 5), or a piece of furniture turned that many sixths (0.2.4), under the rules for any block.
+    /// </summary>
     public static UseResult PlaceStairs(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int dir,
-        IEnumerable<PlayerState> players, List<EditOp> edits)
+        IEnumerable<PlayerState> players, List<EditOp> edits, ItemId item = ItemId.OakStairs)
     {
-        if (dir < 0 || dir > 5 || !inv.Has(ItemId.OakStairs) || !CanPlaceAt(world, s, q, r, level, players)) return default;
+        bool furniture = ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsFurniture();
+        bool stairs = ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsStairs();
+        if (dir < 0 || dir > 5 || !stairs && !furniture || !inv.Has(item) || !CanPlaceAt(world, s, q, r, level, players)) return default;
         if (world.Edits.WallTouches(q, r, level)) return default;   // not in a tile a wall runs into (Miller, 0.2.3); logs, beams and posts already fill theirs
-        inv.Remove(ItemId.OakStairs);
-        var op = new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)BlockKindExtensions.Stairs(dir), Level: level);
+        if (furniture && !world.FurnitureFloor(q, r, level)) return default;
+        inv.Remove(item);
+        var block = furniture ? BlockKindExtensions.Furniture(ItemCatalog.Get(item).Places, dir) : BlockKindExtensions.Stairs(ItemCatalog.Get(item).Places, dir);
+        var op = new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)block, Level: level);
         world.Edits.Apply(op);
         edits.Add(op);
         return new UseResult(UseOutcome.Placed, q, r);

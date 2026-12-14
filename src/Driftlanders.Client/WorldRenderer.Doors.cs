@@ -12,7 +12,7 @@ namespace Driftlanders.Client;
 /// its foot level), and how much light its face catches. A wall piece that carries one draws a
 /// quarter of this leaf in place of a wall quarter.
 /// </summary>
-public readonly record struct DoorLeaf(Vector2 Hinge, Vector2 Free, bool Glow = false, bool Gate = false, int Parts = 4);
+public readonly record struct DoorLeaf(Vector2 Hinge, Vector2 Free, bool Glow = false, bool Gate = false, int Parts = 4, int Level = 0);
 
 /// <summary>Oak Doors (0.2.3): drawn a quarter at a time, like walls, so players sort in front of or behind each part.</summary>
 public sealed partial class WorldRenderer
@@ -60,14 +60,14 @@ public sealed partial class WorldRenderer
     {
         var lift = new Vector2(0, d.Level * Art.LevelPx);
         foreach (var (hx, hy, fx, fy) in d.Leaves(swing))
-            yield return new DoorLeaf(Iso.ToScreen(hx, hy) - lift, Iso.ToScreen(fx, fy) - lift, Gate: d.IsGate, Parts: d.IsGate ? 2 : 4);
+            yield return new DoorLeaf(Iso.ToScreen(hx, hy) - lift, Iso.ToScreen(fx, fy) - lift, Gate: d.IsGate, Parts: d.IsGate ? 2 : 4, Level: d.Level);
     }
 
     /// <summary>A block wide enough to take up a leaf's end piece: any solid one but the thin Oak Post, which the leaf runs right up to.</summary>
     static bool Thick(BlockKind b) => b.IsSolid() && b != BlockKind.OakPost;
 
     /// <summary>Queues a door for drawing a piece at a time along each leaf, hinge first: a door in four, each half of a gate in two.</summary>
-    void AddDoor(Door d, Color color, float bias, int dMin, int dMax, float? swing = null, bool glow = false, bool real = false)
+    void AddDoor(Door d, Color color, float bias, float? swing = null, bool glow = false, bool real = false)
     {
         var (dq, dr) = Hex.Neighbors[d.Dir];
         bool shows = false;
@@ -80,7 +80,6 @@ public sealed partial class WorldRenderer
             var foot = Iso.HexCenter(d.Q, d.R) - new Vector2(0, d.Level * Art.LevelPx);
             if (WallHides(foot, d.Dir, d.Level) || WallHides(foot - new Vector2(0, Art.LevelPx), d.Dir, d.Level + 1)) color *= SeeThrough;
         }
-        bias += d.Level * 0.0005f;
         using var screen = LeavesOnScreen(d, sw).GetEnumerator();
         foreach (var (hx, hy, fx, fy) in d.Leaves(sw))
         {
@@ -95,19 +94,9 @@ public sealed partial class WorldRenderer
             for (int i = 0; i < n; i++)
             {
                 if ((i == 0 && postAtHinge) || (i == n - 1 && postAtFree)) continue;
-                float t = (i + 0.5f) / n, mx = hx + (fx - hx) * t, my = hy + (fy - hy) * t;
-                var (mq, mr) = Hex.FromPixel(mx, my);
-                int slot = Math.Clamp(Iso.HalfRowOf(mq, mr), dMin - 1, dMax + 1);
-                var piece = new WallPiece(leaf.Hinge, 0, i, color, Door: leaf, Tag: real ? new SeenTag(Seen.Door, d.Q, d.R, d.Level, d.Dir) : default);
-                // Under a platform, walls are drawn with that tile, before the platform. A leaf there goes the same way,
-                // in depth order with them, or an open door would be drawn over the walls and windows it swung behind (Miller, 0.2.3).
-                int over = int.MaxValue;
-                foreach (var b in _world.Edits.BlocksIn(mq, mr))
-                    if (b.Key > d.Level && b.Key < over && b.Value.IsPlatform()) over = b.Key;
-                foreach (int lv in _world.Edits.BoardLevels(mq, mr))
-                    if (lv > d.Level && lv < over) over = lv;
-                if (over != int.MaxValue && !_under.DeckHidden((mq, mr, over))) { _underDeck.Add((mq, mr, over, Iso.Depth(mx, my) + bias, piece)); continue; }
-                _actors.Add(new Actor(slot, Iso.Depth(mx, my) + bias, null, null, Wall: piece));
+                // Each piece of a leaf stands where it stands, like a wall's quarter: see DrawDoorPiece.
+                var piece = new WallPiece(leaf.Hinge, 0, i, color, Door: leaf, Tag: real ? new SeenTag(Seen.Door, d.Q, d.R, d.Level, d.Dir) : default, Level: d.Level, Depth: bias);
+                _actors.Add(new Actor(bias, null, null, Wall: piece));
             }
         }
     }
@@ -121,19 +110,19 @@ public sealed partial class WorldRenderer
             var c = Iso.HexCenter(d.Q, d.R);
             float h = c.Y / Iso.HalfRow;
             if (h < dMin - 4 || h > dMax + 4) continue;
-            AddDoor(d, Tint(d.Level + 2), 0f, dMin, dMax, real: true);
+            AddDoor(d, Tint(d.Level + 2), 0f, real: true);
             if (DoorTarget is { } dt && dt.Door.Q == d.Q && dt.Door.R == d.R && dt.Door.Dir == d.Dir && dt.Door.Level == d.Level)
-                AddDoor(d, dt.Color * 0.4f, 0.01f, dMin, dMax, glow: true);
+                AddDoor(d, dt.Color * 0.4f, 0.01f, glow: true);
         }
         if (GhostDoor is { } g)
         {
             var (hx, hy, hd) = WorldEdits.WallHome(g.Q, g.R, g.Dir);
-            AddDoor(new Door(hx, hy, (byte)hd, g.Level, g.Dir >= 3, 0, GhostDoorKind), g.Color * 0.55f, 0.01f, dMin, dMax, 0f);
+            AddDoor(new Door(hx, hy, (byte)hd, g.Level, g.Dir >= 3, 0, GhostDoorKind), g.Color * 0.55f, 0.01f, 0f);
         }
     }
 
     /// <summary>One quarter of a door's leaf: a column of the door picture for each pixel across it.</summary>
-    void DrawDoorPiece(SpriteBatch sb, DoorLeaf leaf, int quarter, Color color, bool shape, SeenTag tag = default)
+    void DrawDoorPiece(Painter sb, DoorLeaf leaf, int quarter, Color color, bool shape, SeenTag tag = default, float bias = 0f)
     {
         bool noting = !shape && !leaf.Glow;
         // Selected: a flat glow over its shape, so it shows on wood.
@@ -160,6 +149,9 @@ public sealed partial class WorldRenderer
             var wood = shape ? color : new Color(new Color(196, 154, 98).ToVector4() * color.ToVector4());
             var cap = shape ? color : new Color(new Color(240, 208, 152).ToVector4() * color.ToVector4());
             int x0 = (int)MathF.Round(h.X) - 2;
+            // It stands on the ground where its foot is: a door is two levels tall, so it is cut in two bands.
+            float ground = (ya + yb) / 2 + leaf.Level * Art.LevelPx;
+            if (sb.Recording) sb.Stand(ground / Iso.HalfRow + bias, bottom + leaf.Level * Art.LevelPx, leaf.Level, 2);
             sb.Draw(edge, new Rectangle(x0, (int)MathF.Round(top), 4, (int)MathF.Round(bottom - top) + 1), wood);
             if (noting) NoteBox(new Rectangle(x0 - 1, (int)MathF.Round(top), 6, (int)MathF.Round(bottom - top) + 1), color, tag);
             sb.Draw(edge, new Rectangle(x0, (int)MathF.Round(top), 4, 2), cap);
@@ -173,6 +165,8 @@ public sealed partial class WorldRenderer
             if (t < t0 || t >= t1) continue;
             int u = Math.Clamp((int)(t * texW), 0, texW - 1);
             float y = MathF.Round(h.Y + dy * t);
+            // Each column of the leaf stands on the ground under it.
+            if (sb.Recording) { float ground = h.Y + dy * t + leaf.Level * Art.LevelPx; sb.Stand(ground / Iso.HalfRow + bias, y + 1 + leaf.Level * Art.LevelPx, leaf.Level, 2); }
             sb.Draw(tex, new Vector2(x, y + 1 - texH), new Rectangle(u, 0, 1, texH), c);
             if (noting) Note(face, new Vector2(x, y + 1 - texH), new Rectangle(u, 0, 1, texH), color, tag);
         }

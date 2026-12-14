@@ -5,18 +5,17 @@ using Driftlanders.Core.World;
 
 namespace Driftlanders.Core.Sim;
 
-/// <summary>Oak Wall Stairs (Miller, 0.2.3): built into the side of an Oak Wall section, sharing its space.</summary>
+/// <summary>Oak Wall Stairs (Miller, 0.2.3): built into the side of a wall section of any kind (wood, stone, window frame or fence; Miller, 0.2.4), sharing its space.</summary>
 public static partial class ItemUse
 {
     /// <summary>
     /// Why wall stairs can't go on the section from home hex (q, r) toward dir (0 to 2) at this level, or null if they can:
-    /// an Oak Wall has to stand there with no stairs on it yet, in reach, and you need the item.
+    /// a wall has to stand there with no stairs on it yet, in reach, and you need the item.
     /// </summary>
     public static string? WallStairsProblem(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int dir, int level)
     {
         if (s.Mode != PlayerMode.Walking) return "You can't build right now.";
         if (dir < 0 || dir > 2 || !world.Edits.HasWall(q, r, dir, level)) return "Wall stairs go on the side of a wall.";
-        if (world.Edits.WallKindAt(q, r, dir, level) != WallKind.OakWall) return "Wall stairs need an Oak Wall.";
         if (world.Edits.WallStairAt(q, r, dir, level) != null) return "There are stairs on that wall already.";
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
         int eq = q + Hex.Neighbors[dir].Dq, er = r + Hex.Neighbors[dir].Dr;

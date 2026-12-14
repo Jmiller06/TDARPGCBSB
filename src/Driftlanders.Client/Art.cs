@@ -70,6 +70,7 @@ public sealed partial class Art : IDisposable
     {
         Driftlanders.Core.World.BlockKind.OakBeam => (BeamWalls, BeamTop),
         Driftlanders.Core.World.BlockKind.OakPost => (PostWalls, PostTop),
+        Driftlanders.Core.World.BlockKind.StonePillar => (PillarWalls, PillarTop),
         _ => (LogWalls, LogTop),
     };
     /// <summary>
@@ -170,6 +171,7 @@ public sealed partial class Art : IDisposable
         Icons[ItemId.SimpleAxe] = TryLoad("icon_simple_axe.png") ?? MakeAxeIcon(gd);
         BuildTerrainArt(gd);
         BuildFenceArt(gd);
+        LoadFurniture(gd);
         Icons[ItemId.OakLog] = TryLoad("icon_oak_log.png") ?? MakeLogIcon(gd);
         BeamTop = TryLoad("block_oak_beam_top.png") ?? MakeBeamTop(gd);
         BeamWalls = MakeLogWall(gd, planed: true);
@@ -185,6 +187,8 @@ public sealed partial class Art : IDisposable
             return Shade(WallPixel(12 + x, y - WallNorthStep, 0.74f), side ? 0.8f : 1f);                  // its end
         });
         Icons[ItemId.OakWall] = TryLoad("icon_oak_wall.png") ?? MakeWallIcon(gd);
+        BuildStoneArt(gd);
+        BuildGrubArt(gd);
         DoorFace = TryLoad("door_oak.png") ?? Make(gd, DoorTexW, DoorTexH, DoorPixel);
         Icons[ItemId.OakDoor] = TryLoad("icon_oak_door.png") ?? MakeDoorIcon(gd);
         Icons[ItemId.OakAcorn] = TryLoad("icon_oak_acorn.png") ?? MakeAcornIcon(gd);
@@ -830,6 +834,9 @@ public sealed partial class Art : IDisposable
         foreach (var t in Icons.Values) t.Dispose();
         DisposeTerrainArt();
         DisposeFenceArt();
+        DisposeFurniture();
+        DisposeStoneArt();
+        DisposeGrubArt();
         Sapling.Dispose(); TileOutline.Dispose(); LogOutline.Dispose(); foreach (var t in FaceOutlines) t.Dispose(); foreach (var t in LogFaceOutlines) t.Dispose(); LogShadow.Dispose(); foreach (var t in BlockOutlines) t?.Dispose(); foreach (var t in OakMasks) t.Dispose(); LogBlockOutline.Dispose(); foreach (var t in TopEdges) t.Dispose(); LogTop.Dispose(); BeamTop.Dispose(); BeamWalls.Dispose(); Platform.Dispose(); WallSouthEast.Dispose(); WallNorthEast.Dispose(); WallNorth.Dispose(); LogWalls.Dispose();
         TreeShadow.Dispose();
         foreach (var t in _shapes.Values) t.Dispose();

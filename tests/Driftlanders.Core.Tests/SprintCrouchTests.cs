@@ -79,13 +79,35 @@ public class SprintCrouchTests
         while (low.Y > gapY + 1) PlayerSim.Step(ref low, new InputFrame(99, 0, -1, false, false, true), world);
         PlayerSim.Step(ref low, new InputFrame(100, 0, 0), world);
         Assert.True(low.Crouched, "no room to stand under the beam");
-        // Jumping does nothing while crouched.
+        // Jumping does nothing while crouched under something.
         PlayerSim.Step(ref low, new InputFrame(101, 0, 0, true), world);
         Assert.True(low.OnGround);
         // Keep going without Ctrl: still crouched until clear of the beam, then up again.
         Run(ref low, world, 40, 0, -1);
         Assert.True(low.Y < gapY - Hex.Width / 2, "came out the far side");
         Assert.False(low.Crouched);
+    }
+
+    [Fact]
+    public void YouCanJumpFromACrouchInTheOpenAndPutABlockUnderYourFeet()
+    {
+        var (world, s) = AtSpawn();
+        PlayerSim.Step(ref s, new InputFrame(1, 0, 0, false, false, true), world);
+        Assert.True(s.Crouched);
+        float ground = s.Z;
+        PlayerSim.Step(ref s, new InputFrame(2, 0, 0, true, false, true), world);
+        Assert.False(s.OnGround);                                   // Miller, 0.2.4: jump while crouching
+        // In the air, what Ctrl aims at is the top of the ground under you; at the top of the jump a block fits there.
+        var under = ItemUse.UnderFeet(world, s);
+        Assert.Equal(new Pick(world.SpawnTile.Q, world.SpawnTile.R, (int)ground - 1), under);
+        bool fitted = false;
+        for (int i = 3; i < 60 && !s.OnGround; i++)
+        {
+            PlayerSim.Step(ref s, new InputFrame(i, 0, 0, false, false, true), world);
+            var cell = under!.Value.PlaceCell;
+            if (ItemUse.CanPlaceAt(world, s, cell.Q, cell.R, cell.Level, new[] { s })) fitted = true;
+        }
+        Assert.True(fitted, "a block fits under your feet near the top of a jump");
     }
 
     [Fact]

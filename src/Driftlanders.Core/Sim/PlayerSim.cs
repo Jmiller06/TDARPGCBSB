@@ -20,6 +20,29 @@ public static class PlayerSim
             return;
         }
 
+        // Dead (0.2.4): you lie where you fell (dropping to the floor if you died in the air) until you respawn.
+        if (s.Mode == PlayerMode.Dead)
+        {
+            s.FallTime += dt;
+            float under = Footing(world, s.X, s.Y, s.Z, SimConfig.StepUp);
+            if (under == IslandWorld.NoGround || s.Z <= under + 0.001f) { s.VZ = 0; s.OnGround = under != IslandWorld.NoGround; if (s.OnGround) s.Z = under; return; }
+            s.OnGround = false;
+            s.VZ -= SimConfig.Gravity * dt;
+            s.Z = MathF.Max(under, s.Z + s.VZ * dt);
+            if (s.Z <= under) { s.VZ = 0; s.OnGround = true; }
+            return;
+        }
+
+        // Asleep on a cot (0.2.4): you lie still until you move or jump, or the cot goes, and then you are up, standing on it.
+        if (s.Mode == PlayerMode.Sleeping)
+        {
+            s.VZ = 0;
+            s.OnGround = true;
+            bool stir = input.Jump || MathF.Abs(input.MoveX) > 0.1f || MathF.Abs(input.MoveY) > 0.1f;
+            if (stir || !OnCot(world, s)) s.Mode = PlayerMode.Walking;
+            return;
+        }
+
         // Buried in fallen gravel: you can't move until you dig your feet out.
         if (GravelFall.BuriedCell(world, s) != null)
         {
@@ -95,7 +118,8 @@ public static class PlayerSim
         // Going down stairs your feet follow them: no little fall at every step (Miller, 0.2.3).
         else if (s.OnGround && floor != IslandWorld.NoGround && s.Z > floor && s.Z - floor <= 0.3f
             && (floor != MathF.Floor(floor) || s.Z != MathF.Floor(s.Z))) s.Z = floor;
-        if (s.OnGround && input.Jump && !s.Crouched)
+        // You can jump from a crouch (Miller, 0.2.4), if there is room over your head to go up.
+        if (s.OnGround && input.Jump && !(s.Crouched && world.BodyBlockedAtPixel(s.X, s.Y, s.Z, SimConfig.BodyRadius, SimConfig.BodyHeight, 0f)))
         {
             s.VZ = SimConfig.JumpVelocity;
             s.OnGround = false;
@@ -146,6 +170,7 @@ public static class PlayerSim
         float floor = world.FloorBelowAtPixel(x, y, z, stepUp);
         if (world.StairsBelowAtPixel(x, y, z, stepUp) is { } tread && tread > floor) floor = tread;
         if (world.WallStairsBelowAtPixel(x, y, z, stepUp) is { } step && step > floor) floor = step;
+        if (world.FurnitureBelowAtPixel(x, y, z, stepUp) is { } top && top > floor) floor = top;
         // The top of a wall or fence holds you too, but it is too thin to walk up onto: only the small lip you clear in the air.
         int wallTop = world.WallTopBelowAtPixel(x, y, z, MathF.Min(stepUp, SimConfig.StepUp));
         return wallTop != IslandWorld.NoGround && wallTop > floor ? wallTop : floor;
@@ -170,13 +195,22 @@ public static class PlayerSim
         return !world.HitsTree(x, y, SimConfig.BodyRadius, z);
     }
 
+    /// <summary>The cot a sleeper lies on: in their hex, its top at their feet. Null if it is gone.</summary>
+    public static (int Q, int R, int Level, int Axis)? CotUnder(IslandWorld world, in PlayerState s)
+    {
+        var (q, r) = Hex.FromPixel(s.X, s.Y);
+        int level = (int)MathF.Round(s.Z - IslandWorld.CotTop);
+        var kind = world.Edits.BlockAt(q, r, level);
+        return kind.IsCot() ? (q, r, level, kind.CotAxis()) : null;
+    }
+
+    static bool OnCot(IslandWorld world, in PlayerState s) => CotUnder(world, s) != null;
+
     static void FinishFall(ref PlayerState s, IslandWorld world)
     {
         s.Mode = PlayerMode.Walking;
         s.FallTime = 0f;
         s.Health -= SimConfig.FallDamage;
-
-        if (s.Health <= 0) { Respawn(ref s, world); return; }
 
         s.X = s.SafeX;
         s.Y = s.SafeY;
@@ -184,9 +218,44 @@ public static class PlayerSim
         s.Z = top == IslandWorld.NoGround ? 0 : top;
         s.VZ = 0;
         s.OnGround = true;
+        // A fall that takes the last of your health: you wake at your last safe spot only to keel over there.
+        if (s.Health <= 0) Die(ref s);
     }
 
-    /// <summary>Out of health: back to the start island, fully healed, on top of whatever is there now.</summary>
+    /// <summary>
+    /// Out of health (0.2.4): the player swoons and falls face down where they are, and stays so until they pick
+    /// where to respawn (<see cref="Respawn"/>, <see cref="RespawnAtCot"/>).
+    /// </summary>
+    public static void Die(ref PlayerState s)
+    {
+        s.Health = 0;
+        s.Mode = PlayerMode.Dead;
+        s.FallTime = 0f;
+        s.VZ = MathF.Min(s.VZ, 0f);
+        s.Crouched = false;
+        s.Sprinting = false;
+    }
+
+    /// <summary>Is the cot this player sleeps by still there?</summary>
+    public static bool SpawnCotStands(IslandWorld world, in PlayerState s) =>
+        s.HasSpawn && world.Edits.BlockAt(s.SpawnQ, s.SpawnR, s.SpawnLevel).IsCot();
+
+    /// <summary>
+    /// Back on your feet at the cot you last slept on, fully healed, standing on it. False (nothing changes)
+    /// if you have none or it is gone.
+    /// </summary>
+    public static bool RespawnAtCot(ref PlayerState s, IslandWorld world)
+    {
+        if (!SpawnCotStands(world, s)) return false;
+        var (cx, cy) = Hex.Center(s.SpawnQ, s.SpawnR);
+        var keep = s;
+        s = PlayerState.SpawnAt(cx, cy);
+        s.Z = keep.SpawnLevel + IslandWorld.CotTop;
+        s.OnGround = true;
+        s.HasSpawn = true; s.SpawnQ = keep.SpawnQ; s.SpawnR = keep.SpawnR; s.SpawnLevel = keep.SpawnLevel;
+        return true;
+    }
+
     /// <summary>
     /// Shoves a walking player up to <paramref name="distance"/> world pixels along a direction. They
     /// stop short of anything in the way, and of any edge or drop: a shove never throws you off.
@@ -207,13 +276,16 @@ public static class PlayerSim
         }
     }
 
+    /// <summary>Back to the start island (the origin), fully healed, on top of whatever is there now.</summary>
     public static void Respawn(ref PlayerState s, IslandWorld world)
     {
         var (tx, ty) = world.SpawnTile;
         var (cx, cy) = Hex.Center(tx, ty);
+        var keep = s;
         s = PlayerState.SpawnAt(cx, cy);
         int top = world.ColumnTop(tx, ty);
         if (top != IslandWorld.NoGround) s.Z = top;
+        s.HasSpawn = keep.HasSpawn; s.SpawnQ = keep.SpawnQ; s.SpawnR = keep.SpawnR; s.SpawnLevel = keep.SpawnLevel;   // your cot is still yours
     }
 
     public static bool IsSafeSpot(IslandWorld world, float x, float y)

@@ -26,7 +26,7 @@ public class WallStairsTests
     }
 
     [Fact]
-    public void FourPlanksMakeWallStairsWhichNeedAnOakWallAndComeOffWithIt()
+    public void FourPlanksMakeWallStairsWhichNeedAWallOfAnyKindAndComeOffWithIt()
     {
         var recipe = RecipeCatalog.Get(21)!;
         Assert.Equal(new ItemStack(ItemId.OakWallStairs, 1), recipe.Output);
@@ -37,7 +37,9 @@ public class WallStairsTests
         Assert.NotNull(ItemUse.WallStairsProblem(world, s, inv, q, r, 0, top));                       // no wall there
         world.Edits.Apply(new EditOp(EditKind.PlaceWall, q, r, Data: 0, Level: top));
         world.Edits.Apply(new EditOp(EditKind.PlaceWall, q, r, Data: (byte)(1 | (int)WallKind.OakFence << 2), Level: top));
-        Assert.NotNull(ItemUse.WallStairsProblem(world, s, inv, q, r, 1, top));                       // not on a fence
+        Assert.Null(ItemUse.WallStairsProblem(world, s, inv, q, r, 1, top));                          // a fence will do, like any wall kind (Miller, 0.2.4)
+        world.Edits.Apply(new EditOp(EditKind.PlaceWall, q, r, Data: (byte)(2 | (int)WallKind.StoneWall << 2), Level: top));
+        Assert.Null(ItemUse.WallStairsProblem(world, s, inv, q, r, 2, top));
         Assert.Equal(UseOutcome.Placed, ItemUse.PlaceWallStairs(world, s, inv, q, r, 0, top, true, false, edits).Outcome);
         Assert.Equal(new WallStair(q, r, 0, top, true, false), world.Edits.WallStairAt(q, r, 0, top));
         Assert.True(world.Edits.HasWall(q, r, 0, top));                                               // the wall stays: they share its space

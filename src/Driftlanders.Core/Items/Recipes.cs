@@ -3,11 +3,14 @@ using System.Collections.Generic;
 
 namespace Driftlanders.Core.Items;
 
+/// <summary>Where a recipe can be made: anywhere, or only near a crafting station of that kind (0.2.4).</summary>
+public enum CraftStation : byte { None = 0, Workbench = 1, MasonrySlab = 2, Kiln = 3 }
+
 /// <summary>
-/// One thing you can craft: the inputs it uses up and what it makes.
+/// One thing you can craft: the inputs it uses up, what it makes, and the crafting station it needs, if any.
 /// Id is sent over the network: never reuse or renumber one.
 /// </summary>
-public sealed record Recipe(byte Id, ItemStack[] Inputs, ItemStack Output)
+public sealed record Recipe(byte Id, ItemStack[] Inputs, ItemStack Output, CraftStation Station = CraftStation.None)
 {
     public bool Uses(ItemId item)
     {
@@ -19,29 +22,54 @@ public sealed record Recipe(byte Id, ItemStack[] Inputs, ItemStack Output)
 /// <summary>The recipe book. Add new recipes here.</summary>
 public static class RecipeCatalog
 {
+    /// <summary>Made only near a Workbench: every recipe that needs fiber, for now (Miller, 0.2.4).</summary>
+    const CraftStation W = CraftStation.Workbench;
+    /// <summary>Made at a Masonry Slab (cutting stone) or a Stone Kiln (cooking and smelting; each craft burns fuel), 0.2.4.</summary>
+    const CraftStation M = CraftStation.MasonrySlab, K = CraftStation.Kiln;
+
     static readonly Recipe[] Recipes =
     {
         new(1, new[] { new ItemStack(ItemId.OakLog, 1) }, new ItemStack(ItemId.OakBeam, 1)),
         new(2, new[] { new ItemStack(ItemId.OakBeam, 1) }, new ItemStack(ItemId.OakPlanks, 4)),
         new(3, new[] { new ItemStack(ItemId.Stick, 1), new ItemStack(ItemId.Incendium, 1) }, new ItemStack(ItemId.Torch, 6)),
-        new(4, new[] { new ItemStack(ItemId.SimpleAxe, 1), new ItemStack(ItemId.Fero, 5) }, new ItemStack(ItemId.FeroAxe, 1)),
-        new(5, new[] { new ItemStack(ItemId.SimpleShovel, 1), new ItemStack(ItemId.Fero, 5) }, new ItemStack(ItemId.FeroShovel, 1)),
-        new(6, new[] { new ItemStack(ItemId.SimplePickaxe, 1), new ItemStack(ItemId.Fero, 5) }, new ItemStack(ItemId.FeroPickaxe, 1)),
+        new(4, new[] { new ItemStack(ItemId.SimpleAxe, 1), new ItemStack(ItemId.FeroIngot, 5) }, new ItemStack(ItemId.FeroAxe, 1), W),   // ingots and a Workbench since 0.2.4
+        new(5, new[] { new ItemStack(ItemId.SimpleShovel, 1), new ItemStack(ItemId.FeroIngot, 5) }, new ItemStack(ItemId.FeroShovel, 1), W),   // ingots and a Workbench since 0.2.4
+        new(6, new[] { new ItemStack(ItemId.SimplePickaxe, 1), new ItemStack(ItemId.FeroIngot, 5) }, new ItemStack(ItemId.FeroPickaxe, 1), W),   // ingots and a Workbench since 0.2.4
         new(7, new[] { new ItemStack(ItemId.OakLog, 1) }, new ItemStack(ItemId.OakPlanks, 4)),
         new(8, new[] { new ItemStack(ItemId.OakPlanks, 2) }, new ItemStack(ItemId.OakWall, 1)),
         new(9, new[] { new ItemStack(ItemId.Gravel, 1) }, new ItemStack(ItemId.Rock, 10)),
-        new(10, new[] { new ItemStack(ItemId.Stick, 1), new ItemStack(ItemId.Rock, 5), new ItemStack(ItemId.Fiber, 3) }, new ItemStack(ItemId.SimpleShovel, 1)),
-        new(11, new[] { new ItemStack(ItemId.Stick, 1), new ItemStack(ItemId.Rock, 5), new ItemStack(ItemId.Fiber, 3) }, new ItemStack(ItemId.SimplePickaxe, 1)),
+        new(10, new[] { new ItemStack(ItemId.Stick, 1), new ItemStack(ItemId.Rock, 5), new ItemStack(ItemId.Fiber, 3) }, new ItemStack(ItemId.SimpleShovel, 1), W),
+        new(11, new[] { new ItemStack(ItemId.Stick, 1), new ItemStack(ItemId.Rock, 5), new ItemStack(ItemId.Fiber, 3) }, new ItemStack(ItemId.SimplePickaxe, 1), W),
         new(12, new[] { new ItemStack(ItemId.OakPlanks, 7) }, new ItemStack(ItemId.OakPlatform, 1)),
         new(13, new[] { new ItemStack(ItemId.OakPlanks, 6) }, new ItemStack(ItemId.OakDoor, 1)),
-        new(14, new[] { new ItemStack(ItemId.OakPlanks, 1), new ItemStack(ItemId.Fiber, 2), new ItemStack(ItemId.Stick, 2) }, new ItemStack(ItemId.OakFence, 1)),
-        new(15, new[] { new ItemStack(ItemId.Stick, 3), new ItemStack(ItemId.Fiber, 2) }, new ItemStack(ItemId.OakPost, 1)),
-        new(16, new[] { new ItemStack(ItemId.OakFence, 1), new ItemStack(ItemId.Stick, 2), new ItemStack(ItemId.Fiber, 2) }, new ItemStack(ItemId.OakFenceGate, 1)),
+        new(14, new[] { new ItemStack(ItemId.OakPlanks, 1), new ItemStack(ItemId.Fiber, 2), new ItemStack(ItemId.Stick, 2) }, new ItemStack(ItemId.OakFence, 1), W),
+        new(15, new[] { new ItemStack(ItemId.Stick, 3), new ItemStack(ItemId.Fiber, 2) }, new ItemStack(ItemId.OakPost, 1), W),
+        new(16, new[] { new ItemStack(ItemId.OakFence, 1), new ItemStack(ItemId.Stick, 2), new ItemStack(ItemId.Fiber, 2) }, new ItemStack(ItemId.OakFenceGate, 1), W),
         new(17, new[] { new ItemStack(ItemId.OakPlatform, 1) }, new ItemStack(ItemId.OakFloor, 6)),
-        new(18, new[] { new ItemStack(ItemId.Stick, 6), new ItemStack(ItemId.Fiber, 5) }, new ItemStack(ItemId.WoodWindowFrame, 1)),
+        new(18, new[] { new ItemStack(ItemId.Stick, 6), new ItemStack(ItemId.Fiber, 5) }, new ItemStack(ItemId.WoodWindowFrame, 1), W),
         new(19, new[] { new ItemStack(ItemId.OakLog, 4) }, new ItemStack(ItemId.OakStairs, 1)),
         new(20, new[] { new ItemStack(ItemId.OakBeam, 4) }, new ItemStack(ItemId.OakStairs, 1)),
         new(21, new[] { new ItemStack(ItemId.OakPlanks, 4) }, new ItemStack(ItemId.OakWallStairs, 1)),
+        new(22, new[] { new ItemStack(ItemId.Stick, 10), new ItemStack(ItemId.Fiber, 10) }, new ItemStack(ItemId.SimpleCot, 1), W),
+        new(23, new[] { new ItemStack(ItemId.OakPlanks, 8), new ItemStack(ItemId.Stick, 4) }, new ItemStack(ItemId.Workbench, 1)),
+        // Stone (Miller, 0.2.4).
+        new(24, new[] { new ItemStack(ItemId.StoneBlock, 1), new ItemStack(ItemId.OakPlanks, 7), new ItemStack(ItemId.Rock, 5), new ItemStack(ItemId.Stick, 5), new ItemStack(ItemId.Fiber, 6) }, new ItemStack(ItemId.MasonrySlab, 1), W),
+        new(25, new[] { new ItemStack(ItemId.StoneBlock, 1) }, new ItemStack(ItemId.StonePillar, 4), M),
+        new(26, new[] { new ItemStack(ItemId.StonePillar, 1) }, new ItemStack(ItemId.StoneBrick, 4), M),
+        new(27, new[] { new ItemStack(ItemId.StoneBrick, 7) }, new ItemStack(ItemId.StonePlatform, 1), M),
+        new(28, new[] { new ItemStack(ItemId.StonePlatform, 1) }, new ItemStack(ItemId.StoneFloor, 6), M),
+        new(29, new[] { new ItemStack(ItemId.StoneBrick, 2) }, new ItemStack(ItemId.StoneWall, 1), M),
+        new(30, new[] { new ItemStack(ItemId.StonePillar, 2) }, new ItemStack(ItemId.StoneStairs, 1), M),
+        new(31, new[] { new ItemStack(ItemId.StoneBrick, 8) }, new ItemStack(ItemId.StoneStairs, 1), M),
+        new(32, new[] { new ItemStack(ItemId.StoneBrick, 12) }, new ItemStack(ItemId.StoneKiln, 1), M),   // my choice: Miller gave none
+        // The kiln (each craft burns fuel).
+        new(33, new[] { new ItemStack(ItemId.OakLog, 1) }, new ItemStack(ItemId.Charcoal, 1), K),
+        new(34, new[] { new ItemStack(ItemId.OakBeam, 1) }, new ItemStack(ItemId.Charcoal, 1), K),
+        new(35, new[] { new ItemStack(ItemId.RawSpam, 1) }, new ItemStack(ItemId.CookedSpam, 1), K),
+        new(36, new[] { new ItemStack(ItemId.Fero, 1) }, new ItemStack(ItemId.FeroIngot, 1), K),
+        // Grub Roots (Miller, 0.2.4).
+        new(37, new[] { new ItemStack(ItemId.GrubRoot, 1) }, new ItemStack(ItemId.GrubRootSeeds, 2)),
+        new(38, new[] { new ItemStack(ItemId.GrubRoot, 1) }, new ItemStack(ItemId.GrilledGrubRoot, 1), K),
     };
 
     public static IReadOnlyList<Recipe> All => Recipes;

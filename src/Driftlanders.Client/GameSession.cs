@@ -81,6 +81,8 @@ public sealed partial class GameSession : IDisposable
     public readonly Dictionary<int, ItemId> SwingItem = new();
     /// <summary>Hexes of ground recently hit with a tool, and until when they jolt (session seconds).</summary>
     public readonly Dictionary<(int, int, int), double> GroundHitUntil = new();
+    /// <summary>Smoke from kilns (0.2.4): the kiln's cell and when a craft in it made it puff.</summary>
+    public readonly List<(int Q, int R, int Level, double At)> KilnPuffs = new();
     public double Now => _now;
     public const double SwingSeconds = 0.25;
     /// <summary>Weapon swings through the air: when each player's last one started, and which way (radians, world space).</summary>
@@ -285,6 +287,14 @@ public sealed partial class GameSession : IDisposable
     }
 
     /// <summary>Eat or drink one of an item. The host checks it and sends the new inventory and health.</summary>
+    /// <summary>Hold the Grub Root in hand out to a Spork (0.2.4): it eats it and goes into mating mode.</summary>
+    public void FeedMob(int mob)
+    {
+        if (MyState is not { Mode: PlayerMode.Walking }) return;
+        if (_host != null) _host.FeedMob(HostId, mob);
+        else _net!.Send(new FeedMobMsg(mob).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
     public void Consume(ItemId item)
     {
         if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
@@ -340,20 +350,66 @@ public sealed partial class GameSession : IDisposable
         else _net!.Send(new PlaceWallStairsMsg(q, r, level, (byte)dir, (byte)((up ? 1 : 0) | (left ? 2 : 0))).Encode(), DeliveryMethod.ReliableOrdered);
     }
 
-    /// <summary>Put Oak Stairs in cell (q, r, level), climbing toward neighbour dir (0 to 5).</summary>
-    public void PlaceStairs(int q, int r, int level, int dir)
+    /// <summary>Put Oak Stairs in cell (q, r, level), climbing toward neighbour dir (0 to 5); or a Simple Cot turned dir sixths.</summary>
+    public void PlaceStairs(int q, int r, int level, int dir, ItemId item = ItemId.OakStairs)
     {
         if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
-        if (_host != null) _host.PlaceStairs(HostId, q, r, level, dir);
-        else _net!.Send(new PlaceStairsMsg(q, r, level, (byte)dir).Encode(), DeliveryMethod.ReliableOrdered);
+        if (_host != null) _host.PlaceStairs(HostId, q, r, level, dir, item);
+        else _net!.Send(new PlaceStairsMsg(q, r, level, (byte)dir, item).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>Lie down to sleep on the cot in cell (q, r, level) (0.2.4).</summary>
+    public void Sleep(int q, int r, int level)
+    {
+        if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
+        if (_host != null) _host.Sleep(HostId, q, r, level);
+        else _net!.Send(new SleepMsg(q, r, level).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>Fuel a Stone Kiln, take unlit fuel out of it, or switch its fuel (0.2.4).</summary>
+    public void UseKiln(int q, int r, int level, KilnAction action)
+    {
+        if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
+        if (_host != null) _host.UseKiln(HostId, q, r, level, action);
+        else _net!.Send(new KilnMsg(q, r, level, action).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>Dead (0.2.4): come back at the cot you last slept on, or at the origin.</summary>
+    public void Respawn(bool atCot)
+    {
+        if (World == null || MyState is not { Mode: PlayerMode.Dead }) return;
+        if (_host != null) _host.Respawn(HostId, atCot);
+        else _net!.Send(new RespawnMsg(atCot).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>Test aid (host only): drop dead on the spot.</summary>
+    public void DebugDie()
+    {
+        if (_host == null || !_host.States.TryGetValue(HostId, out var s) || s.Mode == PlayerMode.Dead) return;
+        PlayerSim.Die(ref s);
+        _host.SetState(HostId, s);
+    }
+
+    /// <summary>Have I a cot to respawn at (the last one I slept on, still standing)?</summary>
+    public bool HasSpawnCot => MyState is { HasSpawn: true };
+
+    /// <summary>When the last night was slept away (session seconds), for the fade back in; negative before any.</summary>
+    public double DawnAt { get; private set; } = -100;
+
+    /// <summary>How many players are asleep, and how many there are, as last seen.</summary>
+    public (int Asleep, int Players) SleepCount()
+    {
+        int asleep = 0, all = 0;
+        foreach (var p in AllPlayers()) { all++; if (p.Mode == PlayerMode.Sleeping) asleep++; }
+        return (asleep, all);
     }
 
     /// <summary>Lay Oak Floor over the area from cell (aq, ar, level) to tile (bq, br).</summary>
-    public void PlaceFloor(int aq, int ar, int level, int bq, int br, int piece = 255)
+    public void PlaceFloor(int aq, int ar, int level, int bq, int br, int piece = 255, ItemId item = ItemId.OakFloor)
     {
         if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
-        if (_host != null) _host.PlaceFloor(HostId, aq, ar, level, bq, br, piece);
-        else _net!.Send(new PlaceFloorMsg(aq, ar, level, bq, br, (byte)piece).Encode(), DeliveryMethod.ReliableOrdered);
+        if (_host != null) _host.PlaceFloor(HostId, aq, ar, level, bq, br, piece, item);
+        else _net!.Send(new PlaceFloorMsg(aq, ar, level, bq, br, (byte)piece, item).Encode(), DeliveryMethod.ReliableOrdered);
     }
 
     /// <summary>Open or shut a door (or with take, chop it down), named by its home hex, direction and foot.</summary>
@@ -405,6 +461,12 @@ public sealed partial class GameSession : IDisposable
             if (op.Peer != _myId) StartSwing(op.Peer, (ItemId)op.Data);
         }
         else if (op.Kind == EditKind.RemoveTree) TreeShakeUntil.Remove((op.Q, op.R));
+        else if (op.Kind == EditKind.Dawn) DawnAt = _now;
+        else if (op.Kind == EditKind.KilnPuff)
+        {
+            KilnPuffs.RemoveAll(p => _now - p.At > WorldRenderer.PuffSeconds);
+            KilnPuffs.Add((op.Q, op.R, op.Level, _now));
+        }
     }
 
     // ---------------------------------------------------------------- host: sending
@@ -545,6 +607,9 @@ public sealed partial class GameSession : IDisposable
             case Msg.Attack:
                 if (AttackMsg.Decode(payload) is { } attack) host.Attack(from, attack.Item, attack.DirX, attack.DirY, attack.TryUse);
                 break;
+            case Msg.FeedMob:
+                if (FeedMobMsg.Decode(payload) is { } feed) host.FeedMob(from, feed.Mob);
+                break;
             case Msg.Consume:
                 if (ConsumeMsg.Decode(payload) is { } eat) host.Consume(from, eat.Item);
                 break;
@@ -552,22 +617,31 @@ public sealed partial class GameSession : IDisposable
                 if (TakeAtMsg.Decode(payload) is { } take) host.TakeAt(from, new Pick(take.Q, take.R, take.Level, take.Side));
                 break;
             case Msg.PlaceWall:
-                if (PlaceWallMsg.Decode(payload) is { } wall) host.PlaceWall(from, wall.Q, wall.R, wall.Level, wall.Dir, wall.Length, (WallKind)Math.Min(wall.Kind, (byte)WallKind.WoodWindowFrame));
+                if (PlaceWallMsg.Decode(payload) is { } wall) host.PlaceWall(from, wall.Q, wall.R, wall.Level, wall.Dir, wall.Length, (WallKind)Math.Min(wall.Kind, (byte)WallKind.StoneWall));
                 break;
             case Msg.TakeFloorPiece:
                 if (TakeFloorPieceMsg.Decode(payload) is { } tf) host.TakeFloorPiece(from, (ItemId)tf.Tool, tf.Q, tf.R, tf.Level, tf.Piece);
                 break;
             case Msg.SwapWalls:
-                if (SwapWallsMsg.Decode(payload) is { } swap) host.SwapWalls(from, swap.Q, swap.R, swap.Level, swap.Dir, swap.Length, (WallKind)Math.Min(swap.Kind, (byte)WallKind.WoodWindowFrame));
+                if (SwapWallsMsg.Decode(payload) is { } swap) host.SwapWalls(from, swap.Q, swap.R, swap.Level, swap.Dir, swap.Length, (WallKind)Math.Min(swap.Kind, (byte)WallKind.StoneWall));
                 break;
             case Msg.PlaceWallStairs:
                 if (PlaceWallStairsMsg.Decode(payload) is { } ws) host.PlaceWallStairs(from, ws.Q, ws.R, ws.Dir, ws.Level, (ws.Flags & 1) != 0, (ws.Flags & 2) != 0);
                 break;
             case Msg.PlaceStairs:
-                if (PlaceStairsMsg.Decode(payload) is { } st) host.PlaceStairs(from, st.Q, st.R, st.Level, st.Dir);
+                if (PlaceStairsMsg.Decode(payload) is { } st) host.PlaceStairs(from, st.Q, st.R, st.Level, st.Dir, st.Item);
+                break;
+            case Msg.Respawn:
+                if (RespawnMsg.Decode(payload) is { } rs) host.Respawn(from, rs.AtCot);
+                break;
+            case Msg.Sleep:
+                if (SleepMsg.Decode(payload) is { } sl) host.Sleep(from, sl.Q, sl.R, sl.Level);
                 break;
             case Msg.PlaceFloor:
-                if (PlaceFloorMsg.Decode(payload) is { } fl) host.PlaceFloor(from, fl.Q, fl.R, fl.Level, fl.Q2, fl.R2, fl.Piece);
+                if (PlaceFloorMsg.Decode(payload) is { } fl) host.PlaceFloor(from, fl.Q, fl.R, fl.Level, fl.Q2, fl.R2, fl.Piece, fl.Item);
+                break;
+            case Msg.Kiln:
+                if (KilnMsg.Decode(payload) is { } km) host.UseKiln(from, km.Q, km.R, km.Level, km.Action);
                 break;
             case Msg.PlaceDoor:
                 if (PlaceDoorMsg.Decode(payload) is { } door) host.PlaceDoor(from, door.Q, door.R, door.Level, door.Dir, (DoorKind)Math.Min(door.Kind, (byte)DoorKind.OakFenceGate));
@@ -780,7 +854,7 @@ public sealed partial class GameSession : IDisposable
                 var shown = s with { Z = MathHelper.Lerp(prev.Z, s.Z, frac) };
                 _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id), Held.GetValueOrDefault(id), WalkPhase(id, pos, shown), Slash(id), SlashAngle(id), HurtOf(id, shown)));
                 MoveSounds(id, _visuals[^1]);
-                if (id == HostId && s.Mode == PlayerMode.Walking) { focus = pos; FocusZ = shown.Z; }
+                if (id == HostId && s.Mode is PlayerMode.Walking or PlayerMode.Dead) { focus = pos; FocusZ = shown.Z; }
             }
         }
         else
@@ -792,7 +866,7 @@ public sealed partial class GameSession : IDisposable
                 var shown = s with { Z = MathHelper.Lerp(_localPrev.Z, s.Z, frac) };
                 _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(_myId - 1), NameOf(_myId), Swing(_myId), SwingItem.GetValueOrDefault(_myId), Held.GetValueOrDefault(_myId), WalkPhase(_myId, pos, shown), Slash(_myId), SlashAngle(_myId), HurtOf(_myId, shown)));
                 MoveSounds(_myId, _visuals[^1]);
-                if (s.Mode == PlayerMode.Walking) { focus = pos; FocusZ = shown.Z; }
+                if (s.Mode is PlayerMode.Walking or PlayerMode.Dead) { focus = pos; FocusZ = shown.Z; }
             }
             foreach (var (id, history) in _remoteHistory)
             {
@@ -831,7 +905,9 @@ public sealed partial class GameSession : IDisposable
             var (pos, z, walked) = _mobShown.TryGetValue(m.Id, out var shown) ? shown : (target, m.Z, 0f);
             if (Vector2.Distance(pos, target) > 60f) pos = target;
             var next = pos + (target - pos) * ease;
-            walked = m.Act is MobAct.Wander or MobAct.Flee or MobAct.Strike ? walked + Vector2.Distance(next, pos) : 0f;
+            // (Following, courting or going to a root it stops and starts: it walks only while it covers ground.)
+            bool stopStart = m.Act is MobAct.Follow or MobAct.Court or MobAct.Eye;
+            walked = m.Act is MobAct.Wander or MobAct.Flee or MobAct.Strike || stopStart && Vector2.Distance(target, pos) > 0.6f ? walked + Vector2.Distance(next, pos) : 0f;
             z += (m.Z - z) * ease;
             _mobShown[m.Id] = (next, z, walked);
             // How high a Doom Dropper is comes in steps too.
