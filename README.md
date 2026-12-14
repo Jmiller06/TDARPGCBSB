@@ -16,69 +16,26 @@ does networking.
 | ![Oak groves](docs/trees.png) | ![Chopping and planting](docs/chopping.png) |
 | ![Inventory](docs/inventory.png) | ![Building with logs](docs/building.png) |
 
-What's in it:
+What's in it (0.3):
 
-- An endless seeded sky of floating islands on a hex grid, with cliff faces
-  hanging under their front edges and two layers of cloud sea drifting far below.
-- Walking (WASD, arrows or a gamepad stick). Up on the keyboard walks straight
-  up the screen. Walk off an edge and you drop into the clouds, lose 15 HP and
-  reappear at the last safe spot; at 0 HP you're sent back to the start island.
-- Oak trees in three heights, growing in groves on grass (never on edges or
-  near the spawn point). Trunks block movement and you slide around them;
-  a canopy turns see-through when someone is behind it.
-- **Inventory and toolbar.** Press **I** for the inventory: a list with
-  filters (All, Tools, Materials, Seeds; click or Tab). Drag an item onto the
-  toolbar, or hover it and press a number to put it in that slot. The toolbar
-  has 10 slots, 1 to 9 then 0; pick one with the number keys or mouse wheel.
-  Drag a slot onto another to swap, off the bar (or right-click) to clear.
-- **Height.** The world is hex columns: the ground rises in gentle 1 and 2
-  block plateaus (flat around the spawn point). Walking up a block needs a
-  jump (**Space**, peaks a little over one block); walking off a ledge just
-  drops you. Everything natural is hexagonal: islands, tiles, tree crowns,
-  clouds and log blocks.
-- **Selection.** The face under the mouse is selected whenever it's within
-  3 hexes of you and within 3 levels of your height, whatever item you hold:
-  the top of the ground or of a log, a log's front walls, the island's own
-  side walls and cliff edges, or (pointing just beside a log, or at the
-  grass around its base) that side of the log. The outline is green when the
-  item would do something there, red when a log or acorn can't go there,
-  pale otherwise. Click or press **E** to use the item on it: the axe chops
-  the tree or takes that log back, an acorn plants, a log goes against the
-  face. With the mouse off the world (or on a gamepad), tools act on what
-  you face.
-- **Building.** Logs go on top of or beside whatever you select, so you can
-  build walls, overhangs and bridges out over the sky (a block just needs
-  to touch another block or the ground). Each log is half a tile wide,
-  about a tree trunk's girth, and one level tall, and it collides like a
-  post: you can walk between two side by side, and along the tops of a row
-  of them. A see-through ghost shows where the next one goes. You bump your
-  head on low ones and fit under anything two levels up. Logs and higher
-  ground that hide you turn see-through, like tree canopies.
-- **Shadows.** A log with open space under it casts its hex shadow straight
-  down (light is overhead), fainter the bigger the drop.
-- **Height shading.** Each level down is drawn 10% darker (full brightness
-  from 2 levels up), so plateaus and stacks read apart.
-- **Worn Hatchet.** Everyone starts with one (shovels and pickaxes are crafted from a stick and 5 rocks). Use it facing a tree (E or
-  left click) to chop: small oaks take 3 hits, medium 4, tall 5. A felled oak
-  gives 2, 3 or 5 Oak Logs by height, plus one Oak Acorn.
-- **Sporks and combat.** Sporks, six-legged wild pigs, turn up by day in
-  clumps of one to three. They amble about and root in the ground. Click with
-  a hatchet when nothing to chop is under the mouse and it swings through the
-  air toward the mouse (E swings the way you face). A Worn Hatchet fells a
-  Spork in 5 hits; a Fero Hatchet hits 20% harder. A Spork that is hit runs
-  for a few seconds; hit one while it is facing you and it gores you for 10
-  health first. A dead one drops **Raw Spam**: hold it and click or press
-  E to eat it for 5 health.
-- **Oak Acorn.** Use it on open inland grass to plant a sapling; one in-game
-  day later (8 minutes, or hold T) it grows into an oak. The tile you're
-  aiming at is outlined (green: you can plant there, red: you can't).
-- Chopping and planting are host-authoritative and synced to everyone,
-  including players who join later. Items aren't saved yet: leaving a world
-  loses them.
-- An 8 minute day and night cycle with no sun. Nights are truly dark; every
-  player carries a lantern that lights a pool of ground around them.
-- **Single player** (offline, no network at all), or host or join co-op with
-  2 to 8 players, host-authoritative with client prediction.
+- **The Drift.** An endless seeded sky of floating islands on a hex grid: a big starting island with a few
+  neighbours in sight, cliffs hanging under their edges, cloud seas far below. An 8 minute day and night with no
+  sun; nights are dark, and torches and your lantern light them.
+- **A world of blocks.** The ground is hex columns of grass, dirt, gravel and stone that you can dig anywhere
+  with a shovel or pickaxe, down into tunnels and shafts (the view cuts away so you can see yourself underground).
+  Gravel falls. Ores: Incendium and Fero.
+- **Building.** Oak and stone come in the same families: blocks (logs, beams, posts, pillars), platforms, floors
+  laid a part of a tile at a time, walls, fences and window frames run between two tiles, doors and gates, stair
+  blocks and wall stairs, torches standing or hung on a face. The face under the mouse is always selected; a ghost
+  shows what you are about to place.
+- **Crafting.** Recipes in the inventory (I), some needing a station near you: Workbench, Masonry Slab, and a
+  Stone Kiln that burns Charcoal or Incendium to cook and smelt.
+- **Creatures.** Sporks, six-legged wild pigs, wander by day, can be fed Grub Roots, follow you, mate and have
+  babies; Doom Droppers, stone skulls, fall on you from the sky. Hatchets and pickaxes are your weapons.
+- **Living.** Health, food, a Simple Cot to sleep until dawn and to wake at when you die, item drops, a chat box
+  (Enter) with a few slash commands, sound effects and music.
+- **Saving and co-op.** Worlds are saved. Single player offline, or host or join by IP with 2 to 8 players,
+  host-authoritative with client prediction. The game updates itself from GitHub Releases.
 
 ## Run it on Windows
 
@@ -137,7 +94,9 @@ dotnet run --no-build -- --join=127.0.0.1
 | Key | Does |
 | --- | --- |
 | WASD / arrows / left stick | Move |
-| E / left click | Use the selected item on the selected hex (chop, plant, place a log) |
+| E / left click | Use the selected item on the selected face; E also opens doors, sleeps in a cot, crafts at a station |
+| R | Turn stairs and furniture before placing |
+| Enter | Chat |
 | Space / gamepad A | Jump |
 | 1 to 0, mouse wheel | Pick a toolbar slot |
 | I | Inventory (Tab: next filter, Esc: close) |
@@ -145,7 +104,7 @@ dotnet run --no-build -- --join=127.0.0.1
 | T (hold, single player or host) | Speed up time to see night fall |
 | F3 | Debug overlay (seed, tile, island, ping, prediction) |
 | F11 | Fullscreen |
-| Esc | Leave the world (quits from the menu) |
+| Esc | Menu |
 
 ### Command-line options
 
@@ -188,40 +147,96 @@ Good to know:
 ```
 Driftlanders.sln              Opens everything
 src/Driftlanders.Core/        The rules, in plain C# with no engine types. Unit tested.
-  World/                      Hex grid, island generation, ground and blocks (Blocks.cs is the block catalogue),
-                              collision, trees, and WorldEdits (what players changed)
-  Sim/                        PlayerSim (movement), ItemUse.* (what each item does), Drops, GravelFall,
+  Catalog.cs                  Catalog<TKey, TDef>: the one lookup table behind items, blocks and recipes
+  World/                      Hex grid, island generation, ground, collision, trees, WorldEdits (what players changed)
+    Blocks.cs, BlockTypes.cs  The block catalogue and the block families (classes)
+    BuildMaterial.cs          Oak and Stone: what takes them back, how they sound, their floor
+  Items/                      ItemTypes.cs (the item families), Items.cs (the item catalogue), Inventory, Recipes
+  Sim/                        PlayerSim (movement), ItemUse.* (the work behind each item), Drops, GravelFall,
                               HostSim (the host's side of a world: players, items, requests, ticks)
-  Items/                      Item catalogue, inventory, recipes
-  Net/                        Messages (one Encode/Decode per message), Snapshot, client prediction
+    Creatures/                Mob (base class), Spork, DoomDropper, MobFactory, Mobs (the herd)
+  Net/                        Messages (IMessage<T> records and MessageRouter), Snapshot, client prediction
   Save/                       WorldSave (the save file)
 src/Driftlanders.Client/      The game window (MonoGame). Its exe is still called DriftIso.exe.
-  Program.cs, DriftGame*.cs   Entry point; the Game class in parts: core, Menus, Play (input), Draw, Bots (test aids)
-  GameSession.cs              One running world: wires HostSim or the client prediction to the network and the screen
+  Program.cs, DriftGame*.cs   Entry point; the Game class in parts: core, Menus, Play (input), Draw, Death, Bots
+  GameSession*.cs             One running world: wires HostSim or the client prediction to the network, screen and sounds
   NetLink.cs                  LiteNetLib wrapper: host, join, send bytes
-  WorldRenderer*.cs           Drawing in parts: core loop, Sky, Terrain, Walls, Actors
+  WorldRenderer*.cs           Drawing in parts: core loop, Sky, Terrain, Walls, Doors, Actors, Light, Picking
+  Views/                      ViewFactory<TModel, TView>; one view class per block family and per creature
+  Painter.cs                  The one depth rule: everything drawn is sorted by level, floor or standing, row
+  Ui/                         InventoryUi and its panels (UiPanel: Toolbar, ItemList, ItemDetail, Kiln)
   UndergroundView.cs          Which ground is see-through when you are underground
   FacePicker.cs               What the mouse points at
-  Ui.cs                       Toolbar and inventory panel
   Iso.cs, TerrainCache.cs     The 3/4 projection; cached generated columns
-  Art*.cs, PixelFont.cs       Placeholder textures drawn in code; tiny built-in font
+  Art*.cs, PixelFont.cs       Textures drawn in code or loaded from art/; tiny built-in font
   DemoScenes.cs               The --demo-* test scenes
 tests/Driftlanders.Core.Tests/    Rules tests, including CompatTests (a 0.1.1 save must keep loading)
-tests/Driftlanders.Client.Tests/  Projection, mouse picking and wire layout tests
+tests/Driftlanders.Client.Tests/  Projection, mouse picking, draw order, view factory and wire layout tests
 tools/                        ref-shots.sh + compare-shots.py (screenshots that must not change), coop-check.sh
+```
+
+### The class families (0.3)
+
+Each kind of thing is one object of a class in a family. Code asks the object ("what breaks you?", "what do you
+do here?") and does not list kinds. A new kind is a new line in a catalogue; a new sort of behaviour is a new
+subclass.
+
+```
+BlockType                         World/BlockTypes.cs; one shared object per kind, the world still stores a byte per cell
+  CoreBlock                       solid blocks: Oak Log, Oak Beam, Oak Post, Stone Pillar
+  PlatformBlock                   Oak Platform, Stone Platform
+  StairBlock                      stair blocks, six turns
+  TorchBlock                      standing, on a ground face, hung on a block
+  FurnitureBlock                  stands on a floor, can be turned
+    CotBlock                      Simple Cot
+    StationBlock                  Workbench, Masonry Slab, Stone Kiln
+  LooseBlock                      lies on the ground: Rock, Incendium node, Tall Grass
+    PlantBlock                    Grub Root and its sprout
+
+Item                              Items/ItemTypes.cs; WouldActAt / UseAt / UseFacing say what it does
+  MaterialItem, ConsumableItem
+  ToolItem                        AxeItem, DiggingToolItem (ShovelItem, PickaxeItem)
+  PlaceableItem
+    BlockItem                     CoreBlockItem (StairsItem), FurnitureItem
+    PlatformItem, LooseItem, GroundItem, RunItem (walls, fences, windows), DoorItem, FloorItem, WallStairsItem
+    SeedItem                      AcornItem, GrubSeedsItem
+
+Mob                               Sim/Creatures/; one object per living creature, made by MobFactory
+  Spork, DoomDropper
+
+IMessage<T>                       Net/Messages.cs; every network message, sent to its handler by a MessageRouter
+BlockView, MobView                Client Views/; how each family is drawn, picked by a ViewFactory
+UiPanel                           Client Ui/; the panels of the inventory screen
 ```
 
 Adding things:
 
-- **A block:** append a value to `BlockKind`, add its line to `BlockCatalog` (`World/Blocks.cs`), give its item a
-  line in `ItemCatalog` with `Places` set, and a picture in `Art.SolidBlockLook`.
-- **An item or recipe:** a line in `ItemCatalog` or `RecipeCatalog`.
-- **A network message:** a value in `Msg` and a record with `Encode`/`Decode` in `Net/Messages.cs`, then handle it in
-  `GameSession.OnHostReceived` or `OnClientReceived`.
+- **A block like one we have** (say a new solid block): append a value to `BlockKind`, add a field for it in
+  `BlockCatalog` (`World/Blocks.cs`) using the family's class, and give its item a line in `ItemCatalog`
+  (`Items/Items.cs`) with the matching item class (`CoreBlockItem` here). Its picture goes in `Art.SolidBlockLook`.
+- **A new family of block:** a subclass of `BlockType`, a view class in `Views/WorldRenderer.BlockViews.cs` and one
+  `.For<YourBlock>(...)` line in the factory at the top of that file.
+- **An item:** a line in `ItemCatalog`. If it does something no item does yet, a subclass of `Item` (or of the
+  nearest family) that overrides `WouldActAt` and `UseAt`.
+- **A recipe:** a line in `RecipeCatalog` with the next free number.
+- **A building material** (after Oak and Stone): a field in `BuildMaterial`, then the block, wall and floor kinds
+  that are made of it.
+- **A creature:** append to `MobKind`, write its class under `Sim/Creatures/` (override `Step` and `TakeBlow`),
+  add it to `MobFactory`, and give it a view in `Views/WorldRenderer.MobViews.cs`.
+- **A network message:** a value in `Msg` and a record that implements `IMessage<T>` in `Net/Messages.cs`, then one
+  `On<T>` line in `GameSession.HostRoutes` or `ClientRoutes`.
+- **A panel on the inventory screen:** a subclass of `UiPanel`, added to the list in `InventoryUi`.
 - **A host rule:** a method on `HostSim`, with a test in `HostSimTests` (no window or network needed).
+- **Anything drawn in the world:** place it with `Painter` (`Cell`, `Floor` or `Stand`) and draw; never add a
+  "draw this before that" special case.
 
-Numbers in `ItemId`, `BlockKind`, `TileKind`, `EditKind` and `Msg` are stored in saves or sent over the network:
-only ever append. Before changing the save format, give `WorldSave.Decode` a reader for the old one.
+Numbers in `ItemId`, `BlockKind`, `TileKind`, `EditKind`, `WallKind`, `MobKind`, `Msg` and recipe ids are stored in
+saves or sent over the network: only ever append. Before changing the save format, give `WorldSave.Decode` a reader
+for the old one. The tests pin all of these.
+
+After a change that should not alter the picture, run `tools/ref-shots.sh before` on the old build and
+`tools/ref-shots.sh after` on the new one, then `python3 tools/compare-shots.py before after`. The `grub` and `doom`
+scenes can differ by a few pixels from run to run (creature animation).
 
 Things worth knowing:
 
@@ -230,11 +245,9 @@ Things worth knowing:
   still move freely in pixels; the grid only decides what ground you're on,
   where trees stand and which hex you aim at. `Iso.ToScreen` just squashes
   the ground plane vertically for the 3/4 view.
-- **Draw order.** `WorldRenderer` draws hexes one row at a time, back to
-  front, and slots each player and tree in after the last row that starts
-  above their feet, so nearer cliffs and trees hide things behind them
-  (including someone falling off the far side of an island). Taller things
-  later (walls, buildings) need the same sorting.
+- **Draw order.** Everything in the world is drawn through `Painter`, which sorts by one rule: lower levels
+  first; within a level, what lies on the floor before what stands; then north to south. Tall things are cut
+  into one band per level so they sort with what is beside them.
 - **Built by hand** (no engine editor): the networking
   library (LiteNetLib, reliable UDP), the fixed 30 Hz tick loop, a light map
   for night (a render target multiplied over the scene), text (a bitmap font,
