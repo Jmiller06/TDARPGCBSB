@@ -580,6 +580,7 @@ public sealed class HostSim
         }
 
         ItemUse.SproutGrass(World, Clock.TotalDays, _states.Values, _pendingEdits);
+        if (Tick % SimConfig.GrassSpreadTicks == 0) GrassSpread.Minute(World, _states.Values, Tick / SimConfig.GrassSpreadTicks, _pendingEdits);
         ItemUse.GrowGrubs(World, Clock.TotalDays, _pendingEdits);
         ItemUse.SettleFloors(World, _pendingEdits);
         ItemUse.SettleWallStairs(World, _pendingEdits);
