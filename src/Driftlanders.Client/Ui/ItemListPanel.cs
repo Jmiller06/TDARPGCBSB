@@ -33,6 +33,13 @@ public sealed class ItemListPanel : UiPanel
     /// <summary>Tab: the next tab.</summary>
     public void NextFilter() { _filter = (_filter + 1) % Filters.Length; _scroll = 0; }
 
+    /// <summary>The inventory just opened: Craftable when a crafting station is near, otherwise All (Miller, 0.3.1).</summary>
+    public void OpenOn(bool atStation)
+    {
+        _filter = Array.FindIndex(Filters, f => f.Craftable == atStation && f.Category == null);
+        _scroll = 0;
+    }
+
     /// <summary>Finds the row under the mouse.</summary>
     public void Hover(Point m)
     {
@@ -76,8 +83,8 @@ public sealed class ItemListPanel : UiPanel
     }
 
     /// <summary>
-    /// The tabs over the list. Craftable (Miller, 0.2.4) is first and the default: everything you hold the
-    /// materials to make, those you already have first, each part by name.
+    /// The tabs over the list. Craftable (Miller, 0.2.4): everything you hold the materials to make, those you
+    /// already have first, each part by name. It is the tab you open on beside a station; All is, elsewhere (0.3.1).
     /// </summary>
     static readonly (string Label, ItemCategory? Category, bool Craftable)[] Filters =
     {
