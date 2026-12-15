@@ -18,6 +18,7 @@ shot() {
 
 shot surface      --solo --seed=42 --time=0.5
 shot walls        --solo --seed=42 --time=0.5 --demo-walls
+shot walls-east   --solo --seed=42 --time=0.5 --demo-walls=east
 shot torches      --solo --seed=42 --time=0 --demo-torches
 shot tunnel       --solo --seed=42 --time=0.5 --demo-cave=tunnel
 shot shaft        --solo --seed=42 --time=0.5 --demo-cave=shaft

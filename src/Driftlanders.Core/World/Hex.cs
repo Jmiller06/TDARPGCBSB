@@ -29,6 +29,22 @@ public static class Hex
 
     public static readonly (int Dq, int Dr)[] Neighbors = { (1, 0), (1, -1), (0, -1), (-1, 0), (-1, 1), (0, 1) };
 
+    /// <summary>
+    /// The lines a wall can run along from a hex (0.3): toward each of the six neighbours (0 to 5, as
+    /// <see cref="Neighbors"/>), and due east (6) and due west (7), the grid's fourth axis, square on to the camera.
+    /// East and west reach the hex two columns over on the same row, running along the flat edge between the two
+    /// hexes of the column in between.
+    /// </summary>
+    public static readonly (int Dq, int Dr)[] Lines = { (1, 0), (1, -1), (0, -1), (-1, 0), (-1, 1), (0, 1), (2, -1), (-2, 1) };
+    public const int East = 6, West = 7;
+
+    /// <summary>The same line run the other way.</summary>
+    public static int OppositeLine(int line) => line < 6 ? (line + 3) % 6 : line == East ? West : East;
+
+    /// <summary>For an east or west line from (q, r): the two hexes of the column in between, north one first. They share the edge the line runs along.</summary>
+    public static ((int Q, int R) North, (int Q, int R) South) Between(int q, int r, int line) =>
+        line == East ? ((q + 1, r - 1), (q + 1, r)) : ((q - 1, r), (q - 1, r + 1));
+
     public static (float X, float Y) Center(int q, int r) => (ColStep * q, Width * (r + q * 0.5f));
 
     /// <summary>The hex containing a world pixel.</summary>
@@ -58,6 +74,8 @@ public static class Hex
     {
         int dq = bq - aq, dr = br - ar;
         dir = -1;
+        // Due east or west, along the fourth axis (0.3): two columns a step.
+        if (dq != 0 && dq % 2 == 0 && dr == -dq / 2) { dir = dq > 0 ? East : West; length = Math.Abs(dq) / 2; return true; }
         length = Distance(aq, ar, bq, br);
         if (length == 0 || !(dq == 0 || dr == 0 || dq == -dr)) return false;
         var step = (Math.Sign(dq), Math.Sign(dr));

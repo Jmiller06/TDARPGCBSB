@@ -423,10 +423,11 @@ public sealed partial class WorldRenderer
     void DrawWallTopBorder(Painter sb, int q, int r, int level, Color color)
     {
         var c = Iso.HexCenter(q, r) - new Vector2(0, (level + 1) * Art.LevelPx);
-        for (int d = 0; d < 6; d++)
+        for (int d = 0; d < 8; d++)
         {
             if (!_world.Edits.HasWall(q, r, d, level)) continue;
-            var v = Iso.HexCenter(Hex.Neighbors[d].Dq, Hex.Neighbors[d].Dr) / 2f;
+            // An east or west section's top runs a third of the way to the far end within this tile: out to the tile's corner.
+            var v = Iso.HexCenter(Hex.Lines[d].Dq, Hex.Lines[d].Dr) / (d >= Hex.East ? 3f : 2f);
             bool endOn = MathF.Abs(v.X) < 0.5f;
             Vector2 a = c + (endOn ? new Vector2(-Art.WallNorthW / 2f - 0.5f, 0) : new Vector2(0, -1.5f));
             Vector2 w = endOn ? new Vector2(Art.WallNorthW + 1, 0) : new Vector2(0, Art.WallCap + 2);

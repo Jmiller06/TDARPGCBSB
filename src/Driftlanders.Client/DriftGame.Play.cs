@@ -92,12 +92,14 @@ public sealed partial class DriftGame
         bool walling = ItemUse.WallKindOf(item) != null && session.MyInventory.Has(item);
         bool dooring = ItemUse.DoorKindOf(item) != null && session.MyInventory.Has(item);
         UpdateWallPlacing(session, walling || dooring, input, m, dooring);
-        // R turns the stairs in hand a sixth of a turn (Miller, 0.2.3).
-        if (_stairDir < 0) _stairDir = int.TryParse(_options.DemoStairsMode, out int turned) ? ((turned % 6) + 6) % 6 : 0;
-        if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsStairs() && Pressed(keys, Keys.R)) _stairDir = (_stairDir + 1) % 6;
-        // And furniture a sixth of a turn (Miller, 0.2.4): each piece looks the same end for end, so three positions show.
-        if (_cotTurn < 0) _cotTurn = _options.DemoCotTurn;
-        if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsFurniture() && ItemCatalog.Get(item).Places.FurnitureTurns() > 1 && Pressed(keys, Keys.R)) _cotTurn = (_cotTurn + 1) % 6;
+        // R turns the stairs in hand round to the next way they can climb (Miller, 0.2.3), going round the compass:
+        // the six hex directions and, since 0.3, due east and west between them.
+        if (_stairDir < 0) _stairDir = int.TryParse(_options.DemoStairsMode, out int turned) ? ((turned % 8) + 8) % 8 : 0;
+        if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsStairs() && Pressed(keys, Keys.R)) _stairDir = NextTurn(StairTurnOrder, _stairDir);
+        // And furniture (Miller, 0.2.4): each piece looks the same end for end, so three positions, and since 0.3 a fourth, end on.
+        if (_cotTurn < 0) _cotTurn = _options.DemoCotTurn % 4;
+        if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsFurniture() && ItemCatalog.Get(item).Places.FurnitureTurns() > 1 && Pressed(keys, Keys.R))
+            _cotTurn = ItemCatalog.Get(item).Places.FurnitureTurns() == 4 ? NextTurn(FurnitureTurnOrder, _cotTurn) : (_cotTurn + 1) % ItemCatalog.Get(item).Places.FurnitureTurns();
         // Wall stairs: R goes through the four ways they fit a wall (climbing either way, on either side). They start on your side.
         if (_wallStairTurn < 0) _wallStairTurn = _options.DemoStairsMode is { } wsm && wsm.StartsWith("wall-") && int.TryParse(wsm[5..], out int wt) ? wt & 3 : 0;
         if (wallStairs && Pressed(keys, Keys.R)) _wallStairTurn = (_wallStairTurn + 1) % 4;
@@ -269,7 +271,7 @@ public sealed partial class DriftGame
             hover = (aq, ar, ws.Level);
         }
         if (hover is not { } h) return;
-        _wallRun = SnapLine(ws.Q, ws.R, h.Q, h.R);
+        _wallRun = SnapLine(ws.Q, ws.R, h.Q, h.R, lines: door ? 6 : 8);   // doors hang only along the hex axes, not due east or west
         if (door && _wallRun is { } one) _wallRun = (one.Dir, 1);   // a door is one section long
         if (press && _wallRun is not { } run) _wallStart = null;   // the same tile again: never mind
         else if (door)
@@ -371,6 +373,12 @@ public sealed partial class DriftGame
     int _stairDir = -1;
     /// <summary>How many sixths of a turn the furniture in hand is turned.</summary>
     int _cotTurn = -1;
+
+    /// <summary>The ways stairs climb, in order round the compass: south-east, east, north-east, north, north-west, west, south-west, south.</summary>
+    internal static readonly int[] StairTurnOrder = { 0, Hex.East, 1, 2, 3, Hex.West, 4, 5 };
+    /// <summary>Furniture's four ways in order round: 0, 60, 90 and 120 degrees from east.</summary>
+    internal static readonly int[] FurnitureTurnOrder = { 0, 1, 3, 2 };
+    internal static int NextTurn(int[] order, int now) => order[(Math.Max(0, Array.IndexOf(order, now)) + 1) % order.Length];
     /// <summary>The floor in hand: Oak Floor or Stone Floor.</summary>
     ItemId _floorItem = ItemId.OakFloor;
     /// <summary>The furniture E works (a cot to lie down on, a Workbench to craft at), and why it can't, if it can't.</summary>
@@ -490,7 +498,7 @@ public sealed partial class DriftGame
         {
             if (input.RightHeld) { _swapStart = null; return true; }
             // The far end: a section of the same row under the mouse. Off the row, the last one pointed at stays.
-            var (dq, dr) = Hex.Neighbors[ss.Dir];
+            var (dq, dr) = Hex.Lines[ss.Dir];
             int Along(Pick p) => dq != 0 ? (p.Q - ss.Q) / dq : (p.R - ss.R) / dr;
             bool InRow(Pick p) => p.IsWall && p.WallDir == ss.Dir && p.Level == ss.Level && p.Q - ss.Q == Along(p) * dq && p.R - ss.R == Along(p) * dr
                 && Math.Abs(Along(p)) < ItemUse.MaxWallLength;
@@ -535,23 +543,25 @@ public sealed partial class DriftGame
     string _wallNote = "";
 
     /// <summary>
-    /// The straight run from hex a that best matches pointing at hex b: the
-    /// nearest of the six directions, and how many steps along it. Null for the same hex.
+    /// The straight run from hex a that best matches pointing at hex b: the nearest in angle of the wall lines
+    /// (the six hex directions, and due east and west, 0.3), and how many steps along it. Null for the same hex.
     /// </summary>
-    static (int Dir, int Length)? SnapLine(int aq, int ar, int bq, int br)
+    internal static (int Dir, int Length)? SnapLine(int aq, int ar, int bq, int br, int lines = 8)
     {
         if (aq == bq && ar == br) return null;
         var (ax, ay) = Hex.Center(aq, ar);
         var (bx, by) = Hex.Center(bq, br);
+        float vx = bx - ax, vy = by - ay, vlen = MathF.Sqrt(vx * vx + vy * vy);
         int best = 0;
-        float bestDot = float.MinValue;
-        for (int i = 0; i < 6; i++)
+        float bestCos = float.MinValue, steps = 0;
+        for (int i = 0; i < lines; i++)
         {
-            var (nx, ny) = Hex.Center(Hex.Neighbors[i].Dq, Hex.Neighbors[i].Dr);
-            float dot = ((bx - ax) * nx + (by - ay) * ny) / (nx * nx + ny * ny);
-            if (dot > bestDot) { bestDot = dot; best = i; }
+            var (nx, ny) = Hex.Center(Hex.Lines[i].Dq, Hex.Lines[i].Dr);
+            float dot = vx * nx + vy * ny, nn = nx * nx + ny * ny;
+            float cos = dot / (vlen * MathF.Sqrt(nn));
+            if (cos > bestCos + 0.0001f) { bestCos = cos; best = i; steps = dot / nn; }
         }
-        return (best, Math.Clamp((int)MathF.Round(bestDot), 1, ItemUse.MaxWallLength));
+        return (best, Math.Clamp((int)MathF.Round(steps), 1, ItemUse.MaxWallLength));
     }
 
     /// <summary>The face under the mouse, among those within reach.</summary>
@@ -566,7 +576,7 @@ public sealed partial class DriftGame
         const float Eye = 1.2f;
         // A pickaxe takes Stone Walls back and nothing else that stands as a wall: the rest it looks straight past.
         bool pickaxe = _ui != null && ItemCatalog.ToolOf(_ui.Toolbar.SelectedItem) == ToolKind.Pickaxe;
-        bool Ok(Pick p) => ItemUse.InReach(world, s, p) && !(pickaxe && p.IsWall && world.Edits.WallKindAt(p.Q, p.R, p.Side - Pick.WallSide, p.Level) != WallKind.StoneWall) && (!sightOnly || p.IsWall || _renderer.IsRaisedWall(p.Q, p.R, p.Level) || world.CanSeeCell(s.X, s.Y, s.Z + Eye, p.Q, p.R, p.Level));
+        bool Ok(Pick p) => ItemUse.InReach(world, s, p) && !(pickaxe && p.IsWall && world.Edits.WallKindAt(p.Q, p.R, p.WallDir, p.Level) != WallKind.StoneWall) && (!sightOnly || p.IsWall || _renderer.IsRaisedWall(p.Q, p.R, p.Level) || world.CanSeeCell(s.X, s.Y, s.Z + Eye, p.Q, p.R, p.Level));
         _treeTarget = null;
         bool axe = _ui != null && ItemCatalog.ToolOf(_ui.Toolbar.SelectedItem) == ToolKind.Axe;
         _ghostUnderMouse = !shift && _renderer.PickFace(mouseView.ToVector2(), Nearby(s), Ok, true) is { IsWall: false } g
@@ -665,7 +675,7 @@ public sealed partial class DriftGame
                 Seen.GroundTop or Seen.GroundSide or Seen.Block => !p.IsWall && p.Q == tag.Q && p.R == tag.R && p.Level == tag.Level,
                 Seen.Boards => !p.IsWall && p.IsTop && ItemUse.BlockCell(world, p) == (tag.Q, tag.R, tag.Level),
                 Seen.Wall => p.IsWall ? p.Q == tag.Q && p.R == tag.R && p.WallDir == tag.Side && p.Level == tag.Level
-                    : p.IsTop && p.Level == tag.Level && (p.Q == tag.Q && p.R == tag.R || p.Q == tag.Q + Hex.Neighbors[tag.Side].Dq && p.R == tag.R + Hex.Neighbors[tag.Side].Dr),
+                    : p.IsTop && p.Level == tag.Level && (p.Q == tag.Q && p.R == tag.R || p.Q == tag.Q + Hex.Lines[tag.Side].Dq && p.R == tag.R + Hex.Lines[tag.Side].Dr),
                 _ => false,
             };
             bool was = _renderer.PickWalls;
@@ -680,7 +690,7 @@ public sealed partial class DriftGame
                 Seen.GroundSide => new Pick(tag.Q, tag.R, tag.Level, (sbyte)tag.Side),
                 Seen.Block => world.Edits.BlockAt(tag.Q, tag.R, tag.Level) == BlockKind.None && world.Edits.FloorAt(tag.Q, tag.R, tag.Level) ? new Pick(tag.Q, tag.R, tag.Level, Pick.Floor) : new Pick(tag.Q, tag.R, tag.Level),
                 Seen.Boards => world.Edits.FloorAt(tag.Q, tag.R, tag.Level) ? new Pick(tag.Q, tag.R, tag.Level, Pick.Floor) : new Pick(tag.Q, tag.R, tag.Level - 1),
-                Seen.Wall when pickWalls => new Pick(tag.Q, tag.R, tag.Level, (sbyte)(Pick.WallSide + tag.Side)),
+                Seen.Wall when pickWalls => Pick.Wall(tag.Q, tag.R, tag.Level, tag.Side),
                 _ => null,
             };
             if (plain is { } pp && ok(pp)) return (pp, null, null, null);

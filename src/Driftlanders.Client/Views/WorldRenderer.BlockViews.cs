@@ -119,7 +119,7 @@ public sealed partial class WorldRenderer
             R.Note(flight, at, null, s.Color, s.Seen);
             if (!s.Kind.IsRailedStairs()) return;
             // Each rail stands where it is, north to south, so someone on the flight is between the far rail and the near one.
-            var (nx, ny) = Hex.Center(Hex.Neighbors[dir].Dq, Hex.Neighbors[dir].Dr);
+            var (nx, ny) = Hex.Center(Hex.Lines[dir].Dq, Hex.Lines[dir].Dr);
             float len = MathF.Sqrt(nx * nx + ny * ny);
             var railAt = at - new Vector2(0, Art.RailLift);
             for (int side = 0; side < 2; side++)

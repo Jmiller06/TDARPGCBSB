@@ -25,7 +25,8 @@ public sealed class DemoScenes
         if (options.DemoCoast > 0) demo.Coast(options.DemoCoast);
         if (options.DemoCave != null) demo.Cave(options.DemoCave, options.DemoGravel);
         if (options.DemoTorches) demo.Torches();
-        if (options.DemoWalls) demo.Walls(options.DemoWallsOn);
+        if (options.DemoWalls && options.DemoWallsEast) demo.EastWalls();
+        else if (options.DemoWalls) demo.Walls(options.DemoWallsOn);
         if (options.DemoFences) demo.Fences();
         if (options.DemoFloor) demo.Floor(options.DemoFloorMode == "void", options.DemoFloorMode is "roof" or "under", options.DemoFloorMode == "under", options.DemoFloorMode is "corner" or "parapet", options.DemoFloorMode == "parapet");
         if (options.DemoStairs && options.DemoStairsMode is { } wm && wm.StartsWith("wall")) demo.WallStairs(wm == "wall-on", wm == "wall-roof", wm == "wall-kinds");
@@ -263,6 +264,34 @@ public sealed class DemoScenes
     }
 
     /// <summary>A few beams, logs and walls in every direction, some two storeys high.</summary>
+    /// <summary>
+    /// Walls running due east (0.3): an oak wall two sections long from a beam behind you, two storeys high; a fence,
+    /// a window frame and a stone wall in front; and an oak wall joining an east run to one running south-east.
+    /// </summary>
+    void EastWalls()
+    {
+        var (sq, sr) = World.SpawnTile;
+        int lv = World.NaturalHeight(sq, sr);
+        void Wall(int q, int r, int line, WallKind kind = WallKind.OakWall, int up = 0)
+        {
+            var (hq, hr, hd) = WorldEdits.WallHome(q, r, line);
+            _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)(WorldEdits.WallData(hd) | (int)kind << 2), Level: lv + up));
+        }
+        _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, sq - 2, sr - 1, Data: (byte)BlockKind.OakBeam, Level: lv));
+        for (int up = 0; up < 2; up++)
+            for (int i = 0; i < 2; i++) Wall(sq - 2 + 2 * i, sr - 1 - i, Hex.East, up: up);
+        Wall(sq - 3, sr + 3, Hex.East, WallKind.OakFence);
+        Wall(sq - 1, sr + 2, Hex.East, WallKind.OakFence);
+        Wall(sq + 1, sr + 1, Hex.East, WallKind.WoodWindowFrame);
+        Wall(sq + 3, sr, Hex.East, WallKind.StoneWall);
+        // A corner: due east, then on south-east.
+        Wall(sq + 3, sr - 3, Hex.East);
+        Wall(sq + 5, sr - 4, 0);
+        Wall(sq + 6, sr - 4, 0);
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakWall, 10);
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakFence, 4);
+    }
+
     void Walls(bool onTop = false)
     {
         var (sq, sr) = World.SpawnTile;
@@ -410,6 +439,10 @@ public sealed class DemoScenes
         Put(sq, sr + 2, BlockKindExtensions.Cot(1), lv);
         _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, sq + 2, sr + 1, Data: WorldEdits.WholeFloor, Level: lv));
         Put(sq + 2, sr + 1, BlockKindExtensions.Cot(2), lv);
+        // The fourth way (0.3), end on: a cot on the left, a Workbench and a Masonry Slab on the right.
+        Put(sq - 3, sr + 1, BlockKindExtensions.Cot(3), lv);
+        Put(sq + 3, sr - 1, BlockKindExtensions.Furniture(BlockKind.Workbench0, 3), lv);
+        Put(sq + 3, sr - 3, BlockKindExtensions.Furniture(BlockKind.MasonrySlab0, 3), lv);
         // A Workbench behind you (0.2.4), and what its recipes take.
         Put(sq + 1, sr - 2, BlockKindExtensions.Furniture(BlockKind.Workbench0, 0), lv);
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.Workbench, 1);
@@ -528,9 +561,11 @@ public sealed class DemoScenes
         void Put(int q, int r, BlockKind kind, int level) => _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)kind, Level: level));
         BlockKind Flight(int d) => !railed ? BlockKindExtensions.Stairs(d)
             : BlockKindExtensions.Stairs(d % 2 == 0 ? BlockKind.OakRailStairs0 : BlockKind.StoneRailStairs0, d);
-        // Each flight two tiles out from you, climbing away from you.
+        // Each flight two tiles out from you, climbing away from you; and since 0.3 one four columns east and west, climbing that way.
         for (int d = 0; d < 6; d++)
             Put(sq + Hex.Neighbors[d].Dq * 2, sr + Hex.Neighbors[d].Dr * 2, Flight(d), lv);
+        for (int d = Hex.East; d <= Hex.West; d++)
+            Put(sq + Hex.Lines[d].Dq * 2, sr + Hex.Lines[d].Dr * 2, Flight(d), lv);
         // South-east of that ring: a flight climbing south-east onto a deck two tiles long, held up by a beam.
         int fq = sq + 4, fr = sr + 1;
         Put(fq, fr, railed ? BlockKindExtensions.Stairs(BlockKind.OakRailStairs0, 0) : BlockKindExtensions.Stairs(0), lv);

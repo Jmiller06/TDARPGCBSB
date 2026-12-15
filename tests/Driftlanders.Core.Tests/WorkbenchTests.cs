@@ -18,7 +18,7 @@ public class WorkbenchTests
         Assert.Equal(CraftStation.None, recipe.Station);
         Assert.Equal(ItemCategory.Furniture, ItemCatalog.Get(ItemId.Workbench).Category);
         Assert.True(ItemCatalog.Get(ItemId.Workbench).Places.IsFurniture());
-        Assert.Equal(new[] { 0, 1, 2, 0, 1, 2 }, Enumerable.Range(0, 6).Select(t => BlockKindExtensions.Furniture(BlockKind.Workbench0, t).FurnitureAxis()).ToArray());
+        Assert.Equal(new[] { 0, 1, 2, 3, 0, 1 }, Enumerable.Range(0, 6).Select(t => BlockKindExtensions.Furniture(BlockKind.Workbench0, t).FurnitureAxis()).ToArray());   // four ways since 0.3
         Assert.All(new[] { BlockKind.Workbench0, BlockKind.Workbench1, BlockKind.Workbench2 }, k => Assert.Equal(CraftStation.Workbench, k.StationOf()));
         Assert.Equal(CraftStation.None, BlockKind.SimpleCot1.StationOf());
     }
@@ -72,7 +72,7 @@ public class WorkbenchTests
         inv.Add(ItemId.Workbench, 1);
         var edits = new List<EditOp>();
         Assert.Equal(UseOutcome.Placed, ItemUse.PlaceStairs(world, s, inv, q + 1, r, top, 5, new[] { s }, edits, ItemId.Workbench).Outcome);
-        Assert.Equal(BlockKind.Workbench2, world.Edits.BlockAt(q + 1, r, top));
+        Assert.Equal(BlockKind.Workbench1, world.Edits.BlockAt(q + 1, r, top));   // turn 5 wraps round four ways (0.3)
         var (bx, by) = Hex.Center(q + 1, r);
         Assert.Equal(top + IslandWorld.WorkbenchTop, PlayerSim.Footing(world, bx, by, top, SimConfig.WalkStepUp), 3);
     }

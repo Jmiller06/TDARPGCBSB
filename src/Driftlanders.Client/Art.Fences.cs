@@ -22,15 +22,22 @@ public sealed partial class Art
     /// <summary>A Wood Window Frame, laid out like a wall's three pictures.</summary>
     public Texture2D WindowSouthEast = null!, WindowNorthEast = null!, WindowNorth = null!;
     /// <summary>
+    /// A wall section running due east (0.3, the fourth axis), square on to the camera: <see cref="EastRun"/> across,
+    /// flat, its face's bottom row a pixel under the line between the two centres. One for each wall kind.
+    /// </summary>
+    public Texture2D WallEast = null!, FenceEast = null!, FenceEastBare = null!, WindowEast = null!, StoneWallEast = null!;
+    /// <summary>How far an east section runs on screen: two columns.</summary>
+    public const int EastRun = 2 * Iso.ColW;
+    /// <summary>
     /// Oak Stairs climbing toward each of the six neighbours: a tile wide and a level tall, its top-left a
     /// level above the top-left of the tile top it stands on.
     /// </summary>
-    public Texture2D[] Stairs = new Texture2D[6];
+    public Texture2D[] Stairs = new Texture2D[8];
     /// <summary>
     /// The rails of railed stairs (0.3): [climb direction, side], side 0 on the left going up, 1 on the right. Each is
     /// laid out like <see cref="Stairs"/> but <see cref="RailLift"/> taller, so its top-left is that much higher.
     /// </summary>
-    public Texture2D[,] StairRails = new Texture2D[6, 2];
+    public Texture2D[,] StairRails = new Texture2D[8, 2];
     public const int RailLift = LevelPx;
     /// <summary>
     /// Oak Wall Stairs: for a section direction (0 to 2) and WallStair.Flags (0 to 3), the four steps along it,
@@ -125,6 +132,13 @@ public sealed partial class Art
             if (In(x, y)) return !In(x - 1, y) || !In(x + 1, y) || !In(x, y - 1) || !In(x, y + 1) ? Ink : FloorPixel(x + 3, y + 1);
             return In(x, y - 1) || In(x, y - 2) ? new Color(96, 68, 42) : Color.Transparent;
         });
+        // Square on to the camera, facing south: lit a little less than the south-east runs (light comes from the south-west).
+        const float EastLight = 0.80f;
+        WallEast = Make(gd, EastRun, WallTexH, (x, y) => WallPixel(x * 32 / WallRun, y, EastLight));   // planks the same size as on the other runs
+        FenceEast = Make(gd, EastRun, WallTexH, (x, y) => FencePixel(x * 32 / EastRun, y, EastLight));
+        FenceEastBare = Make(gd, EastRun, WallTexH, (x, y) => FencePixel(x * 32 / EastRun, y, EastLight, ends: false));
+        WindowEast = Make(gd, EastRun, WallTexH, (x, y) => WindowPixel(x * 32 / EastRun, y, EastLight));
+        StoneWallEast = Make(gd, EastRun, WallTexH, (x, y) => StoneWallPixel(x * 32 / WallRun, y, EastLight));
         WindowSouthEast = Make(gd, WallRun, WallRise + WallTexH, (x, y) => WindowPixel(x * 32 / WallRun, y - (int)MathF.Round(WallRise * ((x + 0.5f) / WallRun) - 0.5f), 0.90f));
         WindowNorthEast = Make(gd, WallRun, WallRise + WallTexH, (x, y) => WindowPixel(x * 32 / WallRun, y - (int)MathF.Round(WallRise * (1f - (x + 0.5f) / WallRun) - 0.5f), 0.64f));
         WindowNorth = Make(gd, WallNorthW, WallNorthStep + WallTexH, (x, y) =>
@@ -148,8 +162,8 @@ public sealed partial class Art
             if ((x is 7 or 8) && (y is 7 or 8) || (x is 3 or 12) && (y is 3 or 12)) return new Color(200, 186, 120);
             return cross && !frame ? new Color(112, 78, 46) : (x + y) % 2 == 0 ? new Color(150, 104, 62) : new Color(122, 84, 50);
         });
-        for (int d = 0; d < 6; d++) Stairs[d] = MakeStairs(gd, d);
-        for (int d = 0; d < 6; d++)
+        for (int d = 0; d < 8; d++) Stairs[d] = MakeStairs(gd, d);   // six ways toward the neighbours, then due east and west (0.3)
+        for (int d = 0; d < 8; d++)
             for (int side = 0; side < 2; side++) StairRails[d, side] = MakeStairRail(gd, d, side);
         for (int d = 0; d < 3; d++)
             for (int f = 0; f < 4; f++)
@@ -208,7 +222,7 @@ public sealed partial class Art
     {
         foreach (var t in GrassSprites) t.Dispose();
         foreach (var t in GrassMasks) t.Dispose();
-        FenceSouthEast.Dispose(); FenceNorthEast.Dispose(); FenceNorth.Dispose(); FenceSouthEastBare.Dispose(); FenceNorthEastBare.Dispose(); WindowSouthEast.Dispose(); WindowNorthEast.Dispose(); WindowNorth.Dispose(); PostWalls.Dispose(); PostTop.Dispose(); GateFace.Dispose();
+        FenceSouthEast.Dispose(); FenceNorthEast.Dispose(); FenceNorth.Dispose(); FenceSouthEastBare.Dispose(); FenceNorthEastBare.Dispose(); WindowSouthEast.Dispose(); WindowNorthEast.Dispose(); WindowNorth.Dispose(); WallEast.Dispose(); FenceEast.Dispose(); FenceEastBare.Dispose(); WindowEast.Dispose(); StoneWallEast.Dispose(); PostWalls.Dispose(); PostTop.Dispose(); GateFace.Dispose();
         foreach (var t in WallStairSteps) t.Dispose();
         foreach (var t in FloorPieces) t.Dispose();
         foreach (var t in Stairs) t.Dispose();
@@ -299,7 +313,7 @@ public sealed partial class Art
         var depth = new float[W * H];
         Array.Fill(depth, float.MinValue);
         float ox = W / 2f, oy = RailLift + LevelPx + Iso.HexH / 2f;   // the tile's centre, at the foot of the flight's level
-        var (nx, ny) = Hex.Center(Hex.Neighbors[dir].Dq, Hex.Neighbors[dir].Dr);
+        var (nx, ny) = Hex.Center(Hex.Lines[dir].Dq, Hex.Lines[dir].Dr);
         float len = MathF.Sqrt(nx * nx + ny * ny), ux = nx / len, uy = ny / len;
         float sgn = side == 0 ? -1f : 1f;
         // Across to this side: (-uy, ux) is to the right of the climb.
@@ -349,7 +363,7 @@ public sealed partial class Art
             return MathF.Min(Steps, MathF.Floor(t * Steps) + 1) * LevelPx / Steps;
         }
         // Light falls from the south-west: a side facing that way is brighter than one facing south-east.
-        var toward = Iso.HexCenter(Hex.Neighbors[dir].Dq, Hex.Neighbors[dir].Dr);
+        var toward = Iso.HexCenter(Hex.Lines[dir].Dq, Hex.Lines[dir].Dr);
         return Make(gd, Iso.HexW, Iso.HexH + LevelPx, (x, y) =>
         {
             float sx = x + 0.5f - Iso.HexW / 2f, sy = y + 0.5f - LevelPx - Iso.HexH / 2f;

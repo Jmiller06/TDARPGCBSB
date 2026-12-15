@@ -164,7 +164,7 @@ public class StoneAndKilnTests
         Assert.Equal(UseOutcome.Placed, ItemUse.PlaceStairs(world, s, inv, q - 1, r, top, 5, new[] { s }, edits, ItemId.StoneKiln).Outcome);
         Assert.Equal(BlockKind.StoneKiln, world.Edits.BlockAt(q - 1, r, top));   // one way round only
         Assert.Equal(UseOutcome.Placed, ItemUse.PlaceStairs(world, s, inv, q, r + 1, top, 4, new[] { s }, edits, ItemId.MasonrySlab).Outcome);
-        Assert.Equal(BlockKind.MasonrySlab1, world.Edits.BlockAt(q, r + 1, top));
+        Assert.Equal(BlockKind.MasonrySlab0, world.Edits.BlockAt(q, r + 1, top));   // turn 4 wraps round its four ways (0.3)
         Assert.Equal(CraftStation.Kiln, BlockKind.StoneKiln.StationOf());
         Assert.Equal(CraftStation.MasonrySlab, BlockKind.MasonrySlab2.StationOf());
         Assert.Equal(ItemId.StoneWall, ItemUse.WallItem(WallKind.StoneWall));

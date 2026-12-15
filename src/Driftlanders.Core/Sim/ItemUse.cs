@@ -42,7 +42,7 @@ public static partial class ItemUse
         if (p.IsHung) { if (Picked(world, p) == BlockKind.None) return false; }
         else if (p.IsWall)
         {
-            if (p.WallDir > 2 || !world.Edits.HasWall(p.Q, p.R, p.WallDir, p.Level)) return false;
+            if (p.WallDir is > 2 and not Hex.East || !world.Edits.HasWall(p.Q, p.R, p.WallDir, p.Level)) return false;
         }
         else if (!world.IsSolid(p.Q, p.R, p.Level) && world.Edits.BlockAt(p.Q, p.R, p.Level) == BlockKind.None
             && !(p.IsTop && (world.Edits.WallTouches(p.Q, p.R, p.Level) || world.Edits.BoardsAt(p.Q, p.R, p.Level + 1) != 0))) return false;   // the top of a wall that ends in that tile, or boards laid over nothing

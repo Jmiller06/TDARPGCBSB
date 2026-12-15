@@ -129,4 +129,29 @@ public class RailedStairsTests
             PlayerSim.Step(ref s, new InputFrame(i, nx / len, ny / len), world);
         Assert.Equal(top + 1, s.Z, 3);
     }
+
+    [Theory]
+    [InlineData(6)]
+    [InlineData(7)]
+    public void StairsAlsoClimbDueEastAndWest(int dir)
+    {
+        var world = new IslandWorld(7);
+        var (q, r) = world.SpawnTile;
+        int top = world.ColumnTop(q, r);
+        // A flight in the hex two columns over climbing back toward you, its foot at your side.
+        var (dq, dr) = Hex.Lines[dir];
+        Assert.Equal(top, world.ColumnTop(q + dq, r + dr));
+        var kind = BlockKindExtensions.Stairs(BlockKind.OakStairs0, dir);
+        Assert.Equal(dir, kind.StairDir());
+        world.Edits.Apply(new EditOp(EditKind.PlaceBlock, q + dq, r + dr, Data: (byte)kind, Level: top));
+        var (cx, cy) = Hex.Center(q + dq, r + dr);
+        var (ux, uy) = (dir == Hex.East ? 1f : -1f, 0f);
+        Assert.Equal(top + 0.5f, world.StairsBelowAtPixel(cx, cy, top + 1)!.Value, 3);
+        Assert.Equal(top + 1f, world.StairsBelowAtPixel(cx + ux * IslandWorld.StairHalfLength, cy, top + 1)!.Value, 3);
+        Assert.Equal(top + 0f, world.StairsBelowAtPixel(cx - ux * IslandWorld.StairHalfLength, cy, top + 1)!.Value, 3);
+        // The flight's corners reach a little past its hex: those count too.
+        float cornerX = cx + ux * (IslandWorld.StairHalfLength - 0.5f), cornerY = cy + IslandWorld.StairHalfWidth - 0.5f;
+        Assert.NotEqual(Hex.FromPixel(cornerX, cornerY), (q + dq, r + dr));
+        Assert.NotNull(world.StairsBelowAtPixel(cornerX, cornerY, top + 1));
+    }
 }

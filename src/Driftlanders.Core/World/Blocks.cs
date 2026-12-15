@@ -56,6 +56,11 @@ public enum BlockKind : byte
     OakRailStairs0 = 47, OakRailStairs1 = 48, OakRailStairs2 = 49, OakRailStairs3 = 50, OakRailStairs4 = 51, OakRailStairs5 = 52,
     /// <summary>A Railed Stone Stair Block (0.3): a Stone Stair Block with oak fence rails along its sides.</summary>
     StoneRailStairs0 = 53, StoneRailStairs1 = 54, StoneRailStairs2 = 55, StoneRailStairs3 = 56, StoneRailStairs4 = 57, StoneRailStairs5 = 58,
+    /// <summary>Each stair block climbing due east (6) and due west (7), the grid's fourth axis (0.3).</summary>
+    OakStairs6 = 59, OakStairs7 = 60, StoneStairs6 = 61, StoneStairs7 = 62,
+    OakRailStairs6 = 63, OakRailStairs7 = 64, StoneRailStairs6 = 65, StoneRailStairs7 = 66,
+    /// <summary>Furniture turned its fourth way (0.3): its long side running north to south, end on to the camera.</summary>
+    SimpleCot3 = 67, Workbench3 = 68, MasonrySlab3 = 69,
 }
 
 /// <summary>How a block sits in its cell.</summary>
@@ -113,20 +118,20 @@ public static class BlockCatalog
     public static readonly PlatformBlock OakPlatform = new("Oak Platform", ItemId.OakPlatform, BlockKind.OakPlatform);
     public static readonly PlatformBlock StonePlatform = new("Stone Platform", ItemId.StonePlatform, BlockKind.StonePlatform) { Material = BuildMaterial.Stone };
 
-    // ---- Stair Blocks, turned six ways
-    public static readonly StairBlock OakStairs = new("Oak Stair Block", ItemId.OakStairs, BlockKind.OakStairs0);
-    public static readonly StairBlock StoneStairs = new("Stone Stair Block", ItemId.StoneStairs, BlockKind.StoneStairs0) { Material = BuildMaterial.Stone };
-    public static readonly StairBlock OakRailStairs = new("Railed Oak Stair Block", ItemId.OakRailStairs, BlockKind.OakRailStairs0) { Railed = true };
-    public static readonly StairBlock StoneRailStairs = new("Railed Stone Stair Block", ItemId.StoneRailStairs, BlockKind.StoneRailStairs0) { Material = BuildMaterial.Stone, Railed = true };
+    // ---- Stair Blocks, turned eight ways: toward each neighbour, then due east and west (0.3)
+    public static readonly StairBlock OakStairs = new("Oak Stair Block", ItemId.OakStairs, BlockKind.OakStairs0, BlockKind.OakStairs6);
+    public static readonly StairBlock StoneStairs = new("Stone Stair Block", ItemId.StoneStairs, BlockKind.StoneStairs0, BlockKind.StoneStairs6) { Material = BuildMaterial.Stone };
+    public static readonly StairBlock OakRailStairs = new("Railed Oak Stair Block", ItemId.OakRailStairs, BlockKind.OakRailStairs0, BlockKind.OakRailStairs6) { Railed = true };
+    public static readonly StairBlock StoneRailStairs = new("Railed Stone Stair Block", ItemId.StoneRailStairs, BlockKind.StoneRailStairs0, BlockKind.StoneRailStairs6) { Material = BuildMaterial.Stone, Railed = true };
 
     // ---- Torches
     public static readonly TorchBlock Torch = new("Torch", ItemId.Torch, BlockKind.Torch, BlockKind.TorchSide0, BlockKind.TorchOn0) { Light = BlockLight.Lamp };
 
     // ---- Furniture
-    public static readonly CotBlock SimpleCot = new("Simple Cot", ItemId.SimpleCot, BlockKind.SimpleCot0, turns: 3);
-    public static readonly StationBlock Workbench = new("Workbench", ItemId.Workbench, CraftStation.Workbench, BlockKind.Workbench0, turns: 3)
+    public static readonly CotBlock SimpleCot = new("Simple Cot", ItemId.SimpleCot, BlockKind.SimpleCot0, turns: 3, fourth: BlockKind.SimpleCot3);
+    public static readonly StationBlock Workbench = new("Workbench", ItemId.Workbench, CraftStation.Workbench, BlockKind.Workbench0, turns: 3, fourth: BlockKind.Workbench3)
         { HalfLength = IslandWorld.WorkbenchHalfLength, HalfWidth = IslandWorld.WorkbenchHalfWidth, Top = IslandWorld.WorkbenchTop };
-    public static readonly StationBlock MasonrySlab = new("Masonry Slab", ItemId.MasonrySlab, CraftStation.MasonrySlab, BlockKind.MasonrySlab0, turns: 3)
+    public static readonly StationBlock MasonrySlab = new("Masonry Slab", ItemId.MasonrySlab, CraftStation.MasonrySlab, BlockKind.MasonrySlab0, turns: 3, fourth: BlockKind.MasonrySlab3)
         { Material = BuildMaterial.Stone, HalfLength = IslandWorld.SlabHalfLength, HalfWidth = IslandWorld.SlabHalfWidth, Top = IslandWorld.SlabTop };
     public static readonly StationBlock StoneKiln = new("Stone Kiln", ItemId.StoneKiln, CraftStation.Kiln, BlockKind.StoneKiln, turns: 1)
         { Material = BuildMaterial.Stone, HalfLength = IslandWorld.KilnRadius, HalfWidth = IslandWorld.KilnRadius, Top = IslandWorld.KilnTop, Round = true };

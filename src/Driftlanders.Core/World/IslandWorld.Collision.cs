@@ -97,11 +97,8 @@ public sealed partial class IslandWorld
     /// How far up a flight of stairs a point is, 0 at its foot to 1 at its head: the stairs climb toward
     /// neighbour <paramref name="dir"/>, and (dx, dy) is the point's offset from the hex's centre in world pixels.
     /// </summary>
-    public static float StairRise(float dx, float dy, int dir)
-    {
-        var (nx, ny) = Hex.Center(Hex.Neighbors[dir].Dq, Hex.Neighbors[dir].Dr);
-        return Math.Clamp(0.5f + (dx * nx + dy * ny) / (nx * nx + ny * ny), 0f, 1f);
-    }
+    public static float StairRise(float dx, float dy, int dir) =>
+        Math.Clamp(0.5f + StairSpot(dx, dy, dir).Along / (2 * StairHalfLength), 0f, 1f);
 
     /// <summary>
     /// Half the width of a flight of stairs, in world pixels (0.3, Miller: stairs are rectangles, not hexes). A flight
@@ -124,7 +121,8 @@ public sealed partial class IslandWorld
     /// </summary>
     public static (float Along, float Across) StairSpot(float dx, float dy, int dir)
     {
-        var (nx, ny) = Hex.Center(Hex.Neighbors[dir].Dq, Hex.Neighbors[dir].Dr);
+        // Due east and west (0.3) climb along the grid's fourth axis, toward a corner of the hex; the flight is as long as the others.
+        var (nx, ny) = Hex.Center(Hex.Lines[dir].Dq, Hex.Lines[dir].Dr);
         float len = MathF.Sqrt(nx * nx + ny * ny);
         float ux = nx / len, uy = ny / len;
         return (dx * ux + dy * uy, dy * ux - dx * uy);
@@ -167,7 +165,7 @@ public sealed partial class IslandWorld
                 float dist = MathF.Sqrt(side * side + ends * ends) + (Sim.SimConfig.BodyRadius + WallHalfWidth - RailReach);
                 if (dist >= best) continue;
                 best = dist;
-                var (nx, ny) = Hex.Center(Hex.Neighbors[dir].Dq, Hex.Neighbors[dir].Dr);
+                var (nx, ny) = Hex.Center(Hex.Lines[dir].Dq, Hex.Lines[dir].Dr);
                 float len = MathF.Sqrt(nx * nx + ny * ny);
                 alongX = nx / len; alongY = ny / len;
             }
@@ -210,15 +208,23 @@ public sealed partial class IslandWorld
     public float? StairsBelowAtPixel(float px, float py, float z, float stepUp = 0f)
     {
         var (q, r) = Hex.FromPixel(px, py);
-        var blocks = Edits.BlocksIn(q, r);
-        if (blocks.Count == 0) return null;
         float? best = null;
-        var (cx, cy) = Hex.Center(q, r);
-        foreach (var (level, kind) in blocks)
+        // A flight climbing due east or west reaches a little out past its hex's corners, into the neighbours': look there too.
+        for (int i = -1; i < 6; i++)
         {
-            if (!kind.IsStairs() || !OnFlight(px - cx, py - cy, kind.StairDir())) continue;
-            float h = level + StairRise(px - cx, py - cy, kind.StairDir());
-            if (h <= z + stepUp + 0.001f && (best == null || h > best)) best = h;
+            int hq = q, hr = r;
+            if (i >= 0) { hq += Hex.Neighbors[i].Dq; hr += Hex.Neighbors[i].Dr; }
+            var blocks = Edits.BlocksIn(hq, hr);
+            if (blocks.Count == 0) continue;
+            var (cx, cy) = Hex.Center(hq, hr);
+            foreach (var (level, kind) in blocks)
+            {
+                if (!kind.IsStairs()) continue;
+                int dir = kind.StairDir();
+                if (i >= 0 && dir < Hex.East || !OnFlight(px - cx, py - cy, dir)) continue;
+                float h = level + StairRise(px - cx, py - cy, dir);
+                if (h <= z + stepUp + 0.001f && (best == null || h > best)) best = h;
+            }
         }
         return best;
     }
@@ -350,17 +356,15 @@ public sealed partial class IslandWorld
         if (rail < best) { best = rail; alongX = railX; alongY = railY; }
         if (Edits.WallCount == 0) return best;
         var (q, r) = Hex.FromPixel(px, py);
-        for (int i = -1; i < 6; i++)
+        foreach (var (hq, hr) in Edits.WallHomesNear(q, r))
         {
-            int hq = q, hr = r;
-            if (i >= 0) { hq += Hex.Neighbors[i].Dq; hr += Hex.Neighbors[i].Dr; }
             var walls = Edits.WallsFrom(hq, hr);
             if (walls.Count == 0) continue;
             var (ax, ay) = Hex.Center(hq, hr);
             foreach (var (dir, level) in walls)
             {
                 if (level + 1 <= z + 0.01f || level >= z + height - 0.001f) continue;
-                var (bx, by) = Hex.Center(hq + Hex.Neighbors[dir].Dq, hr + Hex.Neighbors[dir].Dr);
+                var (bx, by) = Hex.Center(hq + Hex.Lines[dir].Dq, hr + Hex.Lines[dir].Dr);
                 float dx = bx - ax, dy = by - ay;
                 float t = Math.Clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy), 0f, 1f);
                 float ex = px - (ax + dx * t), ey = py - (ay + dy * t);
@@ -386,17 +390,15 @@ public sealed partial class IslandWorld
         int best = NoGround;
         if (Edits.WallCount == 0) return best;
         var (q, r) = Hex.FromPixel(px, py);
-        for (int i = -1; i < 6; i++)
+        foreach (var (hq, hr) in Edits.WallHomesNear(q, r))
         {
-            int hq = q, hr = r;
-            if (i >= 0) { hq += Hex.Neighbors[i].Dq; hr += Hex.Neighbors[i].Dr; }
             var walls = Edits.WallsFrom(hq, hr);
             if (walls.Count == 0) continue;
             var (ax, ay) = Hex.Center(hq, hr);
             foreach (var (dir, level) in walls)
             {
                 if (level + 1 > z + stepUp + 0.001f || (best != NoGround && level + 1 <= best)) continue;
-                var (bx, by) = Hex.Center(hq + Hex.Neighbors[dir].Dq, hr + Hex.Neighbors[dir].Dr);
+                var (bx, by) = Hex.Center(hq + Hex.Lines[dir].Dq, hr + Hex.Lines[dir].Dr);
                 float dx = bx - ax, dy = by - ay;
                 float t = Math.Clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy), 0f, 1f);
                 float ex = px - (ax + dx * t), ey = py - (ay + dy * t);

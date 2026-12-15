@@ -82,6 +82,8 @@ public sealed class LaunchOptions
     public bool DemoWalls;
     /// <summary>Test aid: --demo-walls=on starts you standing on top of one of the walls.</summary>
     public bool DemoWallsOn;
+    /// <summary>Test aid: --demo-walls=east puts up walls, fences, windows and stone running due east (0.3) instead.</summary>
+    public bool DemoWallsEast;
     /// <summary>Test aid: --demo-doors (shut) or --demo-doors=open.</summary>
     public string? DemoDoors;
     /// <summary>Test aid: --demo-fences.</summary>
@@ -219,7 +221,7 @@ public sealed class LaunchOptions
                 case "sporks": int.TryParse(val, out o.StartSporks); break;
                 case "doom": o.Doom = val ?? ""; break;
                 case "demo-ledge": if (!int.TryParse(val, out o.DemoLedge)) o.DemoLedge = 1; break;
-                case "demo-walls": o.DemoWalls = true; o.DemoWallsOn = val == "on"; break;
+                case "demo-walls": o.DemoWalls = true; o.DemoWallsOn = val == "on"; o.DemoWallsEast = val == "east"; break;
                 case "demo-doors": o.DemoDoors = val ?? "shut"; break;
                 case "demo-fences": o.DemoFences = true; break;
                 case "demo-floor": o.DemoFloor = true; o.DemoFloorMode = val; break;
