@@ -105,7 +105,10 @@ public class BlockCatalogTests
         Assert.Equal(new[] { 45, 46 }, new[] { (int)BlockKind.GrubRoot, (int)BlockKind.GrubSprout });
         Assert.Equal(24, (int)EditKind.GrubSprout);
         Assert.Equal(29, (int)Driftlanders.Core.Net.Msg.FeedMob);
-        Assert.Equal(Enumerable.Range(0, 50).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
+        // 0.3 railed stairs.
+        Assert.Equal(new[] { 50, 51 }, new[] { (int)ItemId.OakRailStairs, (int)ItemId.StoneRailStairs });
+        Assert.Equal(new[] { 47, 52, 53, 58 }, new[] { BlockKind.OakRailStairs0, BlockKind.OakRailStairs5, BlockKind.StoneRailStairs0, BlockKind.StoneRailStairs5 }.Select(k => (int)k).ToArray());
+        Assert.Equal(Enumerable.Range(0, 52).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
     }
 
     [Fact]

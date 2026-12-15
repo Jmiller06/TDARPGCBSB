@@ -1,0 +1,114 @@
+using System;
+using Driftlanders.Core.Items;
+using Driftlanders.Core.World;
+using Xunit;
+
+namespace Driftlanders.Core.Tests;
+
+public class ItemTypeTests
+{
+    /// <summary>The item table as it stood in 0.2.4: id, name, category, places, placeable, consumable, fills, tool, speed, damage, heals.</summary>
+    static readonly (ItemId Id, string Name, ItemCategory Category, BlockKind Places, bool Placeable, bool Consumable, TileKind Fills, ToolKind Tool, float Speed, int Damage, int Heals)[] In024 =
+    {
+        (ItemId.SimpleAxe, "Worn Hatchet", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Axe, 1f, ItemCatalog.HatchetDamage, 0),
+        (ItemId.SimpleShovel, "Simple Shovel", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Shovel, 1f, 0, 0),
+        (ItemId.SimplePickaxe, "Simple Pickaxe", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Pickaxe, 1f, ItemCatalog.PickaxeDamage, 0),
+        (ItemId.FeroAxe, "Fero Hatchet", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Axe, ItemCatalog.FeroSpeed, ItemCatalog.FeroHatchetDamage, 0),
+        (ItemId.FeroShovel, "Fero Shovel", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Shovel, ItemCatalog.FeroSpeed, 0, 0),
+        (ItemId.FeroPickaxe, "Fero Pickaxe", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Pickaxe, ItemCatalog.FeroSpeed, ItemCatalog.FeroPickaxeDamage, 0),
+        (ItemId.OakLog, "Oak Log", ItemCategory.Material, BlockKind.OakLog, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.OakBeam, "Oak Beam", ItemCategory.Material, BlockKind.OakBeam, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.OakPlanks, "Oak Planks", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.OakWall, "Oak Wall", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.OakPlatform, "Oak Platform", ItemCategory.Material, BlockKind.OakPlatform, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.OakDoor, "Oak Door", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.OakFence, "Oak Fence", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.OakFenceGate, "Oak Fence Gate", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.OakFloor, "Oak Floor", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.WoodWindowFrame, "Wood Window Frame", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.OakStairs, "Oak Stair Block", ItemCategory.Material, BlockKind.OakStairs0, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.OakWallStairs, "Oak Wall Stairs", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.SimpleCot, "Simple Cot", ItemCategory.Furniture, BlockKind.SimpleCot0, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.Workbench, "Workbench", ItemCategory.Furniture, BlockKind.Workbench0, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.MasonrySlab, "Masonry Slab", ItemCategory.Furniture, BlockKind.MasonrySlab0, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.StoneKiln, "Stone Kiln", ItemCategory.Furniture, BlockKind.StoneKiln, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.StonePillar, "Stone Pillar", ItemCategory.Material, BlockKind.StonePillar, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.StoneBrick, "Stone Brick", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.StonePlatform, "Stone Platform", ItemCategory.Material, BlockKind.StonePlatform, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.StoneFloor, "Stone Floor", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.StoneWall, "Stone Wall", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.StoneStairs, "Stone Stair Block", ItemCategory.Material, BlockKind.StoneStairs0, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        // Added in 0.3 (railed stairs), in their place in the catalogue.
+        (ItemId.OakRailStairs, "Railed Oak Stair Block", ItemCategory.Material, BlockKind.OakRailStairs0, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.StoneRailStairs, "Railed Stone Stair Block", ItemCategory.Material, BlockKind.StoneRailStairs0, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.Charcoal, "Charcoal", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.FeroIngot, "Fero Ingot", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.CookedSpam, "Cooked Spam", ItemCategory.Material, BlockKind.None, false, true, TileKind.Sky, ToolKind.None, 1f, 0, 10),
+        (ItemId.OakPost, "Oak Post", ItemCategory.Material, BlockKind.OakPost, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.Fiber, "Fiber", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.Stick, "Stick", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.Torch, "Torch", ItemCategory.Material, BlockKind.Torch, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.GrassBlock, "Grass Block", ItemCategory.Material, BlockKind.None, true, false, TileKind.Grass, ToolKind.None, 1f, 0, 0),
+        (ItemId.LushGrassBlock, "Lush Grass", ItemCategory.Material, BlockKind.None, true, false, TileKind.GrassDark, ToolKind.None, 1f, 0, 0),
+        (ItemId.DirtBlock, "Dirt Block", ItemCategory.Material, BlockKind.None, true, false, TileKind.Dirt, ToolKind.None, 1f, 0, 0),
+        (ItemId.Gravel, "Gravel", ItemCategory.Material, BlockKind.None, true, false, TileKind.Gravel, ToolKind.None, 1f, 0, 0),
+        (ItemId.StoneBlock, "Stone Block", ItemCategory.Material, BlockKind.None, true, false, TileKind.Stone, ToolKind.None, 1f, 0, 0),
+        (ItemId.Rock, "Rock", ItemCategory.Material, BlockKind.Rock, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.Incendium, "Incendium", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.Fero, "Fero", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.DoomCore, "Doom Core", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.RawSpam, "Raw Spam", ItemCategory.Material, BlockKind.None, false, true, TileKind.Sky, ToolKind.None, 1f, 0, 5),
+        (ItemId.GrubRoot, "Grub Root", ItemCategory.Material, BlockKind.None, false, true, TileKind.Sky, ToolKind.None, 1f, 0, 2),
+        (ItemId.GrilledGrubRoot, "Grilled Grub Root", ItemCategory.Material, BlockKind.None, false, true, TileKind.Sky, ToolKind.None, 1f, 0, 5),
+        (ItemId.GrubRootSeeds, "Grub Root Seeds", ItemCategory.Seed, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.OakAcorn, "Oak Acorn", ItemCategory.Seed, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+    };
+
+    [Fact]
+    public void EveryItemSaysWhatItSaidIn024()
+    {
+        int i = 0;
+        foreach (var item in ItemCatalog.All)
+        {
+            var was = In024[i++];
+            Assert.Equal(was.Id, item.Id);   // same order too: the inventory lists items in it
+            Assert.Equal(was.Name, item.Name);
+            Assert.Equal(was.Category, item.Category);
+            Assert.Equal(was.Places, item.Places);
+            Assert.Equal(was.Placeable, item.IsPlaceable);
+            Assert.Equal(was.Consumable, item.IsConsumable);
+            Assert.Equal(was.Fills, item.Fills);
+            Assert.Equal(was.Tool, item.Tool);
+            Assert.Equal(was.Speed, item.Speed);
+            Assert.Equal(was.Damage, item.Damage);
+            Assert.Equal(was.Heals, item.Heals);
+        }
+        Assert.Equal(In024.Length, i);
+    }
+
+    [Fact]
+    public void FamiliesAreTheirClasses()
+    {
+        Assert.IsType<AxeItem>(ItemCatalog.Get(ItemId.FeroAxe));
+        Assert.IsAssignableFrom<DiggingToolItem>(ItemCatalog.Get(ItemId.SimpleShovel));
+        Assert.Same(BuildMaterial.Stone, ((ToolItem)ItemCatalog.Get(ItemId.FeroPickaxe)).TakesBack);
+        Assert.Null(((ToolItem)ItemCatalog.Get(ItemId.FeroShovel)).TakesBack);
+        Assert.Same(BlockCatalog.StoneKiln, ((BlockItem)ItemCatalog.Get(ItemId.StoneKiln)).Block);
+        Assert.IsAssignableFrom<SeedItem>(ItemCatalog.Get(ItemId.GrubRootSeeds));
+        foreach (var item in ItemCatalog.All)
+            if (item is BlockItem b) Assert.Equal(item.Id, b.Block.Item);   // the block comes back as the item that places it
+    }
+
+    [Fact]
+    public void WallsDoorsAndFloorsFindTheirItemsBothWays()
+    {
+        foreach (var kind in Enum.GetValues<WallKind>())
+            Assert.Equal(kind, Driftlanders.Core.Sim.ItemUse.WallKindOf(Driftlanders.Core.Sim.ItemUse.WallItem(kind)));
+        foreach (var kind in Enum.GetValues<DoorKind>())
+            Assert.Equal(kind, Driftlanders.Core.Sim.ItemUse.DoorKindOf(Driftlanders.Core.Sim.ItemUse.DoorItem(kind)));
+        Assert.Null(Driftlanders.Core.Sim.ItemUse.WallKindOf(ItemId.OakLog));
+        Assert.True(Driftlanders.Core.Sim.ItemUse.IsFloorItem(ItemId.StoneFloor));
+        Assert.False(Driftlanders.Core.Sim.ItemUse.IsFloorItem(ItemId.OakPlatform));
+        foreach (var m in BuildMaterial.All) Assert.Same(m, ((FloorItem)ItemCatalog.Get(m.Floor)).Material);
+    }
+}

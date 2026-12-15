@@ -92,3 +92,57 @@ public class NetTests
     }
 }
 
+
+public class MessageRouterTests
+{
+    static void RoundTrips<T>(T message) where T : struct, Driftlanders.Core.Net.IMessage<T>
+    {
+        var packet = message.Encode();
+        Assert.Equal((byte)T.Type, packet[0]);
+        Assert.Equal(message, T.Decode(packet[1..]));
+        Assert.Equal(packet, T.Decode(packet[1..])!.Value.Encode());
+    }
+
+    [Fact]
+    public void EveryPlainMessageStartsWithItsTypeAndReadsBackTheSame()
+    {
+        RoundTrips(new Driftlanders.Core.Net.WelcomeMsg(3, 42, 900));
+        RoundTrips(new Driftlanders.Core.Net.UseItemMsg(Driftlanders.Core.Items.ItemId.FeroAxe));
+        RoundTrips(new Driftlanders.Core.Net.AttackMsg(Driftlanders.Core.Items.ItemId.SimplePickaxe, 0.6f, -0.8f, true));
+        RoundTrips(new Driftlanders.Core.Net.ConsumeMsg(Driftlanders.Core.Items.ItemId.RawSpam));
+        RoundTrips(new Driftlanders.Core.Net.FeedMobMsg(17));
+        RoundTrips(new Driftlanders.Core.Net.PlaceWallMsg(1, -2, 3, 2, 5, 3));
+        RoundTrips(new Driftlanders.Core.Net.SwapWallsMsg(1, -2, 3, 1, 4, 2));
+        RoundTrips(new Driftlanders.Core.Net.PlaceDoorMsg(4, 5, 1, 0, 1));
+        RoundTrips(new Driftlanders.Core.Net.PlaceFloorMsg(1, 2, 3, 4, 5, 2, Driftlanders.Core.Items.ItemId.StoneFloor));
+        RoundTrips(new Driftlanders.Core.Net.KilnMsg(1, 2, 3, (Driftlanders.Core.Sim.KilnAction)1));
+        RoundTrips(new Driftlanders.Core.Net.TakeFloorPieceMsg(1, 2, 3, 4, 16));
+        RoundTrips(new Driftlanders.Core.Net.PlaceStairsMsg(1, 2, 3, 4, Driftlanders.Core.Items.ItemId.StoneStairs));
+        RoundTrips(new Driftlanders.Core.Net.SleepMsg(7, 8, 2));
+        RoundTrips(new Driftlanders.Core.Net.RespawnMsg(true));
+        RoundTrips(new Driftlanders.Core.Net.DoorMsg(1, 2, 3, 1, true));
+        RoundTrips(new Driftlanders.Core.Net.CraftMsg(12, 3));
+        RoundTrips(new Driftlanders.Core.Net.HelloMsg("Miller"));
+        RoundTrips(new Driftlanders.Core.Net.HeldMsg(Driftlanders.Core.Items.ItemId.Torch));
+        RoundTrips(new Driftlanders.Core.Net.ChatMsg(2, "hello there"));
+        RoundTrips(new Driftlanders.Core.Net.PlaceWallStairsMsg(1, 2, 3, 2, 3));
+    }
+
+    [Fact]
+    public void TheRouterHandsEachMessageToItsHandlerAndDropsTheRest()
+    {
+        var seen = new System.Collections.Generic.List<string>();
+        var router = new Driftlanders.Core.Net.MessageRouter<int>()
+            .On<Driftlanders.Core.Net.SleepMsg>((from, m) => seen.Add($"{from} sleeps at {m.Q},{m.R},{m.Level}"))
+            .On<Driftlanders.Core.Net.ChatMsg>((from, m) => seen.Add($"{from} says {m.Text}"))
+            .OnBytes(Driftlanders.Core.Net.Msg.Drops, (from, bytes) => seen.Add($"{bytes.Length} bytes of drops"));
+
+        Assert.True(router.Route(Driftlanders.Core.Net.Msg.Sleep, 2, new Driftlanders.Core.Net.SleepMsg(7, 8, 2).Encode()[1..]));
+        Assert.True(router.Route(Driftlanders.Core.Net.Msg.Chat, 3, new Driftlanders.Core.Net.ChatMsg(0, "hi").Encode()[1..]));
+        Assert.True(router.Route(Driftlanders.Core.Net.Msg.Drops, 0, new byte[5]));
+        Assert.True(router.Route(Driftlanders.Core.Net.Msg.Sleep, 2, new byte[2]));   // cut short: listened for, and dropped
+        Assert.False(router.Route(Driftlanders.Core.Net.Msg.Craft, 2, new byte[3]));  // nobody listens
+        Assert.Equal(new[] { "2 sleeps at 7,8,2", "3 says hi", "5 bytes of drops" }, seen);
+        Assert.Throws<System.ArgumentException>(() => router.On<Driftlanders.Core.Net.SleepMsg>((_, _) => { }));   // one handler a message
+    }
+}

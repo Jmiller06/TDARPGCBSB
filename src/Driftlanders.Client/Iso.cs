@@ -51,6 +51,16 @@ public static class Iso
         return screenDir / len * MathF.Min(len, 1f);
     }
 
+    /// <summary>
+    /// The unit direction from a hex to its neighbour on the side two held keys point (only the signs of x and y count),
+    /// so walking on a diagonal follows the hex axis (Miller, 0.3).
+    /// </summary>
+    public static Vector2 HexDiagonal(float x, float y)
+    {
+        var (cx, cy) = Hex.Center(Math.Sign(x), y < 0 ? (x > 0 ? -1 : 0) : (x > 0 ? 0 : 1));
+        return Vector2.Normalize(new Vector2(cx, cy));
+    }
+
     /// <summary>Draw order for things standing on the ground: further back (smaller y) first. In half rows.</summary>
     public static float Depth(float wx, float wy) => wy * SY / HalfRow;
 }

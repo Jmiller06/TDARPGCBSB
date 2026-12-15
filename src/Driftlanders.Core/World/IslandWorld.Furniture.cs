@@ -19,28 +19,21 @@ public sealed partial class IslandWorld
 
     /// <summary>A piece of furniture's footprint along and across its long side, and the height of its top (levels).</summary>
     public static (float HalfLength, float HalfWidth, float Top) FurnitureShape(BlockKind kind) =>
-        kind.IsWorkbench() ? (WorkbenchHalfLength, WorkbenchHalfWidth, WorkbenchTop)
-        : kind.IsMasonrySlab() ? (SlabHalfLength, SlabHalfWidth, SlabTop)
-        : kind == BlockKind.StoneKiln ? (KilnRadius, KilnRadius, KilnTop)
-        : (CotHalfLength, CotHalfWidth, CotTop);
+        (BlockCatalog.Find(kind) as FurnitureBlock ?? BlockCatalog.SimpleCot) is var f ? (f.HalfLength, f.HalfWidth, f.Top) : default;
 
-    /// <summary>The unit world direction a piece of furniture's long side runs along (axis 0 to 2: 0, 60 or 120 degrees round from east). A cot's head is at the far end of minus this.</summary>
+    /// <summary>
+    /// The unit world direction a piece of furniture's long side runs along (axis 0 to 2: 0, 60 or 120 degrees round
+    /// from east; 3, added in 0.3: 90, north to south). A cot's head is at the far end of minus this.
+    /// </summary>
     public static (float X, float Y) CotAxisVector(int axis)
     {
-        float a = (((axis % 3) + 3) % 3) * MathF.PI / 3f;
+        float a = axis == 3 ? MathF.PI / 2f : (((axis % 3) + 3) % 3) * MathF.PI / 3f;
         return (MathF.Cos(a), MathF.Sin(a));
     }
 
     /// <summary>Is a point (world pixels) over the piece of furniture of this kind whose centre is (cx, cy)?</summary>
-    public static bool OverFurniture(float px, float py, float cx, float cy, BlockKind kind)
-    {
-        var (ax, ay) = CotAxisVector(kind.FurnitureAxis());
-        var (halfLength, halfWidth, _) = FurnitureShape(kind);
-        float dx = px - cx, dy = py - cy;
-        if (kind == BlockKind.StoneKiln) return dx * dx + dy * dy <= halfLength * halfLength;   // round, the same all ways
-        float along = dx * ax + dy * ay, across = -dx * ay + dy * ax;
-        return MathF.Abs(along) <= halfLength && MathF.Abs(across) <= halfWidth;
-    }
+    public static bool OverFurniture(float px, float py, float cx, float cy, BlockKind kind) =>
+        (BlockCatalog.Find(kind) as FurnitureBlock ?? BlockCatalog.SimpleCot).Covers(kind, px - cx, py - cy);
 
     /// <summary>
     /// The top of a piece of furniture under a point, no more than <paramref name="stepUp"/> above z, or null. It can

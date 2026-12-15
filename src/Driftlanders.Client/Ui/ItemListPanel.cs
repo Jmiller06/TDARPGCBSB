@@ -1,0 +1,216 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Driftlanders.Core.Items;
+using Driftlanders.Core.World;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+
+namespace Driftlanders.Client;
+
+/// <summary>
+/// The inventory itself: the tabs, the list of what you hold (then what you could have), its scrollbar and the
+/// footer with the description of the row under the mouse.
+/// </summary>
+public sealed class ItemListPanel : UiPanel
+{
+    const int RowH = 18, ListTop = PanelY + 34, ListRows = 11;
+
+    int _filter;
+    int _scroll;
+    readonly List<ItemStack> _visible = new();
+    int _hoverRow = -1;
+
+    public ItemListPanel(UiState ui) : base(ui) { }
+
+    public override Rectangle Rect => PanelRect;
+    public override bool Shown => Ui.Open;
+    static Rectangle PanelRect => new(PanelX, PanelY, PanelW, PanelH);
+
+    /// <summary>The item of the row under the mouse, or None.</summary>
+    public ItemId Hovered => _hoverRow >= 0 ? _visible[_hoverRow].Id : ItemId.None;
+
+    /// <summary>Tab: the next tab.</summary>
+    public void NextFilter() { _filter = (_filter + 1) % Filters.Length; _scroll = 0; }
+
+    /// <summary>Finds the row under the mouse.</summary>
+    public void Hover(Point m)
+    {
+        _hoverRow = -1;
+        if (!Ui.Open) return;
+        int row = (m.Y - ListTop) / RowH;
+        if (!_barDrag && m.X >= PanelX + 4 && m.X < BarX - 1 && m.Y >= ListTop && row >= 0 && row < ListRows && row + _scroll < _visible.Count)
+            _hoverRow = row + _scroll;
+    }
+
+    /// <summary>The wheel turned with the mouse over the list. False if the mouse is not on it.</summary>
+    public bool Wheel(Point m, int dir)
+    {
+        if (!Contains(m)) return false;
+        _scroll = Math.Clamp(_scroll + dir, 0, Math.Max(0, _visible.Count - ListRows));
+        return true;
+    }
+
+    /// <summary>The scrollbar: drag the thumb, or click the track to bring it there.</summary>
+    public void UpdateScrollbar(bool down, bool wasDown, Point m)
+    {
+        if (!down || !Ui.Open) _barDrag = false;
+        if (Ui.Open && down && !wasDown && MaxScroll > 0 && new Rectangle(BarX - 2, ListTop, BarW + 4, BarH).Contains(m))
+        {
+            var thumb = BarThumb;
+            _barDrag = true;
+            _barGrab = thumb.Contains(new Point(thumb.X, m.Y)) ? m.Y - thumb.Y : thumb.Height / 2;
+        }
+        if (_barDrag && MaxScroll > 0)
+        {
+            int room = BarH - BarThumb.Height;
+            _scroll = room <= 0 ? 0 : Math.Clamp((int)MathF.Round((m.Y - _barGrab - ListTop) / (float)room * MaxScroll), 0, MaxScroll);
+        }
+    }
+
+    /// <summary>A press of the mouse: picks the tab under it, if any.</summary>
+    public void ClickTabs(Point m)
+    {
+        for (int i = 0; i < Filters.Length; i++)
+            if (FilterRect(i).Contains(m)) { _filter = i; _scroll = 0; }
+    }
+
+    /// <summary>
+    /// The tabs over the list. Craftable (Miller, 0.2.4) is first and the default: everything you hold the
+    /// materials to make, those you already have first, each part by name.
+    /// </summary>
+    static readonly (string Label, ItemCategory? Category, bool Craftable)[] Filters =
+    {
+        ("Craftable", null, true), ("All", null, false), ("Tools", ItemCategory.Tool, false), ("Materials", ItemCategory.Material, false),
+        ("Seeds", ItemCategory.Seed, false), ("Furniture", ItemCategory.Furniture, false),
+    };
+
+    /// <summary>Do you hold everything one of the item's recipes takes? (A station you are away from doesn't count against it.)</summary>
+    static bool Craftable(Inventory inv, ItemId item)
+    {
+        foreach (var recipe in RecipeCatalog.Making(item))
+            if (Crafting.CanCraft(inv, recipe)) return true;
+        return false;
+    }
+
+    // The list's scrollbar, down its right side.
+    const int BarX = PanelX + PanelW - 4 - BarW, BarH = ListRows * RowH - 1;
+    static Rectangle BarTrack => new(BarX, ListTop, BarW, BarH);
+    int MaxScroll => Math.Max(0, _visible.Count - ListRows);
+    Rectangle BarThumb
+    {
+        get
+        {
+            int h = Math.Max(12, BarH * ListRows / Math.Max(ListRows, _visible.Count));
+            int y = MaxScroll == 0 ? 0 : (int)MathF.Round((BarH - h) * (_scroll / (float)MaxScroll));
+            return new Rectangle(BarX, ListTop + y, BarW, h);
+        }
+    }
+    bool _barDrag;
+    int _barGrab;   // where on the thumb it was taken hold of
+    /// <summary>Brings an item's row into view in the list, dropping the filter if it hides the item.</summary>
+    public void Reveal(Inventory inv, ItemId item)
+    {
+        Refresh(inv);
+        int at = _visible.FindIndex(x => x.Id == item);
+        if (at < 0 && (Filters[_filter].Category != null || Filters[_filter].Craftable))
+        {
+            int all = Array.FindIndex(Filters, f => f.Category == null && !f.Craftable);
+            if (all < 0) return;
+            int was = _filter;
+            _filter = all;
+            Refresh(inv);
+            at = _visible.FindIndex(x => x.Id == item);
+            if (at < 0) { _filter = was; Refresh(inv); return; }
+        }
+        if (at < 0) return;
+        if (at < _scroll) _scroll = at;
+        else if (at >= _scroll + ListRows) _scroll = at - ListRows + 1;
+    }
+
+    /// <summary>Works out the rows of the list under the tab that is chosen.</summary>
+    public void Refresh(Inventory inv)
+    {
+        _visible.Clear();
+        var cat = Filters[_filter].Category;
+        if (Filters[_filter].Craftable)
+        {
+            var byName = Comparer<ItemStack>.Create((x, y) => string.CompareOrdinal(ItemCatalog.Get(x.Id).Name, ItemCatalog.Get(y.Id).Name));
+            foreach (var row in inv.Rows)
+                if (Craftable(inv, row.Id)) _visible.Add(row);
+            _visible.Sort(byName);
+            int had = _visible.Count;
+            foreach (var def in ItemCatalog.All)
+                if (!inv.Has(def.Id) && Craftable(inv, def.Id)) _visible.Add(new ItemStack(def.Id, 0));
+            _visible.Sort(had, _visible.Count - had, byName);
+            _scroll = Math.Clamp(_scroll, 0, Math.Max(0, _visible.Count - ListRows));
+            return;
+        }
+        foreach (var row in inv.Rows)
+            if (cat == null || ItemCatalog.Get(row.Id).Category == cat) _visible.Add(row);
+        // Then everything you have none of, faded and by name, so its recipes are a click away (Miller, 0.2.3).
+        int own = _visible.Count;
+        foreach (var def in ItemCatalog.All)
+            if (!inv.Has(def.Id) && (cat == null || def.Category == cat)) _visible.Add(new ItemStack(def.Id, 0));
+        _visible.Sort(own, _visible.Count - own, Comparer<ItemStack>.Create((x, y) => string.CompareOrdinal(ItemCatalog.Get(x.Id).Name, ItemCatalog.Get(y.Id).Name)));
+        _scroll = Math.Clamp(_scroll, 0, Math.Max(0, _visible.Count - ListRows));
+    }
+
+    Rectangle FilterRect(int i)
+    {
+        // Packed tight since Furniture and Craftable joined them (0.2.4), so all six fit across the panel.
+        int x = PanelX + 4;
+        for (int j = 0; j < i; j++) x += Font.Measure(Filters[j].Label) + 4;
+        return new Rectangle(x, PanelY + 18, Font.Measure(Filters[i].Label) + 5, 11);
+    }
+
+    public override void Draw(SpriteBatch sb, Inventory inv)
+    {
+        if (!Ui.Open) return;
+        Color bg = Bg, line = Line;
+        var p = PanelRect;
+        sb.Draw(Art.Pixel, p, bg);
+        Outline(sb, p, line);
+        Font.Draw(sb, "Inventory", new Vector2(p.X + 6, p.Y + 5), Color.White);
+        Font.Draw(sb, "I close", new Vector2(p.Right - Font.Measure("I close") - 6, p.Y + 5), Color.White * 0.45f);
+
+        for (int i = 0; i < Filters.Length; i++)
+        {
+            var r = FilterRect(i);
+            if (i == _filter) sb.Draw(Art.Pixel, r, new Color(70, 90, 130));
+            Font.Draw(sb, Filters[i].Label, new Vector2(r.X + 3, r.Y + 2), i == _filter ? Color.White : Color.White * 0.6f);
+        }
+
+        if (_visible.Count == 0)
+            Font.Draw(sb, Filters[_filter].Craftable ? "Nothing you can craft yet." : "Nothing here yet.", new Vector2(p.X + 8, ListTop + 6), Color.White * 0.5f);
+
+        for (int row = 0; row < ListRows && row + _scroll < _visible.Count; row++)
+        {
+            var stack = _visible[row + _scroll];
+            var def = ItemCatalog.Get(stack.Id);
+            var r = new Rectangle(p.X + 4, ListTop + row * RowH, p.Width - 8 - BarW - 2, RowH - 1);
+            if (stack.Id == Ui.Inspected) sb.Draw(Art.Pixel, r, new Color(84, 104, 150) * 0.9f);
+            else if (row + _scroll == _hoverRow) sb.Draw(Art.Pixel, r, new Color(60, 80, 120) * 0.9f);
+            float have = stack.Count > 0 ? 1f : 0.4f;   // none of it: faded
+            sb.Draw(Art.Icons[stack.Id], new Vector2(r.X + 2, r.Y + 1), Color.White * have);
+            Font.Draw(sb, def.Name, new Vector2(r.X + 22, r.Y + 5), Color.White * have);
+            string count = stack.Count > 0 ? $"x{stack.Count}" : "";
+            Font.Draw(sb, count, new Vector2(r.Right - Font.Measure(count) - 4, r.Y + 5), Color.White * 0.8f);
+            int slot = Toolbar.SlotOf(stack.Id);
+            if (slot >= 0)
+                Font.Draw(sb, $"[{Toolbar.Label(slot)}]", new Vector2(r.Right - Font.Measure(count) - 30, r.Y + 5), new Color(255, 230, 150) * 0.8f);
+        }
+
+        // The scrollbar: a track the height of the list, and a thumb as tall as the share of the list that shows.
+        sb.Draw(Art.Pixel, BarTrack, new Color(20, 26, 40) * 0.9f);
+        if (_visible.Count > 0)
+            sb.Draw(Art.Pixel, BarThumb, MaxScroll == 0 ? line * 0.5f : _barDrag || BarThumb.Contains(Ui.Mouse) ? new Color(150, 175, 225) : new Color(104, 126, 176));
+
+        // Footer: description of the hovered item, then a hint.
+        int fy = p.Bottom - 40;
+        sb.Draw(Art.Pixel, new Rectangle(p.X + 4, fy - 4, p.Width - 8, 1), line);
+        if (_hoverRow >= 0)
+            Font.Draw(sb, Wrap(ItemCatalog.Get(_visible[_hoverRow].Id).Description, p.Width - 16), new Vector2(p.X + 8, fy), Color.White * 0.85f);
+        Font.Draw(sb, "Click: details and recipes\nDrag to the bar. Tab: filter", new Vector2(p.X + 8, p.Bottom - 20), Color.White * 0.45f);
+    }
+}

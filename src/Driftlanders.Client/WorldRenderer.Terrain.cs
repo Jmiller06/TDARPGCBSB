@@ -265,23 +265,7 @@ public sealed partial class WorldRenderer
     /// centred at c: its picture, that picture's shape, and where its top left
     /// goes. Rocks lie a little off centre, each hex its own way.
     /// </summary>
-    (Texture2D Sprite, Texture2D Mask, Vector2 At) LoosePose(Vector2 c, int level, BlockKind kind)
-    {
-        int q = (int)MathF.Round(c.X / Iso.ColW), r = (int)MathF.Round((c.Y - Iso.HalfRow * q) / Iso.HexH);
-        uint roll = Hash.Mix(_world.Seed, q, r, 62);
-        var foot = new Vector2(MathF.Round(c.X), MathF.Round(c.Y - level * Art.LevelPx));
-        if (kind == BlockKind.IncendiumNode)
-            return (_art.NodeSprite, _art.NodeMask, foot - new Vector2(_art.NodeSprite.Width / 2, _art.NodeSprite.Height - 3));
-        if (kind == BlockKind.GrubRoot)
-            return (_art.GrubPlant, _art.GrubPlantMask, foot - new Vector2(_art.GrubPlant.Width / 2, _art.GrubPlant.Height - 2));
-        if (kind == BlockKind.GrubSprout)
-            return (_art.GrubSprout, _art.GrubSproutMask, foot - new Vector2(_art.GrubSprout.Width / 2, _art.GrubSprout.Height - 2));
-        int v = (int)(roll & 1);
-        foot += new Vector2((int)((roll >> 4) % 9) - 4, (int)((roll >> 8) % 5) - 2);
-        if (kind == BlockKind.TallGrass)
-            return (_art.GrassSprites[v], _art.GrassMasks[v], foot - new Vector2(_art.GrassSprites[v].Width / 2, _art.GrassSprites[v].Height - 1));
-        return (_art.RockSprites[v], _art.RockMasks[v], foot - new Vector2(_art.RockSprites[v].Width / 2, _art.RockSprites[v].Height - 2));
-    }
+    (Texture2D Sprite, Texture2D Mask, Vector2 At) LoosePose(Vector2 c, int level, BlockKind kind) => ((LooseBlockView)ViewOf(kind)).Pose(c, level);
 
 
     static Vector2 TorchTip(float lean) => TorchLayout.Tip(lean);
@@ -377,97 +361,11 @@ public sealed partial class WorldRenderer
     /// <summary>One log block filling <paramref name="level"/> to level + 1 in the hex centred at c.</summary>
     void DrawLog(Painter sb, Vector2 c, int level, Color color, BlockKind kind = BlockKind.OakLog, float nudge = 0f)
     {
-        var def = BlockCatalog.Find(kind);
         // Where it is, for the draw order: in the middle of its hex unless said otherwise below.
         float row = c.Y / Iso.HalfRow + nudge;
         if (sb.Recording) sb.Cell(level, row);
         var seen = _noteCell is { } nc ? new SeenTag(Seen.Block, nc.Q, nc.R, level) : default;
-        if (kind.LiesLoose())
-        {
-            var (sprite, _, at) = LoosePose(c, level, kind);
-            if (sb.Recording) sb.Stand(row, c.Y, level);
-            sb.Draw(sprite, at, color);
-            Note(sprite, at, null, color, seen);
-            if (def!.Light == BlockLight.Glow && color.A > 200) _glows.Add(WorldToView(at + new Vector2(sprite.Width / 2f, sprite.Height / 2f)));
-            return;
-        }
-        if (kind.IsTorch())
-        {
-            var (foot, lean) = TorchPose(c, level, kind);
-            // A torch stands in the middle of its hex, or hangs out from it toward the side it is fixed to: on the face of
-            // the ground next door (most of the way there), or on a face of the block in its own cell (just outside that).
-            float out_ = kind.TorchMount() is >= 0 and var mount ? 0.45f * Iso.HalfRowOf(Hex.Neighbors[mount].Dq, Hex.Neighbors[mount].Dr)
-                : kind.TorchFace() is >= 0 and var hung ? 0.3f * Iso.HalfRowOf(Hex.Neighbors[hung].Dq, Hex.Neighbors[hung].Dr) : 0f;
-            if (sb.Recording) sb.Stand(row + out_, c.Y + out_ * Iso.HalfRow, level);
-            // Under a floor one level up, its tip would stick out over the floor tile behind: cut it off at the floor's far edge.
-            int tq = (int)MathF.Round(c.X / Iso.ColW), tr = (int)MathF.Round((c.Y - Iso.HalfRow * tq) / Iso.HexH);
-            int cut = 0;
-            if (_world.Edits.FloorAt(tq, tr, level + 1) && !_under.DeckHidden((tq, tr, level + 1)))
-                cut = Math.Clamp((int)MathF.Ceiling(c.Y - (level + 1) * Art.LevelPx - Iso.HexH / 2 - (foot.Y + TorchTip(lean).Y)) + 2, 0, _art.TorchSprite.Height - 1);
-            // Left out by the indoor lens: not drawn, but it still gives its light.
-            if (color.A <= 200 || !_under.LensHidesTorch(tq, tr, level, kind))   // a see-through preview of one being placed still shows
-            {
-                var tipAt = foot + TorchTip(lean);
-                NoteBox(new Rectangle((int)MathF.Min(foot.X, tipAt.X) - 3, (int)tipAt.Y - 2, (int)MathF.Abs(foot.X - tipAt.X) + 6, (int)(foot.Y - tipAt.Y) + 3), color, seen);
-            }
-            if (color.A <= 200 || !_under.LensHidesTorch(tq, tr, level, kind))
-            sb.Draw(_art.TorchSprite, foot, new Rectangle(0, cut, _art.TorchSprite.Width, _art.TorchSprite.Height - cut), color, lean, TorchOrigin - new Vector2(0, cut), 1f, SpriteEffects.None, 0);
-            if (def!.Light == BlockLight.Lamp && color.A > 200) 
-            {
-                var w = Iso.ToWorld(c.X, c.Y);
-                // One hung on a block shines from just outside that block, not from inside it.
-                if (kind.TorchFace() is >= 0 and var face) { var (ox, oy) = Hex.Center(Hex.Neighbors[face].Dq, Hex.Neighbors[face].Dr); w += new Vector2(ox, oy) * 0.56f; }
-                _lights.Add(new LightSource(WorldToView(foot + TorchTip(lean) * 0.8f), foot.X * 0.37f + foot.Y * 0.11f, w.X, w.Y, level + LightHeight));
-            }
-            return;
-        }
-        if (kind.IsFurniture())
-        {
-            // Furniture (0.2.4) standing on the floor of its cell: a Simple Cot or a Workbench.
-            var at = new Vector2(c.X, c.Y - level * Art.LevelPx) - Art.FurnitureAnchor;
-            if (sb.Recording) sb.Stand(row, c.Y, level);
-            bool burning = kind == BlockKind.StoneKiln && _noteCell is { } kc && _world.Edits.KilnAt(kc.Q, kc.R, level).Fueled;
-            var pic = kind == BlockKind.StoneKiln ? (burning ? _art.KilnLit : _art.Kiln) : kind.IsMasonrySlab() ? _art.MasonrySlabs[kind.FurnitureAxis()]
-                : kind.IsWorkbench() ? _art.Workbenches[kind.FurnitureAxis()] : _art.Cots[kind.FurnitureAxis()];
-            sb.Draw(pic, at, color);
-            Note(pic, at, null, color, seen);
-            // A fueled kiln glows red (Miller, 0.2.4).
-            if (burning && color.A > 200) _glows.Add(WorldToView(new Vector2(c.X, c.Y - (level + IslandWorld.KilnTop) * Art.LevelPx)));
-            return;
-        }
-        if (kind.IsStairs())
-        {
-            var flight = (kind.IsStoneStairs() ? _art.StoneStairs : _art.Stairs)[kind.StairDir()];
-            sb.Draw(flight, new Vector2(c.X - Iso.HexW / 2, c.Y - (level + 1) * Art.LevelPx - Iso.HexH / 2), color);
-            Note(flight, new Vector2(c.X - Iso.HexW / 2, c.Y - (level + 1) * Art.LevelPx - Iso.HexH / 2), null, color, seen);
-            return;
-        }
-        if (kind.IsPlatform())
-        {
-            var deck = kind == BlockKind.StonePlatform ? _art.StonePlatform : _art.Platform;
-            // Its top lies on the floor of its cell; its edge hangs down the front of the cell below, with whatever is there.
-            var deckAt = new Vector2(c.X - Iso.HexW / 2, c.Y - level * Art.LevelPx - Iso.HexH / 2);
-            if (sb.Recording && deck.Width == Iso.HexW)
-            {
-                bool stone = kind == BlockKind.StonePlatform;
-                sb.Floor(level, row);
-                sb.Draw(stone ? _art.StonePlatformTop : _art.PlatformTop, deckAt, color);
-                sb.Cell(level - 1, row + 0.99f);   // at the front edge of its hex: in front of whoever stands under it, behind the ground next door
-                sb.Draw(stone ? _art.StonePlatformEdge : _art.PlatformEdge, deckAt, color);
-                sb.Floor(level, row);
-            }
-            else
-            sb.Draw(deck, new Vector2(c.X - Iso.HexW / 2, c.Y - level * Art.LevelPx - Iso.HexH / 2), color);
-            Note(deck, new Vector2(c.X - Iso.HexW / 2, c.Y - level * Art.LevelPx - Iso.HexH / 2), null, color, seen);
-            return;
-        }
-        // Solid blocks are all the same half-width hex block with their own sides and top.
-        var (walls, top) = _art.SolidBlockLook(kind);
-        float topY = c.Y - (level + 1) * Art.LevelPx;
-        sb.Draw(walls, new Vector2(c.X - Art.LogW / 2, topY), color);
-        sb.Draw(top, new Vector2(c.X - Art.LogW / 2, topY - Art.LogH / 2), color);
-        Note(walls, new Vector2(c.X - Art.LogW / 2, topY), null, color, seen);
-        Note(top, new Vector2(c.X - Art.LogW / 2, topY - Art.LogH / 2), null, color, seen);
+        ViewOf(kind).Draw(sb, new BlockSpot(c, level, kind, color, row, seen));
     }
 
     /// <summary>
@@ -486,28 +384,7 @@ public sealed partial class WorldRenderer
         var c = Iso.HexCenter(p.Q, p.R) - new Vector2(0, (p.Level + 1) * Art.LevelPx);
         var kind = ItemUse.Picked(_world, p);
         if (p.IsTop && !p.IsFloor && kind == BlockKind.None && IsWallTop(p.Q, p.R, p.Level)) { DrawWallTopBorder(sb, p.Q, p.R, p.Level, color); return; }
-        if (kind.LiesLoose())
-        {
-            var (sprite, mask, at) = LoosePose(Iso.HexCenter(p.Q, p.R), p.Level, kind);
-            foreach (var step in OutlineSteps) sb.Draw(mask, at + step, color);
-            sb.Draw(sprite, at, Color.White);
-            return;
-        }
-        if (kind.IsTorch())
-        {
-            // A torch: its own shape, ringed.
-            var (foot, lean) = TorchPose(Iso.HexCenter(p.Q, p.R), p.Level, kind, (p.Q, p.R));
-            foreach (var step in OutlineSteps)
-                sb.Draw(_art.TorchMask, foot + step, null, color, lean, TorchOrigin, 1f, SpriteEffects.None, 0);
-            sb.Draw(_art.TorchSprite, foot, null, Color.White, lean, TorchOrigin, 1f, SpriteEffects.None, 0);
-            return;
-        }
-        if (kind.IsPlatform())
-        {
-            // A platform: the whole tile ringed, at the height it lies at.
-            sb.Draw(_art.TileOutline, new Vector2(c.X - Iso.HexW / 2, c.Y + Art.LevelPx - Iso.HexH / 2), color);
-            return;
-        }
+        if (BlockCatalog.Find(kind) is { } type && _blockViews.Of(type).Outline(sb, p, c, color)) return;
         bool block = kind != BlockKind.None;
         if (TargetBlock)
         {
@@ -546,10 +423,11 @@ public sealed partial class WorldRenderer
     void DrawWallTopBorder(Painter sb, int q, int r, int level, Color color)
     {
         var c = Iso.HexCenter(q, r) - new Vector2(0, (level + 1) * Art.LevelPx);
-        for (int d = 0; d < 6; d++)
+        for (int d = 0; d < 8; d++)
         {
             if (!_world.Edits.HasWall(q, r, d, level)) continue;
-            var v = Iso.HexCenter(Hex.Neighbors[d].Dq, Hex.Neighbors[d].Dr) / 2f;
+            // An east or west section's top runs a third of the way to the far end within this tile: out to the tile's corner.
+            var v = Iso.HexCenter(Hex.Lines[d].Dq, Hex.Lines[d].Dr) / (d >= Hex.East ? 3f : 2f);
             bool endOn = MathF.Abs(v.X) < 0.5f;
             Vector2 a = c + (endOn ? new Vector2(-Art.WallNorthW / 2f - 0.5f, 0) : new Vector2(0, -1.5f));
             Vector2 w = endOn ? new Vector2(Art.WallNorthW + 1, 0) : new Vector2(0, Art.WallCap + 2);

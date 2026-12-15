@@ -15,7 +15,7 @@ public static partial class ItemUse
     /// A tool knocks a block loose: it drops where it stood, as an item to pick
     /// up. An ore node takes a few hits, then breaks into ore and rocks.
     /// </summary>
-    static UseResult TakeBlock(IslandWorld world, int q, int r, int level, Inventory inv, List<EditOp> edits, int peer = 0, BlockKind which = BlockKind.None)
+    internal static UseResult TakeBlock(IslandWorld world, int q, int r, int level, Inventory inv, List<EditOp> edits, int peer = 0, BlockKind which = BlockKind.None)
     {
         // which: that very thing where the cell holds more than one (the platform from under what stands on it, a torch off a beam).
         var kind = which != BlockKind.None ? which : world.Edits.BlockAt(q, r, level);
@@ -69,11 +69,11 @@ public static partial class ItemUse
     static UseResult TakeWall(IslandWorld world, Pick p, List<EditOp> edits)
     {
         var kind = world.Edits.WallKindAt(p.Q, p.R, p.WallDir, p.Level);
-        var op = new EditOp(EditKind.RemoveWall, p.Q, p.R, Data: (byte)p.WallDir, Level: p.Level);
+        var op = new EditOp(EditKind.RemoveWall, p.Q, p.R, Data: (byte)WorldEdits.WallData(p.WallDir), Level: p.Level);
         world.Edits.Apply(op);
         edits.Add(op);
         var (ax, ay) = Hex.Center(p.Q, p.R);
-        var (bx, by) = Hex.Center(p.Q + Hex.Neighbors[p.WallDir].Dq, p.R + Hex.Neighbors[p.WallDir].Dr);
+        var (bx, by) = Hex.Center(p.Q + Hex.Lines[p.WallDir].Dq, p.R + Hex.Lines[p.WallDir].Dr);
         world.Drops.Spawn(WallItem(kind), 1, (ax + bx) / 2, (ay + by) / 2, p.Level + 0.3f, 3f);
         return new UseResult(UseOutcome.TookBlock, p.Q, p.R);
     }
@@ -99,26 +99,37 @@ public static partial class ItemUse
     public static string? WallProblem(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int dir, int length, WallKind kind = WallKind.OakWall)
     {
         if (s.Mode != PlayerMode.Walking) return "You can't build right now.";
-        if (dir < 0 || dir > 5 || length < 1 || length > MaxWallLength) return "Pick a second tile in a straight line.";
+        if (dir < 0 || dir > 7 || length < 1 || length > MaxWallLength) return "Pick a second tile in a straight line.";
         if (level < IslandWorld.MinLevel || level >= IslandWorld.MaxLevel) return "Too high or too low.";
-        var (dq, dr) = Hex.Neighbors[dir];
+        var (dq, dr) = Hex.Lines[dir];
         int eq = q + dq * length, er = r + dr * length;
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
         if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange || Hex.Distance(pq, pr, eq, er) > SimConfig.PlaceRange
             || MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return "Out of reach.";
 
-        for (int i = 0; i <= length; i++)
+        string? Clear(int hq, int hr)
         {
-            int hq = q + dq * i, hr = r + dr * i;
             int ground = world.NaturalHeight(hq, hr);
             if (ground != IslandWorld.NoGround && ground > level) return "The ground is in the way.";
             if (ground != IslandWorld.NoGround && world.TreeAt(hq, hr) != null && level < ground + IslandWorld.TreeSpan) return "A tree is in the way.";
+            return null;
+        }
+        for (int i = 0; i <= length; i++)
+        {
+            int hq = q + dq * i, hr = r + dr * i;
+            if (Clear(hq, hr) is { } why) return why;
+            // An east-west run also passes along the edge between the two hexes of each column in between (0.3).
+            if (dir >= Hex.East && i < length)
+            {
+                var (n, so) = Hex.Between(hq, hr, dir);
+                if ((Clear(n.Q, n.R) ?? Clear(so.Q, so.R)) is { } between) return between;
+            }
         }
         // One end has to start from something: ground, a block or a platform under it, a block in its
         // tile, or a wall already there or under it. From there it may run out over nothing (Miller, 2026-12-10).
         bool WallAt(int hq, int hr, int lv)
         {
-            for (int d = 0; d < 6; d++) if (world.Edits.HasWall(hq, hr, d, lv)) return true;
+            for (int d = 0; d < 8; d++) if (world.Edits.HasWall(hq, hr, d, lv)) return true;
             return false;
         }
         bool Held(int hq, int hr) => world.IsSolid(hq, hr, level - 1) || world.Edits.BlockAt(hq, hr, level).IsSolid() || world.Edits.FloorAt(hq, hr, level)
@@ -136,8 +147,8 @@ public static partial class ItemUse
     /// <summary>Walls this run uses up: one per step, less any sections already standing.</summary>
     public static int WallCost(IslandWorld world, int q, int r, int level, int dir, int length)
     {
-        if (dir < 0 || dir > 5) return 0;
-        var (dq, dr) = Hex.Neighbors[dir];
+        if (dir < 0 || dir > 7) return 0;
+        var (dq, dr) = Hex.Lines[dir];
         int cost = 0;
         for (int i = 0; i < length; i++)
             if (!world.Edits.HasWall(q + dq * i, r + dr * i, dir, level)) cost++;
@@ -151,7 +162,7 @@ public static partial class ItemUse
     /// </summary>
     public static bool WallSwappable(IslandWorld world, int q, int r, int level, int dir, WallKind kind)
     {
-        if (dir < 0 || dir > 5 || !world.Edits.HasWall(q, r, dir, level)) return false;
+        if (dir < 0 || dir > 7 || !world.Edits.HasWall(q, r, dir, level)) return false;
         var (hq, hr, hd) = WorldEdits.WallHome(q, r, dir);
         return world.Edits.WallKindAt(hq, hr, hd, level) != kind && world.Edits.WallStairAt(hq, hr, hd, level) == null;
     }
@@ -159,8 +170,8 @@ public static partial class ItemUse
     /// <summary>How many sections of a run would be swapped for <paramref name="kind"/>: one of that item each.</summary>
     public static int WallSwapCount(IslandWorld world, int q, int r, int level, int dir, int length, WallKind kind)
     {
-        if (dir < 0 || dir > 5) return 0;
-        var (dq, dr) = Hex.Neighbors[dir];
+        if (dir < 0 || dir > 7) return 0;
+        var (dq, dr) = Hex.Lines[dir];
         int n = 0;
         for (int i = 0; i < length; i++)
             if (WallSwappable(world, q + dq * i, r + dr * i, level, dir, kind)) n++;
@@ -171,8 +182,8 @@ public static partial class ItemUse
     public static string? WallSwapProblem(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int dir, int length, WallKind kind)
     {
         if (s.Mode != PlayerMode.Walking) return "You can't build right now.";
-        if (dir < 0 || dir > 5 || length < 1 || length > MaxWallLength) return "Pick sections in a straight line.";
-        var (dq, dr) = Hex.Neighbors[dir];
+        if (dir < 0 || dir > 7 || length < 1 || length > MaxWallLength) return "Pick sections in a straight line.";
+        var (dq, dr) = Hex.Lines[dir];
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
         if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange || Hex.Distance(pq, pr, q + dq * length, r + dr * length) > SimConfig.PlaceRange
             || MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return "Out of reach.";
@@ -190,15 +201,15 @@ public static partial class ItemUse
     public static UseResult SwapWalls(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int dir, int length, WallKind kind, List<EditOp> edits)
     {
         if (WallSwapProblem(world, s, inv, q, r, level, dir, length, kind) != null) return default;
-        var (dq, dr) = Hex.Neighbors[dir];
+        var (dq, dr) = Hex.Lines[dir];
         for (int i = 0; i < length; i++)
         {
             int cq = q + dq * i, cr = r + dr * i;
             if (!WallSwappable(world, cq, cr, level, dir, kind)) continue;
             var (hq, hr, hd) = WorldEdits.WallHome(cq, cr, dir);
             var was = world.Edits.WallKindAt(hq, hr, hd, level);
-            var off = new EditOp(EditKind.RemoveWall, hq, hr, Data: (byte)hd, Level: level);
-            var on = new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)(hd | (int)kind << 2), Level: level);
+            var off = new EditOp(EditKind.RemoveWall, hq, hr, Data: (byte)WorldEdits.WallData(hd), Level: level);
+            var on = new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)(WorldEdits.WallData(hd) | (int)kind << 2), Level: level);
             world.Edits.Apply(off); edits.Add(off);
             world.Edits.Apply(on); edits.Add(on);
             inv.Remove(WallItem(kind));
@@ -209,21 +220,21 @@ public static partial class ItemUse
 
     /// <summary>Host: runs a wall from cell (q, r, level) for length steps toward dir, if allowed.</summary>
     /// <summary>The item a kind of wall section is placed from and comes back as.</summary>
-    public static ItemId WallItem(WallKind kind) => kind switch { WallKind.OakFence => ItemId.OakFence, WallKind.WoodWindowFrame => ItemId.WoodWindowFrame, WallKind.StoneWall => ItemId.StoneWall, _ => ItemId.OakWall };
+    public static ItemId WallItem(WallKind kind) => ItemCatalog.First<RunItem>(i => i.Wall == kind)?.Id ?? ItemId.OakWall;
 
     /// <summary>The kind of wall section an item runs, if it runs one.</summary>
-    public static WallKind? WallKindOf(ItemId item) => item switch { ItemId.OakWall => WallKind.OakWall, ItemId.OakFence => WallKind.OakFence, ItemId.WoodWindowFrame => WallKind.WoodWindowFrame, ItemId.StoneWall => WallKind.StoneWall, _ => null };
+    public static WallKind? WallKindOf(ItemId item) => (ItemCatalog.Find(item) as RunItem)?.Wall;
 
     public static UseResult PlaceWall(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int dir, int length, List<EditOp> edits, WallKind kind = WallKind.OakWall)
     {
         if (WallProblem(world, s, inv, q, r, level, dir, length, kind) != null) return default;
-        var (dq, dr) = Hex.Neighbors[dir];
+        var (dq, dr) = Hex.Lines[dir];
         for (int i = 0; i < length; i++)
         {
             int hq = q + dq * i, hr = r + dr * i;
             if (world.Edits.HasWall(hq, hr, dir, level)) continue;
             var (wx, wy, wd) = WorldEdits.WallHome(hq, hr, dir);
-            var op = new EditOp(EditKind.PlaceWall, wx, wy, Data: (byte)(wd | (int)kind << 2), Level: level);
+            var op = new EditOp(EditKind.PlaceWall, wx, wy, Data: (byte)(WorldEdits.WallData(wd) | (int)kind << 2), Level: level);
             world.Edits.Apply(op);
             edits.Add(op);
             inv.Remove(WallItem(kind));
@@ -360,7 +371,7 @@ public static partial class ItemUse
     {
         bool furniture = ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsFurniture();
         bool stairs = ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsStairs();
-        if (dir < 0 || dir > 5 || !stairs && !furniture || !inv.Has(item) || !CanPlaceAt(world, s, q, r, level, players)) return default;
+        if (dir < 0 || dir > 7 || !stairs && !furniture || !inv.Has(item) || !CanPlaceAt(world, s, q, r, level, players)) return default;   // stairs turn 8 ways (0.3); a turn past what furniture has wraps round
         if (world.Edits.WallTouches(q, r, level)) return default;   // not in a tile a wall runs into (Miller, 0.2.3); logs, beams and posts already fill theirs
         if (furniture && !world.FurnitureFloor(q, r, level)) return default;
         inv.Remove(item);

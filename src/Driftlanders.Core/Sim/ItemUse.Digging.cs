@@ -45,7 +45,7 @@ public static partial class ItemUse
     public static int OreChunks(IslandWorld world, int q, int r, int level) => 1 + (int)(Hash.Mix(world.Seed, q, r, 700 + level) % 3);
 
     /// <summary>One tool hit on a cell of ground. Enough hits dig the cell out, and it drops as a block (plus chunks, for ore).</summary>
-    static UseResult Dig(IslandWorld world, ItemId item, int q, int r, int level, int peer, List<EditOp> edits)
+    internal static UseResult Dig(IslandWorld world, ItemId item, int q, int r, int level, int peer, List<EditOp> edits)
     {
         if (!CanDig(world, item, q, r, level)) return default;
         var kind = world.CellKind(q, r, level);
@@ -57,7 +57,7 @@ public static partial class ItemUse
             return new UseResult(UseOutcome.DugHit, q, r);
         }
         // A Grub Root or its sprout growing in this cell comes out first.
-        if (world.Edits.BlockAt(q, r, level + 1) is BlockKind.GrubRoot or BlockKind.GrubSprout) UnearthGrub(world, q, r, level + 1, edits);
+        if (BlockCatalog.Find(world.Edits.BlockAt(q, r, level + 1)) is PlantBlock) UnearthGrub(world, q, r, level + 1, edits);
         var op = new EditOp(EditKind.DigGround, q, r, Level: level);
         world.Edits.Apply(op);
         edits.Add(op);
@@ -91,7 +91,7 @@ public static partial class ItemUse
         return true;
     }
 
-    static UseResult Fill(IslandWorld world, ItemId item, in PlayerState s, Inventory inv, int q, int r, int level,
+    internal static UseResult Fill(IslandWorld world, ItemId item, in PlayerState s, Inventory inv, int q, int r, int level,
         IEnumerable<PlayerState> players, List<EditOp> edits)
     {
         var kind = ItemCatalog.Get(item).Fills;

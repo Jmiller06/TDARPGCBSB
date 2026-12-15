@@ -25,11 +25,12 @@ public sealed class DemoScenes
         if (options.DemoCoast > 0) demo.Coast(options.DemoCoast);
         if (options.DemoCave != null) demo.Cave(options.DemoCave, options.DemoGravel);
         if (options.DemoTorches) demo.Torches();
-        if (options.DemoWalls) demo.Walls(options.DemoWallsOn);
+        if (options.DemoWalls && options.DemoWallsEast) demo.EastWalls();
+        else if (options.DemoWalls) demo.Walls(options.DemoWallsOn);
         if (options.DemoFences) demo.Fences();
         if (options.DemoFloor) demo.Floor(options.DemoFloorMode == "void", options.DemoFloorMode is "roof" or "under", options.DemoFloorMode == "under", options.DemoFloorMode is "corner" or "parapet", options.DemoFloorMode == "parapet");
         if (options.DemoStairs && options.DemoStairsMode is { } wm && wm.StartsWith("wall")) demo.WallStairs(wm == "wall-on", wm == "wall-roof", wm == "wall-kinds");
-        else if (options.DemoStairs) demo.Stairs(options.DemoStairsMode == "on");
+        else if (options.DemoStairs) demo.Stairs(options.DemoStairsMode is "on" or "railed-on", options.DemoStairsMode?.StartsWith("railed") == true);
         if (options.DemoDoors != null) { demo.FarHinges = options.DemoDoors.Contains("-far"); demo.DoorsRoofed = options.DemoDoors.Contains("-roof"); string dm = options.DemoDoors.Replace("-far", "").Replace("-roof", ""); demo.Doors(dm is "open" or "back", dm == "back"); }
         if (options.DemoPlatforms && options.DemoRoom) demo.Room();
         else if (options.DemoPlatforms) demo.Platforms(options.DemoUnderDeck, options.DemoRoof);
@@ -263,6 +264,34 @@ public sealed class DemoScenes
     }
 
     /// <summary>A few beams, logs and walls in every direction, some two storeys high.</summary>
+    /// <summary>
+    /// Walls running due east (0.3): an oak wall two sections long from a beam behind you, two storeys high; a fence,
+    /// a window frame and a stone wall in front; and an oak wall joining an east run to one running south-east.
+    /// </summary>
+    void EastWalls()
+    {
+        var (sq, sr) = World.SpawnTile;
+        int lv = World.NaturalHeight(sq, sr);
+        void Wall(int q, int r, int line, WallKind kind = WallKind.OakWall, int up = 0)
+        {
+            var (hq, hr, hd) = WorldEdits.WallHome(q, r, line);
+            _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)(WorldEdits.WallData(hd) | (int)kind << 2), Level: lv + up));
+        }
+        _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, sq - 2, sr - 1, Data: (byte)BlockKind.OakBeam, Level: lv));
+        for (int up = 0; up < 2; up++)
+            for (int i = 0; i < 2; i++) Wall(sq - 2 + 2 * i, sr - 1 - i, Hex.East, up: up);
+        Wall(sq - 3, sr + 3, Hex.East, WallKind.OakFence);
+        Wall(sq - 1, sr + 2, Hex.East, WallKind.OakFence);
+        Wall(sq + 1, sr + 1, Hex.East, WallKind.WoodWindowFrame);
+        Wall(sq + 3, sr, Hex.East, WallKind.StoneWall);
+        // A corner: due east, then on south-east.
+        Wall(sq + 3, sr - 3, Hex.East);
+        Wall(sq + 5, sr - 4, 0);
+        Wall(sq + 6, sr - 4, 0);
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakWall, 10);
+        _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakFence, 4);
+    }
+
     void Walls(bool onTop = false)
     {
         var (sq, sr) = World.SpawnTile;
@@ -410,6 +439,10 @@ public sealed class DemoScenes
         Put(sq, sr + 2, BlockKindExtensions.Cot(1), lv);
         _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, sq + 2, sr + 1, Data: WorldEdits.WholeFloor, Level: lv));
         Put(sq + 2, sr + 1, BlockKindExtensions.Cot(2), lv);
+        // The fourth way (0.3), end on: a cot on the left, a Workbench and a Masonry Slab on the right.
+        Put(sq - 3, sr + 1, BlockKindExtensions.Cot(3), lv);
+        Put(sq + 3, sr - 1, BlockKindExtensions.Furniture(BlockKind.Workbench0, 3), lv);
+        Put(sq + 3, sr - 3, BlockKindExtensions.Furniture(BlockKind.MasonrySlab0, 3), lv);
         // A Workbench behind you (0.2.4), and what its recipes take.
         Put(sq + 1, sr - 2, BlockKindExtensions.Furniture(BlockKind.Workbench0, 0), lv);
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.Workbench, 1);
@@ -491,7 +524,7 @@ public sealed class DemoScenes
         var inv = _host.InventoryOf(HostSim.HostId);
         foreach (var (item, n) in new[] { (ItemId.GrubRoot, 6), (ItemId.GrilledGrubRoot, 2), (ItemId.GrubRootSeeds, 8), (ItemId.SimpleShovel, 1) }) inv?.Add(item, n);
         var me = _host.States[HostSim.HostId];
-        int Spork(float dx, float dy, float fx = 1f, float fy = 0f)
+        int AddSpork(float dx, float dy, float fx = 1f, float fy = 0f)
         {
             int id = World.Mobs.Add(MobKind.Spork, me.X + dx, me.Y + dy, lv);
             World.Mobs.Face(id, fx, fy);
@@ -499,9 +532,9 @@ public sealed class DemoScenes
         }
         if (mode == "love")
         {
-            int a = Spork(-34, 22), b = Spork(34, 30, -1f);
-            World.Mobs.Change(a, m => m with { Love = Mobs.LoveSeconds, Tame = true });
-            World.Mobs.Change(b, m => m with { Love = Mobs.LoveSeconds, Tame = true });
+            int a = AddSpork(-34, 22), b = AddSpork(34, 30, -1f);
+            World.Mobs.Change<Core.Sim.Spork>(a, m => { m.Love = Core.Sim.Spork.LoveSeconds; m.Tame = true; });
+            World.Mobs.Change<Core.Sim.Spork>(b, m => { m.Love = Core.Sim.Spork.LoveSeconds; m.Tame = true; });
         }
         else if (mode == "root")
         {
@@ -509,28 +542,33 @@ public sealed class DemoScenes
             var (gx, gy) = Hex.Center(cq, cr);
             int id = World.Mobs.Add(MobKind.Spork, gx - 14f, gy + 4f, lv);
             World.Mobs.Face(id, 1f, 0f);
-            World.Mobs.Change(id, m => m with { Act = MobAct.Root, ActTime = 1.5f });
+            World.Mobs.Change<Core.Sim.Spork>(id, m => { m.Act = MobAct.Root; m.ActTime = 1.5f; });
         }
         else
         {
-            int inLove = Spork(-30, 26), baby = Spork(18, 34, -1f);
-            Spork(-52, -8, 1f, 0.4f);
-            World.Mobs.Change(inLove, m => m with { Love = Mobs.LoveSeconds, Tame = true });
-            World.Mobs.MakeBaby(baby, _host.Clock.TotalDays + Mobs.BabyGrowDays);
+            int inLove = AddSpork(-30, 26), baby = AddSpork(18, 34, -1f);
+            AddSpork(-52, -8, 1f, 0.4f);
+            World.Mobs.Change<Core.Sim.Spork>(inLove, m => { m.Love = Core.Sim.Spork.LoveSeconds; m.Tame = true; });
+            World.Mobs.MakeBaby(baby, _host.Clock.TotalDays + Core.Sim.Spork.BabyGrowDays);
         }
     }
 
-    void Stairs(bool onThem = false)
+    /// <summary>Stairs climbing all six ways round you, and a flight up onto a deck. <paramref name="railed"/> (0.3): railed ones, oak and stone in turn.</summary>
+    void Stairs(bool onThem = false, bool railed = false)
     {
         var (sq, sr) = World.SpawnTile;
         int lv = World.NaturalHeight(sq, sr);
         void Put(int q, int r, BlockKind kind, int level) => _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)kind, Level: level));
-        // Each flight two tiles out from you, climbing away from you.
+        BlockKind Flight(int d) => !railed ? BlockKindExtensions.Stairs(d)
+            : BlockKindExtensions.Stairs(d % 2 == 0 ? BlockKind.OakRailStairs0 : BlockKind.StoneRailStairs0, d);
+        // Each flight two tiles out from you, climbing away from you; and since 0.3 one four columns east and west, climbing that way.
         for (int d = 0; d < 6; d++)
-            Put(sq + Hex.Neighbors[d].Dq * 2, sr + Hex.Neighbors[d].Dr * 2, BlockKindExtensions.Stairs(d), lv);
+            Put(sq + Hex.Neighbors[d].Dq * 2, sr + Hex.Neighbors[d].Dr * 2, Flight(d), lv);
+        for (int d = Hex.East; d <= Hex.West; d++)
+            Put(sq + Hex.Lines[d].Dq * 2, sr + Hex.Lines[d].Dr * 2, Flight(d), lv);
         // South-east of that ring: a flight climbing south-east onto a deck two tiles long, held up by a beam.
         int fq = sq + 4, fr = sr + 1;
-        Put(fq, fr, BlockKindExtensions.Stairs(0), lv);
+        Put(fq, fr, railed ? BlockKindExtensions.Stairs(BlockKind.OakRailStairs0, 0) : BlockKindExtensions.Stairs(0), lv);
         Put(fq + 1, fr, BlockKind.OakBeam, lv);
         Put(fq + 1, fr, BlockKind.OakPlatform, lv + 1);
         Put(fq + 2, fr, BlockKind.OakPlatform, lv + 1);
@@ -545,6 +583,12 @@ public sealed class DemoScenes
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakWall, 6);
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakStairs, 6);
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakPlanks, 8);
+        if (railed)
+        {
+            _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakRailStairs, 4);
+            _host.InventoryOf(HostSim.HostId)?.Add(ItemId.StoneRailStairs, 4);
+            _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakFence, 4);
+        }
     }
 
     /// <summary>An Oak Floor behind the start with walls along two of its edges, a smaller patch beside you, and some to lay.</summary>

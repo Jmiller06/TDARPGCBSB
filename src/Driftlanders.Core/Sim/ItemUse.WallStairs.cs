@@ -37,7 +37,7 @@ public static partial class ItemUse
     }
 
     /// <summary>Host: takes wall stairs off their wall; they drop as the item.</summary>
-    static UseResult TakeWallStairs(IslandWorld world, WallStair st, List<EditOp> edits)
+    internal static UseResult TakeWallStairs(IslandWorld world, WallStair st, List<EditOp> edits)
     {
         var op = new EditOp(EditKind.RemoveWallStairs, st.Q, st.R, Data: st.Dir, Level: st.Level);
         world.Edits.Apply(op);

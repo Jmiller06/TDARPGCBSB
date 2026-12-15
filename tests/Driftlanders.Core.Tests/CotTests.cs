@@ -40,14 +40,15 @@ public class CotTests
     }
 
     [Fact]
-    public void RTurnsItASixthAtATimeSoThreeWaysShow()
+    public void ItTurnsFourWays()
     {
-        Assert.Equal(new[] { 0, 1, 2, 0, 1, 2 }, Enumerable.Range(0, 6).Select(t => BlockKindExtensions.Cot(t).CotAxis()).ToArray());
+        // 0, 60 and 120 degrees from east, and since 0.3 north to south (3).
+        Assert.Equal(new[] { 0, 1, 2, 3, 0, 1 }, Enumerable.Range(0, 6).Select(t => BlockKindExtensions.Cot(t).CotAxis()).ToArray());
         var (world, s, inv, q, r, top) = Start();
         var edits = new List<EditOp>();
         Assert.Equal(top, world.ColumnTop(q + 1, r));
-        Assert.Equal(UseOutcome.Placed, ItemUse.PlaceStairs(world, s, inv, q + 1, r, top, 4, new[] { s }, edits, ItemId.SimpleCot).Outcome);
-        Assert.Equal(BlockKind.SimpleCot1, world.Edits.BlockAt(q + 1, r, top));
+        Assert.Equal(UseOutcome.Placed, ItemUse.PlaceStairs(world, s, inv, q + 1, r, top, 3, new[] { s }, edits, ItemId.SimpleCot).Outcome);
+        Assert.Equal(BlockKind.SimpleCot3, world.Edits.BlockAt(q + 1, r, top));
         Assert.Equal(2, inv.Count(ItemId.SimpleCot));
         // A hatchet takes it back.
         inv.Add(ItemId.SimpleAxe);

@@ -35,7 +35,7 @@ public class ChatTests
         var m = host.World.Mobs.All.Single();
         Assert.Equal(MobKind.DoomDropper, m.Kind);
         Assert.Equal(MobAct.Fall, m.Act);
-        Assert.Equal(1, m.Target);
+        Assert.Equal(1, ((DoomDropper)m).Target);
     }
 
     [Fact]

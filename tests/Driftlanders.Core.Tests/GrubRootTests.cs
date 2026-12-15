@@ -189,20 +189,20 @@ public class GrubRootTests
             host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)BlockKind.GrubRoot, Level: lv));
             var (cx, cy) = Hex.Center(q, r);
             int id = host.World.Mobs.Add(MobKind.Spork, cx - 12f, cy, lv);
-            host.World.Mobs.Change(id, m => m with { Act = MobAct.Root, ActTime = 0.5f });
+            host.World.Mobs.Change<Spork>(id, m => { m.Act = MobAct.Root; m.ActTime = 0.5f; });
             Run(host, 1.0);
             Assert.Equal(BlockKind.None, host.World.Edits.BlockAt(q, r, lv));
             var drop = host.World.Drops.All.Single(d => d.Item == ItemId.GrubRoot);
-            Assert.Equal(MobAct.Eye, host.World.Mobs.All.Single().Act);
+            Assert.Equal(MobAct.Eye, host.World.Mobs.All.OfType<Spork>().ToList().Single().Act);
             Run(host, 3.0);
             Assert.Contains(host.World.Drops.All, d => d.Id == drop.Id);   // not yet
             if (taken) host.World.Drops.Take(drop.Id);
-            int health = host.World.Mobs.All.Single().Health;
-            host.World.Mobs.Change(id, m => m with { Health = 30 });
+            int health = host.World.Mobs.All.OfType<Spork>().ToList().Single().Health;
+            host.World.Mobs.Change<Spork>(id, m => { m.Health = 30; });
             Run(host, 2.5);
             Assert.DoesNotContain(host.World.Drops.All, d => d.Item == ItemId.GrubRoot);
-            Assert.NotEqual(MobAct.Eye, host.World.Mobs.All.Single().Act);
-            Assert.Equal(taken ? 30 : 40, host.World.Mobs.All.Single().Health);   // eating it does the Spork good
+            Assert.NotEqual(MobAct.Eye, host.World.Mobs.All.OfType<Spork>().ToList().Single().Act);
+            Assert.Equal(taken ? 30 : 40, host.World.Mobs.All.OfType<Spork>().ToList().Single().Health);   // eating it does the Spork good
             Assert.Equal(0, host.InventoryOf(HostSim.HostId)!.Count(ItemId.GrubRoot));
         }
     }
@@ -214,18 +214,18 @@ public class GrubRootTests
         var s = host.States[1];
         int id = host.World.Mobs.Add(MobKind.Spork, s.X + 90f, s.Y, s.Z);
         Run(host, 1.0);
-        var before = host.World.Mobs.All.Single();
+        var before = host.World.Mobs.All.OfType<Spork>().ToList().Single();
         Assert.True(MathF.Abs(before.X - s.X) > 50f, $"it came over by itself: {before.X - s.X}, {before.Act}");
         host.InventoryOf(HostSim.HostId)!.Add(ItemId.GrubRoot);
         host.SetHeld(HostSim.HostId, ItemId.GrubRoot);
         Run(host, 4.0);
-        var near = host.World.Mobs.All.Single();
+        var near = host.World.Mobs.All.OfType<Spork>().ToList().Single();
         float dist = MathF.Sqrt((near.X - s.X) * (near.X - s.X) + (near.Y - s.Y) * (near.Y - s.Y));
         Assert.Equal(MobAct.Follow, near.Act);
-        Assert.InRange(dist, 8f, Mobs.FollowStop + 6f);
+        Assert.InRange(dist, 8f, Spork.FollowStop + 6f);
         host.SetHeld(HostSim.HostId, ItemId.SimpleAxe);
         Run(host, 0.2);
-        Assert.NotEqual(MobAct.Follow, host.World.Mobs.All.Single().Act);
+        Assert.NotEqual(MobAct.Follow, host.World.Mobs.All.OfType<Spork>().ToList().Single().Act);
     }
 
     [Fact]
@@ -242,39 +242,39 @@ public class GrubRootTests
         Assert.False(host.FeedMob(HostSim.HostId, a));     // once is enough
         Assert.Equal(2, inv.Count(ItemId.GrubRoot));
         Run(host, 3.0);
-        Assert.Equal(3, host.World.Mobs.All.Count);        // one alone in that mood: nothing
+        Assert.Equal(3, host.World.Mobs.All.OfType<Spork>().ToList().Count);        // one alone in that mood: nothing
         Assert.True(host.FeedMob(HostSim.HostId, b));
         Assert.Equal(1, inv.Count(ItemId.GrubRoot));
-        host.World.Mobs.Change(far, m => m with { X = s.X + 600f });   // out of the way
+        host.World.Mobs.Change<Spork>(far, m => { m.X = s.X + 600f; });   // out of the way
         Run(host, 6.0);
-        Assert.True(host.World.Mobs.All.Any(m => m.Baby), string.Join(" | ", host.World.Mobs.All.Select(m => $"{m.Id} {m.X - s.X:0},{m.Y - s.Y:0} {m.Act} love {m.Love:0.0}")));
-        var baby = host.World.Mobs.All.Single(m => m.Baby);
-        Assert.Equal(4, host.World.Mobs.All.Count);
-        Assert.Equal(Mobs.SporkHealth / 2, baby.Health);
-        Assert.All(host.World.Mobs.All.Where(m => m.Id == a || m.Id == b), m => Assert.Equal(0f, m.Love));
+        Assert.True(host.World.Mobs.All.OfType<Spork>().ToList().Any(m => m.Baby), string.Join(" | ", host.World.Mobs.All.OfType<Spork>().ToList().Select(m => $"{m.Id} {m.X - s.X:0},{m.Y - s.Y:0} {m.Act} love {m.Love:0.0}")));
+        var baby = host.World.Mobs.All.OfType<Spork>().ToList().Single(m => m.Baby);
+        Assert.Equal(4, host.World.Mobs.All.OfType<Spork>().ToList().Count);
+        Assert.Equal(Spork.MaxHealth / 2, baby.Health);
+        Assert.All(host.World.Mobs.All.OfType<Spork>().ToList().Where(m => m.Id == a || m.Id == b), m => Assert.Equal(0f, m.Love));
         Assert.False(host.FeedMob(HostSim.HostId, baby.Id));   // babies are not fed into it
 
         // It hits back half as hard, and leaves nothing.
-        host.World.Mobs.Change(a, m => m with { X = s.X + 500f }); host.World.Mobs.Change(b, m => m with { X = s.X + 500f });
-        host.World.Mobs.Change(baby.Id, m => m with { X = s.X, Y = s.Y + 12f, FaceX = 0, FaceY = -1, Act = MobAct.Idle, ActTime = 5f });
+        host.World.Mobs.Change<Spork>(a, m => { m.X = s.X + 500f; }); host.World.Mobs.Change<Spork>(b, m => { m.X = s.X + 500f; });
+        host.World.Mobs.Change<Spork>(baby.Id, m => { m.X = s.X; m.Y = s.Y + 12f; m.FaceX = 0; m.FaceY = -1; m.Act = MobAct.Idle; m.ActTime = 5f; });
         host.World.Mobs.Attack(host.World, s, 0, 1, 10, out int counter);
-        Assert.Equal(Mobs.CounterDamage / 2, counter);
+        Assert.Equal(Spork.CounterDamage / 2, counter);
         // A day on, it is a grown Spork.
         var grown = NewHost();
         int kid = grown.World.Mobs.Add(MobKind.Spork, s.X + 20f, s.Y, s.Z);
-        grown.World.Mobs.MakeBaby(kid, grown.Clock.TotalDays + Mobs.BabyGrowDays);
+        grown.World.Mobs.MakeBaby(kid, grown.Clock.TotalDays + Spork.BabyGrowDays);
         Run(grown, SimConfig.DayLengthSeconds * 0.9 / 60, clockScale: 60f);
-        Assert.True(grown.World.Mobs.All.Single(m => m.Id == kid).Baby);   // (wild ones turn up as the day goes by)
+        Assert.True(grown.World.Mobs.All.OfType<Spork>().ToList().Single(m => m.Id == kid).Baby);   // (wild ones turn up as the day goes by)
         Run(grown, SimConfig.DayLengthSeconds * 0.2 / 60, clockScale: 60f);
-        var adult = grown.World.Mobs.All.Single(m => m.Id == kid);
+        var adult = grown.World.Mobs.All.OfType<Spork>().ToList().Single(m => m.Id == kid);
         Assert.False(adult.Baby);
-        Assert.Equal(Mobs.SporkHealth, adult.Health);
+        Assert.Equal(Spork.MaxHealth, adult.Health);
         // Killed as a baby: no Raw Spam.
         var doomed = NewHost();
         int d = doomed.World.Mobs.Add(MobKind.Spork, s.X, s.Y + 12f, s.Z);
         doomed.World.Mobs.MakeBaby(d, 99);
         for (int i = 0; i < 3; i++) doomed.World.Mobs.Attack(doomed.World, doomed.States[1], 0, 1, 10);
-        Assert.Empty(doomed.World.Mobs.All);
+        Assert.Empty(doomed.World.Mobs.All.OfType<Spork>().ToList());
         Assert.DoesNotContain(doomed.World.Drops.All, x => x.Item == ItemId.RawSpam);
     }
 
@@ -286,18 +286,18 @@ public class GrubRootTests
         int wild = host.World.Mobs.Add(MobKind.Spork, s.X + 30f, s.Y + 10f, s.Z);
         int kept = host.World.Mobs.Add(MobKind.Spork, s.X - 30f, s.Y + 10f, s.Z);
         int baby = host.World.Mobs.Add(MobKind.Spork, s.X, s.Y + 30f, s.Z);
-        host.World.Mobs.Change(wild, m => m with { Health = 20 });
-        host.World.Mobs.Change(kept, m => m with { Love = 12f, Tame = true });
+        host.World.Mobs.Change<Spork>(wild, m => { m.Health = 20; });
+        host.World.Mobs.Change<Spork>(kept, m => { m.Love = 12f; m.Tame = true; });
         host.World.Mobs.MakeBaby(baby, 3.5);
         host.World.Mobs.AddDropper(s.X + 50f, s.Y, s.Z);   // Doom Droppers are not kept
         var bytes = host.ToSave().Encode();
         var clock = new DayNightClock();
         var world = WorldSave.Decode(bytes)!.Restore(clock);
-        var back = world.Mobs.All.OrderBy(m => m.X).ToList();
+        var back = world.Mobs.All.OfType<Spork>().OrderBy(m => m.X).ToList();
         Assert.Equal(3, back.Count);
         Assert.All(back, m => Assert.Equal(MobKind.Spork, m.Kind));
         Assert.Equal((s.X - 30f, s.Y + 10f, 12f, true, false), (back[0].X, back[0].Y, back[0].Love, back[0].Tame, back[0].Baby));
-        Assert.Equal((true, 3.5, Mobs.BabyHealth), (back[1].Baby, back[1].GrowAt, back[1].Health));
+        Assert.Equal((true, 3.5, Spork.BabyHealth), (back[1].Baby, back[1].GrowAt, back[1].Health));
         Assert.Equal((s.X + 30f, 20, false), (back[2].X, back[2].Health, back[2].Tame));
         Assert.Equal(3, back.Select(m => m.Id).Distinct().Count());
         // Saving it again gives the same bytes; a world with no Sporks saves as it always did.
@@ -310,8 +310,8 @@ public class GrubRootTests
         far.AddPlayer(HostSim.HostId);
         Move(far, s.X + 3000f, s.Y, s.Z);
         Run(far, 0.5);
-        Assert.Equal(2, far.World.Mobs.All.Count(m => m.Kind == MobKind.Spork));
-        Assert.All(far.World.Mobs.All, m => Assert.True(m.Tame));
+        Assert.Equal(2, far.World.Mobs.All.OfType<Spork>().ToList().Count(m => m.Kind == MobKind.Spork));
+        Assert.All(far.World.Mobs.All.OfType<Spork>().ToList(), m => Assert.True(m.Tame));
     }
 
     [Fact]
@@ -320,11 +320,11 @@ public class GrubRootTests
         var mobs = new Mobs();
         int a = mobs.Add(MobKind.Spork, 10, 20, 3), b = mobs.Add(MobKind.Spork, 30, 20, 3);
         mobs.MakeBaby(a, 2);
-        mobs.Change(b, m => m with { Love = 5f, Act = MobAct.Court });
+        mobs.Change<Spork>(b, m => { m.Love = 5f; m.Act = MobAct.Court; });
         var other = new Mobs();
         Assert.True(other.Decode(mobs.Encode()));
-        Assert.Equal((true, false, MobAct.Idle), (other.All[0].Baby, other.All[0].Love > 0, other.All[0].Act));
-        Assert.Equal((false, true, MobAct.Court), (other.All[1].Baby, other.All[1].Love > 0, other.All[1].Act));
+        Assert.Equal((true, false, MobAct.Idle), (((Spork)other.All[0]).Baby, ((Spork)other.All[0]).Love > 0, other.All[0].Act));
+        Assert.Equal((false, true, MobAct.Court), (((Spork)other.All[1]).Baby, ((Spork)other.All[1]).Love > 0, other.All[1].Act));
     }
 
     [Fact]
@@ -418,14 +418,14 @@ public class GrubRootTests
             {
                 int id = ids[rng.Next(ids.Count)];
                 double a = rng.NextDouble() * Math.PI * 2;
-                host.World.Mobs.Change(id, m => m with { Act = MobAct.Flee, ActTime = 2f, FaceX = (float)Math.Cos(a), FaceY = (float)Math.Sin(a) });
+                host.World.Mobs.Change<Spork>(id, m => { m.Act = MobAct.Flee; m.ActTime = 2f; m.FaceX = (float)Math.Cos(a); m.FaceY = (float)Math.Sin(a); });
             }
             if (t == 30 * 60) Move(host, cx - 40f, cy + 60f, lv);
             host.Now += SimConfig.TickSeconds; host.Step(0, 0, false, 0f);
-            foreach (var m in host.World.Mobs.All)
+            foreach (var m in host.World.Mobs.All.OfType<Spork>().ToList())
                 Assert.True(MathF.Sqrt((m.X - cx) * (m.X - cx) + (m.Y - cy) * (m.Y - cy)) < limit, $"Spork {m.Id} got out at tick {t}: {m.X - cx:0.0},{m.Y - cy:0.0} z {m.Z} {m.Act}");
         }
-        Assert.Equal(6, host.World.Mobs.All.Count);
+        Assert.Equal(6, host.World.Mobs.All.OfType<Spork>().ToList().Count);
     }
 
     [Fact]
@@ -433,12 +433,12 @@ public class GrubRootTests
     {
         var world = new IslandWorld(42);
         var (sq, sr) = world.SpawnTile;
-        var at = (from q in Enumerable.Range(sq - 30, 61) from r in Enumerable.Range(sr - 30, 61) where Mobs.CanSpawnAt(world, q, r) select (Q: q, R: r)).First();
+        var at = (from q in Enumerable.Range(sq - 30, 61) from r in Enumerable.Range(sr - 30, 61) where Spork.CanSpawnAt(world, q, r) select (Q: q, R: r)).First();
         var (hq, hr, hd) = WorldEdits.WallHome(at.Q + 4, at.R, 0);
         world.Edits.Apply(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)(hd | (int)WallKind.OakFence << 2), Level: world.ColumnTop(hq, hr)));
-        Assert.False(Mobs.CanSpawnAt(world, at.Q, at.R));
+        Assert.False(Spork.CanSpawnAt(world, at.Q, at.R));
         world.Edits.Apply(new EditOp(EditKind.RemoveWall, hq, hr, Data: (byte)hd, Level: world.ColumnTop(hq, hr)));
-        Assert.True(Mobs.CanSpawnAt(world, at.Q, at.R));
+        Assert.True(Spork.CanSpawnAt(world, at.Q, at.R));
     }
 
     [Fact]
@@ -448,18 +448,18 @@ public class GrubRootTests
         var s = host.States[1];
         // Five put down on the very same point, and then all called to the player's side.
         for (int i = 0; i < 5; i++) host.World.Mobs.Add(MobKind.Spork, s.X + 40f, s.Y + 10f, s.Z);
-        host.World.Mobs.MakeBaby(host.World.Mobs.All[4].Id, 99);
-        float Closest() => (from a in host.World.Mobs.All from b in host.World.Mobs.All where a.Id < b.Id
+        host.World.Mobs.MakeBaby(host.World.Mobs.All.OfType<Spork>().ToList()[4].Id, 99);
+        float Closest() => (from a in host.World.Mobs.All.OfType<Spork>().ToList() from b in host.World.Mobs.All.OfType<Spork>().ToList() where a.Id < b.Id
                             select MathF.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y)) / (a.Baby || b.Baby ? 0.8f : 1f)).Min();
         Run(host, 2.0);
-        Assert.True(Closest() > Mobs.SporkGap - 1.5f, $"two are {Closest():0.0} apart");
+        Assert.True(Closest() > Spork.Gap - 1.5f, $"two are {Closest():0.0} apart");
         host.InventoryOf(1)!.Add(ItemId.GrubRoot);
         host.SetHeld(1, ItemId.GrubRoot);
         for (int i = 0; i < 8; i++)
         {
             Run(host, 1.0);
-            Assert.True(Closest() > Mobs.SporkGap - 2.5f, $"following, two are {Closest():0.0} apart");
+            Assert.True(Closest() > Spork.Gap - 2.5f, $"following, two are {Closest():0.0} apart");
         }
-        Assert.All(host.World.Mobs.All, m => Assert.True(MathF.Sqrt((m.X - s.X) * (m.X - s.X) + (m.Y - s.Y) * (m.Y - s.Y)) < 50f, "one was crowded right out"));
+        Assert.All(host.World.Mobs.All.OfType<Spork>().ToList(), m => Assert.True(MathF.Sqrt((m.X - s.X) * (m.X - s.X) + (m.Y - s.Y) * (m.Y - s.Y)) < 50f, "one was crowded right out"));
     }
 }

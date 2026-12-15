@@ -52,6 +52,15 @@ public enum BlockKind : byte
     GrubRoot = 45,
     /// <summary>Grub Root Seeds planted in dirt: a sprout that becomes a full Grub Root after a day.</summary>
     GrubSprout = 46,
+    /// <summary>A Railed Oak Stair Block (0.3): an Oak Stair Block with a fence rail along each side, climbing toward Hex.Neighbors[0] to [5].</summary>
+    OakRailStairs0 = 47, OakRailStairs1 = 48, OakRailStairs2 = 49, OakRailStairs3 = 50, OakRailStairs4 = 51, OakRailStairs5 = 52,
+    /// <summary>A Railed Stone Stair Block (0.3): a Stone Stair Block with oak fence rails along its sides.</summary>
+    StoneRailStairs0 = 53, StoneRailStairs1 = 54, StoneRailStairs2 = 55, StoneRailStairs3 = 56, StoneRailStairs4 = 57, StoneRailStairs5 = 58,
+    /// <summary>Each stair block climbing due east (6) and due west (7), the grid's fourth axis (0.3).</summary>
+    OakStairs6 = 59, OakStairs7 = 60, StoneStairs6 = 61, StoneStairs7 = 62,
+    OakRailStairs6 = 63, OakRailStairs7 = 64, StoneRailStairs6 = 65, StoneRailStairs7 = 66,
+    /// <summary>Furniture turned its fourth way (0.3): its long side running north to south, end on to the camera.</summary>
+    SimpleCot3 = 67, Workbench3 = 68, MasonrySlab3 = 69,
 }
 
 /// <summary>How a block sits in its cell.</summary>
@@ -91,173 +100,152 @@ public enum BlockLight : byte
 }
 
 /// <summary>
-/// The facts about one kind of block that the rules and the drawing go by.
-/// </summary>
-/// <param name="Item">The item it comes back as when knocked loose (and is placed from), or None.</param>
-/// <param name="Hits">Tool hits to knock it loose.</param>
-/// <param name="BreaksInto">Instead of coming back whole it breaks into 1 to 3 of this item and (with <paramref name="BreaksRocks"/>) 1 to 3 rocks.</param>
-/// <param name="Radius">For a solid block: how far its post reaches from the hex's centre, in world pixels.</param>
-/// <param name="Stone">Built of stone (0.2.4): a pickaxe takes it back, not a hatchet.</param>
-public sealed record BlockDef(BlockKind Kind, string Name, BlockForm Form, ItemId Item = ItemId.None, int Hits = 1,
-    ItemId BreaksInto = ItemId.None, BlockLight Light = BlockLight.None, bool BreaksRocks = true, float Radius = 5f, bool Stone = false);
-
-/// <summary>
-/// The block catalogue. To add a block: append a value to <see cref="BlockKind"/>,
-/// add its line here, give its item a line in ItemCatalog (with Places set to
-/// it), and give it a picture in the game's Art.
+/// The block catalogue (0.3): one <see cref="BlockType"/> object for each family of block, found by any of the
+/// <see cref="BlockKind"/> numbers it is saved as. To add a block: append its value (or one value for each way
+/// it can be turned) to <see cref="BlockKind"/>, add a field for it here made from the class of its family
+/// (see BlockTypes.cs), give its item a line in ItemCatalog (with Places set to it), and give it a picture
+/// in the game's Art.
 /// </summary>
 public static class BlockCatalog
 {
-    static readonly Dictionary<BlockKind, BlockDef> Defs = Build(
-        new(BlockKind.OakLog, "Oak Log", BlockForm.Solid, ItemId.OakLog),
-        new(BlockKind.OakBeam, "Oak Beam", BlockForm.Solid, ItemId.OakBeam),
-        new(BlockKind.Torch, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
-        new(BlockKind.TorchSide0, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
-        new(BlockKind.TorchSide1, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
-        new(BlockKind.TorchSide2, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
-        new(BlockKind.TorchSide3, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
-        new(BlockKind.TorchSide4, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
-        new(BlockKind.TorchSide5, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
-        new(BlockKind.Rock, "Rock", BlockForm.Loose, ItemId.Rock),
-        new(BlockKind.IncendiumNode, "Incendium Node", BlockForm.Loose, Hits: 3, BreaksInto: ItemId.Incendium, Light: BlockLight.Glow),
-        new(BlockKind.OakPlatform, "Oak Platform", BlockForm.Platform, ItemId.OakPlatform),
-        new(BlockKind.TorchOn0, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
-        new(BlockKind.TorchOn1, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
-        new(BlockKind.TorchOn2, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
-        new(BlockKind.TorchOn3, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
-        new(BlockKind.TorchOn4, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
-        new(BlockKind.TorchOn5, "Torch", BlockForm.Torch, ItemId.Torch, Light: BlockLight.Lamp),
-        new(BlockKind.TallGrass, "Tall Grass", BlockForm.Loose, BreaksInto: ItemId.Fiber, BreaksRocks: false),
-        new(BlockKind.OakPost, "Oak Post", BlockForm.Solid, ItemId.OakPost, Radius: 2.5f),
-        new(BlockKind.OakStairs0, "Oak Stair Block", BlockForm.Stairs, ItemId.OakStairs),
-        new(BlockKind.OakStairs1, "Oak Stair Block", BlockForm.Stairs, ItemId.OakStairs),
-        new(BlockKind.OakStairs2, "Oak Stair Block", BlockForm.Stairs, ItemId.OakStairs),
-        new(BlockKind.OakStairs3, "Oak Stair Block", BlockForm.Stairs, ItemId.OakStairs),
-        new(BlockKind.OakStairs4, "Oak Stair Block", BlockForm.Stairs, ItemId.OakStairs),
-        new(BlockKind.OakStairs5, "Oak Stair Block", BlockForm.Stairs, ItemId.OakStairs),
-        new(BlockKind.SimpleCot0, "Simple Cot", BlockForm.Furniture, ItemId.SimpleCot),
-        new(BlockKind.SimpleCot1, "Simple Cot", BlockForm.Furniture, ItemId.SimpleCot),
-        new(BlockKind.SimpleCot2, "Simple Cot", BlockForm.Furniture, ItemId.SimpleCot),
-        new(BlockKind.Workbench0, "Workbench", BlockForm.Furniture, ItemId.Workbench),
-        new(BlockKind.Workbench1, "Workbench", BlockForm.Furniture, ItemId.Workbench),
-        new(BlockKind.Workbench2, "Workbench", BlockForm.Furniture, ItemId.Workbench),
-        new(BlockKind.StonePillar, "Stone Pillar", BlockForm.Solid, ItemId.StonePillar, Stone: true),
-        new(BlockKind.StonePlatform, "Stone Platform", BlockForm.Platform, ItemId.StonePlatform, Stone: true),
-        new(BlockKind.StoneStairs0, "Stone Stair Block", BlockForm.Stairs, ItemId.StoneStairs, Stone: true),
-        new(BlockKind.StoneStairs1, "Stone Stair Block", BlockForm.Stairs, ItemId.StoneStairs, Stone: true),
-        new(BlockKind.StoneStairs2, "Stone Stair Block", BlockForm.Stairs, ItemId.StoneStairs, Stone: true),
-        new(BlockKind.StoneStairs3, "Stone Stair Block", BlockForm.Stairs, ItemId.StoneStairs, Stone: true),
-        new(BlockKind.StoneStairs4, "Stone Stair Block", BlockForm.Stairs, ItemId.StoneStairs, Stone: true),
-        new(BlockKind.StoneStairs5, "Stone Stair Block", BlockForm.Stairs, ItemId.StoneStairs, Stone: true),
-        new(BlockKind.MasonrySlab0, "Masonry Slab", BlockForm.Furniture, ItemId.MasonrySlab, Stone: true),
-        new(BlockKind.MasonrySlab1, "Masonry Slab", BlockForm.Furniture, ItemId.MasonrySlab, Stone: true),
-        new(BlockKind.MasonrySlab2, "Masonry Slab", BlockForm.Furniture, ItemId.MasonrySlab, Stone: true),
-        new(BlockKind.StoneKiln, "Stone Kiln", BlockForm.Furniture, ItemId.StoneKiln, Stone: true),
-        new(BlockKind.GrubRoot, "Grub Root", BlockForm.Loose, ItemId.GrubRoot),
-        new(BlockKind.GrubSprout, "Grub Root Sprout", BlockForm.Loose, ItemId.GrubRootSeeds));
+    // ---- Core Blocks
+    public static readonly CoreBlock OakLog = new("Oak Log", ItemId.OakLog, BlockKind.OakLog);
+    public static readonly CoreBlock OakBeam = new("Oak Beam", ItemId.OakBeam, BlockKind.OakBeam);
+    public static readonly CoreBlock OakPost = new("Oak Post", ItemId.OakPost, BlockKind.OakPost) { Radius = 2.5f, Sound = HitSound.None };   // silent in 0.2.4 (probably an oversight; kept so nothing changes)
+    public static readonly CoreBlock StonePillar = new("Stone Pillar", ItemId.StonePillar, BlockKind.StonePillar) { Material = BuildMaterial.Stone };
 
-    static Dictionary<BlockKind, BlockDef> Build(params BlockDef[] defs)
+    // ---- Platforms
+    public static readonly PlatformBlock OakPlatform = new("Oak Platform", ItemId.OakPlatform, BlockKind.OakPlatform);
+    public static readonly PlatformBlock StonePlatform = new("Stone Platform", ItemId.StonePlatform, BlockKind.StonePlatform) { Material = BuildMaterial.Stone };
+
+    // ---- Stair Blocks, turned eight ways: toward each neighbour, then due east and west (0.3)
+    public static readonly StairBlock OakStairs = new("Oak Stair Block", ItemId.OakStairs, BlockKind.OakStairs0, BlockKind.OakStairs6);
+    public static readonly StairBlock StoneStairs = new("Stone Stair Block", ItemId.StoneStairs, BlockKind.StoneStairs0, BlockKind.StoneStairs6) { Material = BuildMaterial.Stone };
+    public static readonly StairBlock OakRailStairs = new("Railed Oak Stair Block", ItemId.OakRailStairs, BlockKind.OakRailStairs0, BlockKind.OakRailStairs6) { Railed = true };
+    public static readonly StairBlock StoneRailStairs = new("Railed Stone Stair Block", ItemId.StoneRailStairs, BlockKind.StoneRailStairs0, BlockKind.StoneRailStairs6) { Material = BuildMaterial.Stone, Railed = true };
+
+    // ---- Torches
+    public static readonly TorchBlock Torch = new("Torch", ItemId.Torch, BlockKind.Torch, BlockKind.TorchSide0, BlockKind.TorchOn0) { Light = BlockLight.Lamp };
+
+    // ---- Furniture
+    public static readonly CotBlock SimpleCot = new("Simple Cot", ItemId.SimpleCot, BlockKind.SimpleCot0, turns: 3, fourth: BlockKind.SimpleCot3);
+    public static readonly StationBlock Workbench = new("Workbench", ItemId.Workbench, CraftStation.Workbench, BlockKind.Workbench0, turns: 3, fourth: BlockKind.Workbench3)
+        { HalfLength = IslandWorld.WorkbenchHalfLength, HalfWidth = IslandWorld.WorkbenchHalfWidth, Top = IslandWorld.WorkbenchTop };
+    public static readonly StationBlock MasonrySlab = new("Masonry Slab", ItemId.MasonrySlab, CraftStation.MasonrySlab, BlockKind.MasonrySlab0, turns: 3, fourth: BlockKind.MasonrySlab3)
+        { Material = BuildMaterial.Stone, HalfLength = IslandWorld.SlabHalfLength, HalfWidth = IslandWorld.SlabHalfWidth, Top = IslandWorld.SlabTop };
+    public static readonly StationBlock StoneKiln = new("Stone Kiln", ItemId.StoneKiln, CraftStation.Kiln, BlockKind.StoneKiln, turns: 1)
+        { Material = BuildMaterial.Stone, HalfLength = IslandWorld.KilnRadius, HalfWidth = IslandWorld.KilnRadius, Top = IslandWorld.KilnTop, Round = true };
+
+    // ---- Loose things and plants
+    public static readonly LooseBlock Rock = new("Rock", ItemId.Rock, BlockKind.Rock) { Sound = HitSound.Stone };
+    public static readonly LooseBlock IncendiumNode = new("Incendium Node", ItemId.None, BlockKind.IncendiumNode) { Hits = 3, BreaksInto = ItemId.Incendium, Light = BlockLight.Glow, Sound = HitSound.Stone };
+    public static readonly LooseBlock TallGrass = new("Tall Grass", ItemId.None, BlockKind.TallGrass) { BreaksInto = ItemId.Fiber, BreaksRocks = false };
+    public static readonly PlantBlock GrubRoot = new("Grub Root", ItemId.GrubRoot, BlockKind.GrubRoot);
+    public static readonly PlantBlock GrubSprout = new("Grub Root Sprout", ItemId.GrubRootSeeds, BlockKind.GrubSprout);
+
+    static readonly Catalog<BlockKind, BlockType> Types = new(t => t.Kinds,
+        OakLog, OakBeam, Torch, Rock, IncendiumNode, OakPlatform, TallGrass, OakPost, OakStairs, SimpleCot, Workbench,
+        StonePillar, StonePlatform, StoneStairs, MasonrySlab, StoneKiln, GrubRoot, GrubSprout, OakRailStairs, StoneRailStairs);
+
+    /// <summary>The type of a block, or null for None and for values this version doesn't know.</summary>
+    public static BlockType? Find(BlockKind kind) => Types.Find(kind);
+
+    public static BlockType Get(BlockKind kind) => Types.Get(kind);
+
+    /// <summary>Every type of block, each once however many ways it turns.</summary>
+    public static IEnumerable<BlockType> All => Types.All;
+
+    /// <summary>The furniture that is that crafting station, or null.</summary>
+    public static StationBlock? Station(CraftStation station)
     {
-        var d = new Dictionary<BlockKind, BlockDef>();
-        foreach (var def in defs) d[def.Kind] = def;
-        return d;
+        foreach (var t in Types.All) if (t is StationBlock s && s.Station == station) return s;
+        return null;
     }
-
-    /// <summary>The facts about a block, or null for None and for values this version doesn't know.</summary>
-    public static BlockDef? Find(BlockKind kind) => Defs.GetValueOrDefault(kind);
-
-    public static BlockDef Get(BlockKind kind) => Defs[kind];
-    public static IEnumerable<BlockDef> All => Defs.Values;
 }
 
+/// <summary>
+/// Questions asked of a <see cref="BlockKind"/> number as it is stored in the world. Each is answered by the
+/// block's <see cref="BlockType"/>; none of them looks at number ranges.
+/// </summary>
 public static class BlockKindExtensions
 {
-    /// <summary>Does this block stop you and hold you up? A torch doesn't.</summary>
-    public static bool IsSolid(this BlockKind kind) => BlockCatalog.Find(kind)?.Form == BlockForm.Solid;
+    /// <summary>Does this block stop you and hold you up (a Core Block)? A torch doesn't.</summary>
+    public static bool IsSolid(this BlockKind kind) => BlockCatalog.Find(kind) is CoreBlock;
 
     /// <summary>Small things that lie or hang on something else and come away when it goes: torches, rocks, ore nodes.</summary>
-    public static bool IsLoose(this BlockKind kind) => BlockCatalog.Find(kind) is { Form: BlockForm.Loose or BlockForm.Torch };
+    public static bool IsLoose(this BlockKind kind) => BlockCatalog.Find(kind) is LooseBlock or TorchBlock;
 
-    /// <summary>A thin floor across the bottom of its cell (see <see cref="BlockForm.Platform"/>).</summary>
-    public static bool IsPlatform(this BlockKind kind) => BlockCatalog.Find(kind)?.Form == BlockForm.Platform;
+    /// <summary>A thin floor across the bottom of its cell (see <see cref="PlatformBlock"/>).</summary>
+    public static bool IsPlatform(this BlockKind kind) => BlockCatalog.Find(kind) is PlatformBlock;
 
     /// <summary>A loose thing that just lies there (a rock, an ore node), not a torch.</summary>
-    public static bool LiesLoose(this BlockKind kind) => BlockCatalog.Find(kind)?.Form == BlockForm.Loose;
+    public static bool LiesLoose(this BlockKind kind) => BlockCatalog.Find(kind) is LooseBlock;
 
-    public static bool IsTorch(this BlockKind kind) => BlockCatalog.Find(kind)?.Form == BlockForm.Torch;
+    public static bool IsTorch(this BlockKind kind) => BlockCatalog.Find(kind) is TorchBlock;
 
     /// <summary>What a torch hangs on: -1 for the cell under it, else the neighbour (0 to 5) whose side it is fixed to.</summary>
-    public static int TorchMount(this BlockKind kind) => kind is >= BlockKind.TorchSide0 and <= BlockKind.TorchSide5 ? kind - BlockKind.TorchSide0 : -1;
+    public static int TorchMount(this BlockKind kind) => BlockCatalog.Find(kind) is TorchBlock t ? t.MountOf(kind) : -1;
 
     /// <summary>For a torch hung on the block in its own cell: which of that block's sides (0 to 5) it is on. Else -1.</summary>
-    public static int TorchFace(this BlockKind kind) => kind is >= BlockKind.TorchOn0 and <= BlockKind.TorchOn5 ? kind - BlockKind.TorchOn0 : -1;
+    public static int TorchFace(this BlockKind kind) => BlockCatalog.Find(kind) is TorchBlock t ? t.FaceOf(kind) : -1;
 
-    public static bool IsStairs(this BlockKind kind) => kind is >= BlockKind.OakStairs0 and <= BlockKind.OakStairs5 or >= BlockKind.StoneStairs0 and <= BlockKind.StoneStairs5;
-
-    public static bool IsStoneStairs(this BlockKind kind) => kind is >= BlockKind.StoneStairs0 and <= BlockKind.StoneStairs5;
+    public static bool IsStairs(this BlockKind kind) => BlockCatalog.Find(kind) is StairBlock;
 
     /// <summary>For stairs: the neighbour (0 to 5) they climb toward. Else -1.</summary>
-    public static int StairDir(this BlockKind kind) => kind.IsStoneStairs() ? kind - BlockKind.StoneStairs0 : kind.IsStairs() ? kind - BlockKind.OakStairs0 : -1;
+    /// <summary>Stairs with a rail along each side (0.3)?</summary>
+    public static bool IsRailedStairs(this BlockKind kind) => BlockCatalog.Find(kind) is StairBlock { Railed: true };
+
+    public static int StairDir(this BlockKind kind) => BlockCatalog.Find(kind) is StairBlock s ? s.TurnOf(kind) : -1;
 
     /// <summary>The oak stairs that climb toward neighbour <paramref name="dir"/> (0 to 5).</summary>
-    public static BlockKind Stairs(int dir) => (BlockKind)((int)BlockKind.OakStairs0 + ((dir % 6) + 6) % 6);
+    public static BlockKind Stairs(int dir) => BlockCatalog.OakStairs.Turned(dir);
 
     /// <summary>Stairs of the same make as <paramref name="any"/> (oak or stone), climbing toward neighbour <paramref name="dir"/>.</summary>
-    public static BlockKind Stairs(BlockKind any, int dir) =>
-        (BlockKind)((int)(any.IsStoneStairs() ? BlockKind.StoneStairs0 : BlockKind.OakStairs0) + ((dir % 6) + 6) % 6);
+    public static BlockKind Stairs(BlockKind any, int dir) => (BlockCatalog.Find(any) as StairBlock ?? BlockCatalog.OakStairs).Turned(dir);
 
     /// <summary>Made of stone: a pickaxe takes it back (0.2.4).</summary>
     public static bool IsStone(this BlockKind kind) => BlockCatalog.Find(kind)?.Stone == true;
 
-    public static bool IsFurniture(this BlockKind kind) => BlockCatalog.Find(kind)?.Form == BlockForm.Furniture;
+    /// <summary>What a block is made of, or null for no block.</summary>
+    public static BuildMaterial? Material(this BlockKind kind) => BlockCatalog.Find(kind)?.Material;
 
-    public static bool IsCot(this BlockKind kind) => kind is >= BlockKind.SimpleCot0 and <= BlockKind.SimpleCot2;
+    public static bool IsFurniture(this BlockKind kind) => BlockCatalog.Find(kind) is FurnitureBlock;
 
-    public static bool IsWorkbench(this BlockKind kind) => kind is >= BlockKind.Workbench0 and <= BlockKind.Workbench2;
-
-    public static bool IsMasonrySlab(this BlockKind kind) => kind is >= BlockKind.MasonrySlab0 and <= BlockKind.MasonrySlab2;
+    public static bool IsCot(this BlockKind kind) => BlockCatalog.Find(kind) is CotBlock;
 
     /// <summary>How many ways a piece of furniture can be turned: three, or one for the kiln, which is the same all round.</summary>
-    public static int FurnitureTurns(this BlockKind kind) => kind == BlockKind.StoneKiln ? 1 : 3;
+    public static int FurnitureTurns(this BlockKind kind) => BlockCatalog.Find(kind) is FurnitureBlock f ? f.Turns : 3;
 
     /// <summary>
-    /// Furniture comes in three positions (Miller, 0.2.4: the standard for furniture): the first of a piece's three
+    /// Furniture comes in three positions (Miller, 0.2.4: the standard for furniture): the first of a piece's
     /// kinds. None for anything that isn't furniture.
     /// </summary>
-    public static BlockKind FurnitureBase(this BlockKind kind) =>
-        kind.IsCot() ? BlockKind.SimpleCot0 : kind.IsWorkbench() ? BlockKind.Workbench0 : kind.IsMasonrySlab() ? BlockKind.MasonrySlab0
-        : kind == BlockKind.StoneKiln ? BlockKind.StoneKiln : BlockKind.None;
+    public static BlockKind FurnitureBase(this BlockKind kind) => BlockCatalog.Find(kind) is FurnitureBlock f ? f.Kinds[0] : BlockKind.None;
 
     /// <summary>For furniture: which way its long side runs, 0 to 2 (0, 60 or 120 degrees round from world east). Else -1.</summary>
-    public static int FurnitureAxis(this BlockKind kind) => kind.FurnitureBase() is var b && b != BlockKind.None ? kind - b : -1;
+    public static int FurnitureAxis(this BlockKind kind) => BlockCatalog.Find(kind) is FurnitureBlock f ? f.TurnOf(kind) : -1;
 
     /// <summary>For a cot: which way its long side runs (see <see cref="FurnitureAxis"/>). Else -1.</summary>
-    public static int CotAxis(this BlockKind kind) => kind.IsCot() ? kind.FurnitureAxis() : -1;
+    public static int CotAxis(this BlockKind kind) => BlockCatalog.Find(kind) is CotBlock c ? c.TurnOf(kind) : -1;
 
     /// <summary>
     /// A piece of furniture (any of its kinds) turned <paramref name="turn"/> sixths of a turn: it looks the same end
     /// for end, so only three ways differ. None for anything that isn't furniture.
     /// </summary>
-    public static BlockKind Furniture(BlockKind any, int turn) =>
-        any.FurnitureBase() is var b && b != BlockKind.None ? (BlockKind)((int)b + ((turn % b.FurnitureTurns()) + b.FurnitureTurns()) % b.FurnitureTurns()) : BlockKind.None;
+    public static BlockKind Furniture(BlockKind any, int turn) => BlockCatalog.Find(any) is FurnitureBlock f ? f.Turned(turn) : BlockKind.None;
 
     /// <summary>The cot turned <paramref name="turn"/> sixths of a turn.</summary>
-    public static BlockKind Cot(int turn) => Furniture(BlockKind.SimpleCot0, turn);
+    public static BlockKind Cot(int turn) => BlockCatalog.SimpleCot.Turned(turn);
 
     /// <summary>The crafting station a block is, if any.</summary>
-    public static CraftStation StationOf(this BlockKind kind) => kind.IsWorkbench() ? CraftStation.Workbench
-        : kind.IsMasonrySlab() ? CraftStation.MasonrySlab : kind == BlockKind.StoneKiln ? CraftStation.Kiln : CraftStation.None;
+    public static CraftStation StationOf(this BlockKind kind) => BlockCatalog.Find(kind) is StationBlock s ? s.Station : CraftStation.None;
 
     /// <summary>The block that is that crafting station (the first of its ways).</summary>
-    public static BlockKind StationBlock(CraftStation station) => station switch
-    {
-        CraftStation.Workbench => BlockKind.Workbench0, CraftStation.MasonrySlab => BlockKind.MasonrySlab0,
-        CraftStation.Kiln => BlockKind.StoneKiln, _ => BlockKind.None,
-    };
+    public static BlockKind StationBlock(CraftStation station) => BlockCatalog.Station(station)?.Kinds[0] ?? BlockKind.None;
 
     /// <summary>The torch hung on side <paramref name="face"/> (0 to 5) of the block in its own cell.</summary>
-    public static BlockKind TorchOn(int face) => (BlockKind)((int)BlockKind.TorchOn0 + face);
+    public static BlockKind TorchOn(int face) => BlockCatalog.Torch.On(face);
 
     /// <summary>The torch fixed to the side of the neighbour in direction <paramref name="dir"/> (0 to 5).</summary>
-    public static BlockKind SideTorch(int dir) => (BlockKind)((int)BlockKind.TorchSide0 + dir);
+    public static BlockKind SideTorch(int dir) => BlockCatalog.Torch.OnSideOf(dir);
 }

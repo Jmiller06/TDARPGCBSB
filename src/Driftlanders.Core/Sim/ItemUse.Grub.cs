@@ -21,7 +21,7 @@ public static partial class ItemUse
     }
 
     /// <summary>Host: plants one lot of seeds: a sprout goes in, due to be a full Grub Root a day from now.</summary>
-    static UseResult PlantGrub(IslandWorld world, Inventory inv, Pick p, double nowDays, List<EditOp> edits)
+    internal static UseResult PlantGrub(IslandWorld world, Inventory inv, Pick p, double nowDays, List<EditOp> edits)
     {
         if (!CanPlantGrub(world, p) || !inv.Remove(ItemId.GrubRootSeeds)) return default;
         var put = new EditOp(EditKind.PlaceBlock, p.Q, p.R, Data: (byte)BlockKind.GrubSprout, Level: p.Level + 1);
@@ -86,7 +86,7 @@ public static partial class ItemUse
     public static int UnearthGrub(IslandWorld world, int q, int r, int level, List<EditOp> edits)
     {
         var kind = world.Edits.BlockAt(q, r, level);
-        if (kind is not (BlockKind.GrubRoot or BlockKind.GrubSprout)) return 0;
+        if (BlockCatalog.Find(kind) is not PlantBlock) return 0;
         var op = new EditOp(EditKind.RemoveBlock, q, r, Level: level);
         world.Edits.Apply(op);
         edits.Add(op);

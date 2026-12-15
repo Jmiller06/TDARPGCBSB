@@ -242,7 +242,7 @@ public sealed class HostSim
             case "/doom":
                 // Calls a Doom Dropper down on whoever asks for it (Miller, 0.2.3).
                 reply = World.Mobs.DropOn(World, id, s) ? "A Doom Dropper is on its way down to you."
-                    : s.Mode != PlayerMode.Walking || !Mobs.UnderOpenSky(World, s.X, s.Y, s.Z) ? "Nothing comes: it cannot get at you under cover."
+                    : s.Mode != PlayerMode.Walking || !DoomDropper.UnderOpenSky(World, s.X, s.Y, s.Z) ? "Nothing comes: it cannot get at you under cover."
                     : "Nothing comes: there are too many creatures about.";
                 break;
             case "/help":
@@ -287,7 +287,7 @@ public sealed class HostSim
             // Creatures that were facing the swing hit back, and the blow shoves the player a little.
             s.Health -= counter;
             if (s.Health <= 0) PlayerSim.Die(ref s);
-            else PlayerSim.Knockback(ref s, World, knockX, knockY, Mobs.CounterKnockback);
+            else PlayerSim.Knockback(ref s, World, knockX, knockY, Spork.CounterKnockback);
             _states[id] = s;
         }
         int degrees = (int)MathF.Round(MathF.Atan2(dirY, dirX) * 180f / MathF.PI);

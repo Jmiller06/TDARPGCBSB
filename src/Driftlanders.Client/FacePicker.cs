@@ -154,7 +154,7 @@ public sealed class FacePicker
                     // the section: something to build on (Miller, 0.2.3). Not where another section stands on it.
                     if (_world.Edits.HasWall(q, r, dir, level + 1)) continue;
                     float topY = c.Y - (level + 1) * L;
-                    var (eq, er) = (q + Hex.Neighbors[dir].Dq, r + Hex.Neighbors[dir].Dr);
+                    var (eq, er) = (q + Hex.Lines[dir].Dq, r + Hex.Lines[dir].Dr);
                     bool far;
                     if (dir == 2)
                     {
@@ -163,10 +163,11 @@ public sealed class FacePicker
                     }
                     else
                     {
-                        if (dx < 0 || dx >= Art.WallRun) continue;
-                        float edgeY = topY + (dir == 0 ? 1f : -1f) * dx * Art.WallRise / Art.WallRun;
+                        int run = dir == Hex.East ? Art.EastRun : Art.WallRun;
+                        if (dx < 0 || dx >= run) continue;
+                        float edgeY = topY + (dir == Hex.East ? 0f : (dir == 0 ? 1f : -1f) * dx * Art.WallRise / Art.WallRun);
                         if (MathF.Abs(p.Y - edgeY) > Art.WallCap + 1) continue;
-                        far = dx >= Art.WallRun / 2f;
+                        far = dx >= run / 2f;
                     }
                     var (tq, tr) = far ? (eq, er) : (q, r);
                     if (_world.IsSolid(tq, tr, level) || _world.IsSolid(tq, tr, level + 1)) continue;   // a block stands at that end: its own top and sides are picked
@@ -182,11 +183,12 @@ public sealed class FacePicker
                 }
                 else
                 {
-                    if (dx < 0 || dx >= Art.WallRun) continue;
-                    footY += (dir == 0 ? 1f : -1f) * dx * Art.WallRise / Art.WallRun;
+                    int run = dir == Hex.East ? Art.EastRun : Art.WallRun;
+                    if (dx < 0 || dx >= run) continue;
+                    if (dir != Hex.East) footY += (dir == 0 ? 1f : -1f) * dx * Art.WallRise / Art.WallRun;
                     if (p.Y > footY + 1 || p.Y < footY + 1 - Art.WallTexH) continue;
                 }
-                Consider(new Pick(q, r, level, (sbyte)(Pick.WallSide + dir)), (h + 1, 100000 + q, level, 3));
+                Consider(Pick.Wall(q, r, level, dir), (h + 1, 100000 + q, level, 3));
             }
         }
         return best;
