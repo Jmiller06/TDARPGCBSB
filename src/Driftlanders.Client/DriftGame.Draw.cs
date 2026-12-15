@@ -239,7 +239,8 @@ public sealed partial class DriftGame
             _wallNote = ItemCatalog.Get(fi).Places.FurnitureTurns() > 1 ? $"{ItemCatalog.Get(fi).Name}: R turns it. Click to put it down on a floor." : $"{ItemCatalog.Get(fi).Name}: click to put it down on a floor.";
         else if (_ui?.Toolbar.SelectedItem == ItemId.OakWallStairs && session.MyInventory.Has(ItemId.OakWallStairs))
         {
-            _wallNote = "Oak Wall Stairs: point at an Oak Wall. R turns them. Click to build.";
+            _wallNote = _placeTarget is { IsWall: true, WallDir: >= Hex.East } ? "Wall stairs don't fit an east-west wall yet."
+                : "Oak Wall Stairs: point at an Oak Wall. R turns them. Click to build.";
             if (_wallStairsAim is { } aim && session.MyState is { } wst)
             {
                 string? problem = ItemUse.WallStairsProblem(world, wst, session.MyInventory, aim.Q, aim.R, aim.Dir, aim.Level);

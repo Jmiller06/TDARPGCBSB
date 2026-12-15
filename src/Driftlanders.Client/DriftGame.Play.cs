@@ -103,7 +103,8 @@ public sealed partial class DriftGame
         // Wall stairs: R goes through the four ways they fit a wall (climbing either way, on either side). They start on your side.
         if (_wallStairTurn < 0) _wallStairTurn = _options.DemoStairsMode is { } wsm && wsm.StartsWith("wall-") && int.TryParse(wsm[5..], out int wt) ? wt & 3 : 0;
         if (wallStairs && Pressed(keys, Keys.R)) _wallStairTurn = (_wallStairTurn + 1) % 4;
-        _wallStairsAim = wallStairs && _placeTarget is { IsWall: true } onWall && session.MyState is { } builder ? WallStairsFor(onWall, builder) : null;
+        // Wall stairs only fit the three hex-axis lines so far: an east-west wall crashed the aim (Miller, 0.3.1).
+        _wallStairsAim = wallStairs && _placeTarget is { IsWall: true, WallDir: < 3 } onWall && session.MyState is { } builder ? WallStairsFor(onWall, builder) : null;
         bool flooring = ItemUse.IsFloorItem(item) && session.MyInventory.Has(item);
         _floorItem = flooring ? item : ItemId.OakFloor;
         UpdateFloorPlacing(session, flooring, input, m);
