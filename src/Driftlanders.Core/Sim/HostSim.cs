@@ -199,7 +199,7 @@ public sealed class HostSim
         if (!ItemCatalog.Exists(item)) return SimConfig.UseCooldown;
         var def = ItemCatalog.Get(item);
         if (def.Places != BlockKind.None || def.Fills != TileKind.Sky) return SimConfig.UseCooldown * 0.6;
-        return SimConfig.UseCooldown / def.Speed;
+        return def.Cooldown ?? SimConfig.UseCooldown / def.Speed;
     }
 
     /// <summary>One player uses an item where they face. Validated here, whatever the client claims.</summary>

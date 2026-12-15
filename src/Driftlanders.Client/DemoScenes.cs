@@ -527,7 +527,9 @@ public sealed class DemoScenes
                 int q = cq + dq, r = cr + dr;
                 if (Hex.Distance(cq, cr, q, r) > 2 || World.ColumnTop(q, r) != lv || World.TreeAt(q, r) != null) continue;
                 if (World.Edits.BlockAt(q, r, lv) != BlockKind.None) _host.ApplyEdit(new EditOp(EditKind.RemoveBlock, q, r, Level: lv));
-                _host.ApplyEdit(new EditOp(EditKind.FillGround, q, r, Data: (byte)TileKind.Dirt, Level: lv - 1));
+                // Tilled Soil (0.3.1) in the middle, where the roots grow; dirt round it.
+                var ground = Hex.Distance(cq, cr, q, r) <= 1 ? TileKind.TilledSoil : TileKind.Dirt;
+                _host.ApplyEdit(new EditOp(EditKind.FillGround, q, r, Data: (byte)ground, Level: lv - 1));
             }
         Put(cq, cr, BlockKind.GrubRoot); Put(cq + 1, cr - 1, BlockKind.GrubRoot); Put(cq - 1, cr + 1, BlockKind.GrubRoot); Put(cq + 1, cr, BlockKind.GrubRoot);
         foreach (var (q, r) in new[] { (cq - 1, cr), (cq, cr + 1), (cq, cr - 1) })
@@ -536,7 +538,7 @@ public sealed class DemoScenes
             _host.ApplyEdit(new EditOp(EditKind.GrubSprout, q, r, _host.Clock.TotalDays + SimConfig.GrubGrowDays, Level: lv));
         }
         var inv = _host.InventoryOf(HostSim.HostId);
-        foreach (var (item, n) in new[] { (ItemId.GrubRoot, 6), (ItemId.GrilledGrubRoot, 2), (ItemId.GrubRootSeeds, 8), (ItemId.SimpleShovel, 1) }) inv?.Add(item, n);
+        foreach (var (item, n) in new[] { (ItemId.GrubRoot, 6), (ItemId.GrilledGrubRoot, 2), (ItemId.GrubRootSeeds, 8), (ItemId.SimpleShovel, 1), (ItemId.StoneHoe, 1), (ItemId.FeroHoe, 1) }) inv?.Add(item, n);
         var me = _host.States[HostSim.HostId];
         int AddSpork(float dx, float dy, float fx = 1f, float fy = 0f)
         {

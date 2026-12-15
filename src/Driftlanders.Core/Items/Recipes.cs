@@ -71,7 +71,10 @@ public static class RecipeCatalog
         new(38, new[] { new ItemStack(ItemId.GrubRoot, 1) }, new ItemStack(ItemId.GrilledGrubRoot, 1), K),
         // Railed stairs (Miller, 0.3): a stair block and two fences.
         new(39, new[] { new ItemStack(ItemId.OakStairs, 1), new ItemStack(ItemId.OakFence, 2) }, new ItemStack(ItemId.OakRailStairs, 1)),
-        new(40, new[] { new ItemStack(ItemId.StoneStairs, 1), new ItemStack(ItemId.OakFence, 2) }, new ItemStack(ItemId.StoneRailStairs, 1)));
+        new(40, new[] { new ItemStack(ItemId.StoneStairs, 1), new ItemStack(ItemId.OakFence, 2) }, new ItemStack(ItemId.StoneRailStairs, 1)),
+        // Hoes (Miller, 0.3.1): fiber, so at a Workbench; the Fero one like the other Fero tools.
+        new(41, new[] { new ItemStack(ItemId.Stick, 1), new ItemStack(ItemId.Rock, 3), new ItemStack(ItemId.Fiber, 3) }, new ItemStack(ItemId.StoneHoe, 1), W),
+        new(42, new[] { new ItemStack(ItemId.StoneHoe, 1), new ItemStack(ItemId.FeroIngot, 5) }, new ItemStack(ItemId.FeroHoe, 1), W));
 
     public static IReadOnlyList<Recipe> All => Recipes.All;
 

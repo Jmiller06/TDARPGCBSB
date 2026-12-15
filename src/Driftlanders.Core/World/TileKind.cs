@@ -17,6 +17,8 @@ public enum TileKind : byte
     FeroOre,
     /// <summary>The bottom layer of every island. Nothing breaks it yet.</summary>
     Aetherroot,
+    /// <summary>Tilled Soil (Miller, 0.3.1): dirt or grass worked with a hoe into ridges. Grub Root Seeds grow only in it.</summary>
+    TilledSoil,
 }
 
 public static class TileKindExtensions
@@ -28,7 +30,7 @@ public static class TileKindExtensions
     public static bool IsGrass(this TileKind kind) => kind is TileKind.Grass or TileKind.GrassDark or TileKind.Flowers;
 
     /// <summary>Soft ground a shovel digs.</summary>
-    public static bool IsSoil(this TileKind kind) => kind.IsGrass() || kind is TileKind.Dirt or TileKind.Gravel;
+    public static bool IsSoil(this TileKind kind) => kind.IsGrass() || kind is TileKind.Dirt or TileKind.Gravel or TileKind.TilledSoil;
 
     /// <summary>Rock a pickaxe digs.</summary>
     public static bool IsRock(this TileKind kind) => kind is TileKind.Stone or TileKind.IncendiumOre or TileKind.FeroOre;

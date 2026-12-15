@@ -276,6 +276,7 @@ public sealed partial class Art : IDisposable
         TileKind.Stone or TileKind.IncendiumOre or TileKind.FeroOre => new Color(132, 136, 140),
         TileKind.Gravel => new Color(150, 144, 134),
         TileKind.Aetherroot => new Color(66, 60, 96),
+        TileKind.TilledSoil => new Color(132, 98, 64),
         _ => Color.Magenta,
     };
 
@@ -307,6 +308,7 @@ public sealed partial class Art : IDisposable
 
     Texture2D MakeTop(GraphicsDevice gd, TileKind kind, int variant)
     {
+        if (kind == TileKind.TilledSoil) return MakeTilledTop(gd, variant);
         var baseC = TileColor(kind);
         return Make(gd, Iso.HexW, Iso.HexH, (x, y) =>
         {
@@ -328,6 +330,29 @@ public sealed partial class Art : IDisposable
             if (kind == TileKind.Aetherroot && (x + y / 2 + variant * 3) % 7 == 3 && y % 4 != 0) c = AetherVein;
             if (rim) c = Shade(c, 0.93f);
             return c;
+        });
+    }
+
+    /// <summary>
+    /// Tilled Soil (Miller, 0.3.1): three mounded ridges of earth running from south-west to north-east. Lines along that
+    /// way keep y + x / 3 the same on screen, and every step to another hex changes it by 0 or 16, so ridges 16 / 3 apart
+    /// run on unbroken from tile to tile. Each ridge is lit on its north-west slope and shaded on the other.
+    /// </summary>
+    Texture2D MakeTilledTop(GraphicsDevice gd, int variant)
+    {
+        const float Period = 16f / 3f;
+        Color furrow = new(84, 58, 38), shade = new(112, 80, 52), mid = new(138, 102, 66), lit = new(160, 122, 80), crest = new(178, 140, 94);
+        return Make(gd, Iso.HexW, Iso.HexH, (x, y) =>
+        {
+            if (!InHex(x, y)) return Color.Transparent;
+            float f = y + 0.5f + (x + 0.5f) / 3f;
+            float t = (f % Period + Period) % Period / Period;   // 0 at the bottom of a furrow, rising to the crest at about 0.5
+            var c = t < 0.16f ? furrow : t < 0.34f ? lit : t < 0.5f ? crest : t < 0.72f ? mid : t < 0.88f ? shade : furrow;
+            float r = Hash.Unit(variant * 31 + 77, x, y, 79);
+            if (r < 0.1f) c = Shade(c, 0.9f);
+            else if (r > 0.94f) c = Shade(c, 1.08f);
+            bool rim = !InHex(x, y + 1) || !InHex(x + 1, y);
+            return rim ? Shade(c, 0.93f) : c;
         });
     }
 

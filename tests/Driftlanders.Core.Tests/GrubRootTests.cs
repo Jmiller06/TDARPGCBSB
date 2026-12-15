@@ -142,7 +142,7 @@ public class GrubRootTests
     }
 
     [Fact]
-    public void SeedsGoInDirtOnlyAndGrowIntoAGrubRootAfterADay()
+    public void SeedsGoInTilledSoilOnlyAndGrowIntoAGrubRootAfterADay()
     {
         var host = NewHost();
         var inv = host.InventoryOf(HostSim.HostId)!;
@@ -157,6 +157,12 @@ public class GrubRootTests
         Assert.Equal(3, inv.Count(ItemId.GrubRootSeeds));
 
         var (q, r, lv) = DirtTile(host);
+        // Not on plain dirt either since 0.3.1 (Miller): till it with a hoe first.
+        Assert.False(ItemUse.WouldActAt(host.World, ItemId.GrubRootSeeds, host.States[1], new Pick(q, r, lv - 1), host.States.Values));
+        inv.Add(ItemId.StoneHoe);
+        host.Now += 1;   // a hoe waits 1.5 s after the last use
+        Use(host, ItemId.StoneHoe, new Pick(q, r, lv - 1));
+        Assert.Equal(TileKind.TilledSoil, host.World.CellKind(q, r, lv - 1));
         Assert.True(ItemUse.WouldActAt(host.World, ItemId.GrubRootSeeds, host.States[1], new Pick(q, r, lv - 1), host.States.Values));
         Use(host, ItemId.GrubRootSeeds, new Pick(q, r, lv - 1));
         Assert.Equal(2, inv.Count(ItemId.GrubRootSeeds));

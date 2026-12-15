@@ -108,7 +108,11 @@ public class BlockCatalogTests
         // 0.3 railed stairs.
         Assert.Equal(new[] { 50, 51 }, new[] { (int)ItemId.OakRailStairs, (int)ItemId.StoneRailStairs });
         Assert.Equal(new[] { 47, 52, 53, 58 }, new[] { BlockKind.OakRailStairs0, BlockKind.OakRailStairs5, BlockKind.StoneRailStairs0, BlockKind.StoneRailStairs5 }.Select(k => (int)k).ToArray());
-        Assert.Equal(Enumerable.Range(0, 52).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
+        // 0.3.1 hoes and Tilled Soil.
+        Assert.Equal(new[] { 52, 53 }, new[] { (int)ItemId.StoneHoe, (int)ItemId.FeroHoe });
+        Assert.Equal(10, (int)TileKind.TilledSoil);
+        Assert.Equal(4, (int)ToolKind.Hoe);
+        Assert.Equal(Enumerable.Range(0, 54).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
     }
 
     [Fact]

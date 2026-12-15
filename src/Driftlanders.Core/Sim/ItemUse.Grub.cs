@@ -8,12 +8,30 @@ namespace Driftlanders.Core.Sim;
 public static partial class ItemUse
 {
     /// <summary>
-    /// Can Grub Root Seeds go in at this pick? It must be the top of a cell of dirt, with the cell over it empty:
-    /// no ground, block, platform, boards, tree or sapling there.
+    /// Can Grub Root Seeds go in at this pick? It must be the top of a cell of Tilled Soil (Miller, 0.3.1; dirt before),
+    /// with the cell over it empty: no ground, block, platform, boards, tree or sapling there.
     /// </summary>
-    public static bool CanPlantGrub(IslandWorld world, Pick p)
+    public static bool CanPlantGrub(IslandWorld world, Pick p) =>
+        p.IsTop && !p.IsWall && !p.IsHung && world.CellKind(p.Q, p.R, p.Level) == TileKind.TilledSoil && OpenTop(world, p);
+
+    /// <summary>Can a hoe till the picked top: grass or dirt, with nothing on it (Miller, 0.3.1)?</summary>
+    public static bool CanTill(IslandWorld world, Pick p) =>
+        p.IsTop && !p.IsWall && !p.IsHung && p.Side != Pick.Floor && world.CellKind(p.Q, p.R, p.Level) is var k && (k.IsGrass() || k == TileKind.Dirt) && OpenTop(world, p);
+
+    /// <summary>Host: a hoe turns the picked top of grass or dirt into Tilled Soil.</summary>
+    public static UseResult Till(IslandWorld world, Pick p, List<EditOp> edits)
     {
-        if (!p.IsTop || p.IsWall || p.IsHung || !world.GroundAt(p.Q, p.R, p.Level) || world.CellKind(p.Q, p.R, p.Level) != TileKind.Dirt) return false;
+        if (!CanTill(world, p)) return default;
+        var op = new EditOp(EditKind.FillGround, p.Q, p.R, Data: (byte)TileKind.TilledSoil, Level: p.Level);
+        world.Edits.Apply(op);
+        edits.Add(op);
+        return new UseResult(UseOutcome.Filled, p.Q, p.R);
+    }
+
+    /// <summary>Is the picked cell ground with the cell over it empty: no ground, block, platform, boards, tree or sapling?</summary>
+    static bool OpenTop(IslandWorld world, Pick p)
+    {
+        if (!world.GroundAt(p.Q, p.R, p.Level)) return false;
         int level = p.Level + 1;
         if (level >= IslandWorld.MaxLevel || world.GroundAt(p.Q, p.R, level) || world.Edits.BlockAt(p.Q, p.R, level) != BlockKind.None
             || world.Edits.FloorAt(p.Q, p.R, level) || world.Edits.BoardsAt(p.Q, p.R, level) != 0) return false;
