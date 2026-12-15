@@ -58,6 +58,8 @@ public sealed partial class WorldRenderer
 
     /// <summary>A wall that would be built: from a cell, toward a neighbour direction (0 to 5), so many steps. Drawn see-through.</summary>
     public (int Q, int R, int Level, int Dir, int Length, Color Color)? GhostWall;
+    /// <summary>A second run shown with it: an east-west row being swapped that starts and ends between hexes (0.3.1).</summary>
+    public (int Q, int R, int Level, int Dir, int Length, Color Color)? GhostWall2;
 
     /// <summary>Oak Wall Stairs that would be built, drawn see-through.</summary>
     public (WallStair Stair, Color Color)? GhostWallStairs;
@@ -232,6 +234,14 @@ public sealed partial class WorldRenderer
     /// <paramref name="accept"/> says no are skipped.
     /// </summary>
     /// <summary>The hex under a point of the view, taken at the height of the bottom of cells at this level.</summary>
+    /// <summary>The world point under a point of the view at the bottom of cells at this level.</summary>
+    public (float X, float Y) WorldAtLevel(Vector2 viewPoint, int level)
+    {
+        var p = Vector2.Transform(viewPoint, Matrix.Invert(CameraMatrix())) + new Vector2(0, level * Art.LevelPx);
+        var w = Iso.ToWorld(p.X, p.Y);
+        return (w.X, w.Y);
+    }
+
     public (int Q, int R) HexAtLevel(Vector2 viewPoint, int level)
     {
         var p = Vector2.Transform(viewPoint, Matrix.Invert(CameraMatrix())) + new Vector2(0, level * Art.LevelPx);
@@ -319,12 +329,13 @@ public sealed partial class WorldRenderer
         AddDoors(dMin, dMax);
         if (GhostWallStairs is { } gs) AddWallStairs(gs.Stair, gs.Color * 0.6f, 0.02f);
         if (StairsTarget is { } aimed) AddWallStairs(aimed.Stair, aimed.Color * 0.55f, 0.02f, overlay: true);
-        if (GhostWall is { } gw)
+        foreach (var ghost in new[] { GhostWall, GhostWall2 })
+        if (ghost is { } gw)
         {
-            var (gdq, gdr) = Hex.Lines[gw.Dir];
             for (int i = 0; i < gw.Length; i++)
             {
-                var (hx, hy, hd) = WorldEdits.WallHome(gw.Q + gdq * i, gw.R + gdr * i, gw.Dir);
+                var (sq, sr, sd) = Hex.RunSection(gw.Q, gw.R, gw.Dir, i);
+                var (hx, hy, hd) = WorldEdits.WallHome(sq, sr, sd);
                 AddWall(hx, hy, hd, gw.Level, gw.Color * 0.55f, 0.01f, GhostWallKind);
             }
         }

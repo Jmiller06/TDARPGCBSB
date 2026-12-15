@@ -277,15 +277,18 @@ public sealed class DemoScenes
             var (hq, hr, hd) = WorldEdits.WallHome(q, r, line);
             _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)(WorldEdits.WallData(hd) | (int)kind << 2), Level: lv + up));
         }
+        // Since 0.3.1 a section is a half: out from a centre to the middle of the edge beyond. Two make the 0.3.0 length.
+        void Whole(int q, int r, WallKind kind = WallKind.OakWall, int up = 0) { Wall(q, r, Hex.East, kind, up); Wall(q + 2, r - 1, Hex.West, kind, up); }
         _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, sq - 2, sr - 1, Data: (byte)BlockKind.OakBeam, Level: lv));
         for (int up = 0; up < 2; up++)
-            for (int i = 0; i < 2; i++) Wall(sq - 2 + 2 * i, sr - 1 - i, Hex.East, up: up);
-        Wall(sq - 3, sr + 3, Hex.East, WallKind.OakFence);
-        Wall(sq - 1, sr + 2, Hex.East, WallKind.OakFence);
-        Wall(sq + 1, sr + 1, Hex.East, WallKind.WoodWindowFrame);
-        Wall(sq + 3, sr, Hex.East, WallKind.StoneWall);
+            for (int i = 0; i < 2; i++) Whole(sq - 2 + 2 * i, sr - 1 - i, up: up);
+        Whole(sq - 3, sr + 3, WallKind.OakFence);
+        Whole(sq - 1, sr + 2, WallKind.OakFence);
+        Whole(sq + 1, sr + 1, WallKind.WoodWindowFrame);
+        Wall(sq + 3, sr, Hex.East, WallKind.StoneWall);   // a single half, centre to edge
+        Wall(sq + 7, sr - 2, Hex.West, WallKind.StoneWall);   // and one in from an edge to the centre two columns on
         // A corner: due east, then on south-east.
-        Wall(sq + 3, sr - 3, Hex.East);
+        Whole(sq + 3, sr - 3);
         Wall(sq + 5, sr - 4, 0);
         Wall(sq + 6, sr - 4, 0);
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakWall, 10);
@@ -341,13 +344,13 @@ public sealed class DemoScenes
     {
         var (sq, sr) = World.SpawnTile;
         int lv = World.NaturalHeight(sq, sr);
-        void Run(int q, int r, int dir, int steps, int doorAt, int swing, bool fence = false)
+        void Run(int q, int r, int dir, int steps, int doorAt, int swing, bool fence = false, int doorAt2 = -1)
         {
-            var (dq, dr) = Hex.Lines[dir];
             for (int i = 0; i < steps; i++)
             {
-                var (hq, hr, hd) = WorldEdits.WallHome(q + dq * i, r + dr * i, dir);
-                if (i != doorAt)
+                var (cq, cr, cd) = Hex.RunSection(q, r, dir, i);
+                var (hq, hr, hd) = WorldEdits.WallHome(cq, cr, cd);
+                if (i != doorAt && i != doorAt2)
                 {
                     for (int up = 0; up < (fence ? 1 : Door.Height); up++)
                     {
@@ -370,8 +373,8 @@ public sealed class DemoScenes
         int way = back ? -1 : 1;                               // --demo-doors=back: every door open the other way, away from the camera
         if (EastDoors)
         {
-            Run(sq - 5, sr + 1, Hex.East, 3, 1, open ? -way : 0);                     // in front of you, due east-west, face on to the camera
-            Run(sq - 3, sr - 1, Hex.East, 3, 1, open ? way : 0, fence: true);         // behind you, a fence with a gate
+            Run(sq - 5, sr + 1, Hex.East, 6, 2, open ? -way : 0, doorAt2: 3);         // in front of you, due east-west, face on to the camera: an east and a west half
+            Run(sq - 3, sr - 2, Hex.East, 6, 3, open ? way : 0, fence: true);         // behind you, a fence with a gate
             Run(sq + 3, sr - 1, 1, 3, 1, open ? way : 0);                             // to the right, one along a hex axis to compare
             _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakDoor, 3);
             return;

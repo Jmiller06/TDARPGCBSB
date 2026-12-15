@@ -251,7 +251,7 @@ public sealed class UndergroundView
         {
             if (!AtBody(level)) continue;
             var (ax, ay) = Hex.Center(q, r);
-            var (bx, by) = Hex.Center(q + Hex.Lines[dir].Dq, r + Hex.Lines[dir].Dr);
+            var (bx, by) = Hex.LineEnd(q, r, dir);
             float ex = bx - ax, ey = by - ay;
             float t = Math.Clamp(((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey), 0f, 1f);
             float dx = x - (ax + ex * t), dy = y - (ay + ey * t);
@@ -392,7 +392,7 @@ public sealed class UndergroundView
         bool WallInFront(int q, int r, int dir)
         {
             var (ax, ay) = Hex.Center(q, r);
-            var (bx, by) = Hex.Center(q + Hex.Lines[dir].Dq, r + Hex.Lines[dir].Dr);
+            var (bx, by) = Hex.LineEnd(q, r, dir);
             var a = Iso.ToScreen(ax, ay);
             var b = Iso.ToScreen(bx, by);
             if (MathF.Abs(b.X - a.X) < 0.5f) return Iso.Depth((ax + bx) / 2f, (ay + by) / 2f) > mine + 1f;
@@ -430,9 +430,8 @@ public sealed class UndergroundView
                 }
                 foreach (var (dir, level) in _world.Edits.WallsFrom(q, r))
                 {
-                    var (dq, dr) = Hex.Lines[dir];
                     var (ax, ay) = Hex.Center(q, r);
-                    var (bx, by) = Hex.Center(q + dq, r + dr);
+                    var (bx, by) = Hex.LineEnd(q, r, dir);
                     for (int i = 0; i < 4; i++)
                     {
                         float t = (i + 0.5f) / 4f, mx = ax + (bx - ax) * t, my = ay + (by - ay) * t;
@@ -447,12 +446,21 @@ public sealed class UndergroundView
         {
             var (q, r, dir, level) = _lensQueue.Dequeue();
             var (dq, dr) = Hex.Lines[dir];
-            Wall(q + dq, r + dr, dir, level);
-            Wall(q - dq, r - dr, dir, level);
+            if (dir >= Hex.East)
+            {
+                // An east or west half (0.3.1) runs on into the half from the hex beyond, and the half the other way from this centre.
+                Wall(q + dq, r + dr, Hex.OppositeLine(dir), level);
+                Wall(q, r, Hex.OppositeLine(dir), level);
+            }
+            else
+            {
+                Wall(q + dq, r + dr, dir, level);
+                Wall(q - dq, r - dr, dir, level);
+            }
             Wall(q, r, dir, level + 1);
             Wall(q, r, dir, level - 1);
             Post(q, r, level);
-            Post(q + dq, r + dr, level);
+            if (dir < Hex.East) Post(q + dq, r + dr, level);
         }
         // Has what is left out really changed? Lights are repainted on it.
         long sum = _lensBlocks.Count * 31L + _lensWalls.Count;

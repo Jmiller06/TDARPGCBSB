@@ -172,24 +172,36 @@ public sealed partial class WorldEdits
     readonly Dictionary<(int, int), List<(byte Dir, int Level)>> _walls = new();
 
     /// <summary>
-    /// The same section named from its home end: lines 3 to 5 are 0 to 2 seen from the other hex, and west (7) is
-    /// east (6) seen from the hex two columns west (0.3). Home lines are 0, 1, 2 and Hex.East.
+    /// The same section named from its home end: lines 3 to 5 are 0 to 2 seen from the other hex. Home lines are 0, 1, 2,
+    /// Hex.East and Hex.West: since 0.3.1 an east or west section is a half, from a hex's centre to the edge between the
+    /// two hexes of the next column, and belongs to the hex whose centre it starts from.
     /// </summary>
     public static (int X, int Y, int Dir) WallHome(int q, int r, int dir) =>
-        dir < 3 || dir == Hex.East ? (q, r, dir) : (q + Hex.Lines[dir].Dq, r + Hex.Lines[dir].Dr, dir == Hex.West ? Hex.East : dir - 3);
+        dir < 3 || dir >= Hex.East ? (q, r, dir) : (q + Hex.Lines[dir].Dq, r + Hex.Lines[dir].Dr, dir - 3);
 
-    /// <summary>A home line as it goes in an edit's Data (two bits): east is 3 there.</summary>
-    public static int WallData(int homeDir) => homeDir == Hex.East ? 3 : homeDir;
+    // How a home line goes in a wall edit's Data: 0 to 2 in the low two bits; 3 there is due east or west, with
+    // HalfBit set (0.3.1) and WestBit for west. 3 without HalfBit is a whole 0.3.0 section from a 0.3.0 save: it
+    // comes in as the two halves it covers. The wall's kind sits in bits 2 to 5.
+    const int HalfBit = 0x40, WestBit = 0x80;
+
+    /// <summary>A home line as it goes in an edit's Data.</summary>
+    public static int WallData(int homeDir) => homeDir == Hex.East ? 3 | HalfBit : homeDir == Hex.West ? 3 | HalfBit | WestBit : homeDir;
 
     /// <summary>The home line an edit's Data names.</summary>
-    public static int WallDirOf(int data) => (data & 3) == 3 ? Hex.East : data & 3;
+    public static int WallDirOf(int data) => (data & 3) != 3 ? data & 3 : (data & WestBit) != 0 ? Hex.West : Hex.East;
+
+    /// <summary>The kind of wall an edit's Data names.</summary>
+    public static WallKind WallKindOf(int data) => (WallKind)((data >> 2) & 0xF);
+
+    /// <summary>A whole east section as 0.3.0 saved it, two columns long.</summary>
+    static bool OldEastSection(int data) => (data & 3) == 3 && (data & HalfBit) == 0;
 
     /// <summary>How many east-west sections stand (0.3): code that looks for walls near a point looks further only when there are some.</summary>
     public int EastWallCount { get; private set; }
 
     /// <summary>
     /// The hexes whose home sections might pass near a point in hex (q, r): the hex and its neighbours, and
-    /// while any east-west section stands, the hexes within three steps (an east section reaches two columns).
+    /// while any east-west section stands, the hexes within three steps.
     /// </summary>
     public IEnumerable<(int Q, int R)> WallHomesNear(int q, int r)
     {
@@ -213,15 +225,16 @@ public sealed partial class WorldEdits
     {
         if (WallCount == 0) return false;
         for (int d = 0; d < 8; d++) if (HasWall(q, r, d, level)) return true;
-        // An east-west section runs along the edge between two hexes: it touches both (0.3).
+        // An east-west half runs on along the edge between two hexes: it touches both (0.3).
         if (EastWallCount > 0)
         {
             if (HasWall(q - 1, r + 1, Hex.East, level) || HasWall(q - 1, r, Hex.East, level)) return true;
+            if (HasWall(q + 1, r, Hex.West, level) || HasWall(q + 1, r - 1, Hex.West, level)) return true;
         }
         return false;
     }
 
-    /// <summary>Wall sections whose home end is this hex: home line (0 to 2, or Hex.East) and level.</summary>
+    /// <summary>Wall sections whose home end is this hex: home line (0 to 2, Hex.East or Hex.West) and level.</summary>
     public IReadOnlyList<(byte Dir, int Level)> WallsFrom(int q, int r) =>
         _walls.TryGetValue((q, r), out var l) ? l : Array.Empty<(byte, int)>();
 
@@ -370,6 +383,14 @@ public sealed partial class WorldEdits
 
     public void Apply(EditOp op)
     {
+        if (op.Kind is EditKind.PlaceWall or EditKind.RemoveWall && OldEastSection(op.Data))
+        {
+            // A 0.3.0 east section: the two halves it covers, from each end (0.3.1).
+            int kind = op.Data & 0x3C;
+            Apply(op with { Data = (byte)(WallData(Hex.East) | kind) });
+            Apply(op with { Q = op.Q + 2, R = op.R - 1, Data = (byte)(WallData(Hex.West) | kind) });
+            return;
+        }
         BeforeApply?.Invoke(op);
         var key = (op.Q, op.R);
         if (op.Kind is EditKind.PlaceBlock or EditKind.RemoveBlock) _merged.Remove(key);
@@ -437,9 +458,9 @@ public sealed partial class WorldEdits
                 if (!_walls.TryGetValue(key, out var l)) _walls[key] = l = new();
                 if (l.Contains((dir, op.Level))) return;
                 l.Add((dir, op.Level));
-                if (op.Data >> 2 != 0) _wallKinds[(op.Q, op.R, dir, op.Level)] = (WallKind)(op.Data >> 2);
+                if (WallKindOf(op.Data) != WallKind.OakWall) _wallKinds[(op.Q, op.R, dir, op.Level)] = WallKindOf(op.Data);
                 WallCount++;
-                if (dir == Hex.East) EastWallCount++;
+                if (dir >= Hex.East) EastWallCount++;
                 break;
             }
             case EditKind.RemoveWall:
@@ -449,7 +470,7 @@ public sealed partial class WorldEdits
                 _wallKinds.Remove((op.Q, op.R, dir, op.Level));
                 if (l.Count == 0) _walls.Remove(key);
                 WallCount--;
-                if (dir == Hex.East) EastWallCount--;
+                if (dir >= Hex.East) EastWallCount--;
                 break;
             }
             case EditKind.SproutGrass:

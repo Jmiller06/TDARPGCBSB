@@ -16,7 +16,7 @@ public enum DoorKind : byte
 /// levels tall. It turns on a hinge at one end, a quarter turn to either side.
 /// </summary>
 /// <param name="Q">The section's home hex (see <see cref="WorldEdits.WallHome"/>).</param>
-/// <param name="Dir">Its home line: toward the neighbour, 0 to 2, or <see cref="Hex.East"/> (0.3.1), two columns over.</param>
+/// <param name="Dir">Its home line: toward the neighbour, 0 to 2, or <see cref="Hex.East"/> or <see cref="Hex.West"/> (0.3.1), on a half section.</param>
 /// <param name="Level">Its foot: it stands Level to Level + 2.</param>
 /// <param name="HingeFar">Hinged at the neighbour's end, not the home hex's.</param>
 /// <param name="Swing">0 shut; +1 or -1 open a quarter turn to one side or the other (see <see cref="Panel"/>).</param>
@@ -30,11 +30,6 @@ public readonly record struct Door(int Q, int R, byte Dir, int Level, bool Hinge
 
     public bool IsGate => Kind == DoorKind.OakFenceGate;
 
-    /// <summary>
-    /// Hung as two half leaves that part in the middle: a gate always, and a door on a due east-west section
-    /// (0.3.1), which is about 1.7 sections long, so it hangs as a pair of narrower doors rather than one wide one.
-    /// </summary>
-    public bool Parts2 => IsGate || Dir == Hex.East;
 
     /// <summary>
     /// Its leaves, each a line from its hinge to its free edge, turned <paramref name="swing"/> of a
@@ -43,7 +38,7 @@ public readonly record struct Door(int Q, int R, byte Dir, int Level, bool Hinge
     /// </summary>
     public IEnumerable<(float HX, float HY, float FX, float FY)> Leaves(float swing)
     {
-        if (!Parts2) { yield return Panel(swing); yield break; }
+        if (!IsGate) { yield return Panel(swing); yield break; }
         // From the hinge end, as Panel and SideOf measure, so +1 is the same side for a gate as for a door.
         var (a, b) = HingeFar ? (Ends.B, Ends.A) : Ends;
         float mx = (a.X + b.X) / 2, my = (a.Y + b.Y) / 2;
@@ -70,7 +65,7 @@ public readonly record struct Door(int Q, int R, byte Dir, int Level, bool Hinge
         get
         {
             var a = Hex.Center(Q, R);
-            var b = Hex.Center(Q + Hex.Lines[Dir].Dq, R + Hex.Lines[Dir].Dr);
+            var b = Hex.LineEnd(Q, R, Dir);
             return (a, b);
         }
     }
@@ -108,10 +103,16 @@ public readonly record struct Door(int Q, int R, byte Dir, int Level, bool Hinge
     /// <summary>Does it fill this level?</summary>
     public bool Fills(int level) => level >= Level && level < Level + Tall;
 
-    // The line goes in the low two bits as a wall's does: 3 is due east.
-    public byte PlaceData => (byte)(WorldEdits.WallData(Dir) | (HingeFar ? 4 : 0) | (int)Kind << 5);
-    public byte SwingData => (byte)(WorldEdits.WallData(Dir) | ((Swing + 1) << 3));
-    public byte LineData => (byte)WorldEdits.WallData(Dir);
+    // The line goes in the low two bits as a wall's does, 3 for due east or west (0.3.1); west sets bit 3,
+    // or bit 5 when bits 3 and 4 hold the swing.
+    bool West => Dir == Hex.West;
+    public byte PlaceData => (byte)(LineData | (HingeFar ? 4 : 0) | (int)Kind << 5);
+    public byte SwingData => (byte)((WorldEdits.WallData(Dir) & 3) | ((Swing + 1) << 3) | (West ? 0x20 : 0));
+    public byte LineData => (byte)((WorldEdits.WallData(Dir) & 3) | (West ? 8 : 0));
+
+    /// <summary>The home line a door edit's Data names.</summary>
+    public static int DirOf(EditOp op) =>
+        (op.Data & 3) != 3 ? op.Data & 3 : (op.Data & (op.Kind == EditKind.SetDoor ? 0x20 : 8)) != 0 ? Hex.West : Hex.East;
 }
 
 public sealed partial class WorldEdits
@@ -137,7 +138,7 @@ public sealed partial class WorldEdits
         {
             if (!d.Fills(level)) continue;
             if (d.Q == q && d.R == r) return true;
-            if (d.Q + Hex.Lines[d.Dir].Dq == q && d.R + Hex.Lines[d.Dir].Dr == r) return true;
+            if (d.Dir < Hex.East && d.Q + Hex.Lines[d.Dir].Dq == q && d.R + Hex.Lines[d.Dir].Dr == r) return true;
         }
         return false;
     }
@@ -151,14 +152,14 @@ public sealed partial class WorldEdits
 
     bool ApplyDoor(EditOp op)
     {
-        int dir = WallDirOf(op.Data);
+        int dir = Door.DirOf(op);
         int i = FindDoor(op.Q, op.R, dir, op.Level);
         switch (op.Kind)
         {
             case EditKind.PlaceDoor:
                 if (i >= 0) return false;
                 // Never two doors in the same place.
-                var kind = (DoorKind)(op.Data >> 5);
+                var kind = (DoorKind)((op.Data >> 5) & 1);
                 var adding = new Door(op.Q, op.R, (byte)dir, op.Level, (op.Data & 4) != 0, 0, kind);
                 foreach (var other in _doors)
                     if (other.Q == op.Q && other.R == op.R && other.Dir == dir && other.Level < op.Level + adding.Tall && op.Level < other.Level + other.Tall) return false;

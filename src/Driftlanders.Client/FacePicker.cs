@@ -163,11 +163,14 @@ public sealed class FacePicker
                     }
                     else
                     {
-                        int run = dir == Hex.East ? Art.EastRun : Art.WallRun;
-                        if (dx < 0 || dx >= run) continue;
-                        float edgeY = topY + (dir == Hex.East ? 0f : (dir == 0 ? 1f : -1f) * dx * Art.WallRise / Art.WallRun);
+                        // A west half runs left from the centre (0.3.1).
+                        float ux = dir == Hex.West ? -dx : dx;
+                        int run = dir >= Hex.East ? Art.EastRun : Art.WallRun;
+                        if (ux < 0 || ux >= run) continue;
+                        float edgeY = topY + (dir >= Hex.East ? 0f : (dir == 0 ? 1f : -1f) * dx * Art.WallRise / Art.WallRun);
                         if (MathF.Abs(p.Y - edgeY) > Art.WallCap + 1) continue;
-                        far = dx >= run / 2f;
+                        // An east or west half ends between two hexes, not in one: its whole top is this tile's.
+                        far = dir < Hex.East && ux >= run / 2f;
                     }
                     var (tq, tr) = far ? (eq, er) : (q, r);
                     if (_world.IsSolid(tq, tr, level) || _world.IsSolid(tq, tr, level + 1)) continue;   // a block stands at that end: its own top and sides are picked
@@ -183,9 +186,10 @@ public sealed class FacePicker
                 }
                 else
                 {
-                    int run = dir == Hex.East ? Art.EastRun : Art.WallRun;
-                    if (dx < 0 || dx >= run) continue;
-                    if (dir != Hex.East) footY += (dir == 0 ? 1f : -1f) * dx * Art.WallRise / Art.WallRun;
+                    float ux = dir == Hex.West ? -dx : dx;
+                    int run = dir >= Hex.East ? Art.EastRun : Art.WallRun;
+                    if (ux < 0 || ux >= run) continue;
+                    if (dir < Hex.East) footY += (dir == 0 ? 1f : -1f) * dx * Art.WallRise / Art.WallRun;
                     if (p.Y > footY + 1 || p.Y < footY + 1 - Art.WallTexH) continue;
                 }
                 Consider(Pick.Wall(q, r, level, dir), (h + 1, 100000 + q, level, 3));

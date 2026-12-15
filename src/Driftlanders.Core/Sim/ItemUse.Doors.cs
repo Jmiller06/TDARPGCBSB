@@ -21,13 +21,14 @@ public static partial class ItemUse
         if (dir < 0 || dir >= Hex.Lines.Length) return "Pick the tile next to the first one.";
         if (level < IslandWorld.MinLevel || level + tall > IslandWorld.MaxLevel) return "Too high or too low.";
         var (dq, dr) = Hex.Lines[dir];
-        int eq = q + dq, er = r + dr;
+        // A due east or west half (0.3.1) ends between the two hexes of the next column, on the edge they share.
+        bool half = dir >= Hex.East;
+        var (eq, er) = half ? Hex.Between(q, r, dir).North : (q + dq, r + dr);
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
         if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange || Hex.Distance(pq, pr, eq, er) > SimConfig.PlaceRange
             || MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return "Out of reach.";
-        // A due east-west section also runs along the edge between the two hexes of the column in between.
         var cells = new List<(int, int)> { (q, r), (eq, er) };
-        if (dir >= Hex.East) { var (n, so) = Hex.Between(q, r, dir); cells.Add(n); cells.Add(so); }
+        if (half) cells.Add(Hex.Between(q, r, dir).South);
         foreach (var (hq, hr) in cells)
         {
             int ground = world.NaturalHeight(hq, hr);
@@ -47,7 +48,13 @@ public static partial class ItemUse
         }
         bool Held(int hq, int hr) => world.IsSolid(hq, hr, level - 1) || world.Edits.BlockAt(hq, hr, level).IsSolid() || world.Edits.FloorAt(hq, hr, level)
             || WallAt(hq, hr, level) || WallAt(hq, hr, level - 1);
-        if (!Held(q, r) && !Held(eq, er)) return "A door needs something to hang from.";
+        bool FarHeld()
+        {
+            if (!half) return Held(eq, er);
+            var (n, so) = Hex.Between(q, r, dir);
+            return Held(n.Q, n.R) || Held(so.Q, so.R) || world.Edits.HasWall(q + dq, r + dr, Hex.OppositeLine(dir), level);
+        }
+        if (!Held(q, r) && !FarHeld()) return "A door needs something to hang from.";
         if (!inv.Has(DoorItem(kind))) return kind == DoorKind.OakFenceGate ? "Needs an Oak Fence Gate." : "Needs an Oak Door.";
         return null;
     }
@@ -72,10 +79,12 @@ public static partial class ItemUse
             for (int d = 0; d < 8; d++) if (world.Edits.HasWall(hq, hr, d, level)) return true;
             return false;
         }
-        bool hingeAtEnd = !Post(q, r) && Post(q + dq, r + dr);
+        // At the far end of an east or west half, the wall to hang on is the half standing on from the hex beyond.
+        bool farPost = dir >= Hex.East ? world.Edits.HasWall(q + dq, r + dr, Hex.OppositeLine(dir), level) : Post(q + dq, r + dr);
+        bool hingeAtEnd = !Post(q, r) && farPost;
         var (hx, hy, hd) = WorldEdits.WallHome(q, r, dir);
-        // The home end is the first tile when dir is a home line (0 to 2 or due east), else the second.
-        bool hingeFar = (dir < 3 || dir == Hex.East) == hingeAtEnd;
+        // The home end is the first tile when dir is a home line (0 to 2, due east or due west), else the second.
+        bool hingeFar = (dir < 3 || dir >= Hex.East) == hingeAtEnd;
         // A wall or fence already on the section comes out to make room, and drops as its item.
         int tall = new Door(0, 0, 0, 0, false, 0, kind).Tall;
         for (int lv = level; lv < level + tall; lv++)
@@ -86,7 +95,7 @@ public static partial class ItemUse
             world.Edits.Apply(off);
             edits.Add(off);
             var (ax, ay) = Hex.Center(q, r);
-            var (bx, by) = Hex.Center(q + dq, r + dr);
+            var (bx, by) = Hex.LineEnd(q, r, dir);
             world.Drops.Spawn(WallItem(was), 1, (ax + bx) / 2, (ay + by) / 2, lv + 0.3f, 3f);
         }
         var op = new EditOp(EditKind.PlaceDoor, hx, hy, Data: new Door(hx, hy, (byte)hd, level, hingeFar, 0, kind).PlaceData, Level: level);
