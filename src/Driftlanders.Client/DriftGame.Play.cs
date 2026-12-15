@@ -271,7 +271,7 @@ public sealed partial class DriftGame
             hover = (aq, ar, ws.Level);
         }
         if (hover is not { } h) return;
-        _wallRun = SnapLine(ws.Q, ws.R, h.Q, h.R, lines: door ? 6 : 8);   // doors hang only along the hex axes, not due east or west
+        _wallRun = SnapLine(ws.Q, ws.R, h.Q, h.R, lines: 8);   // doors hang due east or west too since 0.3.1 (Miller)
         if (door && _wallRun is { } one) _wallRun = (one.Dir, 1);   // a door is one section long
         if (press && _wallRun is not { } run) _wallStart = null;   // the same tile again: never mind
         else if (door)

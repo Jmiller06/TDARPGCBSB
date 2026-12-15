@@ -9,8 +9,8 @@ namespace Driftlanders.Core.Sim;
 public static partial class ItemUse
 {
     /// <summary>
-    /// Why a door can't hang on the section from cell (q, r, level) toward neighbour
-    /// <paramref name="dir"/> (0 to 5), or null if it can. Like one step of wall, but two
+    /// Why a door can't hang on the section from cell (q, r, level) along line
+    /// <paramref name="dir"/> (0 to 7: the six neighbours, or due east or west since 0.3.1), or null if it can. Like one step of wall, but two
     /// levels tall: the ground and trees must leave room for both, no door may already be
     /// there (a wall or fence is taken out to make room: Miller, 0.2.3), and one end must start from something.
     /// </summary>
@@ -18,14 +18,17 @@ public static partial class ItemUse
     {
         int tall = new Door(0, 0, 0, 0, false, 0, kind).Tall;
         if (s.Mode != PlayerMode.Walking) return "You can't build right now.";
-        if (dir < 0 || dir > 5) return "Pick the tile next to the first one.";
+        if (dir < 0 || dir >= Hex.Lines.Length) return "Pick the tile next to the first one.";
         if (level < IslandWorld.MinLevel || level + tall > IslandWorld.MaxLevel) return "Too high or too low.";
-        var (dq, dr) = Hex.Neighbors[dir];
+        var (dq, dr) = Hex.Lines[dir];
         int eq = q + dq, er = r + dr;
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
         if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange || Hex.Distance(pq, pr, eq, er) > SimConfig.PlaceRange
             || MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return "Out of reach.";
-        foreach (var (hq, hr) in new[] { (q, r), (eq, er) })
+        // A due east-west section also runs along the edge between the two hexes of the column in between.
+        var cells = new List<(int, int)> { (q, r), (eq, er) };
+        if (dir >= Hex.East) { var (n, so) = Hex.Between(q, r, dir); cells.Add(n); cells.Add(so); }
+        foreach (var (hq, hr) in cells)
         {
             int ground = world.NaturalHeight(hq, hr);
             if (ground != IslandWorld.NoGround && ground > level) return "The ground is in the way.";
@@ -62,7 +65,7 @@ public static partial class ItemUse
     public static UseResult PlaceDoor(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int dir, List<EditOp> edits, DoorKind kind = DoorKind.OakDoor)
     {
         if (DoorProblem(world, s, inv, q, r, level, dir, kind) != null) return default;
-        var (dq, dr) = Hex.Neighbors[dir];
+        var (dq, dr) = Hex.Lines[dir];
         bool Post(int hq, int hr)
         {
             if (world.Edits.BlockAt(hq, hr, level).IsSolid()) return true;
@@ -71,15 +74,15 @@ public static partial class ItemUse
         }
         bool hingeAtEnd = !Post(q, r) && Post(q + dq, r + dr);
         var (hx, hy, hd) = WorldEdits.WallHome(q, r, dir);
-        // The home end is the first tile when dir is 0 to 2, else the second.
-        bool hingeFar = (dir < 3) == hingeAtEnd;
+        // The home end is the first tile when dir is a home line (0 to 2 or due east), else the second.
+        bool hingeFar = (dir < 3 || dir == Hex.East) == hingeAtEnd;
         // A wall or fence already on the section comes out to make room, and drops as its item.
         int tall = new Door(0, 0, 0, 0, false, 0, kind).Tall;
         for (int lv = level; lv < level + tall; lv++)
         {
             if (!world.Edits.HasWall(hx, hy, hd, lv)) continue;
             var was = world.Edits.WallKindAt(hx, hy, hd, lv);
-            var off = new EditOp(EditKind.RemoveWall, hx, hy, Data: (byte)hd, Level: lv);
+            var off = new EditOp(EditKind.RemoveWall, hx, hy, Data: (byte)WorldEdits.WallData(hd), Level: lv);
             world.Edits.Apply(off);
             edits.Add(off);
             var (ax, ay) = Hex.Center(q, r);
@@ -116,7 +119,7 @@ public static partial class ItemUse
             bool axe = false;
             foreach (var row in inv.Rows) if (row.Count > 0 && ItemCatalog.ToolOf(row.Id) == ToolKind.Axe) axe = true;
             if (!axe) return false;
-            var off = new EditOp(EditKind.RemoveDoor, d.Q, d.R, Data: d.Dir, Level: d.Level);
+            var off = new EditOp(EditKind.RemoveDoor, d.Q, d.R, Data: d.LineData, Level: d.Level);
             world.Edits.Apply(off);
             edits.Add(off);
             var (a, b) = d.Ends;

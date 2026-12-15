@@ -31,7 +31,7 @@ public sealed class DemoScenes
         if (options.DemoFloor) demo.Floor(options.DemoFloorMode == "void", options.DemoFloorMode is "roof" or "under", options.DemoFloorMode == "under", options.DemoFloorMode is "corner" or "parapet", options.DemoFloorMode == "parapet");
         if (options.DemoStairs && options.DemoStairsMode is { } wm && wm.StartsWith("wall")) demo.WallStairs(wm == "wall-on", wm == "wall-roof", wm == "wall-kinds");
         else if (options.DemoStairs) demo.Stairs(options.DemoStairsMode is "on" or "railed-on", options.DemoStairsMode?.StartsWith("railed") == true);
-        if (options.DemoDoors != null) { demo.FarHinges = options.DemoDoors.Contains("-far"); demo.DoorsRoofed = options.DemoDoors.Contains("-roof"); string dm = options.DemoDoors.Replace("-far", "").Replace("-roof", ""); demo.Doors(dm is "open" or "back", dm == "back"); }
+        if (options.DemoDoors != null) { demo.FarHinges = options.DemoDoors.Contains("-far"); demo.DoorsRoofed = options.DemoDoors.Contains("-roof"); demo.EastDoors = options.DemoDoors.Contains("east"); string dm = options.DemoDoors.Replace("-far", "").Replace("-roof", "").Replace("east-", "").Replace("east", ""); demo.Doors(dm is "open" or "back", dm == "back"); }
         if (options.DemoPlatforms && options.DemoRoom) demo.Room();
         else if (options.DemoPlatforms) demo.Platforms(options.DemoUnderDeck, options.DemoRoof);
         if (options.DemoCot != null) demo.Cots(options.DemoCot == "asleep");
@@ -335,27 +335,30 @@ public sealed class DemoScenes
     bool FarHinges;
     /// <summary>Test aid (--demo-doors=...-roof): a deck over the first run of walls, so they sort as walls under a platform do.</summary>
     bool DoorsRoofed;
+    /// <summary>Test aid (--demo-doors=east, east-open): doors and a gate on due east-west lines instead (0.3.1).</summary>
+    bool EastDoors;
     void Doors(bool open, bool back = false)
     {
         var (sq, sr) = World.SpawnTile;
         int lv = World.NaturalHeight(sq, sr);
-        void Run(int q, int r, int dir, int steps, int doorAt, int swing)
+        void Run(int q, int r, int dir, int steps, int doorAt, int swing, bool fence = false)
         {
-            var (dq, dr) = Hex.Neighbors[dir];
+            var (dq, dr) = Hex.Lines[dir];
             for (int i = 0; i < steps; i++)
             {
                 var (hq, hr, hd) = WorldEdits.WallHome(q + dq * i, r + dr * i, dir);
                 if (i != doorAt)
                 {
-                    for (int up = 0; up < Door.Height; up++)
+                    for (int up = 0; up < (fence ? 1 : Door.Height); up++)
                     {
+                        if (fence) { _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)(WorldEdits.WallData(hd) | (int)WallKind.OakFence << 2), Level: lv)); continue; }
                         // A Wood Window Frame upstairs beside each door, and one downstairs at the start of each run.
                         bool window = (up == 1 && i == doorAt + 1) || (up == 0 && i == 0);
-                        _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)(hd | (window ? (int)WallKind.WoodWindowFrame << 2 : 0)), Level: lv + up));
+                        _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)(WorldEdits.WallData(hd) | (window ? (int)WallKind.WoodWindowFrame << 2 : 0)), Level: lv + up));
                     }
                     continue;
                 }
-                var door = new Door(hq, hr, (byte)hd, lv, FarHinges, (sbyte)swing);
+                var door = new Door(hq, hr, (byte)hd, lv, FarHinges, (sbyte)swing, fence ? DoorKind.OakFenceGate : DoorKind.OakDoor);
                 _host.ApplyEdit(new EditOp(EditKind.PlaceDoor, hq, hr, Data: door.PlaceData, Level: lv));
                 if (swing != 0) _host.ApplyEdit(new EditOp(EditKind.SetDoor, hq, hr, Data: door.SwingData, Level: lv));
             }
@@ -365,6 +368,14 @@ public sealed class DemoScenes
                 for (int back2 = 0; back2 < 2; back2++)
                     _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, sq - 3 + i, sr - 2 - back2, Data: (byte)BlockKind.OakPlatform, Level: lv + 2));
         int way = back ? -1 : 1;                               // --demo-doors=back: every door open the other way, away from the camera
+        if (EastDoors)
+        {
+            Run(sq - 5, sr + 1, Hex.East, 3, 1, open ? -way : 0);                     // in front of you, due east-west, face on to the camera
+            Run(sq - 3, sr - 1, Hex.East, 3, 1, open ? way : 0, fence: true);         // behind you, a fence with a gate
+            Run(sq + 3, sr - 1, 1, 3, 1, open ? way : 0);                             // to the right, one along a hex axis to compare
+            _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakDoor, 3);
+            return;
+        }
         Run(sq - 3, sr - 2, 0, 5, 2, back ? -1 : FarHinges && open ? 1 : 0);           // behind you, running south-east
         Run(sq + 2, sr + 1, 1, 4, 1, open ? way : 0);          // to the right, running north-east
         Run(sq - 3, sr + 3, 2, 4, 1, open ? -way : 0);         // to the left, running north (seen end on)
