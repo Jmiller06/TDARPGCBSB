@@ -54,7 +54,7 @@ public sealed partial class WorldRenderer
     public IReadOnlyList<MobVisual> Mobs = Array.Empty<MobVisual>();
 
     /// <summary>A quarter of a wall section (0 is nearest its home hex), cut up so players sort in front of or behind each part.</summary>
-    readonly record struct WallPiece(Vector2 Foot, int Dir, int Quarter, Color Color, float ClipTop = float.MinValue, bool Covered = false, DoorLeaf? Door = null, bool Fence = false, bool Bare = false, bool Window = false, (Texture2D Tex, Vector2 At)? Sprite = null, SeenTag Tag = default, bool Stone = false, int Level = 0, float Depth = 0f);
+    readonly record struct WallPiece(Vector2 Foot, int Dir, int Quarter, Color Color, float ClipTop = float.MinValue, bool Covered = false, DoorLeaf? Door = null, bool Fence = false, bool Bare = false, bool Window = false, (Texture2D Tex, Vector2 At)? Sprite = null, SeenTag Tag = default, bool Stone = false, int Level = 0, float Depth = 0f, int Trim = 0);
 
     /// <summary>A wall that would be built: from a cell, toward a neighbour direction (0 to 5), so many steps. Drawn see-through.</summary>
     public (int Q, int R, int Level, int Dir, int Length, Color Color)? GhostWall;
@@ -321,7 +321,7 @@ public sealed partial class WorldRenderer
         if (StairsTarget is { } aimed) AddWallStairs(aimed.Stair, aimed.Color * 0.55f, 0.02f, overlay: true);
         if (GhostWall is { } gw)
         {
-            var (gdq, gdr) = Hex.Neighbors[gw.Dir];
+            var (gdq, gdr) = Hex.Lines[gw.Dir];
             for (int i = 0; i < gw.Length; i++)
             {
                 var (hx, hy, hd) = WorldEdits.WallHome(gw.Q + gdq * i, gw.R + gdr * i, gw.Dir);

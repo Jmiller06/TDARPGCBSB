@@ -21,7 +21,7 @@ public sealed partial class WorldRenderer
         var tag = real ? new SeenTag(Seen.Wall, q, r, level, dir) : default;
         var made = kind ?? _world.Edits.WallKindAt(q, r, dir, level);
         bool isFence = made == WallKind.OakFence, isWindow = made == WallKind.WoodWindowFrame, isStone = made == WallKind.StoneWall;
-        var (dq, dr) = Hex.Neighbors[dir];
+        var (dq, dr) = Hex.Lines[dir];
         if (!_under.Shows((q, r, level)) && !_under.Shows((q + dq, r + dr, level))) return;   // underground, walls up on the surface are not drawn
         bool faint = _under.TouchedWall(q, r, dir, level);   // hidden, but you are pushed up against it: it shows faintly
         if (_under.LensHidesWall(q, r, dir, level) && !faint) return;   // indoors: in the lens in front of you, or joined to a wall or beam that is
@@ -35,7 +35,7 @@ public sealed partial class WorldRenderer
                 if (_world.Edits.HasWall(hq, hr, d, level) && _world.Edits.WallKindAt(hq, hr, d, level) == WallKind.OakFence) return true;
             return false;
         }
-        bool bareA = isFence && (postA || FenceBefore(q, r, dir)), bareB = isFence && (postB || FenceBefore(q + dq, r + dr, dir + 3));
+        bool bareA = isFence && (postA || FenceBefore(q, r, dir)), bareB = isFence && (postB || FenceBefore(q + dq, r + dr, Hex.OppositeLine(dir)));
         bool Bare(int i) => (i == 0 && bareA) || (i == 3 && bareB);
         var foot = Iso.HexCenter(q, r) - new Vector2(0, level * Art.LevelPx);
         // A wall coming up from the south stands in front of the block it meets; nothing is cut.
@@ -48,8 +48,14 @@ public sealed partial class WorldRenderer
         int h = Iso.HalfRowOf(q, r), dh = Iso.HalfRowOf(dq, dr);
         for (int i = 0; i < 4; i++)
         {
-            // The quarter that would sit inside a log or beam is left out, so the wall meets the block's face.
-            if ((i == 0 && blockA && !postA) || (i == 3 && blockB && !postB)) continue;
+            // The quarter that would sit inside a log or beam is left out, so the wall meets the block's face. An east
+            // section's quarters are longer than a block is wide: the end one is cut back to the block's face instead.
+            int trim = 0;
+            if ((i == 0 && blockA && !postA) || (i == 3 && blockB && !postB))
+            {
+                if (dir != Hex.East) continue;
+                trim = i == 0 ? Art.LogW / 2 : -Art.LogW / 2;
+            }
             // Each quarter stands where it stands: at its middle, north to south. That alone puts it behind a block it
             // leaves northward and in front of one it comes up to from the south, and under any floor laid over it.
             float depth = h + dh * (i + 0.5f) / 4f + bias;
@@ -57,7 +63,7 @@ public sealed partial class WorldRenderer
             // the post whichever way it leaves, so the post stands in front of the wall's end and the wall reads as joined to it.
             if (i == 0 && postA) depth = h - 0.01f + bias;
             if (i == 3 && postB) depth = h + dh - 0.01f + bias;
-            _actors.Add(new Actor(depth, null, null, Wall: new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence, Bare: Bare(i), Window: isWindow, Tag: tag, Stone: isStone, Level: level, Depth: depth)));
+            _actors.Add(new Actor(depth, null, null, Wall: new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence, Bare: Bare(i), Window: isWindow, Tag: tag, Stone: isStone, Level: level, Depth: depth, Trim: trim)));
         }
     }
 
@@ -159,13 +165,14 @@ public sealed partial class WorldRenderer
     bool WallHides(Vector2 foot, int dir, int level)
     {
         if (dir == 2) return false;
-        float slope = (dir == 0 ? 1f : -1f) * Art.WallRise / Art.WallRun;
+        int run = dir == Hex.East ? Art.EastRun : Art.WallRun;
+        float slope = dir == Hex.East ? 0f : (dir == 0 ? 1f : -1f) * Art.WallRise / Art.WallRun;
         foreach (var (ps, _, pz) in _playerScreens)
         {
             if (pz >= level + 1 - 0.01f) continue;                        // on top of it or higher
-            if (ps.X + 5 < foot.X || ps.X - 5 > foot.X + Art.WallRun) continue;
+            if (ps.X + 5 < foot.X || ps.X - 5 > foot.X + run) continue;
             // The wall's foot line under the player, and where their feet are on that same level.
-            float lineY = foot.Y + Math.Clamp(ps.X - foot.X, 0, Art.WallRun) * slope;
+            float lineY = foot.Y + Math.Clamp(ps.X - foot.X, 0, run) * slope;
             float feetY = ps.Y + (pz - level) * Art.LevelPx;
             if (feetY >= lineY) continue;                                 // in front of it
             if (ps.Y - 22 < lineY + 1 && ps.Y > lineY - Art.WallTexH - Art.WallRise) return true;
@@ -199,6 +206,7 @@ public sealed partial class WorldRenderer
         Texture2D se = w.Fence ? (w.Bare ? _art.FenceSouthEastBare : _art.FenceSouthEast) : _art.WallSouthEast, ne = w.Fence ? (w.Bare ? _art.FenceNorthEastBare : _art.FenceNorthEast) : _art.WallNorthEast, north = w.Fence ? _art.FenceNorth : _art.WallNorth;
         if (w.Window) { se = _art.WindowSouthEast; ne = _art.WindowNorthEast; north = _art.WindowNorth; }
         if (w.Stone) { se = _art.StoneWallSouthEast; ne = _art.StoneWallNorthEast; north = _art.StoneWallNorth; }
+        var east = w.Stone ? _art.StoneWallEast : w.Window ? _art.WindowEast : w.Fence ? (w.Bare ? _art.FenceEastBare : _art.FenceEast) : _art.WallEast;
         // The face's bottom row sits a pixel below the line between the two centres.
         float top = w.Foot.Y + 1 - Art.WallTexH;
         const int Q = Art.WallRun / 4;
@@ -214,6 +222,18 @@ public sealed partial class WorldRenderer
                 sb.Draw(Look(ne), new Vector2(w.Foot.X + w.Quarter * Q, top - (Art.WallRise - 1)), new Rectangle(w.Quarter * Q, 0, Q, Art.WallRise + Art.WallTexH), w.Color);
                 if (!shape) Note(ne, new Vector2(w.Foot.X + w.Quarter * Q, top - (Art.WallRise - 1)), new Rectangle(w.Quarter * Q, 0, Q, Art.WallRise + Art.WallTexH), w.Color, w.Tag);
                 break;
+            case Hex.East:   // due east, square on to the camera (0.3): four quarters of two columns
+            {
+                const int EQ = Art.EastRun / 4;
+                // Trim: pixels cut off the start (positive) or the end (negative) where the section meets a block's face.
+                int from = Math.Max(w.Trim, 0), width = EQ - Math.Abs(w.Trim);
+                var at = new Vector2(w.Foot.X + w.Quarter * EQ + from, top);
+                var src = new Rectangle(w.Quarter * EQ + from, 0, width, Art.WallTexH);
+                if (shape && blend is { } be) { Blended(Look(east), at, src, be); break; }
+                sb.Draw(Look(east), at, src, w.Color);
+                if (!shape) Note(east, at, src, w.Color, w.Tag);
+                break;
+            }
             default:  // north: end on, each quarter a step further up the screen
                 float y = top - Art.WallNorthStep - w.Quarter * Art.WallNorthStep;
                 int skip = Math.Clamp((int)MathF.Ceiling(w.ClipTop - y), 0, north.Height);

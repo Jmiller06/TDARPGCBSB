@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using Driftlanders.Core.Items;
 
@@ -101,11 +102,19 @@ public sealed class PlatformBlock : BlockType
     public override BlockForm Form => BlockForm.Platform;
 }
 
-/// <summary>A flight of stairs filling its cell, turned six ways: turn N climbs toward Hex.Neighbors[N].</summary>
+/// <summary>
+/// A flight of stairs in its cell, turned six ways: turn N climbs toward Hex.Neighbors[N]. Since 0.3 (Miller) the flight
+/// is a rectangle, from the side of the hex it starts at to the side opposite, as wide as a side of the hex
+/// (see IslandWorld.StairSpot). A railed one has a fence rail along each long side that you can't walk through.
+/// </summary>
 public sealed class StairBlock : BlockType
 {
-    public StairBlock(string name, ItemId item, BlockKind first) : base(name, item, Run(first, 6)) { }
+    /// <param name="first">The first of the six kinds climbing toward the neighbours.</param>
+    /// <param name="east">The first of the two climbing due east and due west (0.3).</param>
+    public StairBlock(string name, ItemId item, BlockKind first, BlockKind east) : base(name, item, Run(first, 6).Concat(Run(east, 2)).ToArray()) { }
     public override BlockForm Form => BlockForm.Stairs;
+    /// <summary>A rail along each side (0.3): stops you walking off, or on, sideways; you can jump onto it or over it.</summary>
+    public bool Railed { get; init; }
 }
 
 /// <summary>
@@ -154,7 +163,9 @@ public sealed class TorchBlock : BlockType
 /// </summary>
 public abstract class FurnitureBlock : BlockType
 {
-    protected FurnitureBlock(string name, ItemId item, BlockKind first, int turns) : base(name, item, Run(first, turns)) { }
+    /// <param name="fourth">For furniture turned three ways, its fourth way (0.3): long side north to south. Turn 3.</param>
+    protected FurnitureBlock(string name, ItemId item, BlockKind first, int turns, BlockKind? fourth = null)
+        : base(name, item, fourth is { } f ? Run(first, turns).Append(f).ToArray() : Run(first, turns)) { }
     public override BlockForm Form => BlockForm.Furniture;
 
     /// <summary>Half its length along its long side and half its width across it, in world pixels.</summary>
@@ -180,13 +191,13 @@ public abstract class FurnitureBlock : BlockType
 /// <summary>A bed: press E on it to sleep until dawn, and it becomes where you come back to.</summary>
 public sealed class CotBlock : FurnitureBlock
 {
-    public CotBlock(string name, ItemId item, BlockKind first, int turns) : base(name, item, first, turns) { }
+    public CotBlock(string name, ItemId item, BlockKind first, int turns, BlockKind? fourth = null) : base(name, item, first, turns, fourth) { }
 }
 
 /// <summary>Furniture that is a crafting station: recipes that need its station can be made near it.</summary>
 public sealed class StationBlock : FurnitureBlock
 {
-    public StationBlock(string name, ItemId item, CraftStation station, BlockKind first, int turns) : base(name, item, first, turns) => Station = station;
+    public StationBlock(string name, ItemId item, CraftStation station, BlockKind first, int turns, BlockKind? fourth = null) : base(name, item, first, turns, fourth) => Station = station;
     public CraftStation Station { get; }
 }
 

@@ -126,7 +126,7 @@ public sealed partial class WorldRenderer
                 {
                     if (_world.Edits.WallKindAt(q, r, dir, level).LetsLightThrough()) continue;   // light passes between a fence's rails and through a window frame
                     var (ax, ay) = Hex.Center(q, r);
-                    var (bx, by) = Hex.Center(q + Hex.Neighbors[dir].Dq, r + Hex.Neighbors[dir].Dr);
+                    var (bx, by) = Hex.Center(q + Hex.Lines[dir].Dq, r + Hex.Lines[dir].Dr);
                     _nearWalls.Add((ax, ay, bx, by, level));
                 }
             }
@@ -514,7 +514,7 @@ public sealed partial class WorldRenderer
     bool WallOn(int q, int r, int level)
     {
         if (_world.Edits.WallCount == 0) return false;
-        for (int dir = 0; dir < 6; dir++)
+        for (int dir = 0; dir < 8; dir++)
             if (_world.Edits.HasWall(q, r, dir, level)) return true;
         return false;
     }
@@ -537,7 +537,7 @@ public sealed partial class WorldRenderer
                 for (int r = lr - LightReach; r <= lr + LightReach; r++)
                     foreach (var (dir, level) in _world.Edits.WallsFrom(q, r))
                     {
-                        var (dq, dr) = Hex.Neighbors[dir];
+                        var (dq, dr) = Hex.Lines[dir];
                         if (!_under.Shows((q, r, level)) && !_under.Shows((q + dq, r + dr, level))) continue;
                         Hides(1, q, r, level, dir);   // left out indoors, it is skipped when the picture is painted
                         var (ax, ay) = Hex.Center(q, r);
@@ -547,7 +547,12 @@ public sealed partial class WorldRenderer
                         int h = Iso.HalfRowOf(q, r), dh = Iso.HalfRowOf(dq, dr);
                         for (int i = 0; i < 4; i++)
                         {
-                            if ((i == 0 && _world.Edits.BlockAt(q, r, level).IsSolid()) || (i == 3 && _world.Edits.BlockAt(q + dq, r + dr, level).IsSolid())) continue;
+                            int trim = 0;
+                            if ((i == 0 && _world.Edits.BlockAt(q, r, level).IsSolid()) || (i == 3 && _world.Edits.BlockAt(q + dq, r + dr, level).IsSolid()))
+                            {
+                                if (dir != Hex.East) continue;
+                                trim = i == 0 ? Art.LogW / 2 : -Art.LogW / 2;   // cut back to the block's face, as the world draws it
+                            }
                             float t = (i + 0.5f) / 4f, mx = ax + (bx - ax) * t, my = ay + (by - ay) * t;
                             // The side that shows is the south one; a wall seen end on shows whichever side the light is on.
                             float ox = dir == 2 ? (l.X < mx ? -6f : 6f) : 0f, oy = dir == 2 ? 0f : 6f;
@@ -563,7 +568,7 @@ public sealed partial class WorldRenderer
                                 blend = new Vector4(WallLit(l, x0, y0, ux, uy, dir, level, under, true), WallLit(l, x1, y1, ux, uy, dir, level, under, true),
                                     WallLit(l, x0, y0, ux, uy, dir, level + 1, true, covered), WallLit(l, x1, y1, ux, uy, dir, level + 1, true, covered));
                             }
-                            var piece = new WallPiece(foot, dir, i, blend != null ? Color.White : Share(l, mx + ox, my + oy, level + 0.5f, none), float.MinValue, covered, Fence: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.OakFence, Window: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.WoodWindowFrame, Stone: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.StoneWall);
+                            var piece = new WallPiece(foot, dir, i, blend != null ? Color.White : Share(l, mx + ox, my + oy, level + 0.5f, none), float.MinValue, covered, Fence: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.OakFence, Window: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.WoodWindowFrame, Stone: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.StoneWall, Trim: trim);
                             Put(piece, level, h + dh * (i + 0.5f) / 4f, blend);
                         }
                     }

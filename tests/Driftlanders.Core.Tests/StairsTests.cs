@@ -43,7 +43,7 @@ public class StairsTests
         Assert.Equal(4, world.Edits.BlockAt(q + 1, r, top).StairDir());
         Assert.Equal(2, inv.Count(ItemId.OakStairs));
         Assert.Equal(default, ItemUse.PlaceStairs(world, s, inv, q + 1, r, top, 0, new[] { s }, edits));   // the cell is taken
-        Assert.Equal(default, ItemUse.PlaceStairs(world, s, inv, q, r - 1, top, 6, new[] { s }, edits));   // no such way to turn
+        Assert.Equal(default, ItemUse.PlaceStairs(world, s, inv, q, r - 1, top, 8, new[] { s }, edits));   // no such way to turn (6 and 7 are east and west since 0.3)
         // They don't stop you or hold other blocks up, and a hatchet takes them back as Oak Stairs.
         Assert.False(world.Edits.BlockAt(q + 1, r, top).IsSolid());
         inv.Add(ItemId.SimpleAxe);

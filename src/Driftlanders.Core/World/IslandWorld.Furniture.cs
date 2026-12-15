@@ -21,10 +21,13 @@ public sealed partial class IslandWorld
     public static (float HalfLength, float HalfWidth, float Top) FurnitureShape(BlockKind kind) =>
         (BlockCatalog.Find(kind) as FurnitureBlock ?? BlockCatalog.SimpleCot) is var f ? (f.HalfLength, f.HalfWidth, f.Top) : default;
 
-    /// <summary>The unit world direction a piece of furniture's long side runs along (axis 0 to 2: 0, 60 or 120 degrees round from east). A cot's head is at the far end of minus this.</summary>
+    /// <summary>
+    /// The unit world direction a piece of furniture's long side runs along (axis 0 to 2: 0, 60 or 120 degrees round
+    /// from east; 3, added in 0.3: 90, north to south). A cot's head is at the far end of minus this.
+    /// </summary>
     public static (float X, float Y) CotAxisVector(int axis)
     {
-        float a = (((axis % 3) + 3) % 3) * MathF.PI / 3f;
+        float a = axis == 3 ? MathF.PI / 2f : (((axis % 3) + 3) % 3) * MathF.PI / 3f;
         return (MathF.Cos(a), MathF.Sin(a));
     }
 

@@ -39,7 +39,7 @@ public static partial class ItemUse
         }
         bool WallAt(int hq, int hr, int lv)
         {
-            for (int d = 0; d < 6; d++) if (world.Edits.HasWall(hq, hr, d, lv)) return true;
+            for (int d = 0; d < 8; d++) if (world.Edits.HasWall(hq, hr, d, lv)) return true;
             return false;
         }
         bool Held(int hq, int hr) => world.IsSolid(hq, hr, level - 1) || world.Edits.BlockAt(hq, hr, level).IsSolid() || world.Edits.FloorAt(hq, hr, level)
@@ -66,7 +66,7 @@ public static partial class ItemUse
         bool Post(int hq, int hr)
         {
             if (world.Edits.BlockAt(hq, hr, level).IsSolid()) return true;
-            for (int d = 0; d < 6; d++) if (world.Edits.HasWall(hq, hr, d, level)) return true;
+            for (int d = 0; d < 8; d++) if (world.Edits.HasWall(hq, hr, d, level)) return true;
             return false;
         }
         bool hingeAtEnd = !Post(q, r) && Post(q + dq, r + dr);

@@ -39,11 +39,11 @@ public sealed partial class Art
     }
 
     (Texture2D Top, Texture2D Edge) SplitDeck(GraphicsDevice gd, Texture2D deck) { var p = SplitDeckParts(gd, deck); return (p[0], p[1]); }
-    public Texture2D[] StoneStairs = new Texture2D[6], StoneFloorPieces = new Texture2D[6];
+    public Texture2D[] StoneStairs = new Texture2D[8], StoneFloorPieces = new Texture2D[6];
     /// <summary>A Stone Wall, laid out like an Oak Wall's three pictures.</summary>
     public Texture2D StoneWallSouthEast = null!, StoneWallNorthEast = null!, StoneWallNorth = null!;
     /// <summary>A Masonry Slab for each axis, laid out like the cots.</summary>
-    public readonly Texture2D[] MasonrySlabs = new Texture2D[3];
+    public readonly Texture2D[] MasonrySlabs = new Texture2D[4];
     /// <summary>The Stone Kiln cold and burning: the same from every side.</summary>
     public Texture2D Kiln = null!, KilnLit = null!;
     /// <summary>A soft round puff of smoke, white: tint it.</summary>
@@ -97,9 +97,9 @@ public sealed partial class Art
         StonePlatform = TryLoad("block_stone_platform.png") ?? Restone(gd, Platform, 0.8f);
         (PlatformTop, PlatformEdge) = SplitDeck(gd, Platform);
         (StonePlatformTop, StonePlatformEdge) = SplitDeck(gd, StonePlatform);
+        for (int k = 0; k < 8; k++) StoneStairs[k] = Restone(gd, Stairs[k], 0.8f);
         for (int k = 0; k < 6; k++)
         {
-            StoneStairs[k] = Restone(gd, Stairs[k], 0.8f);
             StoneFloorPieces[k] = Restone(gd, FloorPieces[k], 0.8f);
         }
         StoneWallSouthEast = Make(gd, WallRun, WallRise + WallTexH, (x, y) => StoneWallPixel(x * 32 / WallRun, y - (int)MathF.Round(WallRise * ((x + 0.5f) / WallRun) - 0.5f), 0.92f));
@@ -120,6 +120,13 @@ public sealed partial class Art
         Icons[ItemId.StonePlatform] = TryLoad("icon_stone_platform.png") ?? Restone(gd, Icons[ItemId.OakPlatform], 0.8f);
         Icons[ItemId.StoneFloor] = TryLoad("icon_stone_floor.png") ?? Restone(gd, Icons[ItemId.OakFloor], 0.8f);
         Icons[ItemId.StoneStairs] = TryLoad("icon_stone_stairs.png") ?? Restone(gd, Icons[ItemId.OakStairs], 0.8f);
+        if (TryLoad("icon_stone_rail_stairs.png") is { } stoneRailIcon) Icons[ItemId.StoneRailStairs] = stoneRailIcon;
+        else
+        {
+            var steps = new Color[16 * 16];
+            Icons[ItemId.StoneStairs].GetData(steps);
+            Icons[ItemId.StoneRailStairs] = Make(gd, 16, 16, (x, y) => RailIconPixel(x, y) ?? steps[y * 16 + x]);   // stone steps, oak rails
+        }
         Icons[ItemId.StoneWall] = TryLoad("icon_stone_wall.png") ?? Make(gd, 16, 16, (x, y) =>
         {
             if (x < 1 || x > 14 || y < 2 || y > 14) return Color.Transparent;
@@ -172,7 +179,7 @@ public sealed partial class Art
         Icons[ItemId.CookedSpam] = TryLoad("icon_cooked_spam.png") ?? FromRows(gd, SpamRows,
             new() { ['o'] = Ink, ['P'] = new Color(186, 110, 74), ['p'] = new Color(136, 74, 50), ['W'] = new Color(224, 158, 108), ['f'] = new Color(98, 54, 38) });
 
-        for (int axis = 0; axis < 3; axis++)
+        for (int axis = 0; axis < 4; axis++)   // the fourth, north to south, since 0.3
         {
             var slab = new Splat(FurnitureW, FurnitureH, FurnitureAnchor, axis);
             PaintMasonrySlab(slab);
@@ -201,7 +208,7 @@ public sealed partial class Art
         if (Environment.GetEnvironmentVariable("DRIFT_DUMP_FURNITURE") is { Length: > 0 } dump)
         {
             void Save(Texture2D t, string name) { using var f = System.IO.File.Create(System.IO.Path.Combine(dump, name)); t.SaveAsPng(f, t.Width, t.Height); }
-            for (int axis = 0; axis < 3; axis++) Save(MasonrySlabs[axis], $"slab_{axis}.png");
+            for (int axis = 0; axis < 4; axis++) Save(MasonrySlabs[axis], $"slab_{axis}.png");
             Save(Kiln, "kiln.png"); Save(KilnLit, "kiln_lit.png");
             Save(StoneWallSouthEast, "stone_wall_se.png"); Save(StoneWallNorthEast, "stone_wall_ne.png");
             foreach (var id in new[] { ItemId.StonePillar, ItemId.StoneBrick, ItemId.StonePlatform, ItemId.StoneFloor, ItemId.StoneWall, ItemId.StoneStairs, ItemId.MasonrySlab, ItemId.StoneKiln, ItemId.Charcoal, ItemId.FeroIngot, ItemId.CookedSpam })

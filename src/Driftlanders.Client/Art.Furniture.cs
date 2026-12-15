@@ -14,11 +14,11 @@ namespace Driftlanders.Client;
 public sealed partial class Art
 {
     /// <summary>A cot for each axis (0 to 2): <see cref="FurnitureW"/> by <see cref="FurnitureH"/>, the hex centre on its floor at <see cref="FurnitureAnchor"/>.</summary>
-    public readonly Texture2D[] Cots = new Texture2D[3];
+    public readonly Texture2D[] Cots = new Texture2D[4];
     /// <summary>A player asleep on a cot of each axis, drawn over the cot with the same anchor.</summary>
-    public readonly Texture2D[] Sleepers = new Texture2D[3];
+    public readonly Texture2D[] Sleepers = new Texture2D[4];
     /// <summary>A Workbench for each axis, laid out like the cots.</summary>
-    public readonly Texture2D[] Workbenches = new Texture2D[3];
+    public readonly Texture2D[] Workbenches = new Texture2D[4];
 
     public const int FurnitureW = 40, FurnitureH = 34;
     public static readonly Vector2 FurnitureAnchor = new(20, 24);
@@ -285,7 +285,7 @@ public sealed partial class Art
 
     void LoadFurniture(GraphicsDevice gd)
     {
-        for (int axis = 0; axis < 3; axis++)
+        for (int axis = 0; axis < 4; axis++)   // the fourth, north to south, since 0.3
         {
             var cot = new Splat(FurnitureW, FurnitureH, FurnitureAnchor, axis);
             PaintCot(cot);
@@ -304,7 +304,7 @@ public sealed partial class Art
         }
         // Dev aid: DRIFT_DUMP_FURNITURE=dir writes the pictures out to look at.
         if (Environment.GetEnvironmentVariable("DRIFT_DUMP_FURNITURE") is { Length: > 0 } dump)
-            for (int axis = 0; axis < 3; axis++)
+            for (int axis = 0; axis < 4; axis++)
             {
                 using (var f = System.IO.File.Create(System.IO.Path.Combine(dump, $"cot_{axis}.png"))) Cots[axis].SaveAsPng(f, FurnitureW, FurnitureH);
                 using (var f = System.IO.File.Create(System.IO.Path.Combine(dump, $"sleeper_{axis}.png"))) Sleepers[axis].SaveAsPng(f, FurnitureW, FurnitureH);
