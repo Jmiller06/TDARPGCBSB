@@ -43,7 +43,10 @@ public sealed class Mobs
     readonly List<Mob> _list = new();
     readonly Random _rng;
     int _nextId = 1;
-    float _spawnTimer;
+    float _spawnTimer, _grablinTimer;
+
+    /// <summary>Do Grablins turn up at night? (Off in tests and set-up scenes that want none.)</summary>
+    public bool GrablinsOut = true;
 
     public IReadOnlyList<Mob> All => _list;
 
@@ -111,7 +114,7 @@ public sealed class Mobs
     /// <param name="held">What each player has in hand (Sporks follow a Grub Root), if known.</param>
     /// <param name="nowDays">The clock, for babies growing up.</param>
     public void Step(IslandWorld world, float dt, IReadOnlyDictionary<int, PlayerState> players, bool daylight,
-        IReadOnlyDictionary<int, ItemId>? held = null, double nowDays = 0)
+        IReadOnlyDictionary<int, ItemId>? held = null, double nowDays = 0, bool night = false)
     {
         _edits.Clear();
         Born = 0;
@@ -121,10 +124,17 @@ public sealed class Mobs
             _spawnTimer = SpawnEvery;
             if (daylight) foreach (var p in players.Values) Spork.TrySpawnNear(this, world, p);
         }
+        // Night Grablins creep out of the dark (Miller, 0.3.2).
+        _grablinTimer -= dt;
+        if (_grablinTimer <= 0f)
+        {
+            _grablinTimer = Grablin.SpawnEvery;
+            if (night && GrablinsOut) foreach (var p in players.Values) Grablin.TrySpawnNear(this, world, p);
+        }
         _hits.Clear();
         StepDoom(world, dt, players);
 
-        var tick = new MobTick(world, dt, players, held, nowDays);
+        var tick = new MobTick(world, dt, players, held, nowDays, daylight);
         for (int i = _list.Count - 1; i >= 0; i--)
         {
             var m = _list[i];
@@ -173,6 +183,14 @@ public sealed class Mobs
     {
         int id = Add(MobKind.DoomDropper, x, y, z);
         if (id != 0) Find<DoomDropper>(id)!.StartOnGround();
+        return id;
+    }
+
+    /// <summary>Puts a Night Grablin at a spot, already creeping up on a player (tests and set-up).</summary>
+    public int AddGrablin(float x, float y, float z, int stalking = 0)
+    {
+        int id = Add(MobKind.Grablin, x, y, z);
+        if (id != 0 && stalking != 0) Find<Grablin>(id)!.StartStalking(stalking);
         return id;
     }
 
@@ -279,7 +297,7 @@ public sealed class Mobs
             w.Write((byte)((int)m.Act | m.WireFlags));   // the act, and the kind's two flags in its top bits (0.2.4)
             w.Write((byte)Math.Clamp(m.Health, 0, 255));
             w.Write((byte)Math.Clamp((int)(m.Hurt * 30f), 0, 255));
-            w.Write((ushort)Math.Clamp((int)MathF.Round(m.Air), 0, ushort.MaxValue));
+            w.Write(m.WireAux);
         }
         w.Flush();
         return ms.ToArray();
@@ -302,12 +320,12 @@ public sealed class Mobs
                 int act = r.ReadByte();
                 int health = r.ReadByte();
                 float hurt = r.ReadByte() / 30f;
-                float air = r.ReadUInt16();
+                ushort aux = r.ReadUInt16();
                 if (MobFactory.Create(kind) is not { } m) continue;   // a kind from a newer version: its bytes are read and it is left out
                 m.Id = id; m.X = x; m.Y = y; m.Z = z;
                 m.FaceX = MathF.Cos(a); m.FaceY = MathF.Sin(a);
                 m.Act = (MobAct)(act & 0x3F); m.ReadWireFlags(act);
-                m.Health = health; m.Hurt = hurt; m.Air = air;
+                m.Health = health; m.Hurt = hurt; m.ReadWireAux(aux);
                 if (!float.IsNaN(m.X) && !float.IsNaN(m.Y) && list.Count < MaxMobs) list.Add(m);
             }
             _list.Clear();

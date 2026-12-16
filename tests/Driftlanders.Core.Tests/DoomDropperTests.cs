@@ -15,6 +15,7 @@ public class DoomDropperTests
         var host = new HostSim(new IslandWorld(42), new DayNightClock(0f));   // night: no Sporks about
         host.AddPlayer(HostSim.HostId);
         host.World.Mobs.DoomMinDays = host.World.Mobs.DoomMaxDays = 1000f;    // none of their own accord
+        host.World.Mobs.GrablinsOut = false;   // nor Grablins (0.3.2)
         return host;
     }
 

@@ -60,6 +60,7 @@ public enum ItemId : byte
     StoneRailStairs = 51,
     StoneHoe = 52,
     FeroHoe = 53,
+    GrablinFur = 54,
 }
 
 /// <summary>Inventory filter groups.</summary>
@@ -131,6 +132,7 @@ public static class ItemCatalog
         new LooseItem(ItemId.Rock, "Rock", "A loose stone. Good for simple tools; set it down anywhere flat.", BlockCatalog.Rock),
         new MaterialItem(ItemId.Incendium, "Incendium", "A chunk of fiery orange ore. It glows in the dark. Fuel for a Stone Kiln: one piece lasts 10 crafts."),
         new MaterialItem(ItemId.Fero, "Fero", "A chunk of rusty iron ore. Smelt it in a kiln into a Fero Ingot."),
+        new MaterialItem(ItemId.GrablinFur, "Grablin Fur", "A scruffy tuft of green fur from a Night Grablin. It smells of mischief. No use for it yet."),
         new MaterialItem(ItemId.DoomCore, "Doom Core", "A green crystal from the heart of a Doom Dropper. It glows, and hums a little. No use for it yet."),
         new ConsumableItem(ItemId.RawSpam, "Raw Spam", "A pink slab of Spork meat. Eat it to get 5 health back.", heals: 5),
         new ConsumableItem(ItemId.GrubRoot, "Grub Root", "A fat white root, curled like a larva, with a leafy green top where its head should be. Eat it to get 2 health back. Sporks love them: hold one and they follow you, and click a Spork with it to feed it.", heals: 2),

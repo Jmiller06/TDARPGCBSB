@@ -55,7 +55,7 @@ public class MobTests
     {
         var host = NewHost(time: 0.0f);
         Run(host, 30 * 20);
-        Assert.Empty(host.World.Mobs.All);
+        Assert.DoesNotContain(host.World.Mobs.All, m => m.Kind == MobKind.Spork);
     }
 
     [Fact]

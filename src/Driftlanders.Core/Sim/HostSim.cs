@@ -245,8 +245,17 @@ public sealed class HostSim
                     : s.Mode != PlayerMode.Walking || !DoomDropper.UnderOpenSky(World, s.X, s.Y, s.Z) ? "Nothing comes: it cannot get at you under cover."
                     : "Nothing comes: there are too many creatures about.";
                 break;
+            case "/grablin":
+                // A Night Grablin creeps up behind whoever asks for it (0.3.2, for trying them out).
+                {
+                    float bx = s.X - s.FaceX * 70f, by = s.Y - s.FaceY * 70f;
+                    int top = World.ColumnTopAtPixel(bx, by);
+                    reply = top != IslandWorld.NoGround && World.Mobs.AddGrablin(bx, by, top, id) != 0 ? "Something giggles in the dark behind you..."
+                        : "Nothing comes: there is no ground behind you, or too many creatures about.";
+                }
+                break;
             case "/help":
-                reply = "Commands: /doom calls a Doom Dropper down on you.";
+                reply = "Commands: /doom calls a Doom Dropper down on you. /grablin sets a Night Grablin on you.";
                 break;
             default:
                 reply = $"No such command: {command}. Try /help.";
@@ -531,7 +540,7 @@ public sealed class HostSim
         Tick++;
 
         // Creatures turn up by day, amble, root and run.
-        World.Mobs.Step(World, SimConfig.TickSeconds, _states, Mobs.IsDaylight(Clock), _held, Clock.TotalDays);
+        World.Mobs.Step(World, SimConfig.TickSeconds, _states, Mobs.IsDaylight(Clock), _held, Clock.TotalDays, Clock.IsNight);
         _pendingEdits.AddRange(World.Mobs.Edits);   // a Spork rooted a Grub Root up
         if (World.Mobs.Born != 0) MobBorn?.Invoke(World.Mobs.Born);
         // A Doom Dropper came down on someone: the health comes off, and they are shoved clear of it.

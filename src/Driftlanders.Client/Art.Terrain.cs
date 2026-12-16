@@ -76,6 +76,11 @@ public sealed partial class Art
         // PixelLab art in art/mobs/doom_dropper_*.png (the _walk_ strips are its hop); without the files, a grey lump and the Incendium chunk in green.
         DoomDropper = new MobSprites(gd, "doom_dropper", TryLoad, FromRows(gd, RockRowsA,
             new() { ['o'] = Ink, ['S'] = new Color(138, 140, 150), ['W'] = new Color(182, 186, 196), ['D'] = new Color(98, 100, 112) }));
+        // Night Grablin (0.3.2): PixelLab art in art/mobs/grablin_*.png; without it, a hunched little green raccoon.
+        Grablin = new MobSprites(gd, "grablin", TryLoad, FromRows(gd, GrablinRows,
+            new() { ['o'] = Ink, ['G'] = new Color(92, 128, 64), ['g'] = new Color(62, 92, 46), ['L'] = new Color(150, 176, 120), ['M'] = new Color(34, 52, 30), ['e'] = new Color(250, 226, 90) }));
+        Icons[ItemId.GrablinFur] = TryLoad("icon_grablin_fur.png") ?? FromRows(gd, FurRows,
+            new() { ['o'] = Ink, ['G'] = new Color(92, 128, 64), ['g'] = new Color(62, 92, 46), ['L'] = new Color(150, 176, 120) });
         Icons[ItemId.DoomCore] = TryLoad("icon_doom_core.png") ?? FromRows(gd, ChunkRows,
             new() { ['o'] = Ink, ['A'] = new Color(70, 220, 110), ['B'] = new Color(28, 140, 72), ['W'] = new Color(190, 255, 200) });
         Icons[ItemId.OakPlanks] = TryLoad("icon_oak_planks.png") ?? FromRows(gd, PlankRows,
@@ -111,6 +116,7 @@ public sealed partial class Art
         TorchSprite.Dispose();
         Spork.Dispose();
         DoomDropper.Dispose();
+        Grablin.Dispose();
         TorchMask.Dispose();
         foreach (var t in RockSprites) t.Dispose(); foreach (var t in RockMasks) t.Dispose(); NodeSprite.Dispose(); NodeMask.Dispose();
     }
@@ -278,6 +284,43 @@ public sealed partial class Art
     public MobSprites Spork = null!;
     /// <summary>The Doom Dropper, a stone skull with flexing arms. Replacement art: art/mobs/doom_dropper_*.png.</summary>
     public MobSprites DoomDropper = null!;
+    /// <summary>The Night Grablin, a hunched green raccoon. Replacement art: art/mobs/grablin_*.png.</summary>
+    public MobSprites Grablin = null!;
+
+    // Placeholder Night Grablin, side on, facing right: back arched up high, head low, ringed tail, yellow eye.
+    static readonly string[] GrablinRows =
+    {
+        "....oooo......",
+        "..ooGGGGoo....",
+        ".oMoGGGGGGo...",
+        "oGgoGGGGGGGo..",
+        "oMgoGGGGGGGGo.",
+        ".ogGGGGGGGGLMo",
+        "..ooGGGgGGLeMo",
+        "...ogo.ogoLLLo",
+        "...ogo..ogooo.",
+        "...oo....oo...",
+    };
+
+    static readonly string[] FurRows =
+    {
+        "................",
+        "................",
+        "......o..o......",
+        "....o.oGoGo.o...",
+        "...oGoGGGGGoGo..",
+        "..oGGGGgGGGGGo..",
+        "..oGgGGGGGgGGGo.",
+        ".oGGGGLGGGGGgGo.",
+        ".oGgGGGGGgGGGGo.",
+        "..oGGGgGGGGLGo..",
+        "..oGGGGGGgGGGo..",
+        "...ooGGGGGGoo...",
+        ".....oooooo.....",
+        "................",
+        "................",
+        "................",
+    };
 
     // Placeholder Spork, side on, facing right: bristly back, snout, three pairs of legs.
     static readonly string[] SporkRows =

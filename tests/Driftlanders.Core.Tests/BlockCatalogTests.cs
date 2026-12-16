@@ -112,7 +112,11 @@ public class BlockCatalogTests
         Assert.Equal(new[] { 52, 53 }, new[] { (int)ItemId.StoneHoe, (int)ItemId.FeroHoe });
         Assert.Equal(10, (int)TileKind.TilledSoil);
         Assert.Equal(4, (int)ToolKind.Hoe);
-        Assert.Equal(Enumerable.Range(0, 54).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
+        // 0.3.2 Night Grablins.
+        Assert.Equal(54, (int)ItemId.GrablinFur);
+        Assert.Equal(3, (int)Driftlanders.Core.Sim.MobKind.Grablin);
+        Assert.Equal(new[] { 13, 20 }, new[] { (int)Driftlanders.Core.Sim.MobAct.Seek, (int)Driftlanders.Core.Sim.MobAct.Poof });
+        Assert.Equal(Enumerable.Range(0, 55).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
     }
 
     [Fact]
