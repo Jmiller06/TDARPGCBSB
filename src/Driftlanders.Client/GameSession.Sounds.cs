@@ -327,6 +327,8 @@ public sealed partial class GameSession
     // ------------------------------------------------------------ around you
 
     int _lastItems = -1;
+    int _lastLevel;
+    const float LevelUpVolume = 0.7f;
     int _lastSpam;
     double _nextBird, _nextCricket, _nextFireScan;
     float _fireLevel;
@@ -354,6 +356,18 @@ public sealed partial class GameSession
         }
         _lastItems = items;
         _lastSpam = spam;
+
+        // Gone up a level (0.3.2): a chime and a line in the chat.
+        if (MyState is { } who)
+        {
+            int level = who.Level;
+            if (_lastLevel > 0 && level > _lastLevel)
+            {
+                Sfx.Play("level_up", LevelUpVolume, 0f);
+                AddChat(0, $"Level up! You are level {level}. Max health {who.MaxHealth}.");
+            }
+            _lastLevel = level;
+        }
 
         if (MyState is not { } me) { Sfx.Loop("ambient_wind", 0f, dt); Sfx.Loop("torch_crackle", 0f, dt); return; }
         var (q, r) = Hex.FromPixel(me.X, me.Y);

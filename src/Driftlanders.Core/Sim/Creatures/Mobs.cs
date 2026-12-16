@@ -30,6 +30,10 @@ public sealed class Mobs
     public float DoomMinDays = 1f, DoomMaxDays = 3f;
     readonly Dictionary<int, float> _doomIn = new();
 
+    readonly List<MobKind> _kills = new();
+    /// <summary>The kinds of creature the last <see cref="Attack"/> killed (for experience, 0.3.2).</summary>
+    public IReadOnlyList<MobKind> Kills => _kills;
+
     readonly List<MobHit> _hits = new();
     /// <summary>The players creatures hurt in the last <see cref="Step"/>.</summary>
     public IReadOnlyList<MobHit> Hits => _hits;
@@ -215,6 +219,7 @@ public sealed class Mobs
     public int Attack(IslandWorld world, in PlayerState s, float dirX, float dirY, int damage, out int counter, out float knockX, out float knockY, ToolKind tool = ToolKind.Axe)
     {
         counter = 0; knockX = 0; knockY = 0;
+        _kills.Clear();
         if (damage <= 0) return 0;
         var blow = new Blow { World = world, Damage = damage, Tool = tool, DirX = dirX, DirY = dirY };
         int hits = 0;
@@ -233,7 +238,7 @@ public sealed class Mobs
             var result = m.TakeBlow(this, ref blow);
             if (result == BlowResult.Untouched) continue;
             hits++;
-            if (result == BlowResult.Killed) _list.RemoveAt(i);
+            if (result == BlowResult.Killed) { _kills.Add(m.Kind); _list.RemoveAt(i); }
         }
         counter = blow.Counter; knockX = blow.KnockX; knockY = blow.KnockY;
         float knock = MathF.Sqrt(knockX * knockX + knockY * knockY);

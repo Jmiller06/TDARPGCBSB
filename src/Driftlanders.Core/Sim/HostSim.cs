@@ -291,6 +291,10 @@ public sealed class HostSim
         _states[id] = s;
         World.Mobs.Attack(World, s, dirX, dirY, ItemCatalog.Get(item).Damage, out int counter, out float knockX, out float knockY, ItemCatalog.Get(item).Tool);
         ItemUse.Slash(World, s, dirX, dirY, _pendingEdits);   // and cuts what grows or lies in its arc
+        // Experience for each creature this swing killed (0.3.2).
+        int xp = 0;
+        foreach (var kind in World.Mobs.Kills) xp += Progression.XpFor(kind);
+        if (xp > 0) { Progression.Award(ref s, xp); _states[id] = s; }
         if (counter > 0)
         {
             // Creatures that were facing the swing hit back, and the blow shoves the player a little.
@@ -309,8 +313,8 @@ public sealed class HostSim
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
         if (s.Mode != PlayerMode.Walking || !ItemCatalog.Exists(item)) return;
         var def = ItemCatalog.Get(item);
-        if (!def.IsConsumable || def.Heals <= 0 || s.Health >= SimConfig.MaxHealth || !inv.Remove(item)) return;
-        s.Health = Math.Min(SimConfig.MaxHealth, s.Health + def.Heals);
+        if (!def.IsConsumable || def.Heals <= 0 || s.Health >= s.MaxHealth || !inv.Remove(item)) return;
+        s.Health = Math.Min(s.MaxHealth, s.Health + def.Heals);
         _states[id] = s;
         InventoryChanged?.Invoke(id);
     }

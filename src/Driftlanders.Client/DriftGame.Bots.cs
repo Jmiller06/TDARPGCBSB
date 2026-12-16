@@ -135,7 +135,7 @@ public sealed partial class DriftGame
         var inv = _session.MyInventory;
         var me = new Vector2(s.X, s.Y);
         _placeTarget = null;
-        if (s.Health < SimConfig.MaxHealth && inv.Has(ItemId.RawSpam)) _session.Consume(ItemId.RawSpam);
+        if (s.Health < s.MaxHealth && inv.Has(ItemId.RawSpam)) _session.Consume(ItemId.RawSpam);
         ui.Toolbar.Selected = Math.Max(0, ui.Toolbar.SlotOf(inv.Has(ItemId.FeroAxe) ? ItemId.FeroAxe : ItemId.SimpleAxe));
 
         Mob? target = null; float best = 400f;

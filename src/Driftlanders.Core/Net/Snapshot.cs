@@ -13,7 +13,7 @@ public readonly record struct PlayerSnapshot(int PeerId, int LastInputSeq, Playe
 /// </summary>
 public sealed class Snapshot
 {
-    public const byte FormatVersion = 3;   // 3 (0.2.2): crouch and sprint byte per player
+    public const byte FormatVersion = 4;   // 3 (0.2.2): crouch and sprint byte per player; 4 (0.3.2): experience
 
     public int Tick { get; init; }
     public float TimeOfDay { get; init; }
@@ -40,6 +40,7 @@ public sealed class Snapshot
             w.Write(s.FaceX); w.Write(s.FaceY);
             w.Write(s.Z); w.Write(s.VZ); w.Write(s.OnGround);
             w.Write((byte)((s.Crouched ? 1 : 0) | (s.Sprinting ? 2 : 0) | (s.HasSpawn ? 4 : 0)));
+            w.Write(s.Xp);
         }
         w.Flush();
         return ms.ToArray();
@@ -74,6 +75,7 @@ public sealed class Snapshot
                 s.Crouched = (pose & 1) != 0;
                 s.Sprinting = (pose & 2) != 0;
                 s.HasSpawn = (pose & 4) != 0;   // whether you have a cot to respawn at (0.2.4); where is the host's business
+                s.Xp = r.ReadInt32();
                 players.Add(new PlayerSnapshot(peer, seq, s));
             }
             return new Snapshot { Tick = tick, TimeOfDay = tod, Players = players };

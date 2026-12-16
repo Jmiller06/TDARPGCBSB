@@ -557,6 +557,18 @@ def poof(rng):
     spark = sweep(4200, 6000, 0.12) * env(int(SR * 0.12), 0.002, 0.05) * 0.15
     return mix(puff, whoosh, at(spark, 0.05, d))
 
+def midi(n): return 440.0 * 2 ** ((n - 69) / 12)
+
+def level_up(rng):
+    """A bright rising arpeggio with a little shimmer: you went up a level."""
+    total = 0.9; out = np.zeros(int(SR * total))
+    for i, n in enumerate((72, 76, 79, 84)):
+        d = 0.5 - i * 0.06; tt = t_of(d); f = midi(n)
+        tone = np.sin(2 * np.pi * f * tt) + 0.3 * np.sin(2 * np.pi * 2 * f * tt) + 0.12 * np.sin(2 * np.pi * 3 * f * tt)
+        out = mix(out, at(tone * env(len(tt), 0.005, 0.25, curve=3) * 0.35, i * 0.085, total))
+    sh = bandpass(noise(0.5, rng), 5000, 9000) * env(int(SR * 0.5), 0.02, 0.3, curve=3) * 0.08
+    return fade_out(mix(out, at(sh, 0.25, total)), 0.1)
+
 GAME = {
     # name: (function of rng, number of variants, peak). Files already on disk are kept unless named in --redo.
     'step': (step, 4, 0.9), 'land': (land, 2, 0.9), 'chop': (chop, 3, 0.9),
@@ -577,6 +589,7 @@ GAME = {
     'ambient_day_birds': (birds, 1, 0.5), 'spork_grunt': (grunt, 1, 0.7), 'spork_rooting': (snuffle, 1, 0.7),
     'grablin_cackle': (cackle, 3, 0.6), 'grablin_cackle_evil': (lambda r: cackle(r, evil=True), 3, 0.7),
     'grablin_delight': (delight, 2, 0.7), 'grablin_pain': (grablin_pain, 3, 0.7), 'grablin_poof': (poof, 1, 0.7),
+    'level_up': (level_up, 1, 0.7),
 }
 
 LOOPS = {'ambient_wind', 'torch_crackle'}

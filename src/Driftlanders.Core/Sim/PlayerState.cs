@@ -39,6 +39,13 @@ public struct PlayerState
     /// <summary>The cot this player last slept on, where they may respawn (0.2.4). Kept through a respawn.</summary>
     public bool HasSpawn;
     public int SpawnQ, SpawnR, SpawnLevel;
+    /// <summary>All the experience this player has earned (0.3.2). Their level comes from it: see <see cref="Progression"/>.</summary>
+    public int Xp;
+
+    /// <summary>The level their experience makes.</summary>
+    public readonly int Level => Progression.LevelOf(Xp);
+    /// <summary>Their most health: the base, plus one for each level above the first.</summary>
+    public readonly int MaxHealth => Progression.MaxHealthAt(Level);
 
     /// <summary>How tall the player is right now, in levels.</summary>
     public readonly float Height => Crouched ? SimConfig.CrouchHeight : SimConfig.BodyHeight;

@@ -83,8 +83,9 @@ public sealed class WorldSave
         }
         // Spawn cots (0.2.4) come after the toolbar, so that goes in (maybe empty) whenever there are any.
         bool spawns = Players.Exists(p => p.State.HasSpawn);
-        if (Toolbar.Length > 0 || spawns || Sporks.Length > 0) Blob(w, Toolbar);   // only when needed: a save without any of these is byte for byte what it always was
-        if (spawns || Sporks.Length > 0)
+        bool xp = Players.Exists(p => p.State.Xp > 0);   // experience (0.3.2) comes after the Sporks
+        if (Toolbar.Length > 0 || spawns || Sporks.Length > 0 || xp) Blob(w, Toolbar);   // only when needed: a save without any of these is byte for byte what it always was
+        if (spawns || Sporks.Length > 0 || xp)
         {
             using var sm = new MemoryStream();
             using var sw = new BinaryWriter(sm);
@@ -98,7 +99,17 @@ public sealed class WorldSave
             Blob(w, sm.ToArray());
         }
         // The Sporks (0.2.4) come after those two, which are then always written, empty or not.
-        if (Sporks.Length > 0) Blob(w, Sporks);
+        if (Sporks.Length > 0 || xp) Blob(w, Sporks);
+        // Each player's experience (0.3.2): player index, XP; only those who have any.
+        if (xp)
+        {
+            using var xm = new MemoryStream();
+            using var xw = new BinaryWriter(xm);
+            for (int i = 0; i < Players.Count; i++)
+                if (Players[i].State.Xp > 0) { xw.Write(i); xw.Write(Players[i].State.Xp); }
+            xw.Flush();
+            Blob(w, xm.ToArray());
+        }
         w.Flush();
         return ms.ToArray();
     }
@@ -162,6 +173,23 @@ public sealed class WorldSave
             if (r.BaseStream.Position < r.BaseStream.Length)
             {
                 try { sporks = Blob(r); }
+                catch (Exception e) when (e is EndOfStreamException or FormatException) { }
+            }
+            // Then each player's experience (0.3.2): player index, XP.
+            if (r.BaseStream.Position < r.BaseStream.Length)
+            {
+                try
+                {
+                    using var xr = new BinaryReader(new MemoryStream(Blob(r)));
+                    while (xr.BaseStream.Length - xr.BaseStream.Position >= 8)
+                    {
+                        int i = xr.ReadInt32(), xp = xr.ReadInt32();
+                        if (i < 0 || i >= players.Count || xp < 0) continue;
+                        var s = players[i].State;
+                        s.Xp = xp;
+                        players[i] = players[i] with { State = s };
+                    }
+                }
                 catch (Exception e) when (e is EndOfStreamException or FormatException) { }
             }
             return new WorldSave { Seed = seed, TimeOfDay = tod, TotalDays = days, Edits = edits, Drops = drops, Players = players, Toolbar = toolbar, Sporks = sporks };

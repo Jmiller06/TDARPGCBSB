@@ -418,12 +418,32 @@ public sealed partial class DriftGame
         }
     }
 
+    /// <summary>Experience bar (Miller, 0.3.2): across the top middle, under the status line. The level on the left, XP into it on the right.</summary>
+    void DrawXpBar(in PlayerState s)
+    {
+        var (level, into, need) = Progression.Progress(s.Xp);
+        const int w = 160, h = 5, y = 16;
+        int x = (WorldRenderer.ViewW - w) / 2;
+        string lv = $"LV {level}", xp = $"{into}/{need} XP";
+        _sb.Draw(_art.Pixel, new Rectangle(x - _font.Measure(lv) - 8, y - 3, w + _font.Measure(lv) + _font.Measure(xp) + 16, h + 6), new Color(0, 0, 0, 110));
+        _sb.Draw(_art.Pixel, new Rectangle(x - 1, y - 1, w + 2, h + 2), new Color(12, 12, 20));
+        _sb.Draw(_art.Pixel, new Rectangle(x, y, w, h), new Color(40, 44, 60));
+        int fill = need > 0 ? (int)MathF.Round(w * Math.Clamp(into / (float)need, 0f, 1f)) : 0;
+        if (fill > 0)
+        {
+            _sb.Draw(_art.Pixel, new Rectangle(x, y, fill, h), new Color(120, 220, 90));
+            _sb.Draw(_art.Pixel, new Rectangle(x, y, fill, 1), new Color(190, 255, 160));
+        }
+        _font.Draw(_sb, lv, new Vector2(x - _font.Measure(lv) - 4, y - 1), new Color(255, 236, 140));
+        _font.Draw(_sb, xp, new Vector2(x + w + 4, y - 1), Color.White * 0.85f);
+    }
+
     void DrawHud(GameSession session)
     {
         _sb.Begin(samplerState: SamplerState.PointClamp);
         string role = session.IsOffline ? "Single player" : session.IsHost ? "Hosting" : "Joined";
         int n = session.PlayerCount;
-        string hp = session.MyState is { } st ? $"HP {Math.Max(0, st.Health)}/{SimConfig.MaxHealth}" : "";
+        string hp = session.MyState is { } st ? $"HP {Math.Max(0, st.Health)}/{st.MaxHealth}" : "";
         string players = session.IsOffline ? "" : $" | {n} player{(n == 1 ? "" : "s")}";
         string status = $"{role}{players} | {hp} | {session.Clock.ClockText}{(session.Clock.IsNight ? " night" : "")}";
         // Sleep's fade (0.2.4) goes over the world, under the words.
@@ -434,6 +454,7 @@ public sealed partial class DriftGame
         }
         _sb.Draw(_art.Pixel, new Rectangle(0, 0, WorldRenderer.ViewW, 13), new Color(0, 0, 0, 110));
         _font.Draw(_sb, status, new Vector2(4, 3), Color.White);
+        if (session.MyState is { } xs) DrawXpBar(xs);
         _chat.Draw(_sb, _art.Pixel, _font, session.ChatLines, _elapsed, _mouseView);
 
         if (_debug && _renderer != null)
