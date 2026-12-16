@@ -58,13 +58,15 @@ public enum ItemId : byte
     GrubRootSeeds = 49,
     OakRailStairs = 50,
     StoneRailStairs = 51,
+    StoneHoe = 52,
+    FeroHoe = 53,
 }
 
 /// <summary>Inventory filter groups.</summary>
 public enum ItemCategory : byte { Tool, Material, Seed, Furniture }
 
 /// <summary>What a tool works on: an axe on trees and wooden blocks, a shovel on soil, a pickaxe on rock.</summary>
-public enum ToolKind : byte { None = 0, Axe, Shovel, Pickaxe }
+public enum ToolKind : byte { None = 0, Axe, Shovel, Pickaxe, Hoe }
 
 /// <summary>
 /// The item catalogue: one <see cref="Item"/> object for each kind of item, made from the class of its family
@@ -78,6 +80,8 @@ public static class ItemCatalog
     public const int HatchetDamage = 10, FeroHatchetDamage = 12;
     /// <summary>A pickaxe's hit: the only thing that hurts a Doom Dropper (40 health, down in 5). A Fero Pickaxe hits 25% harder.</summary>
     public const int PickaxeDamage = 8, FeroPickaxeDamage = 10;
+    /// <summary>Seconds between one tilling and the next with a Stone Hoe (Miller, 0.3.1); a Fero Hoe waits 20% less.</summary>
+    public const float HoeCooldown = 1.5f;
 
     static readonly Catalog<ItemId, Item> Defs = new(d => d.Id,
         new AxeItem(ItemId.SimpleAxe, "Worn Hatchet", "Chops down trees, and takes placed wood back. Swing it at a creature to fight.") { Damage = HatchetDamage },
@@ -85,6 +89,8 @@ public static class ItemCatalog
         new PickaxeItem(ItemId.SimplePickaxe, "Simple Pickaxe", "Breaks stone, and the ore in it. The only thing that cracks a Doom Dropper.") { Damage = PickaxeDamage },
         new AxeItem(ItemId.FeroAxe, "Fero Hatchet", "A hatchet with a Fero head. Chops 20% faster and hits 20% harder.") { Speed = FeroSpeed, Damage = FeroHatchetDamage },
         new ShovelItem(ItemId.FeroShovel, "Fero Shovel", "A shovel with a Fero blade. Digs 20% faster.") { Speed = FeroSpeed },
+        new HoeItem(ItemId.StoneHoe, "Stone Hoe", "A stone blade lashed to a stick. Use it on grass or dirt to till it into soil, where Grub Root Seeds will grow.") { Cooldown = HoeCooldown },
+        new HoeItem(ItemId.FeroHoe, "Fero Hoe", "A hoe with a Fero blade. Tills 20% faster.") { Cooldown = HoeCooldown * 0.8f },
         new PickaxeItem(ItemId.FeroPickaxe, "Fero Pickaxe", "A pickaxe with a Fero head. Breaks stone 20% faster and hits 25% harder.") { Speed = FeroSpeed, Damage = FeroPickaxeDamage },
         new CoreBlockItem(ItemId.OakLog, "Oak Log", "Sturdy wood from an oak. Place it as a block to build up.", BlockCatalog.OakLog),
         new CoreBlockItem(ItemId.OakBeam, "Oak Beam", "A log cut square, with smooth planed faces. Place it as a block to build with.", BlockCatalog.OakBeam),
@@ -129,7 +135,7 @@ public static class ItemCatalog
         new ConsumableItem(ItemId.RawSpam, "Raw Spam", "A pink slab of Spork meat. Eat it to get 5 health back.", heals: 5),
         new ConsumableItem(ItemId.GrubRoot, "Grub Root", "A fat white root, curled like a larva, with a leafy green top where its head should be. Eat it to get 2 health back. Sporks love them: hold one and they follow you, and click a Spork with it to feed it.", heals: 2),
         new ConsumableItem(ItemId.GrilledGrubRoot, "Grilled Grub Root", "A Grub Root grilled brown in a kiln. Eat it to get 5 health back.", heals: 5),
-        new GrubSeedsItem(ItemId.GrubRootSeeds, "Grub Root Seeds", "Plant on a dirt block. Grows into a Grub Root in a day."),
+        new GrubSeedsItem(ItemId.GrubRootSeeds, "Grub Root Seeds", "Plant in Tilled Soil (till grass or dirt with a hoe). Grows into a Grub Root in a day."),
         new AcornItem(ItemId.OakAcorn, "Oak Acorn", "Plant on grass. Grows into an oak in a day."));
 
     public static Item Get(ItemId id) => Defs.Get(id);
@@ -145,7 +151,7 @@ public static class ItemCatalog
     {
         TileKind.Grass or TileKind.Flowers => ItemId.GrassBlock,
         TileKind.GrassDark => ItemId.LushGrassBlock,
-        TileKind.Dirt => ItemId.DirtBlock,
+        TileKind.Dirt or TileKind.TilledSoil => ItemId.DirtBlock,   // tilled soil dug up is plain dirt again (Miller, 0.3.1)
         TileKind.Gravel => ItemId.Gravel,
         TileKind.Stone or TileKind.IncendiumOre or TileKind.FeroOre => ItemId.StoneBlock,
         _ => ItemId.None,

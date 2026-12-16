@@ -125,6 +125,7 @@ public sealed partial class DriftGame
                 : gk.IsTorch() && _placeTarget is { } onFace && ItemUse.TorchSpot(world, onFace) is { } spot ? spot.Kind : gk;
         _renderer.GhostFill = _ui?.Toolbar.SelectedItem is { } fillItem && fillItem != ItemId.None ? ItemCatalog.Get(fillItem).Fills : TileKind.Sky;
         _renderer.GhostWall = null;
+        _renderer.GhostWall2 = null;
         _renderer.GhostWallStairs = null;
         _renderer.GhostDoor = null;
         _renderer.GhostFloor = null;
@@ -143,6 +144,19 @@ public sealed partial class DriftGame
                 // Over a standing section of another kind: what it would be swapped for (Miller, 0.2.3).
                 string? problem = ItemUse.WallSwapProblem(world, ws, session.MyInventory, swap.Q, swap.R, swap.Level, swap.Dir, swap.Length, wallKind);
                 int n = ItemUse.WallSwapCount(world, swap.Q, swap.R, swap.Level, swap.Dir, swap.Length, wallKind);
+                if (_swap2 is { } more)
+                {
+                    // An east-west row that starts and ends between hexes is two runs (0.3.1).
+                    int extra = ItemUse.WallSwapCount(world, more.Q, more.R, more.Level, more.Dir, more.Length, wallKind);
+                    string? other = ItemUse.WallSwapProblem(world, ws, session.MyInventory, more.Q, more.R, more.Level, more.Dir, more.Length, wallKind);
+                    // Either part may have nothing to replace on its own; together they need one item a section.
+                    bool Counts(string? why, int count) => why != null && count > 0 && !why.StartsWith("Needs");
+                    problem = Counts(problem, n) ? problem : Counts(other, extra) ? other
+                        : n + extra == 0 ? "Nothing to replace there."
+                        : session.MyInventory.Count(ItemUse.WallItem(wallKind)) < n + extra ? $"Needs {n + extra} {wallName}s." : null;
+                    n += extra;
+                    _renderer.GhostWall2 = (more.Q, more.R, more.Level, more.Dir, more.Length, problem == null ? good : bad);
+                }
                 _renderer.GhostWall = (swap.Q, swap.R, swap.Level, swap.Dir, swap.Length, problem == null ? good : bad);
                 _wallNote = problem ?? (_swapStart != null ? $"Let go to replace: uses {n} {wallName}{(n == 1 ? "" : "s")}. Right click cancels."
                     : $"Click to replace with {wallName}, or drag along the row.");
@@ -225,7 +239,8 @@ public sealed partial class DriftGame
             _wallNote = ItemCatalog.Get(fi).Places.FurnitureTurns() > 1 ? $"{ItemCatalog.Get(fi).Name}: R turns it. Click to put it down on a floor." : $"{ItemCatalog.Get(fi).Name}: click to put it down on a floor.";
         else if (_ui?.Toolbar.SelectedItem == ItemId.OakWallStairs && session.MyInventory.Has(ItemId.OakWallStairs))
         {
-            _wallNote = "Oak Wall Stairs: point at an Oak Wall. R turns them. Click to build.";
+            _wallNote = _placeTarget is { IsWall: true, WallDir: >= Hex.East } ? "Wall stairs don't fit an east-west wall yet."
+                : "Oak Wall Stairs: point at an Oak Wall. R turns them. Click to build.";
             if (_wallStairsAim is { } aim && session.MyState is { } wst)
             {
                 string? problem = ItemUse.WallStairsProblem(world, wst, session.MyInventory, aim.Q, aim.R, aim.Dir, aim.Level);

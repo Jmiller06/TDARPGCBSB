@@ -31,10 +31,12 @@ public readonly record struct Pick(int Q, int R, int Level, sbyte Side = -1)
     public const sbyte WallSide = 6;
     /// <summary>The section running due east from hex (Q, R) at Level (0.3, the fourth axis): its line is Hex.East.</summary>
     public const sbyte EastWall = 15;
-    public bool IsWall => Side >= WallSide && Side < HungTorch || Side == EastWall;
+    /// <summary>The half section running due west from hex (Q, R) at Level (0.3.1): its line is Hex.West.</summary>
+    public const sbyte WestWall = 16;
+    public bool IsWall => Side >= WallSide && Side < HungTorch || Side is EastWall or WestWall;
 
-    /// <summary>The pick naming the wall section from (q, r) along home line <paramref name="dir"/> (0 to 2, or Hex.East).</summary>
-    public static Pick Wall(int q, int r, int level, int dir) => new(q, r, level, dir == Hex.East ? EastWall : (sbyte)(WallSide + dir));
+    /// <summary>The pick naming the wall section from (q, r) along home line <paramref name="dir"/> (0 to 2, Hex.East or Hex.West).</summary>
+    public static Pick Wall(int q, int r, int level, int dir) => new(q, r, level, dir == Hex.East ? EastWall : dir == Hex.West ? WestWall : (sbyte)(WallSide + dir));
 
     /// <summary>
     /// Sides from HungTorch up name a torch hung on the log or beam in cell (Q, R, Level):
@@ -43,7 +45,7 @@ public readonly record struct Pick(int Q, int R, int Level, sbyte Side = -1)
     public const sbyte HungTorch = 9;
     public bool IsHung => Side >= HungTorch && Side < EastWall;
     public int HungFace => Side - HungTorch;
-    public int WallDir => Side == EastWall ? Hex.East : Side - WallSide;
+    public int WallDir => Side == EastWall ? Hex.East : Side == WestWall ? Hex.West : Side - WallSide;
 
     /// <summary>Where a block placed against this face goes: on top, or beside it at the same level. For a wall: the tile it starts in.</summary>
     public (int Q, int R, int Level) PlaceCell =>

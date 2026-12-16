@@ -52,6 +52,8 @@ public abstract class Item
 
     /// <summary>How fast a tool works: 1.2 swings 20% more often than 1.</summary>
     public float Speed { get; init; } = 1f;
+    /// <summary>Seconds between uses, where an item sets its own (a hoe, 0.3.1); otherwise it comes from Speed.</summary>
+    public float? Cooldown { get; init; }
 
     /// <summary>Health a swing of it takes off a creature; 0 for something that is no weapon.</summary>
     public int Damage { get; init; }
@@ -156,6 +158,17 @@ public abstract class DiggingToolItem : ToolItem
 
     public override UseResult UseFacing(IslandWorld world, in PlayerState s, in UseAction a) =>
         ItemUse.FacingDigCell(world, Id, s) is { } cell ? ItemUse.Dig(world, Id, cell.Q, cell.R, cell.Level, a.Peer, a.Edits) : default;
+}
+
+/// <summary>A hoe (Miller, 0.3.1): tills a top of grass or dirt into Tilled Soil, one tile at a time with a long wait between.</summary>
+public sealed class HoeItem : ToolItem
+{
+    public HoeItem(ItemId id, string name, string description) : base(id, name, description) { }
+    public override ToolKind Tool => ToolKind.Hoe;
+
+    protected override bool WouldWorkAt(in UseTarget t) => ItemUse.CanTill(t.World, t.Pick);
+
+    protected override UseResult WorkAt(in UseTarget t, in UseAction a) => ItemUse.Till(t.World, t.Pick, a.Edits);
 }
 
 public sealed class ShovelItem : DiggingToolItem

@@ -88,7 +88,7 @@ public sealed partial class GameSession
     void HitSound(Material m, Vector2 at, ItemId tool)
     {
         if (m == Material.None)
-            m = ItemCatalog.ToolOf(tool) switch { ToolKind.Axe => Material.Wood, ToolKind.Shovel => Material.Dirt, ToolKind.Pickaxe => Material.Stone, _ => Material.None };
+            m = ItemCatalog.ToolOf(tool) switch { ToolKind.Axe => Material.Wood, ToolKind.Shovel or ToolKind.Hoe => Material.Dirt, ToolKind.Pickaxe => Material.Stone, _ => Material.None };
         switch (m)
         {
             case Material.Wood: Sfx.Play("chop", at, ChopVolume); break;

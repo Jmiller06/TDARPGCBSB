@@ -78,12 +78,20 @@ public sealed class InventoryUi
         Keys.NumPad1, Keys.NumPad2, Keys.NumPad3, Keys.NumPad4, Keys.NumPad5, Keys.NumPad6, Keys.NumPad7, Keys.NumPad8, Keys.NumPad9, Keys.NumPad0,
     };
 
+    bool _wasOpen;
+
+    bool NearAnyStation() =>
+        _ui.StationNear is { } near && (near(CraftStation.Workbench) || near(CraftStation.MasonrySlab) || near(CraftStation.Kiln));
+
     /// <summary>Handles UI input. <paramref name="pressed"/> says if a key went down this frame.</summary>
     public void Update(Inventory inv, Func<Keys, bool> pressed, MouseState mouse, MouseState prevMouse, Point m)
     {
         _ui.Mouse = m;
         if (pressed(Keys.I)) { Open = !Open; Sfx.Play("inventory_open", Open ? 0.5f : 0.35f, 0.05f); }
         if (!Open) _ui.Inspected = ItemId.None;
+        // Each time it opens (I, or E on a station): the Craftable tab beside a crafting station, All elsewhere (Miller, 0.3.1).
+        if (Open && !_wasOpen) _list.OpenOn(NearAnyStation());
+        _wasOpen = Open;
         if (Open && pressed(Keys.Tab)) _list.NextFilter();
 
         _list.Refresh(inv);

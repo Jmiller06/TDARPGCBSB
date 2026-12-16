@@ -26,8 +26,8 @@ public sealed partial class Art
     /// flat, its face's bottom row a pixel under the line between the two centres. One for each wall kind.
     /// </summary>
     public Texture2D WallEast = null!, FenceEast = null!, FenceEastBare = null!, WindowEast = null!, StoneWallEast = null!;
-    /// <summary>How far an east section runs on screen: two columns.</summary>
-    public const int EastRun = 2 * Iso.ColW;
+    /// <summary>How far an east or west half section runs on screen: one column.</summary>
+    public const int EastRun = Iso.ColW;   // half what it was in 0.3.0: centre to the middle of the edge beyond (Miller, 0.3.1)
     /// <summary>
     /// Oak Stairs climbing toward each of the six neighbours: a tile wide and a level tall, its top-left a
     /// level above the top-left of the tile top it stands on.

@@ -22,11 +22,13 @@ public sealed partial class WorldRenderer
         var made = kind ?? _world.Edits.WallKindAt(q, r, dir, level);
         bool isFence = made == WallKind.OakFence, isWindow = made == WallKind.WoodWindowFrame, isStone = made == WallKind.StoneWall;
         var (dq, dr) = Hex.Lines[dir];
+        // An east or west half (0.3.1) ends between two hexes, in the middle of the edge they share: no block stands at that end.
+        bool half = dir >= Hex.East;
         if (!_under.Shows((q, r, level)) && !_under.Shows((q + dq, r + dr, level))) return;   // underground, walls up on the surface are not drawn
         bool faint = _under.TouchedWall(q, r, dir, level);   // hidden, but you are pushed up against it: it shows faintly
         if (_under.LensHidesWall(q, r, dir, level) && !faint) return;   // indoors: in the lens in front of you, or joined to a wall or beam that is
-        bool blockA = _world.Edits.BlockAt(q, r, level).IsSolid(), blockB = _world.Edits.BlockAt(q + dq, r + dr, level).IsSolid();
-        bool postA = _world.Edits.BlockAt(q, r, level) == BlockKind.OakPost, postB = _world.Edits.BlockAt(q + dq, r + dr, level) == BlockKind.OakPost;
+        bool blockA = _world.Edits.BlockAt(q, r, level).IsSolid(), blockB = !half && _world.Edits.BlockAt(q + dq, r + dr, level).IsSolid();
+        bool postA = _world.Edits.BlockAt(q, r, level) == BlockKind.OakPost, postB = !half && _world.Edits.BlockAt(q + dq, r + dr, level) == BlockKind.OakPost;
         // A fence's end stick is left off where the fence runs on to an Oak Post, and where another fence
         // section met there draws the stick they share (Miller, 0.2.3): the first of them, counting round the hex.
         bool FenceBefore(int hq, int hr, int upTo)
@@ -35,7 +37,10 @@ public sealed partial class WorldRenderer
                 if (_world.Edits.HasWall(hq, hr, d, level) && _world.Edits.WallKindAt(hq, hr, d, level) == WallKind.OakFence) return true;
             return false;
         }
-        bool bareA = isFence && (postA || FenceBefore(q, r, dir)), bareB = isFence && (postB || FenceBefore(q + dq, r + dr, Hex.OppositeLine(dir)));
+        // Where two fence halves meet between hexes, the east one draws the stick they share.
+        bool bareA = isFence && (postA || FenceBefore(q, r, dir)),
+            bareB = isFence && (half ? dir == Hex.West && _world.Edits.HasWall(q + dq, r + dr, Hex.East, level) && _world.Edits.WallKindAt(q + dq, r + dr, Hex.East, level) == WallKind.OakFence
+                : postB || FenceBefore(q + dq, r + dr, Hex.OppositeLine(dir)));
         bool Bare(int i) => (i == 0 && bareA) || (i == 3 && bareB);
         var foot = Iso.HexCenter(q, r) - new Vector2(0, level * Art.LevelPx);
         // A wall coming up from the south stands in front of the block it meets; nothing is cut.
@@ -48,14 +53,9 @@ public sealed partial class WorldRenderer
         int h = Iso.HalfRowOf(q, r), dh = Iso.HalfRowOf(dq, dr);
         for (int i = 0; i < 4; i++)
         {
-            // The quarter that would sit inside a log or beam is left out, so the wall meets the block's face. An east
-            // section's quarters are longer than a block is wide: the end one is cut back to the block's face instead.
-            int trim = 0;
-            if ((i == 0 && blockA && !postA) || (i == 3 && blockB && !postB))
-            {
-                if (dir != Hex.East) continue;
-                trim = i == 0 ? Art.LogW / 2 : -Art.LogW / 2;
-            }
+            // The quarter that would sit inside a log or beam is left out, so the wall meets the block's face.
+            const int trim = 0;
+            if ((i == 0 && blockA && !postA) || (i == 3 && blockB && !postB)) continue;
             // Each quarter stands where it stands: at its middle, north to south. That alone puts it behind a block it
             // leaves northward and in front of one it comes up to from the south, and under any floor laid over it.
             float depth = h + dh * (i + 0.5f) / 4f + bias;
@@ -165,6 +165,7 @@ public sealed partial class WorldRenderer
     bool WallHides(Vector2 foot, int dir, int level)
     {
         if (dir == 2) return false;
+        if (dir == Hex.West) { foot.X -= Art.EastRun; dir = Hex.East; }   // a west half is an east one seen from its other end
         int run = dir == Hex.East ? Art.EastRun : Art.WallRun;
         float slope = dir == Hex.East ? 0f : (dir == 0 ? 1f : -1f) * Art.WallRise / Art.WallRun;
         foreach (var (ps, _, pz) in _playerScreens)
@@ -222,13 +223,15 @@ public sealed partial class WorldRenderer
                 sb.Draw(Look(ne), new Vector2(w.Foot.X + w.Quarter * Q, top - (Art.WallRise - 1)), new Rectangle(w.Quarter * Q, 0, Q, Art.WallRise + Art.WallTexH), w.Color);
                 if (!shape) Note(ne, new Vector2(w.Foot.X + w.Quarter * Q, top - (Art.WallRise - 1)), new Rectangle(w.Quarter * Q, 0, Q, Art.WallRise + Art.WallTexH), w.Color, w.Tag);
                 break;
-            case Hex.East:   // due east, square on to the camera (0.3): four quarters of two columns
+            case Hex.East:   // due east, square on to the camera (0.3): four quarters of one column since 0.3.1
+            case Hex.West:   // due west (0.3.1): the same, out to the left of its hex's centre
             {
                 const int EQ = Art.EastRun / 4;
                 // Trim: pixels cut off the start (positive) or the end (negative) where the section meets a block's face.
                 int from = Math.Max(w.Trim, 0), width = EQ - Math.Abs(w.Trim);
-                var at = new Vector2(w.Foot.X + w.Quarter * EQ + from, top);
-                var src = new Rectangle(w.Quarter * EQ + from, 0, width, Art.WallTexH);
+                int slot = w.Dir == Hex.West ? -(w.Quarter + 1) : w.Quarter;
+                var at = new Vector2(w.Foot.X + slot * EQ + from, top);
+                var src = new Rectangle((w.Dir == Hex.West ? 3 - w.Quarter : w.Quarter) * EQ + from, 0, width, Art.WallTexH);
                 if (shape && blend is { } be) { Blended(Look(east), at, src, be); break; }
                 sb.Draw(Look(east), at, src, w.Color);
                 if (!shape) Note(east, at, src, w.Color, w.Tag);

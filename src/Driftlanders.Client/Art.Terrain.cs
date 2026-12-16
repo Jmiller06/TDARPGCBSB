@@ -52,6 +52,12 @@ public sealed partial class Art
         Icons[ItemId.FeroShovel] = TryLoad("icon_fero_shovel.png") ?? FromRows(gd, ShovelRows, fero);
         Icons[ItemId.SimplePickaxe] = TryLoad("icon_simple_pickaxe.png") ?? FromRows(gd, PickaxeRows, steel);
         Icons[ItemId.FeroPickaxe] = TryLoad("icon_fero_pickaxe.png") ?? FromRows(gd, PickaxeRows, fero);
+        // Hoes (0.3.1): a blade lashed with fiber to the top of the handle, hanging down to the right.
+        var fiber = new Color(206, 188, 124);
+        Icons[ItemId.StoneHoe] = TryLoad("icon_stone_hoe.png") ?? FromRows(gd, HoeRows,
+            new() { ['o'] = Ink, ['S'] = new Color(132, 134, 142), ['W'] = new Color(184, 186, 194), ['D'] = new Color(98, 100, 110), ['H'] = new Color(150, 104, 62), ['F'] = fiber });
+        Icons[ItemId.FeroHoe] = TryLoad("icon_fero_hoe.png") ?? FromRows(gd, HoeRows,
+            new() { ['o'] = Ink, ['S'] = FeroRust, ['W'] = new Color(226, 150, 96), ['D'] = FeroDark, ['H'] = new Color(150, 104, 62), ['F'] = fiber });
 
         Icons[ItemId.GrassBlock] = TryLoad("icon_grass_block.png") ?? MakeBlockIcon(gd, TileKind.Grass);
         Icons[ItemId.LushGrassBlock] = TryLoad("icon_lush_grass_block.png") ?? MakeBlockIcon(gd, TileKind.GrassDark);
@@ -112,7 +118,7 @@ public sealed partial class Art
     /// <summary>Colours of a kind of cell seen from the side.</summary>
     static Color WallColor(TileKind kind) => kind switch
     {
-        TileKind.Dirt => new Color(118, 86, 58),
+        TileKind.Dirt or TileKind.TilledSoil => new Color(118, 86, 58),
         TileKind.Gravel => new Color(128, 122, 114),
         TileKind.Stone or TileKind.IncendiumOre or TileKind.FeroOre => new Color(112, 112, 122),
         TileKind.Aetherroot => AetherDark,
@@ -206,6 +212,26 @@ public sealed partial class Art
         "................", "..........oooo..", ".........oSSSSo.", "........oSWSSSSo", "........oSSSSSSo", ".......oHoSSSSo.",
         "......oHHooooo..", ".....oHHo.......", "....oHHo........", "...oHHo.........", "..oHHo..........", ".oHHo...........",
         "oHHo............", "oHo.............", ".o..............", "................",
+    };
+
+    static readonly string[] HoeRows =
+    {
+        "................",
+        "................",
+        "........oooo....",
+        ".......oHHFFo...",
+        "......oHHoFFSoo.",
+        ".....oHHo.oSWSSo",
+        "....oHHo..oSWSDo",
+        "...oHHo...oSSSDo",
+        "..oHHo.....oSSDo",
+        ".oHHo......oSSo.",
+        "oHHo........oo..",
+        "oHo.............",
+        ".o..............",
+        "................",
+        "................",
+        "................",
     };
 
     static readonly string[] ShovelRows =

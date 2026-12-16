@@ -103,7 +103,8 @@ public sealed partial class DriftGame
         // Wall stairs: R goes through the four ways they fit a wall (climbing either way, on either side). They start on your side.
         if (_wallStairTurn < 0) _wallStairTurn = _options.DemoStairsMode is { } wsm && wsm.StartsWith("wall-") && int.TryParse(wsm[5..], out int wt) ? wt & 3 : 0;
         if (wallStairs && Pressed(keys, Keys.R)) _wallStairTurn = (_wallStairTurn + 1) % 4;
-        _wallStairsAim = wallStairs && _placeTarget is { IsWall: true } onWall && session.MyState is { } builder ? WallStairsFor(onWall, builder) : null;
+        // Wall stairs only fit the three hex-axis lines so far: an east-west wall crashed the aim (Miller, 0.3.1).
+        _wallStairsAim = wallStairs && _placeTarget is { IsWall: true, WallDir: < 3 } onWall && session.MyState is { } builder ? WallStairsFor(onWall, builder) : null;
         bool flooring = ItemUse.IsFloorItem(item) && session.MyInventory.Has(item);
         _floorItem = flooring ? item : ItemId.OakFloor;
         UpdateFloorPlacing(session, flooring, input, m);
@@ -257,7 +258,7 @@ public sealed partial class DriftGame
     void UpdateWallPlacing(GameSession session, bool walling, PlayInput input, Point mouseView, bool door = false)
     {
         _wallRun = null;
-        if (!walling || session.World == null || session.MyState is not { Mode: PlayerMode.Walking }) { _wallStart = null; _swapStart = null; _swap = null; return; }
+        if (!walling || session.World == null || session.MyState is not { Mode: PlayerMode.Walking }) { _wallStart = null; _swapStart = null; _swap = null; _swap2 = null; return; }
         bool press = input.ClickPressed;
         if (input.RightHeld) _wallStart = null;
         if (!door && UpdateWallSwap(session, input, mouseView)) return;
@@ -271,7 +272,15 @@ public sealed partial class DriftGame
             hover = (aq, ar, ws.Level);
         }
         if (hover is not { } h) return;
-        _wallRun = SnapLine(ws.Q, ws.R, h.Q, h.R, lines: door ? 6 : 8);   // doors hang only along the hex axes, not due east or west
+        _wallRun = SnapLine(ws.Q, ws.R, h.Q, h.R, lines: 8);   // doors hang due east or west too since 0.3.1 (Miller)
+        // Due east or west a section is half the way to the next hex in line (Miller, 0.3.1): the mouse itself says how many halves.
+        // The tile under the mouse near the middle of an edge is one of the pair beside it, so the point itself is looked at too.
+        if (_renderer != null && (_options.Bot == null && IsActive || _options.FakeMouse != null))
+        {
+            var (mx, my) = _renderer.WorldAtLevel(mouseView.ToVector2(), ws.Level);
+            if (SnapLineTo(ws.Q, ws.R, mx, my) is { Dir: >= Hex.East } ew) _wallRun = ew;
+            else if (_wallRun is { Dir: >= Hex.East } hexEw && SnapLineTo(ws.Q, ws.R, mx, my, only: hexEw.Dir) is { } along) _wallRun = along;
+        }
         if (door && _wallRun is { } one) _wallRun = (one.Dir, 1);   // a door is one section long
         if (press && _wallRun is not { } run) _wallStart = null;   // the same tile again: never mind
         else if (door)
@@ -480,6 +489,7 @@ public sealed partial class DriftGame
     bool UpdateWallSwap(GameSession session, PlayInput input, Point mouseView)
     {
         _swap = null;
+        _swap2 = null;
         if (_renderer == null || session.World is not { } world || session.MyState is not { Mode: PlayerMode.Walking } st || _wallStart != null) { _swapStart = null; return false; }
         bool mouseOn = !_ui!.MouseOverUi(mouseView) && (_options.Bot == null && IsActive || _options.FakeMouse != null);
         var kind = HeldWallKind;
@@ -498,19 +508,35 @@ public sealed partial class DriftGame
         {
             if (input.RightHeld) { _swapStart = null; return true; }
             // The far end: a section of the same row under the mouse. Off the row, the last one pointed at stays.
-            var (dq, dr) = Hex.Lines[ss.Dir];
-            int Along(Pick p) => dq != 0 ? (p.Q - ss.Q) / dq : (p.R - ss.R) / dr;
-            bool InRow(Pick p) => p.IsWall && p.WallDir == ss.Dir && p.Level == ss.Level && p.Q - ss.Q == Along(p) * dq && p.R - ss.R == Along(p) * dr
-                && Math.Abs(Along(p)) < ItemUse.MaxWallLength;
-            if (Section(InRow) is { } end) _swapReach = Along(end);
-            int lo = Math.Min(0, _swapReach), hi = Math.Max(0, _swapReach);
-            _swap = (ss.Q + dq * lo, ss.R + dr * lo, ss.Level, ss.Dir, hi - lo + 1);
+            if (ss.Dir >= Hex.East)
+            {
+                // Due east-west (0.3.1) a row is east and west halves by turns: count halves from the start's centre, eastward.
+                int Hop(Pick p) => (p.Q - ss.Q) / 2;
+                int Index(int dir, int hop) => dir == Hex.East ? 2 * hop : 2 * hop - 1;
+                bool InHalfRow(Pick p) => p.IsWall && p.WallDir >= Hex.East && p.Level == ss.Level && (p.Q - ss.Q) % 2 == 0 && p.R - ss.R == -Hop(p)
+                    && Math.Abs(Index(p.WallDir, Hop(p)) - Index(ss.Dir, 0)) < ItemUse.MaxWallLength;
+                int start = Index(ss.Dir, 0);
+                if (Section(InHalfRow) is { } end) _swapReach = Index(end.WallDir, Hop(end)) - start;
+                (_swap, _swap2) = HalfRuns(ss.Q, ss.R, ss.Level, Math.Min(start, start + _swapReach), Math.Max(start, start + _swapReach));
+            }
+            else
+            {
+                var (dq, dr) = Hex.Lines[ss.Dir];
+                int Along(Pick p) => dq != 0 ? (p.Q - ss.Q) / dq : (p.R - ss.R) / dr;
+                bool InRow(Pick p) => p.IsWall && p.WallDir == ss.Dir && p.Level == ss.Level && p.Q - ss.Q == Along(p) * dq && p.R - ss.R == Along(p) * dr
+                    && Math.Abs(Along(p)) < ItemUse.MaxWallLength;
+                if (Section(InRow) is { } end) _swapReach = Along(end);
+                int lo = Math.Min(0, _swapReach), hi = Math.Max(0, _swapReach);
+                _swap = (ss.Q + dq * lo, ss.R + dr * lo, ss.Level, ss.Dir, hi - lo + 1);
+                _swap2 = null;
+            }
             if (input.ClickHeld) return true;
-            var run = _swap.Value;
-            if (ItemUse.WallSwapProblem(world, st, session.MyInventory, run.Q, run.R, run.Level, run.Dir, run.Length, kind) == null)
-                session.SwapWalls(run.Q, run.R, run.Level, run.Dir, run.Length, kind);
+            foreach (var part in new[] { _swap, _swap2 })
+                if (part is { } run && ItemUse.WallSwapProblem(world, st, session.MyInventory, run.Q, run.R, run.Level, run.Dir, run.Length, kind) == null)
+                    session.SwapWalls(run.Q, run.R, run.Level, run.Dir, run.Length, kind);
             _swapStart = null;
             _swap = null;
+            _swap2 = null;
             return true;
         }
         // Pointing at a wall's top edge is for building on top of it, not for swapping it.
@@ -518,6 +544,7 @@ public sealed partial class DriftGame
             && world.Edits.WallTouches(t.Q, t.R, t.Level)) return false;
         if (Section(p => p.IsWall && ItemUse.InReach(world, st, p) && ItemUse.WallSwappable(world, p.Q, p.R, p.Level, p.WallDir, kind)) is not { } sec) return false;
         _swap = (sec.Q, sec.R, sec.Level, sec.WallDir, 1);
+        _swap2 = null;
         if (input.ClickPressed) { _swapStart = (sec.Q, sec.R, sec.WallDir, sec.Level); _swapReach = 0; }
         return true;
     }
@@ -536,7 +563,22 @@ public sealed partial class DriftGame
     (int Q, int R, int Dir, int Level)? _swapStart;
     int _swapReach;
     (int Q, int R, int Level, int Dir, int Length)? _swap;
+    /// <summary>Due east-west a dragged row can start and end between hexes: then it takes a second run (0.3.1).</summary>
+    (int Q, int R, int Level, int Dir, int Length)? _swap2;
 
+    /// <summary>
+    /// The halves lo to hi of an east-west row, counted eastward from the centre of (q, r) (half 2k runs east from the centre
+    /// k hops east, half 2k - 1 west from it), as runs out from a hex's centre: one, or two when the row starts and ends between hexes.
+    /// </summary>
+    public static ((int Q, int R, int Level, int Dir, int Length)? A, (int Q, int R, int Level, int Dir, int Length)? B) HalfRuns(int q, int r, int level, int lo, int hi)
+    {
+        int n = hi - lo + 1;
+        (int, int, int, int, int) At(int hop, int dir, int length) => (q + 2 * hop, r - hop, level, dir, length);
+        int Floor2(int x) => (int)Math.Floor(x / 2.0);
+        if (lo % 2 == 0) return (At(Floor2(lo), Hex.East, n), null);
+        if (hi % 2 != 0) return (At(Floor2(hi + 1), Hex.West, n), null);
+        return (At(Floor2(hi), Hex.West, n - 1), At(Floor2(hi), Hex.East, 1));
+    }
     /// <summary>Building a wall: the cell picked first, and where the mouse would run it to.</summary>
     (int Q, int R, int Level)? _wallStart;
     (int Dir, int Length)? _wallRun;
@@ -549,18 +591,28 @@ public sealed partial class DriftGame
     internal static (int Dir, int Length)? SnapLine(int aq, int ar, int bq, int br, int lines = 8)
     {
         if (aq == bq && ar == br) return null;
-        var (ax, ay) = Hex.Center(aq, ar);
         var (bx, by) = Hex.Center(bq, br);
+        return SnapLineTo(aq, ar, bx, by, lines);
+    }
+
+    /// <summary>The same, toward a world point; with <paramref name="only"/>, along that line whatever the angle.</summary>
+    internal static (int Dir, int Length)? SnapLineTo(int aq, int ar, float bx, float by, int lines = 8, int only = -1)
+    {
+        var (ax, ay) = Hex.Center(aq, ar);
         float vx = bx - ax, vy = by - ay, vlen = MathF.Sqrt(vx * vx + vy * vy);
+        if (vlen < 0.5f) return null;
         int best = 0;
         float bestCos = float.MinValue, steps = 0;
         for (int i = 0; i < lines; i++)
         {
+            if (only >= 0 && i != only) continue;
             var (nx, ny) = Hex.Center(Hex.Lines[i].Dq, Hex.Lines[i].Dr);
             float dot = vx * nx + vy * ny, nn = nx * nx + ny * ny;
             float cos = dot / (vlen * MathF.Sqrt(nn));
             if (cos > bestCos + 0.0001f) { bestCos = cos; best = i; steps = dot / nn; }
         }
+        // Due east or west a section is a half step (0.3.1): two to the hex two columns over.
+        if (best >= Hex.East) steps *= 2;
         return (best, Math.Clamp((int)MathF.Round(steps), 1, ItemUse.MaxWallLength));
     }
 
@@ -675,7 +727,7 @@ public sealed partial class DriftGame
                 Seen.GroundTop or Seen.GroundSide or Seen.Block => !p.IsWall && p.Q == tag.Q && p.R == tag.R && p.Level == tag.Level,
                 Seen.Boards => !p.IsWall && p.IsTop && ItemUse.BlockCell(world, p) == (tag.Q, tag.R, tag.Level),
                 Seen.Wall => p.IsWall ? p.Q == tag.Q && p.R == tag.R && p.WallDir == tag.Side && p.Level == tag.Level
-                    : p.IsTop && p.Level == tag.Level && (p.Q == tag.Q && p.R == tag.R || p.Q == tag.Q + Hex.Lines[tag.Side].Dq && p.R == tag.R + Hex.Lines[tag.Side].Dr),
+                    : p.IsTop && p.Level == tag.Level && (p.Q == tag.Q && p.R == tag.R || tag.Side < Hex.East && p.Q == tag.Q + Hex.Lines[tag.Side].Dq && p.R == tag.R + Hex.Lines[tag.Side].Dr),
                 _ => false,
             };
             bool was = _renderer.PickWalls;

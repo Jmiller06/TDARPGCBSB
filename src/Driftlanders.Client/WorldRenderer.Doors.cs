@@ -69,10 +69,13 @@ public sealed partial class WorldRenderer
     /// <summary>Queues a door for drawing a piece at a time along each leaf, hinge first: a door in four, each half of a gate in two.</summary>
     void AddDoor(Door d, Color color, float bias, float? swing = null, bool glow = false, bool real = false)
     {
-        var (dq, dr) = Hex.Neighbors[d.Dir];
+        var (dq, dr) = Hex.Lines[d.Dir];
         bool shows = false;
         for (int lv = d.Level; lv < d.Level + d.Tall; lv++)
+        {
             shows |= _under.Shows((d.Q, d.R, lv)) || _under.Shows((d.Q + dq, d.R + dr, lv));
+            if (d.Dir >= Hex.East) { var (n, so) = Hex.Between(d.Q, d.R, d.Dir); shows |= _under.Shows((n.Q, n.R, lv)) || _under.Shows((so.Q, so.R, lv)); }
+        }
         if (!shows) return;
         float sw = swing ?? ShownSwing(d);
         if (!d.IsOpen && swing == null && !d.IsGate)
@@ -89,7 +92,7 @@ public sealed partial class WorldRenderer
             var (hq, hr) = Hex.FromPixel(hx, hy);
             var (fq, fr) = Hex.FromPixel(fx, fy);
             bool postAtHinge = Thick(_world.Edits.BlockAt(hq, hr, d.Level));
-            bool postAtFree = !d.IsGate && MathF.Abs(sw) < 0.01f && Thick(_world.Edits.BlockAt(fq, fr, d.Level));
+            bool postAtFree = !d.IsGate && d.Dir < Hex.East && MathF.Abs(sw) < 0.01f && Thick(_world.Edits.BlockAt(fq, fr, d.Level));
             int n = leaf.Parts;
             for (int i = 0; i < n; i++)
             {
@@ -117,7 +120,7 @@ public sealed partial class WorldRenderer
         if (GhostDoor is { } g)
         {
             var (hx, hy, hd) = WorldEdits.WallHome(g.Q, g.R, g.Dir);
-            AddDoor(new Door(hx, hy, (byte)hd, g.Level, g.Dir >= 3, 0, GhostDoorKind), g.Color * 0.55f, 0.01f, 0f);
+            AddDoor(new Door(hx, hy, (byte)hd, g.Level, g.Dir is >= 3 and < Hex.East, 0, GhostDoorKind), g.Color * 0.55f, 0.01f, 0f);
         }
     }
 

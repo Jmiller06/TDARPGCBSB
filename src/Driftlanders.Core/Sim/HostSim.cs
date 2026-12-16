@@ -199,7 +199,7 @@ public sealed class HostSim
         if (!ItemCatalog.Exists(item)) return SimConfig.UseCooldown;
         var def = ItemCatalog.Get(item);
         if (def.Places != BlockKind.None || def.Fills != TileKind.Sky) return SimConfig.UseCooldown * 0.6;
-        return SimConfig.UseCooldown / def.Speed;
+        return def.Cooldown ?? SimConfig.UseCooldown / def.Speed;
     }
 
     /// <summary>One player uses an item where they face. Validated here, whatever the client claims.</summary>
@@ -580,6 +580,7 @@ public sealed class HostSim
         }
 
         ItemUse.SproutGrass(World, Clock.TotalDays, _states.Values, _pendingEdits);
+        if (Tick % SimConfig.GrassSpreadTicks == 0) GrassSpread.Minute(World, _states.Values, Tick / SimConfig.GrassSpreadTicks, _pendingEdits);
         ItemUse.GrowGrubs(World, Clock.TotalDays, _pendingEdits);
         ItemUse.SettleFloors(World, _pendingEdits);
         ItemUse.SettleWallStairs(World, _pendingEdits);

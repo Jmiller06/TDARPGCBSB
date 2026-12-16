@@ -31,7 +31,7 @@ public sealed class DemoScenes
         if (options.DemoFloor) demo.Floor(options.DemoFloorMode == "void", options.DemoFloorMode is "roof" or "under", options.DemoFloorMode == "under", options.DemoFloorMode is "corner" or "parapet", options.DemoFloorMode == "parapet");
         if (options.DemoStairs && options.DemoStairsMode is { } wm && wm.StartsWith("wall")) demo.WallStairs(wm == "wall-on", wm == "wall-roof", wm == "wall-kinds");
         else if (options.DemoStairs) demo.Stairs(options.DemoStairsMode is "on" or "railed-on", options.DemoStairsMode?.StartsWith("railed") == true);
-        if (options.DemoDoors != null) { demo.FarHinges = options.DemoDoors.Contains("-far"); demo.DoorsRoofed = options.DemoDoors.Contains("-roof"); string dm = options.DemoDoors.Replace("-far", "").Replace("-roof", ""); demo.Doors(dm is "open" or "back", dm == "back"); }
+        if (options.DemoDoors != null) { demo.FarHinges = options.DemoDoors.Contains("-far"); demo.DoorsRoofed = options.DemoDoors.Contains("-roof"); demo.EastDoors = options.DemoDoors.Contains("east"); string dm = options.DemoDoors.Replace("-far", "").Replace("-roof", "").Replace("east-", "").Replace("east", ""); demo.Doors(dm is "open" or "back", dm == "back"); }
         if (options.DemoPlatforms && options.DemoRoom) demo.Room();
         else if (options.DemoPlatforms) demo.Platforms(options.DemoUnderDeck, options.DemoRoof);
         if (options.DemoCot != null) demo.Cots(options.DemoCot == "asleep");
@@ -277,15 +277,18 @@ public sealed class DemoScenes
             var (hq, hr, hd) = WorldEdits.WallHome(q, r, line);
             _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)(WorldEdits.WallData(hd) | (int)kind << 2), Level: lv + up));
         }
+        // Since 0.3.1 a section is a half: out from a centre to the middle of the edge beyond. Two make the 0.3.0 length.
+        void Whole(int q, int r, WallKind kind = WallKind.OakWall, int up = 0) { Wall(q, r, Hex.East, kind, up); Wall(q + 2, r - 1, Hex.West, kind, up); }
         _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, sq - 2, sr - 1, Data: (byte)BlockKind.OakBeam, Level: lv));
         for (int up = 0; up < 2; up++)
-            for (int i = 0; i < 2; i++) Wall(sq - 2 + 2 * i, sr - 1 - i, Hex.East, up: up);
-        Wall(sq - 3, sr + 3, Hex.East, WallKind.OakFence);
-        Wall(sq - 1, sr + 2, Hex.East, WallKind.OakFence);
-        Wall(sq + 1, sr + 1, Hex.East, WallKind.WoodWindowFrame);
-        Wall(sq + 3, sr, Hex.East, WallKind.StoneWall);
+            for (int i = 0; i < 2; i++) Whole(sq - 2 + 2 * i, sr - 1 - i, up: up);
+        Whole(sq - 3, sr + 3, WallKind.OakFence);
+        Whole(sq - 1, sr + 2, WallKind.OakFence);
+        Whole(sq + 1, sr + 1, WallKind.WoodWindowFrame);
+        Wall(sq + 3, sr, Hex.East, WallKind.StoneWall);   // a single half, centre to edge
+        Wall(sq + 7, sr - 2, Hex.West, WallKind.StoneWall);   // and one in from an edge to the centre two columns on
         // A corner: due east, then on south-east.
-        Wall(sq + 3, sr - 3, Hex.East);
+        Whole(sq + 3, sr - 3);
         Wall(sq + 5, sr - 4, 0);
         Wall(sq + 6, sr - 4, 0);
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakWall, 10);
@@ -335,27 +338,30 @@ public sealed class DemoScenes
     bool FarHinges;
     /// <summary>Test aid (--demo-doors=...-roof): a deck over the first run of walls, so they sort as walls under a platform do.</summary>
     bool DoorsRoofed;
+    /// <summary>Test aid (--demo-doors=east, east-open): doors and a gate on due east-west lines instead (0.3.1).</summary>
+    bool EastDoors;
     void Doors(bool open, bool back = false)
     {
         var (sq, sr) = World.SpawnTile;
         int lv = World.NaturalHeight(sq, sr);
-        void Run(int q, int r, int dir, int steps, int doorAt, int swing)
+        void Run(int q, int r, int dir, int steps, int doorAt, int swing, bool fence = false, int doorAt2 = -1)
         {
-            var (dq, dr) = Hex.Neighbors[dir];
             for (int i = 0; i < steps; i++)
             {
-                var (hq, hr, hd) = WorldEdits.WallHome(q + dq * i, r + dr * i, dir);
-                if (i != doorAt)
+                var (cq, cr, cd) = Hex.RunSection(q, r, dir, i);
+                var (hq, hr, hd) = WorldEdits.WallHome(cq, cr, cd);
+                if (i != doorAt && i != doorAt2)
                 {
-                    for (int up = 0; up < Door.Height; up++)
+                    for (int up = 0; up < (fence ? 1 : Door.Height); up++)
                     {
+                        if (fence) { _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)(WorldEdits.WallData(hd) | (int)WallKind.OakFence << 2), Level: lv)); continue; }
                         // A Wood Window Frame upstairs beside each door, and one downstairs at the start of each run.
                         bool window = (up == 1 && i == doorAt + 1) || (up == 0 && i == 0);
-                        _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)(hd | (window ? (int)WallKind.WoodWindowFrame << 2 : 0)), Level: lv + up));
+                        _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)(WorldEdits.WallData(hd) | (window ? (int)WallKind.WoodWindowFrame << 2 : 0)), Level: lv + up));
                     }
                     continue;
                 }
-                var door = new Door(hq, hr, (byte)hd, lv, FarHinges, (sbyte)swing);
+                var door = new Door(hq, hr, (byte)hd, lv, FarHinges, (sbyte)swing, fence ? DoorKind.OakFenceGate : DoorKind.OakDoor);
                 _host.ApplyEdit(new EditOp(EditKind.PlaceDoor, hq, hr, Data: door.PlaceData, Level: lv));
                 if (swing != 0) _host.ApplyEdit(new EditOp(EditKind.SetDoor, hq, hr, Data: door.SwingData, Level: lv));
             }
@@ -365,6 +371,14 @@ public sealed class DemoScenes
                 for (int back2 = 0; back2 < 2; back2++)
                     _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, sq - 3 + i, sr - 2 - back2, Data: (byte)BlockKind.OakPlatform, Level: lv + 2));
         int way = back ? -1 : 1;                               // --demo-doors=back: every door open the other way, away from the camera
+        if (EastDoors)
+        {
+            Run(sq - 5, sr + 1, Hex.East, 6, 2, open ? -way : 0, doorAt2: 3);         // in front of you, due east-west, face on to the camera: an east and a west half
+            Run(sq - 3, sr - 2, Hex.East, 6, 3, open ? way : 0, fence: true);         // behind you, a fence with a gate
+            Run(sq + 3, sr - 1, 1, 3, 1, open ? way : 0);                             // to the right, one along a hex axis to compare
+            _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakDoor, 3);
+            return;
+        }
         Run(sq - 3, sr - 2, 0, 5, 2, back ? -1 : FarHinges && open ? 1 : 0);           // behind you, running south-east
         Run(sq + 2, sr + 1, 1, 4, 1, open ? way : 0);          // to the right, running north-east
         Run(sq - 3, sr + 3, 2, 4, 1, open ? -way : 0);         // to the left, running north (seen end on)
@@ -513,7 +527,9 @@ public sealed class DemoScenes
                 int q = cq + dq, r = cr + dr;
                 if (Hex.Distance(cq, cr, q, r) > 2 || World.ColumnTop(q, r) != lv || World.TreeAt(q, r) != null) continue;
                 if (World.Edits.BlockAt(q, r, lv) != BlockKind.None) _host.ApplyEdit(new EditOp(EditKind.RemoveBlock, q, r, Level: lv));
-                _host.ApplyEdit(new EditOp(EditKind.FillGround, q, r, Data: (byte)TileKind.Dirt, Level: lv - 1));
+                // Tilled Soil (0.3.1) in the middle, where the roots grow; dirt round it.
+                var ground = Hex.Distance(cq, cr, q, r) <= 1 ? TileKind.TilledSoil : TileKind.Dirt;
+                _host.ApplyEdit(new EditOp(EditKind.FillGround, q, r, Data: (byte)ground, Level: lv - 1));
             }
         Put(cq, cr, BlockKind.GrubRoot); Put(cq + 1, cr - 1, BlockKind.GrubRoot); Put(cq - 1, cr + 1, BlockKind.GrubRoot); Put(cq + 1, cr, BlockKind.GrubRoot);
         foreach (var (q, r) in new[] { (cq - 1, cr), (cq, cr + 1), (cq, cr - 1) })
@@ -522,7 +538,7 @@ public sealed class DemoScenes
             _host.ApplyEdit(new EditOp(EditKind.GrubSprout, q, r, _host.Clock.TotalDays + SimConfig.GrubGrowDays, Level: lv));
         }
         var inv = _host.InventoryOf(HostSim.HostId);
-        foreach (var (item, n) in new[] { (ItemId.GrubRoot, 6), (ItemId.GrilledGrubRoot, 2), (ItemId.GrubRootSeeds, 8), (ItemId.SimpleShovel, 1) }) inv?.Add(item, n);
+        foreach (var (item, n) in new[] { (ItemId.GrubRoot, 6), (ItemId.GrilledGrubRoot, 2), (ItemId.GrubRootSeeds, 8), (ItemId.SimpleShovel, 1), (ItemId.StoneHoe, 1), (ItemId.FeroHoe, 1) }) inv?.Add(item, n);
         var me = _host.States[HostSim.HostId];
         int AddSpork(float dx, float dy, float fx = 1f, float fy = 0f)
         {

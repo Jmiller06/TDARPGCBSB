@@ -21,7 +21,13 @@ public static class Sfx
     static double _clock;
 
     /// <summary>All effects together, 0 to 1: master volume times effects volume, set from Options.</summary>
-    public static float Volume = 0.8f;
+    /// <summary>Effects volume from Options. Setting it also turns the running loops (wind, fire) up or down at once.</summary>
+    public static float Volume
+    {
+        get => _volume;
+        set { _volume = value; RefreshLoops(); }
+    }
+    static float _volume = 0.8f;
     static readonly Dictionary<string, SoundEffectInstance> _loops = new();
     static readonly Dictionary<string, float> _loopLevel = new();
     /// <summary>Where the ears are: the player the camera follows.</summary>
@@ -86,6 +92,19 @@ public static class Sfx
             else if (inst.State != SoundState.Playing) inst.Play();
         }
         catch (Exception) { }
+    }
+
+    /// <summary>
+    /// Put the effects volume into the loops now, not on their next Loop call: the game is paused
+    /// under the Options menu in single player, so nothing else would touch them until it resumes.
+    /// </summary>
+    static void RefreshLoops()
+    {
+        foreach (var (name, inst) in _loops)
+        {
+            try { inst.Volume = Math.Clamp(_loopLevel.GetValueOrDefault(name) * _volume, 0f, 1f); }
+            catch (Exception) { }
+        }
     }
 
     /// <summary>Stop every loop at once (leaving a game).</summary>

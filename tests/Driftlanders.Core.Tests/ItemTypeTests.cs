@@ -15,6 +15,8 @@ public class ItemTypeTests
         (ItemId.SimplePickaxe, "Simple Pickaxe", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Pickaxe, 1f, ItemCatalog.PickaxeDamage, 0),
         (ItemId.FeroAxe, "Fero Hatchet", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Axe, ItemCatalog.FeroSpeed, ItemCatalog.FeroHatchetDamage, 0),
         (ItemId.FeroShovel, "Fero Shovel", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Shovel, ItemCatalog.FeroSpeed, 0, 0),
+        (ItemId.StoneHoe, "Stone Hoe", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Hoe, 1f, 0, 0),   // 0.3.1
+        (ItemId.FeroHoe, "Fero Hoe", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Hoe, 1f, 0, 0),
         (ItemId.FeroPickaxe, "Fero Pickaxe", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Pickaxe, ItemCatalog.FeroSpeed, ItemCatalog.FeroPickaxeDamage, 0),
         (ItemId.OakLog, "Oak Log", ItemCategory.Material, BlockKind.OakLog, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.OakBeam, "Oak Beam", ItemCategory.Material, BlockKind.OakBeam, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),

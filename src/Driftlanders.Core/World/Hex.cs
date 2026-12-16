@@ -41,6 +41,39 @@ public static class Hex
     /// <summary>The same line run the other way.</summary>
     public static int OppositeLine(int line) => line < 6 ? (line + 3) % 6 : line == East ? West : East;
 
+    /// <summary>
+    /// Where a wall section from the centre of (q, r) along <paramref name="line"/> ends: the neighbour's centre, or for due
+    /// east and west (Miller, 0.3.1) halfway to the hex two columns over, the middle of the edge the two hexes of the
+    /// column in between share. An east-west section is half as long as it was in 0.3.0, about as long as the others.
+    /// </summary>
+    public static (float X, float Y) LineEnd(int q, int r, int line)
+    {
+        var (ax, ay) = Center(q, r);
+        var (bx, by) = Center(q + Lines[line].Dq, r + Lines[line].Dr);
+        return line >= East ? ((ax + bx) / 2, (ay + by) / 2) : (bx, by);
+    }
+
+    /// <summary>
+    /// The i-th section of a straight wall run from (q, r) along a line: its home hex and its line from there. Along the
+    /// six hex directions each step is a hex; due east or west (0.3.1) it takes two half sections to reach the hex two
+    /// columns over: out from a centre to the edge between, then in from there to the next centre, which owns that one.
+    /// </summary>
+    public static (int Q, int R, int Line) RunSection(int q, int r, int line, int i)
+    {
+        var (dq, dr) = Lines[line];
+        if (line < East) return (q + dq * i, r + dr * i, line);
+        int hop = (i + 1) / 2;
+        return (q + dq * hop, r + dr * hop, i % 2 == 0 ? line : OppositeLine(line));
+    }
+
+    /// <summary>The hex a run of this many sections ends nearest: for east and west, a half section past it ends between hexes.</summary>
+    public static (int Q, int R) RunEndHex(int q, int r, int line, int length)
+    {
+        var (dq, dr) = Lines[line];
+        int hops = line < East ? length : length / 2;
+        return (q + dq * hops, r + dr * hops);
+    }
+
     /// <summary>For an east or west line from (q, r): the two hexes of the column in between, north one first. They share the edge the line runs along.</summary>
     public static ((int Q, int R) North, (int Q, int R) South) Between(int q, int r, int line) =>
         line == East ? ((q + 1, r - 1), (q + 1, r)) : ((q - 1, r), (q - 1, r + 1));

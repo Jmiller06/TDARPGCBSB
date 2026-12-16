@@ -59,6 +59,13 @@ public static class SimConfig
     public const double AcornGrowDays = 1.0;
     /// <summary>How long tall grass takes to grow back on Lush Grass once its cell is clear.</summary>
     public const double LushRegrowDays = 0.5;
+
+    /// <summary>
+    /// Grass spreading onto dirt (Miller, 0.3.1): once a minute, each bare dirt top beside grass has this chance, for each
+    /// grass top beside it, of turning to grass. Only ground within GrassSpreadRadius hexes of a player is looked at.
+    /// </summary>
+    public const float GrassSpreadChance = 0.16f;
+    public const int GrassSpreadTicks = TicksPerSecond * 60, GrassSpreadRadius = 24;
     /// <summary>Days from planting Grub Root Seeds to a full Grub Root (Miller, 0.2.4).</summary>
     public const double GrubGrowDays = 1.0;
 

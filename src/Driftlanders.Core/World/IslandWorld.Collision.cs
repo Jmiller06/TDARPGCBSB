@@ -364,7 +364,7 @@ public sealed partial class IslandWorld
             foreach (var (dir, level) in walls)
             {
                 if (level + 1 <= z + 0.01f || level >= z + height - 0.001f) continue;
-                var (bx, by) = Hex.Center(hq + Hex.Lines[dir].Dq, hr + Hex.Lines[dir].Dr);
+                var (bx, by) = Hex.LineEnd(hq, hr, dir);
                 float dx = bx - ax, dy = by - ay;
                 float t = Math.Clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy), 0f, 1f);
                 float ex = px - (ax + dx * t), ey = py - (ay + dy * t);
@@ -398,7 +398,7 @@ public sealed partial class IslandWorld
             foreach (var (dir, level) in walls)
             {
                 if (level + 1 > z + stepUp + 0.001f || (best != NoGround && level + 1 <= best)) continue;
-                var (bx, by) = Hex.Center(hq + Hex.Lines[dir].Dq, hr + Hex.Lines[dir].Dr);
+                var (bx, by) = Hex.LineEnd(hq, hr, dir);
                 float dx = bx - ax, dy = by - ay;
                 float t = Math.Clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy), 0f, 1f);
                 float ex = px - (ax + dx * t), ey = py - (ay + dy * t);
