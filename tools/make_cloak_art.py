@@ -1,7 +1,6 @@
 import sys, os
 from PIL import Image
 BODY = sys.argv[1]; OUT = sys.argv[2]
-os.makedirs(os.path.join(OUT,'back'), exist_ok=True); os.makedirs(os.path.join(OUT,'shoulders'), exist_ok=True)
 F = 36
 INK = (24,36,20,255); DARK=(44,68,36,255); MID=(65,98,45,255); LIGHT=(91,130,54,255); HI=(127,163,71,255)
 CLASP=(214,196,120,255); CLASPD=(150,120,70,255)
@@ -122,13 +121,15 @@ def make(d, move, body):
             put(sh, f, shade(ruff, l, y0, soft_bottom=True))
     return back, sh
 
+# One sprite set for the cloak, drawn on the standing body's canvas and pinned to the neck at draw time
+# (PlayerDoll gear): a still picture per direction, and walk/run strips of its own flutter.
+GEAR = os.path.join(OUT, 'grablin_cloak'); os.makedirs(GEAR, exist_ok=True)
 for d in DIRS:
-    for m in MOVES:
-        name = f'base_{m}_{d}.png' if m else f'base_{d}.png'
-        p = os.path.join(BODY, name)
-        if not os.path.exists(p): continue
-        body = Image.open(p).convert('RGBA')
+    stand = Image.open(os.path.join(BODY, f'base_{d}.png')).convert('RGBA')
+    for m, frames in (('', 1), ('walk', 4), ('run', 4)):
+        body = Image.new('RGBA', (F * frames, F))
+        for f in range(frames): body.paste(stand, (f * F, 0))
         back, sh = make(d, m, body)
-        out = f'grablin_cloak_{m}_{d}.png' if m else f'grablin_cloak_{d}.png'
-        back.save(os.path.join(OUT,'back',out)); sh.save(os.path.join(OUT,'shoulders',out))
+        back.save(os.path.join(GEAR, f'back_{m}_{d}.png' if m else f'back_{d}.png'))
+        if not m: sh.save(os.path.join(GEAR, f'shoulders_{d}.png'))
 print('ok')

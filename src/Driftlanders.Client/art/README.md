@@ -49,10 +49,16 @@ The Spork is `spork`. With no files a built-in placeholder is drawn.
 
 ## Worn equipment (0.3.3)
 
-`Outfits.cs` says which doll pieces each wearable item puts on. The Grablin Fur
-Cloak is `player/back/grablin_cloak_*` (the cloak, behind the body, or over it
-facing north) plus `player/shoulders/grablin_cloak_*` (the fur ruff). Every
-frame of every move is generated from the body's own frames by
-`tools/make_cloak_art.py <body folder> <out folder>`, so it follows the body's
-bob; redraw any of them by hand if you like. `icon_grablin_fur_cloak.png` is
-its icon.
+`Outfits.cs` says which pieces each wearable item puts on. Gear can be its own
+sprite, apart from the body's frames: `gear/<piece>/<layer>_<direction>.png`
+is one picture on the standing body's 36x36 canvas, and
+`<layer>_walk_<direction>.png` / `<layer>_run_<direction>.png` are optional
+strips of the gear's own flutter, with as many frames as you like. The game
+pins the picture to the body's neck in every frame it draws (so it bobs, runs
+and swings along), and squashes it from the neck down when the body is shorter,
+as in a crouch. Layers work as for the doll (`back` behind the body, or over it
+facing north; `shoulders` over it).
+
+The Grablin Fur Cloak is `gear/grablin_cloak/` (`back_*` the cloak, `shoulders_*`
+the fur ruff), made by `tools/make_cloak_art.py <body folder> <out folder>`;
+redraw any of it by hand if you like. `icon_grablin_fur_cloak.png` is its icon.

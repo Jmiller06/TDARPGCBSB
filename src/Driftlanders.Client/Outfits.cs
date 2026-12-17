@@ -4,9 +4,10 @@ using Driftlanders.Core.Items;
 namespace Driftlanders.Client;
 
 /// <summary>
-/// Which pieces of doll art each wearable item puts on the player (0.3.3). A piece is a file set in
-/// art/player/&lt;layer&gt;/ (see <see cref="PlayerDoll"/>); an item may cover more than one layer, as a cloak hangs
-/// down the back and lies over the shoulders.
+/// Which pieces of doll art each wearable item puts on the player (0.3.3). A piece is either gear, its own sprite
+/// in art/gear/&lt;piece&gt;/ pinned to the body's neck (the cloak), or a file set drawn frame for frame with the body
+/// in art/player/&lt;layer&gt;/ (see <see cref="PlayerDoll"/>). An item may cover more than one layer, as a cloak
+/// hangs down the back and its ruff lies over the shoulders.
 /// </summary>
 public static class Outfits
 {
