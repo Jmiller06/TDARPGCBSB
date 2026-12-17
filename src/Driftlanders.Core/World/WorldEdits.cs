@@ -140,6 +140,8 @@ public enum WallKind : byte
     WoodWindowFrame = 2,
     /// <summary>A brick wall (Miller, 0.2.4): like an Oak Wall, of stone; a pickaxe takes it down.</summary>
     StoneWall = 3,
+    /// <summary>A marble brick wall (Miller, 0.3.3): a Stone Wall of marble.</summary>
+    MarbleWall = 4,
 }
 
 public static class WallKindExtensions
@@ -147,10 +149,15 @@ public static class WallKindExtensions
     /// <summary>Do light and sight pass through it? Through a fence's rails and an empty window frame, yes.</summary>
     public static bool LetsLightThrough(this WallKind kind) => kind is WallKind.OakFence or WallKind.WoodWindowFrame;
 
-    public static bool IsStone(this WallKind kind) => kind == WallKind.StoneWall;
+    /// <summary>Stone or marble: a pickaxe takes it down.</summary>
+    public static bool IsStone(this WallKind kind) => kind is WallKind.StoneWall or WallKind.MarbleWall;
 
     /// <summary>What a wall section is made of: that settles which tool takes it down.</summary>
-    public static BuildMaterial Material(this WallKind kind) => kind == WallKind.StoneWall ? BuildMaterial.Stone : BuildMaterial.Oak;
+    public static BuildMaterial Material(this WallKind kind) =>
+        kind == WallKind.StoneWall ? BuildMaterial.Stone : kind == WallKind.MarbleWall ? BuildMaterial.Marble : BuildMaterial.Oak;
+
+    /// <summary>The last wall kind there is: anything higher off the wire is clamped to it.</summary>
+    public const WallKind Last = WallKind.MarbleWall;
 }
 
 public sealed partial class WorldEdits

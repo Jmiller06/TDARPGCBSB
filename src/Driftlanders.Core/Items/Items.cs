@@ -67,6 +67,15 @@ public enum ItemId : byte
     LeatherTrousers = 58,
     GrablinFurHat = 59,
     SurvivorBoots = 60,
+    // Marble (Miller, 0.3.3): found in Rocky islands, cut like stone.
+    MarbleBlock = 61,
+    MarblePillar = 62,
+    MarbleBrick = 63,
+    MarblePlatform = 64,
+    MarbleFloor = 65,
+    MarbleWall = 66,
+    MarbleStairs = 67,
+    MarbleRailStairs = 68,
 }
 
 /// <summary>
@@ -129,6 +138,13 @@ public static class ItemCatalog
         new StairsItem(ItemId.StoneStairs, "Stone Stair Block", "A solid flight of stone stairs that fills a tile and climbs one block. Press R to turn it before you put it down. It needs a tile of its own, clear of walls.", BlockCatalog.StoneStairs),
         new StairsItem(ItemId.OakRailStairs, "Railed Oak Stair Block", "An Oak Stair Block with a fence rail along each side, so you can't walk off its edges. You can still jump onto a rail or over it. Press R to turn it before you put it down.", BlockCatalog.OakRailStairs),
         new StairsItem(ItemId.StoneRailStairs, "Railed Stone Stair Block", "A Stone Stair Block with an oak fence rail along each side, so you can't walk off its edges. You can still jump onto a rail or over it. Press R to turn it before you put it down.", BlockCatalog.StoneRailStairs),
+        new CoreBlockItem(ItemId.MarblePillar, "Marble Pillar", "A smooth column of white marble. Place it as a block to build with; a pickaxe takes it back.", BlockCatalog.MarblePillar),
+        new MaterialItem(ItemId.MarbleBrick, "Marble Brick", "A small block of dressed marble, for building."),
+        new PlatformItem(ItemId.MarblePlatform, "Marble Platform", "A flat floor of marble slabs, a hex wide. Lay it like an Oak Platform; a pickaxe takes it back.", BlockCatalog.MarblePlatform),
+        new FloorItem(ItemId.MarbleFloor, "Marble Floor", "Polished marble tiles. Lay them like Oak Floor: click a part of a tile, or hold and drag out an area. A pickaxe takes them up.", BuildMaterial.Marble),
+        new RunItem(ItemId.MarbleWall, "Marble Wall", "A wall of marble bricks. Pick a tile, then a second one in line with it, to run a wall between them. A pickaxe takes it down.", WallKind.MarbleWall),
+        new StairsItem(ItemId.MarbleStairs, "Marble Stair Block", "A solid flight of marble stairs that fills a tile and climbs one block. Press R to turn it before you put it down. It needs a tile of its own, clear of walls.", BlockCatalog.MarbleStairs),
+        new StairsItem(ItemId.MarbleRailStairs, "Railed Marble Stair Block", "A Marble Stair Block with an oak fence rail along each side, so you can't walk off its edges. You can still jump onto a rail or over it. Press R to turn it before you put it down.", BlockCatalog.MarbleRailStairs),
         new MaterialItem(ItemId.Charcoal, "Charcoal", "Wood burned black in a kiln. Fuel for a Stone Kiln: one piece lasts 5 crafts."),
         new MaterialItem(ItemId.FeroIngot, "Fero Ingot", "A bar of Fero smelted in a kiln. Makes Fero tools."),
         new ConsumableItem(ItemId.CookedSpam, "Cooked Spam", "A slab of Spork meat cooked in a kiln. Eat it to get 10 health back.", heals: 10),
@@ -141,6 +157,7 @@ public static class ItemCatalog
         new GroundItem(ItemId.DirtBlock, "Dirt Block", "A block of earth. Put it back on the ground.", TileKind.Dirt),
         new GroundItem(ItemId.Gravel, "Gravel", "Loose stones. Put it back on the ground.", TileKind.Gravel),
         new GroundItem(ItemId.StoneBlock, "Stone Block", "A block of solid stone. Put it back on the ground.", TileKind.Stone),
+        new GroundItem(ItemId.MarbleBlock, "Marble Block", "A block of white marble from a Rocky island. Put it back on the ground, or cut it at a Masonry Slab.", TileKind.Marble),
         new LooseItem(ItemId.Rock, "Rock", "A loose stone. Good for simple tools; set it down anywhere flat.", BlockCatalog.Rock),
         new MaterialItem(ItemId.Incendium, "Incendium", "A chunk of fiery orange ore. It glows in the dark. Fuel for a Stone Kiln: one piece lasts 10 crafts."),
         new MaterialItem(ItemId.Fero, "Fero", "A chunk of rusty iron ore. Smelt it in a kiln into a Fero Ingot."),
@@ -174,6 +191,7 @@ public static class ItemCatalog
         TileKind.Dirt or TileKind.TilledSoil => ItemId.DirtBlock,   // tilled soil dug up is plain dirt again (Miller, 0.3.1)
         TileKind.Gravel => ItemId.Gravel,
         TileKind.Stone or TileKind.IncendiumOre or TileKind.FeroOre => ItemId.StoneBlock,
+        TileKind.Marble => ItemId.MarbleBlock,
         _ => ItemId.None,
     };
 

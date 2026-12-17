@@ -94,7 +94,16 @@ public static class RecipeCatalog
         new(45, new[] { new ItemStack(ItemId.SporkLeather, 10), new ItemStack(ItemId.Fiber, 10) }, new ItemStack(ItemId.LeatherTrousers, 1), W, ByClass: true),
         // Grablin Fur Hat (Miller, 0.3.3): fiber, so at a Workbench.
         new(46, new[] { new ItemStack(ItemId.GrablinFur, 5), new ItemStack(ItemId.Fiber, 5) }, new ItemStack(ItemId.GrablinFurHat, 1), W),
-        new(47, new[] { new ItemStack(ItemId.SporkLeather, 5), new ItemStack(ItemId.GrablinFur, 5), new ItemStack(ItemId.Fiber, 5) }, new ItemStack(ItemId.SurvivorBoots, 1), W, ByClass: true));
+        new(47, new[] { new ItemStack(ItemId.SporkLeather, 5), new ItemStack(ItemId.GrablinFur, 5), new ItemStack(ItemId.Fiber, 5) }, new ItemStack(ItemId.SurvivorBoots, 1), W, ByClass: true),
+        // Marble (Miller, 0.3.3): every stone piece again, cut from marble at the Masonry Slab.
+        new(48, new[] { new ItemStack(ItemId.MarbleBlock, 1) }, new ItemStack(ItemId.MarblePillar, 4), M),
+        new(49, new[] { new ItemStack(ItemId.MarblePillar, 1) }, new ItemStack(ItemId.MarbleBrick, 4), M),
+        new(50, new[] { new ItemStack(ItemId.MarbleBrick, 7) }, new ItemStack(ItemId.MarblePlatform, 1), M),
+        new(51, new[] { new ItemStack(ItemId.MarblePlatform, 1) }, new ItemStack(ItemId.MarbleFloor, 6), M),
+        new(52, new[] { new ItemStack(ItemId.MarbleBrick, 2) }, new ItemStack(ItemId.MarbleWall, 1), M),
+        new(53, new[] { new ItemStack(ItemId.MarblePillar, 2) }, new ItemStack(ItemId.MarbleStairs, 1), M),
+        new(54, new[] { new ItemStack(ItemId.MarbleBrick, 8) }, new ItemStack(ItemId.MarbleStairs, 1), M),
+        new(55, new[] { new ItemStack(ItemId.MarbleStairs, 1), new ItemStack(ItemId.OakFence, 2) }, new ItemStack(ItemId.MarbleRailStairs, 1)));
 
     public static IReadOnlyList<Recipe> All => Recipes.All;
 

@@ -71,6 +71,7 @@ public sealed partial class Art : IDisposable
         Driftlanders.Core.World.BlockKind.OakBeam => (BeamWalls, BeamTop),
         Driftlanders.Core.World.BlockKind.OakPost => (PostWalls, PostTop),
         Driftlanders.Core.World.BlockKind.StonePillar => (PillarWalls, PillarTop),
+        Driftlanders.Core.World.BlockKind.MarblePillar => (MarblePillarWalls, MarblePillarTop),
         _ => (LogWalls, LogTop),
     };
     /// <summary>
@@ -188,6 +189,7 @@ public sealed partial class Art : IDisposable
         });
         Icons[ItemId.OakWall] = TryLoad("icon_oak_wall.png") ?? MakeWallIcon(gd);
         BuildStoneArt(gd);
+        BuildMarbleArt(gd);
         BuildGrubArt(gd);
         DoorFace = TryLoad("door_oak.png") ?? Make(gd, DoorTexW, DoorTexH, DoorPixel);
         Icons[ItemId.OakDoor] = TryLoad("icon_oak_door.png") ?? MakeDoorIcon(gd);
@@ -277,6 +279,7 @@ public sealed partial class Art : IDisposable
         TileKind.Gravel => new Color(150, 144, 134),
         TileKind.Aetherroot => new Color(66, 60, 96),
         TileKind.TilledSoil => new Color(132, 98, 64),
+        TileKind.Marble => MarbleWhite,
         _ => Color.Magenta,
     };
 
@@ -322,6 +325,7 @@ public sealed partial class Art : IDisposable
             if (kind == TileKind.Flowers && r > 0.965f)
                 c = (x + y) % 2 == 0 ? new Color(240, 220, 90) : new Color(235, 120, 150);
             if (kind == TileKind.Stone && (x + y * 3 + variant) % 11 == 0) c = Shade(baseC, 0.8f);
+            if (kind == TileKind.Marble && MarbleVein(x + variant * 7, y * 2)) c = MarbleVeinColor;
             // Lumps two pixels across: pebbles, ore showing in the rock, veins in the Aetherroot.
             float blob = Hash.Unit(variant * 31 + (int)kind, x / 2, y / 2, 78);
             if (kind == TileKind.Gravel) c = blob < 0.3f ? new Color(166, 160, 150) : blob > 0.82f ? new Color(128, 122, 114) : c;

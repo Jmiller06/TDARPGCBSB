@@ -19,6 +19,8 @@ public enum TileKind : byte
     Aetherroot,
     /// <summary>Tilled Soil (Miller, 0.3.1): dirt or grass worked with a hoe into ridges. Grub Root Seeds grow only in it.</summary>
     TilledSoil,
+    /// <summary>Marble (Miller, 0.3.3): white stone veined grey, found in Rocky islands. A pickaxe digs it.</summary>
+    Marble,
 }
 
 public static class TileKindExtensions
@@ -33,5 +35,5 @@ public static class TileKindExtensions
     public static bool IsSoil(this TileKind kind) => kind.IsGrass() || kind is TileKind.Dirt or TileKind.Gravel or TileKind.TilledSoil;
 
     /// <summary>Rock a pickaxe digs.</summary>
-    public static bool IsRock(this TileKind kind) => kind is TileKind.Stone or TileKind.IncendiumOre or TileKind.FeroOre;
+    public static bool IsRock(this TileKind kind) => kind is TileKind.Stone or TileKind.IncendiumOre or TileKind.FeroOre or TileKind.Marble;
 }

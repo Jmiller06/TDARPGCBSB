@@ -138,6 +138,8 @@ public sealed class LaunchOptions
     public bool NoUpnp;
     /// <summary>Test aid: start on the starting island's coast facing its Nth neighbour island (1 is the first).</summary>
     public int DemoCoast;
+    /// <summary>Test aid (0.3.3): --demo-island=rocky|meadows|small|medium|large|huge, or rocky-large: start on the nearest such island.</summary>
+    public string? DemoIsland;
     /// <summary>Test aid: this many seconds in, right click at the (fake) mouse.</summary>
     public float TakeAt;
     /// <summary>Test aid: start at the bottom of a dug shaft, "tunnel" (with a tunnel leading east) or "shaft" (closed in).</summary>
@@ -256,6 +258,7 @@ public sealed class LaunchOptions
                 case "demo-platforms": o.DemoPlatforms = true; o.DemoUnderDeck = val == "under"; o.DemoRoof = val == "roof"; o.DemoRoom = val == "room"; break;
                 case "demo-torches": o.DemoTorches = true; break;
                 case "no-upnp": o.NoUpnp = true; break;
+                case "demo-island": o.DemoIsland = val ?? "rocky"; break;
                 case "demo-coast": if (!int.TryParse(val, out o.DemoCoast)) o.DemoCoast = 1; break;
                 case "take-at": float.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.TakeAt); break;
                 case "hold-fade": o.HoldFade = float.TryParse(val, System.Globalization.CultureInfo.InvariantCulture, out var hf) ? hf : 0.5f; break;

@@ -23,6 +23,7 @@ public sealed class DemoScenes
     {
         var demo = new DemoScenes(host);
         if (options.DemoCoast > 0) demo.Coast(options.DemoCoast);
+        if (options.DemoIsland != null) demo.ToIsland(options.DemoIsland);
         if (options.DemoCave != null) demo.Cave(options.DemoCave, options.DemoGravel);
         if (options.DemoTorches) demo.Torches();
         if (options.DemoWalls && options.DemoWallsEast) demo.EastWalls();
@@ -36,7 +37,7 @@ public sealed class DemoScenes
         else if (options.DemoPlatforms) demo.Platforms(options.DemoUnderDeck, options.DemoRoof);
         if (options.DemoCot != null) demo.Cots(options.DemoCot == "asleep");
         if (options.DemoStone == "pillar") demo.PillarInFront();
-        else if (options.DemoStone != null) demo.Stone(options.DemoStone != "cold");
+        else if (options.DemoStone != null) demo.Stone(options.DemoStone != "cold", options.DemoStone == "marble");
         if (options.DemoGrub != null) demo.Grub(options.DemoGrub);
         if (options.StartDrops > 0) demo.Drops(options.StartDrops);
         return demo;
@@ -73,6 +74,36 @@ public sealed class DemoScenes
         int ground = World.FloorBelowAtPixel(spawn.X, spawn.Y, 10f);
         if (ground != IslandWorld.NoGround) spawn.Z = ground;
         _host.SetState(HostSim.HostId, spawn);
+    }
+
+    /// <summary>
+    /// Start in the middle of the nearest island of a biome ("rocky", "meadows") or size ("small" to "huge"), or both
+    /// ("rocky-large"), standing on its ground (0.3.3).
+    /// </summary>
+    void ToIsland(string what)
+    {
+        var parts = new System.Collections.Generic.List<string>(what.ToLowerInvariant().Split((char)45));
+        Biome? biome = parts.Contains("rocky") ? Biome.Rocky : parts.Contains("meadows") ? Biome.SkyMeadows : null;
+        IslandSize? size = null;
+        foreach (var s in Enum.GetValues<IslandSize>()) if (parts.Contains(s.ToString().ToLowerInvariant())) size = s;
+        Island? best = null;
+        float bestD = float.MaxValue;
+        for (int cy = -40; cy <= 40; cy++)
+            for (int cx = -40; cx <= 40; cx++)
+            {
+                if (World.IslandInCell(cx, cy) is not { } i || i == World.StartIsland) continue;
+                if (biome != null && i.Biome != biome || size != null && i.Size != size) continue;
+                float d = MathF.Abs(i.CenterX) + MathF.Abs(i.CenterY);
+                if (d < bestD) { bestD = d; best = i; }
+            }
+        if (best is not { } island) { Console.WriteLine($"demo-island: no {what} island near"); return; }
+        var spawn = _host.States[HostSim.HostId];
+        spawn.X = island.CenterX * IslandWorld.UnitSize;
+        spawn.Y = island.CenterY * IslandWorld.UnitSize;
+        int ground = World.FloorBelowAtPixel(spawn.X, spawn.Y, 20f);
+        if (ground != IslandWorld.NoGround) spawn.Z = ground;
+        _host.SetState(HostSim.HostId, spawn);
+        Console.WriteLine($"demo-island: {island.Size} {island.Biome} r={island.Radius:0}");
     }
 
     /// <summary>Start at the bottom of a dug shaft: "tunnel" has one leading east, "shaft" is closed in; "trench" and "pit" are open to the sky. Gravel can hang overhead.</summary>
@@ -481,11 +512,16 @@ public sealed class DemoScenes
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.StonePillar, 6);
     }
 
-    void Stone(bool fueled)
+    void Stone(bool fueled, bool marble = false)
     {
         var (sq, sr) = World.SpawnTile;
         int lv = World.NaturalHeight(sq, sr);
-        void Put(int q, int r, BlockKind kind, int level) => _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)kind, Level: level));
+        // With marble (0.3.3) the same pieces are put up in marble.
+        BlockKind Made(BlockKind k) => !marble ? k : k == BlockKind.StonePillar ? BlockKind.MarblePillar : k == BlockKind.StonePlatform ? BlockKind.MarblePlatform
+            : k.IsStairs() && BlockCatalog.Find(k) is StairBlock st && st.Material == BuildMaterial.Stone ? BlockKindExtensions.Stairs(BlockKind.MarbleStairs0, k.StairDir()) : k;
+        void Put(int q, int r, BlockKind kind, int level) => _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)Made(kind), Level: level));
+        var wallKind = marble ? WallKind.MarbleWall : WallKind.StoneWall;
+        byte floorBit = marble ? WorldEdits.MarbleFloorBit : WorldEdits.StoneFloorBit;
         for (int turn = 0; turn < 3; turn++) Put(sq - 2 + turn * 2, sr + 3 - turn, BlockKindExtensions.Furniture(BlockKind.MasonrySlab0, turn), lv);
         Put(sq + 2, sr - 1, BlockKind.StoneKiln, lv);
         if (fueled) _host.ApplyEdit(new EditOp(EditKind.KilnFuel, sq + 2, sr - 1, Peer: new KilnFuel(2, 1, 3, false).Pack(), Level: lv));
@@ -495,7 +531,7 @@ public sealed class DemoScenes
             for (int up = 0; up < 2; up++)
             {
                 var (hq, hr, hd) = WorldEdits.WallHome(sq - 2 + i, sr - 2, 0);
-                _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)(hd | (int)WallKind.StoneWall << 2), Level: lv + up));
+                _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)(hd | (int)wallKind << 2), Level: lv + up));
             }
         Put(sq - 2, sr - 2, BlockKind.StonePillar, lv); Put(sq - 2, sr - 2, BlockKind.StonePillar, lv + 1);
         Put(sq + 1, sr - 2, BlockKind.StonePillar, lv); Put(sq + 1, sr - 2, BlockKind.StonePillar, lv + 1);
@@ -504,12 +540,12 @@ public sealed class DemoScenes
         Put(sq + 4, sr - 1, BlockKind.StonePlatform, lv + 1);
         Put(sq + 5, sr - 1, BlockKind.StonePlatform, lv + 1);
         Put(sq + 4, sr, BlockKindExtensions.Stairs(BlockKind.StoneStairs0, 2), lv);
-        _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, sq + 3, sr + 1, Data: (byte)(WorldEdits.WholeFloor | WorldEdits.StoneFloorBit), Level: lv));
-        _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, sq + 4, sr + 1, Data: (byte)(0b000111 | WorldEdits.StoneFloorBit), Level: lv));
+        _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, sq + 3, sr + 1, Data: (byte)(WorldEdits.WholeFloor | floorBit), Level: lv));
+        _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, sq + 4, sr + 1, Data: (byte)(0b000111 | floorBit), Level: lv));
         _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, sq + 4, sr + 1, Data: 0b111000, Level: lv));
         var inv = _host.InventoryOf(HostSim.HostId);
         foreach (var (item, n) in new[] { (ItemId.StoneBlock, 6), (ItemId.OakPlanks, 14), (ItemId.Rock, 10), (ItemId.Stick, 10), (ItemId.Fiber, 12), (ItemId.OakLog, 6), (ItemId.Fero, 12),
-            (ItemId.RawSpam, 3), (ItemId.Incendium, 4), (ItemId.Charcoal, 3), (ItemId.StoneBrick, 20), (ItemId.StoneFloor, 12), (ItemId.StoneWall, 6), (ItemId.StoneStairs, 2), (ItemId.StoneKiln, 1), (ItemId.SimplePickaxe, 1) })
+            (ItemId.RawSpam, 3), (ItemId.Incendium, 4), (ItemId.Charcoal, 3), (ItemId.StoneBrick, 20), (ItemId.StoneFloor, 12), (ItemId.StoneWall, 6), (ItemId.StoneStairs, 2), (ItemId.StoneKiln, 1), (ItemId.SimplePickaxe, 1), (ItemId.MarbleBlock, 6), (ItemId.MarbleFloor, 6), (ItemId.MarbleWall, 4) })
             inv?.Add(item, n);
     }
 

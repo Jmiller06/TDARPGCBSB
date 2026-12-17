@@ -33,10 +33,11 @@ public class HeightTests
             for (int q = sq - 5; q <= sq + 5; q++)
                 if (Hex.Distance(q, r, sq, sr) <= IslandWorld.SpawnClearing) Assert.Equal(0, world.NaturalHeight(q, r));
 
+        // Sky Meadows (the starting island and its neighbours) roll gently; Rocky islands (0.3.3) have crags.
         var heights = new HashSet<int>();
         for (int r = -150; r < 150; r++)
             for (int q = -150; q < 150; q++)
-                if (world.IsGround(q, r)) heights.Add(world.NaturalHeight(q, r));
+                if (world.IsGround(q, r) && world.Gen(q, r).Biome == Biome.SkyMeadows) heights.Add(world.NaturalHeight(q, r));
         Assert.Equal(new[] { 0, 1, 2 }, heights.OrderBy(h => h));
     }
 

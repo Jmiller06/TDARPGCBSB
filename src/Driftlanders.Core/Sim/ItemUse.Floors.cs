@@ -125,7 +125,7 @@ public static partial class ItemUse
     public static bool IsFloorItem(ItemId item) => ItemCatalog.Find(item) is FloorItem;
 
     /// <summary>The bits a PlaceFloor of this floor item carries besides its pieces.</summary>
-    static byte FloorBits(ItemId item) => BuildMaterial.OfFloor(item) == BuildMaterial.Stone ? WorldEdits.StoneFloorBit : (byte)0;
+    static byte FloorBits(ItemId item) => BuildMaterial.OfFloor(item) is { } made ? WorldEdits.FloorBitOf(made) : (byte)0;
 
     /// <summary>Why one piece (0 to 5) of the floor of cell (q, r, level) can't be boarded, or null if it can. It costs one Oak (or Stone) Floor.</summary>
     public static string? FloorPieceProblem(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int piece, ItemId item = ItemId.OakFloor)
@@ -224,11 +224,12 @@ public static partial class ItemUse
     /// <summary>Host: the floor of a cell becomes just these pieces, each keeping what it is made of.</summary>
     static void Relay(IslandWorld world, int q, int r, int level, byte keep, List<EditOp> edits)
     {
-        byte stone = (byte)(world.Edits.StoneBoardsAt(q, r, level) & keep), oak = (byte)(keep & ~stone);
+        var masks = new System.Collections.Generic.List<(byte Mask, byte Bit)>();
+        foreach (var made in BuildMaterial.All) masks.Add(((byte)(world.Edits.BoardsOf(q, r, level, made) & keep), WorldEdits.FloorBitOf(made)));
         var off = new EditOp(EditKind.RemoveFloor, q, r, Level: level);
         world.Edits.Apply(off); edits.Add(off);
-        if (oak != 0) { var on = new EditOp(EditKind.PlaceFloor, q, r, Data: oak, Level: level); world.Edits.Apply(on); edits.Add(on); }
-        if (stone != 0) { var on = new EditOp(EditKind.PlaceFloor, q, r, Data: (byte)(stone | WorldEdits.StoneFloorBit), Level: level); world.Edits.Apply(on); edits.Add(on); }
+        foreach (var (mask, bit) in masks)
+            if (mask != 0) { var on = new EditOp(EditKind.PlaceFloor, q, r, Data: (byte)(mask | bit), Level: level); world.Edits.Apply(on); edits.Add(on); }
     }
 
     /// <summary>
@@ -237,10 +238,12 @@ public static partial class ItemUse
     /// </summary>
     static UseResult TakeFloor(IslandWorld world, int q, int r, int level, List<EditOp> edits, BuildMaterial? only = null)
     {
-        byte all = world.Edits.BoardsAt(q, r, level), stone = world.Edits.StoneBoardsAt(q, r, level), oak = (byte)(all & ~stone);
-        byte take = only == null ? all : world.Edits.BoardsOf(q, r, level, only);
+        byte all = world.Edits.BoardsAt(q, r, level);
+        byte take = only == null ? all : world.Edits.BoardsTakenWith(q, r, level, only.TakenWith);
         if (take == 0) return default;
-        int stones = System.Numerics.BitOperations.PopCount((uint)(take & stone)), oaks = System.Numerics.BitOperations.PopCount((uint)(take & oak));
+        var drops = new System.Collections.Generic.List<(ItemId Item, int Count)>();
+        foreach (var made in BuildMaterial.All)
+            drops.Add((made.Floor, System.Numerics.BitOperations.PopCount((uint)(take & world.Edits.BoardsOf(q, r, level, made)))));
         if (take == all)
         {
             var op = new EditOp(EditKind.RemoveFloor, q, r, Level: level);
@@ -249,8 +252,8 @@ public static partial class ItemUse
         }
         else Relay(world, q, r, level, (byte)(all & ~take), edits);
         var (x, y) = Hex.Center(q, r);
-        if (oaks > 0) world.Drops.Spawn(ItemId.OakFloor, oaks, x, y, level + 0.3f, 3f);
-        if (stones > 0) world.Drops.Spawn(ItemId.StoneFloor, stones, x, y, level + 0.3f, 3f);
+        foreach (var (item, count) in drops)
+            if (count > 0) world.Drops.Spawn(item, count, x, y, level + 0.3f, 3f);
         return new UseResult(UseOutcome.TookBlock, q, r);
     }
 

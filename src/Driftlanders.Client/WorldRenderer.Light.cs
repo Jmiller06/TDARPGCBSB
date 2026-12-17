@@ -557,7 +557,7 @@ public sealed partial class WorldRenderer
                             var kindHere = _world.Edits.WallKindAt(q, r, dir, level);
                             // A solid wall seen from the side is part of its plane: lit at the four corners of this quarter and blended between.
                             Vector4? blend = null;
-                            if (dir != 2 && kindHere is WallKind.OakWall or WallKind.StoneWall)
+                            if (dir != 2 && kindHere is WallKind.OakWall or WallKind.StoneWall or WallKind.MarbleWall)
                             {
                                 float len = MathF.Sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay)), ux = (bx - ax) / len, uy = (by - ay) / len;
                                 bool under = _world.Edits.HasWall(q, r, dir, level - 1);
@@ -566,7 +566,7 @@ public sealed partial class WorldRenderer
                                 blend = new Vector4(WallLit(l, x0, y0, ux, uy, dir, level, under, true), WallLit(l, x1, y1, ux, uy, dir, level, under, true),
                                     WallLit(l, x0, y0, ux, uy, dir, level + 1, true, covered), WallLit(l, x1, y1, ux, uy, dir, level + 1, true, covered));
                             }
-                            var piece = new WallPiece(foot, dir, i, blend != null ? Color.White : Share(l, mx + ox, my + oy, level + 0.5f, none), float.MinValue, covered, Fence: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.OakFence, Window: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.WoodWindowFrame, Stone: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.StoneWall, Trim: trim);
+                            var piece = new WallPiece(foot, dir, i, blend != null ? Color.White : Share(l, mx + ox, my + oy, level + 0.5f, none), float.MinValue, covered, Fence: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.OakFence, Window: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.WoodWindowFrame, Stone: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.StoneWall, Trim: trim, Marble: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.MarbleWall);
                             Put(piece, level, h + dh * (i + 0.5f) / 4f, blend);
                         }
                     }

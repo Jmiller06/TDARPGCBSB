@@ -130,6 +130,7 @@ public sealed partial class DriftGame
         _renderer.GhostDoor = null;
         _renderer.GhostFloor = null;
         _renderer.GhostFloorStone = _floorItem == ItemId.StoneFloor;
+        _renderer.GhostFloorMarble = _floorItem == ItemId.MarbleFloor;
         _renderer.Puffs = session.KilnPuffs;
         _renderer.DoorTarget = _doorTarget is { } aimDoor ? (aimDoor, new Color(255, 230, 120)) : null;
         _renderer.Marker = null;
@@ -466,7 +467,7 @@ public sealed partial class DriftGame
             {
                 var (tx, ty) = Hex.FromPixel(m.X, m.Y);
                 var island = world.IslandAtTile(tx, ty);
-                sb.AppendLine($"hex {tx},{ty}  island {(island is { } i ? $"{i.Size} r={i.Radius:0.0}" : "-")}  difficulty {world.DifficultyAtTile(tx, ty):0.0}");
+                sb.AppendLine($"hex {tx},{ty}  island {(island is { } i ? $"{i.Size} {i.Biome.DisplayName()} r={i.Radius:0.0}" : "-")}  difficulty {world.DifficultyAtTile(tx, ty):0.0}");
             }
             sb.AppendLine($"tiles drawn {_renderer.TilesDrawn}  chunks {_renderer.Tiles.ChunkCount}");
             if (!session.IsHost && session.Prediction is { } p)

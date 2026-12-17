@@ -187,7 +187,7 @@ public sealed partial class DriftGame
             && session.World is { } fw && session.MyState is { Mode: PlayerMode.Walking } fst
             && !overStairs && ItemUse.FloorPicked(fw, fp) is { } boarded && ItemUse.Picked(fw, fp) == BlockKind.None
             && _renderer.FloorPieceAtLevel(m.ToVector2(), boarded.Level) is var fat
-            && (ItemCatalog.ToolOf(item) == ToolKind.Axe || fat.Q == boarded.Q && fat.R == boarded.R && (fw.Edits.StoneBoardsAt(fat.Q, fat.R, boarded.Level) & 1 << fat.Piece) != 0))
+            && (ItemCatalog.ToolOf(item) == ToolKind.Axe || fat.Q == boarded.Q && fat.R == boarded.R && (fw.Edits.BoardsTakenWith(fat.Q, fat.R, boarded.Level, ToolKind.Pickaxe) & 1 << fat.Piece) != 0))
         {
             overFloor = true;
             if (fat.Q == boarded.Q && fat.R == boarded.R && ItemUse.TakeFloorPieceProblem(fw, fst, session.MyInventory, item, fat.Q, fat.R, boarded.Level, fat.Piece) == null)
@@ -633,7 +633,7 @@ public sealed partial class DriftGame
         const float Eye = 1.2f;
         // A pickaxe takes Stone Walls back and nothing else that stands as a wall: the rest it looks straight past.
         bool pickaxe = _ui != null && ItemCatalog.ToolOf(_ui.Toolbar.SelectedItem) == ToolKind.Pickaxe;
-        bool Ok(Pick p) => ItemUse.InReach(world, s, p) && !(pickaxe && p.IsWall && world.Edits.WallKindAt(p.Q, p.R, p.WallDir, p.Level) != WallKind.StoneWall) && (!sightOnly || p.IsWall || _renderer.IsRaisedWall(p.Q, p.R, p.Level) || world.CanSeeCell(s.X, s.Y, s.Z + Eye, p.Q, p.R, p.Level));
+        bool Ok(Pick p) => ItemUse.InReach(world, s, p) && !(pickaxe && p.IsWall && !world.Edits.WallKindAt(p.Q, p.R, p.WallDir, p.Level).IsStone()) && (!sightOnly || p.IsWall || _renderer.IsRaisedWall(p.Q, p.R, p.Level) || world.CanSeeCell(s.X, s.Y, s.Z + Eye, p.Q, p.R, p.Level));
         _treeTarget = null;
         bool axe = _ui != null && ItemCatalog.ToolOf(_ui.Toolbar.SelectedItem) == ToolKind.Axe;
         _ghostUnderMouse = !shift && _renderer.PickFace(mouseView.ToVector2(), Nearby(s), Ok, true) is { IsWall: false } g

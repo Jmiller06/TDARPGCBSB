@@ -78,18 +78,19 @@ public sealed partial class WorldRenderer
     sealed class PlatformBlockView : BlockView
     {
         public PlatformBlockView(WorldRenderer r, PlatformBlock type) : base(r, type) { }
-        bool Stone => Type.Stone;
+        bool Stone => Type.Material == BuildMaterial.Stone;
+        bool Marble => Type.Material == BuildMaterial.Marble;
 
         public override void Draw(Painter sb, in BlockSpot s)
         {
-            var deck = Stone ? Art.StonePlatform : Art.Platform;
+            var deck = Marble ? Art.MarblePlatform : Stone ? Art.StonePlatform : Art.Platform;
             var deckAt = new Vector2(s.C.X - Iso.HexW / 2, s.C.Y - s.Level * Art.LevelPx - Iso.HexH / 2);
             if (sb.Recording && deck.Width == Iso.HexW)
             {
                 sb.Floor(s.Level, s.Row);
-                sb.Draw(Stone ? Art.StonePlatformTop : Art.PlatformTop, deckAt, s.Color);
+                sb.Draw(Marble ? Art.MarblePlatformTop : Stone ? Art.StonePlatformTop : Art.PlatformTop, deckAt, s.Color);
                 sb.Cell(s.Level - 1, s.Row + 0.99f);   // at the front edge of its hex: in front of whoever stands under it, behind the ground next door
-                sb.Draw(Stone ? Art.StonePlatformEdge : Art.PlatformEdge, deckAt, s.Color);
+                sb.Draw(Marble ? Art.MarblePlatformEdge : Stone ? Art.StonePlatformEdge : Art.PlatformEdge, deckAt, s.Color);
                 sb.Floor(s.Level, s.Row);
             }
             else
@@ -113,7 +114,7 @@ public sealed partial class WorldRenderer
         public override void Draw(Painter sb, in BlockSpot s)
         {
             int dir = s.Kind.StairDir();
-            var flight = (Type.Stone ? Art.StoneStairs : Art.Stairs)[dir];
+            var flight = (Type.Material == BuildMaterial.Marble ? Art.MarbleStairs : Type.Stone ? Art.StoneStairs : Art.Stairs)[dir];
             var at = new Vector2(s.C.X - Iso.HexW / 2, s.C.Y - (s.Level + 1) * Art.LevelPx - Iso.HexH / 2);
             sb.Draw(flight, at, s.Color);
             R.Note(flight, at, null, s.Color, s.Seen);

@@ -64,6 +64,7 @@ public sealed partial class Art
         Icons[ItemId.DirtBlock] = TryLoad("icon_dirt_block.png") ?? MakeBlockIcon(gd, TileKind.Dirt);
         Icons[ItemId.Gravel] = TryLoad("icon_gravel.png") ?? MakeBlockIcon(gd, TileKind.Gravel);
         Icons[ItemId.StoneBlock] = TryLoad("icon_stone_block.png") ?? MakeBlockIcon(gd, TileKind.Stone);
+        Icons[ItemId.MarbleBlock] = TryLoad("icon_marble_block.png") ?? MakeBlockIcon(gd, TileKind.Marble);
 
         Icons[ItemId.Incendium] = TryLoad("icon_incendium.png") ?? FromRows(gd, ChunkRows,
             new() { ['o'] = Ink, ['A'] = IncendiumHot, ['B'] = new Color(214, 84, 30), ['W'] = IncendiumCore });
@@ -134,6 +135,7 @@ public sealed partial class Art
         TileKind.Gravel => new Color(128, 122, 114),
         TileKind.Stone or TileKind.IncendiumOre or TileKind.FeroOre => new Color(112, 112, 122),
         TileKind.Aetherroot => AetherDark,
+        TileKind.Marble => new Color(214, 212, 206),
         _ => new Color(126, 92, 62),   // earth under grass
     };
 
@@ -162,6 +164,10 @@ public sealed partial class Art
                     break;
                 case TileKind.Stone:
                     if (ry == LevelPx - 1 || (x + ry / 6 * 5) % 9 == 0 && ry % 6 != 0) c = Shade(c, 0.82f);   // cracks between blocks
+                    break;
+                case TileKind.Marble:
+                    if (ry == LevelPx - 1) c = Shade(c, 0.86f);
+                    else if (MarbleVein(x, ry + x / 3)) c = MarbleVeinColor;
                     break;
                 case TileKind.IncendiumOre:
                     if (blob < 0.24f) c = n < 0.4f ? IncendiumCore : IncendiumHot;

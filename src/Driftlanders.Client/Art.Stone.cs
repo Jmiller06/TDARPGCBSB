@@ -49,6 +49,80 @@ public sealed partial class Art
     /// <summary>A soft round puff of smoke, white: tint it.</summary>
     public Texture2D Smoke = null!;
 
+    // ---- Marble (Miller, 0.3.3): the stone pieces again, white with grey veins.
+    public Texture2D MarblePillarTop = null!, MarblePillarWalls = null!, MarblePlatform = null!, MarblePlatformTop = null!, MarblePlatformEdge = null!;
+    public Texture2D[] MarbleStairs = new Texture2D[8], MarbleFloorPieces = new Texture2D[6];
+    public Texture2D MarbleWallSouthEast = null!, MarbleWallNorthEast = null!, MarbleWallNorth = null!, MarbleWallEast = null!;
+
+    static readonly Color MarbleWhite = new(232, 230, 224), MarbleVeinColor = new(168, 170, 182);
+
+    /// <summary>A thin grey vein wandering across the marble at a slant.</summary>
+    static bool MarbleVein(int x, int y)
+    {
+        int wobble = (int)(Hash.Unit(91, (x + y) / 5, 0, 7) * 3f);
+        return (x * 2 + y + wobble) % 19 == 0;
+    }
+
+    /// <summary>A stone colour as white marble of about the same brightness, with veins (pixel position for the veins).</summary>
+    static Color MarbleOf(Color c, int x, int y)
+    {
+        if (c.A == 0) return Color.Transparent;
+        if (c == Ink) return c;
+        float a = c.A / 255f;
+        float l = (0.30f * c.R + 0.59f * c.G + 0.11f * c.B) / 255f / a;   // stone runs about 0.15 to 0.85
+        float g = Math.Clamp(150f + l * 110f, 120f, 250f);
+        var m = new Color((byte)g, (byte)(g - 2), (byte)(g - 7));
+        if (l > 0.35f && MarbleVein(x, y)) m = Shade(MarbleVeinColor, 0.6f + l * 0.5f);
+        return m * a;
+    }
+
+    /// <summary>A stone picture turned to marble.</summary>
+    Texture2D Remarble(GraphicsDevice gd, Texture2D stone)
+    {
+        var data = new Color[stone.Width * stone.Height];
+        stone.GetData(data);
+        for (int i = 0; i < data.Length; i++) data[i] = MarbleOf(data[i], i % stone.Width, i / stone.Width);
+        var t = new Texture2D(gd, stone.Width, stone.Height);
+        t.SetData(data);
+        return t;
+    }
+
+    void BuildMarbleArt(GraphicsDevice gd)
+    {
+        MarblePillarTop = TryLoad("block_marble_pillar_top.png") ?? Remarble(gd, PillarTop);
+        MarblePillarWalls = TryLoad("block_marble_pillar.png") ?? Remarble(gd, PillarWalls);
+        MarblePlatform = TryLoad("block_marble_platform.png") ?? Remarble(gd, StonePlatform);
+        (MarblePlatformTop, MarblePlatformEdge) = SplitDeck(gd, MarblePlatform);
+        for (int k = 0; k < 8; k++) MarbleStairs[k] = Remarble(gd, StoneStairs[k]);
+        for (int k = 0; k < 6; k++) MarbleFloorPieces[k] = Remarble(gd, StoneFloorPieces[k]);
+        MarbleWallSouthEast = Remarble(gd, StoneWallSouthEast);
+        MarbleWallNorthEast = Remarble(gd, StoneWallNorthEast);
+        MarbleWallNorth = Remarble(gd, StoneWallNorth);
+        MarbleWallEast = Remarble(gd, StoneWallEast);
+        foreach (var (stone, marble, file) in new[]
+        {
+            (ItemId.StonePillar, ItemId.MarblePillar, "icon_marble_pillar.png"), (ItemId.StoneBrick, ItemId.MarbleBrick, "icon_marble_brick.png"),
+            (ItemId.StonePlatform, ItemId.MarblePlatform, "icon_marble_platform.png"), (ItemId.StoneFloor, ItemId.MarbleFloor, "icon_marble_floor.png"),
+            (ItemId.StoneWall, ItemId.MarbleWall, "icon_marble_wall.png"), (ItemId.StoneStairs, ItemId.MarbleStairs, "icon_marble_stairs.png"),
+        })
+            Icons[marble] = TryLoad(file) ?? Remarble(gd, Icons[stone]);
+        if (TryLoad("icon_marble_rail_stairs.png") is { } railIcon) Icons[ItemId.MarbleRailStairs] = railIcon;
+        else
+        {
+            var steps = new Color[16 * 16];
+            Icons[ItemId.MarbleStairs].GetData(steps);
+            Icons[ItemId.MarbleRailStairs] = Make(gd, 16, 16, (x, y) => RailIconPixel(x, y) ?? steps[y * 16 + x]);   // marble steps, oak rails
+        }
+    }
+
+    void DisposeMarbleArt()
+    {
+        MarblePillarTop.Dispose(); MarblePillarWalls.Dispose(); MarblePlatform.Dispose(); MarblePlatformTop.Dispose(); MarblePlatformEdge.Dispose();
+        MarbleWallSouthEast.Dispose(); MarbleWallNorthEast.Dispose(); MarbleWallNorth.Dispose(); MarbleWallEast.Dispose();
+        foreach (var t in MarbleStairs) t.Dispose();
+        foreach (var t in MarbleFloorPieces) t.Dispose();
+    }
+
     /// <summary>A wood colour as smooth grey stone of the same brightness.</summary>
     static Color StoneOf(Color c, float contrast = 1f)
     {
@@ -315,5 +389,6 @@ public sealed partial class Art
         foreach (var t in StoneStairs) t.Dispose();
         foreach (var t in StoneFloorPieces) t.Dispose();
         foreach (var t in MasonrySlabs) t?.Dispose();
+        DisposeMarbleArt();
     }
 }
