@@ -416,6 +416,8 @@ public sealed class Grablin : Mob
     /// <summary>A step if the way is clear (and, when asked, not into torch light), looking a little further on so it turns before an edge.</summary>
     bool Walk(IslandWorld world, float dx, float dy, float dist, bool avoidLight)
     {
+        // A trunk ahead turns it round the side instead of stopping it (0.3.3).
+        world.SteerAroundTrees(X, Y, BodyRadius, Z, dist + 6f, ref dx, ref dy);
         float nx = X + dx * dist, ny = Y + dy * dist;
         if (!CanStand(world, nx, ny, Z) || !CanStand(world, nx + dx * 6f, ny + dy * 6f, Z)) return false;
         if (world.WallBlocksMove(X, Y, nx, ny, Z, BodyRadius, BodyHeight)) return false;

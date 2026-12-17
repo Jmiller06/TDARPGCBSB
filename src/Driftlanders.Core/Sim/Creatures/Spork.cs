@@ -310,6 +310,8 @@ public sealed class Spork : Mob
     /// <summary>Moves it a step if the way is clear, also a little further on, so it turns before an edge instead of at it.</summary>
     bool Walk(IslandWorld world, float dx, float dy, float dist)
     {
+        // A trunk ahead turns it round the side instead of stopping it (0.3.3).
+        world.SteerAroundTrees(X, Y, BodyRadius, Z, dist + 7f, ref dx, ref dy);
         float nx = X + dx * dist, ny = Y + dy * dist;
         if (!CanStand(world, nx, ny, Z) || !CanStand(world, nx + dx * 7f, ny + dy * 7f, Z)) return false;
         if (world.WallBlocksMove(X, Y, nx, ny, Z, BodyRadius, BodyHeight)) return false;

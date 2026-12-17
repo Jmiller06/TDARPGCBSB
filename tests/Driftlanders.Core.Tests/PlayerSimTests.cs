@@ -105,10 +105,13 @@ public class PlayerSimTests
         var tree = FindTree(world);
         // Stand just west of the trunk, slightly north of centre, and walk east into it.
         var s = PlayerState.SpawnAt(tree.X - 12f, tree.Y - 2f);
-        for (int i = 0; i < 20; i++)
+        // Trunks are slippery (0.3.3): walking straight at one takes you round it, never into it.
+        for (int i = 0; i < 40; i++)
+        {
             PlayerSim.Step(ref s, new InputFrame(i + 1, 1, 0), world);
-        Assert.False(world.HitsTree(s.X, s.Y, SimConfig.BodyRadius));
-        Assert.True(s.X < tree.X - Tree.TrunkRadius, "should not pass through the trunk");
+            Assert.False(world.HitsTree(s.X, s.Y, SimConfig.BodyRadius), "should never be inside the trunk");
+        }
+        Assert.True(s.X > tree.X + 4f, "should have gone round the trunk and on past it");
 
         // Walking diagonally into it slides around the side instead of stopping.
         s = PlayerState.SpawnAt(tree.X - 12f, tree.Y - 2f);
@@ -116,6 +119,20 @@ public class PlayerSimTests
         for (int i = 0; i < 20; i++)
             PlayerSim.Step(ref s, new InputFrame(i + 1, 1, -1), world);
         Assert.True(s.Y < y0 - 10f);
+    }
+
+    [Fact]
+    public void A_trunk_dead_ahead_turns_you_aside_keeping_your_speed()
+    {
+        var world = new IslandWorld(11);
+        var tree = FindTree(world);
+        float dx = 1f, dy = 0f;
+        Assert.True(world.SteerAroundTrees(tree.X - 7f, tree.Y, SimConfig.BodyRadius, float.NaN, 2f, ref dx, ref dy));
+        Assert.Equal(1f, System.MathF.Sqrt(dx * dx + dy * dy), 3);
+        Assert.True(System.MathF.Abs(dy) > 0.9f, "should be sent along the side of the trunk");
+        float ax = 1f, ay = 0f;
+        Assert.False(world.SteerAroundTrees(tree.X - 40f, tree.Y, SimConfig.BodyRadius, float.NaN, 2f, ref ax, ref ay));
+        Assert.Equal((1f, 0f), (ax, ay));
     }
 
     static Tree FindTree(IslandWorld world)

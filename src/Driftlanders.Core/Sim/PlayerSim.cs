@@ -72,6 +72,9 @@ public static class PlayerSim
             s.FaceY = my * inv;
         }
 
+        // A trunk in the way turns you round it (0.3.3).
+        if (len > 0.01f) world.SteerAroundTrees(s.X, s.Y, SimConfig.BodyRadius, s.Z, MathF.Min(len, 1f) * speed * dt + 0.5f, ref mx, ref my);
+
         // Move one axis at a time so walking into a trunk or a wall slides
         // along it instead of stopping dead.
         // On your feet you step up onto anything up to a block higher; in the air only a small lip.
