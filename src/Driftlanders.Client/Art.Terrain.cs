@@ -83,6 +83,7 @@ public sealed partial class Art
             new() { ['o'] = Ink, ['G'] = new Color(92, 128, 64), ['g'] = new Color(62, 92, 46), ['L'] = new Color(150, 176, 120) });
         Icons[ItemId.GrablinFurCloak] = TryLoad("icon_grablin_fur_cloak.png") ?? Icons[ItemId.GrablinFur];   // 0.3.3
         Icons[ItemId.SporkLeather] = TryLoad("icon_spork_leather.png") ?? Icons[ItemId.RawSpam];   // 0.3.3
+        Icons[ItemId.LeatherTrousers] = TryLoad("icon_leather_trousers.png") ?? Icons[ItemId.SporkLeather];
         Icons[ItemId.LeatherTunic] = TryLoad("icon_leather_tunic.png") ?? Icons[ItemId.GrablinFurCloak];
         Icons[ItemId.DoomCore] = TryLoad("icon_doom_core.png") ?? FromRows(gd, ChunkRows,
             new() { ['o'] = Ink, ['A'] = new Color(70, 220, 110), ['B'] = new Color(28, 140, 72), ['W'] = new Color(190, 255, 200) });

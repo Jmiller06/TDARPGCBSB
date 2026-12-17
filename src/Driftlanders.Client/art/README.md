@@ -67,3 +67,8 @@ The Leather Tunic is `gear/leather_tunic/top_<direction>.png`, made by
 `tools/make_tunic_art.py`. Anything worn on the `top` layer has the body's bare
 arms drawn back over it (cut from the body's own frames), so arms swing in front
 of a tunic. `icon_spork_leather.png` and `icon_leather_tunic.png` are the icons.
+
+Leather Trousers have to move with the legs, so they are drawn frame for frame
+with the body instead: `player/bottoms/leather_trousers[_<move>]_<direction>.png`,
+made by `tools/make_trousers_art.py` (it recolours the body's shorts and legs).
+`icon_leather_trousers.png` is the icon.

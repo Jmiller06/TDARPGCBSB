@@ -288,13 +288,23 @@ public sealed class PlayerDoll : IDisposable
                     int lo = Math.Min(c.R, Math.Min(c.G, c.B)), hi = Math.Max(c.R, Math.Max(c.G, c.B));
                     return c.A > 40 && lo <= 150 && hi >= 70 && c.R > c.B + 20;   // warm, neither the white shirt nor the dark outline
                 }
+                // Not below the lowest row of the white shorts in each frame: what is bare there is legs, not arms.
+                int n = Math.Max(1, w / frame);
+                var lowest = new int[n];
+                for (int f = 0; f < n; f++)
+                {
+                    lowest[f] = frame - 1;
+                    for (int y = frame - 1; y >= 0 && lowest[f] == frame - 1; y--)
+                        for (int x = f * frame; x < (f + 1) * frame; x++)
+                            if (src[y * w + x] is { A: > 40 } c && Math.Min(c.R, Math.Min(c.G, c.B)) > 150) { lowest[f] = y; break; }
+                }
                 var dst = new Color[src.Length];
                 for (int y = 0; y < h; y++)
                     for (int x = 0; x < w; x++)
                     {
                         int f = x / frame;
                         float neckY = necks != null && f < necks.Length ? necks[f].Neck.Y : frame;
-                        if (y < neckY + 1 || src[y * w + x].A <= 40) continue;
+                        if (y < neckY + 1 || f < n && y > lowest[f] || src[y * w + x].A <= 40) continue;
                         bool dark = Math.Max(src[y * w + x].R, Math.Max(src[y * w + x].G, src[y * w + x].B)) < 70;
                         if (Skin(x, y) || dark && (Skin(x - 1, y) || Skin(x + 1, y) || Skin(x, y - 1) || Skin(x, y + 1))) dst[y * w + x] = src[y * w + x];
                     }

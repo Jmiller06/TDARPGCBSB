@@ -15,6 +15,8 @@ public static class Outfits
     {
         [ItemId.GrablinFurCloak] = new[] { (DollLayer.Back, "grablin_cloak"), (DollLayer.Shoulders, "grablin_cloak") },
         [ItemId.LeatherTunic] = new[] { (DollLayer.Top, "leather_tunic") },
+        // Trousers have to move with the legs, so they are drawn frame for frame with the body (art/player/bottoms/).
+        [ItemId.LeatherTrousers] = new[] { (DollLayer.Bottoms, "leather_trousers") },
     };
 
     static readonly Dictionary<string, IReadOnlyDictionary<DollLayer, string>?> Cache = new();

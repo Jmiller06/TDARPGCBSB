@@ -144,6 +144,19 @@ public class EquipmentTests
     }
 
     [Fact]
+    public void TrousersTakeAnyLowQualityLeatherAndGoOnTheLegs()
+    {
+        var recipe = RecipeCatalog.Making(ItemId.LeatherTrousers).Single();
+        Assert.Equal(CraftStation.Workbench, recipe.Station);
+        Assert.Equal(MaterialClass.LowQualityLeather, recipe.ClassOf(recipe.Inputs.Single(i => i.Id == ItemId.SporkLeather)));
+        Assert.Equal(10, recipe.Inputs.Single(i => i.Id == ItemId.SporkLeather).Count);
+        Assert.Equal(10, recipe.Inputs.Single(i => i.Id == ItemId.Fiber).Count);
+        var trousers = Assert.IsType<WearableItem>(ItemCatalog.Get(ItemId.LeatherTrousers));
+        Assert.Equal(WearSpot.Legs, trousers.Spot);
+        Assert.Equal(2, trousers.Armor);
+    }
+
+    [Fact]
     public void TunicAndCloakTogetherTakeThreeOffEachBlow()
     {
         var host = NewHost();
