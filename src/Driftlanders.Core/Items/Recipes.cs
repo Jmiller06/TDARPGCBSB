@@ -10,13 +10,24 @@ public enum CraftStation : byte { None = 0, Workbench = 1, MasonrySlab = 2, Kiln
 /// One thing you can craft: the inputs it uses up, what it makes, and the crafting station it needs, if any.
 /// Id is sent over the network: never reuse or renumber one.
 /// </summary>
-public sealed record Recipe(byte Id, ItemStack[] Inputs, ItemStack Output, CraftStation Station = CraftStation.None)
+/// <param name="ByClass">
+/// Each input that belongs to a material class (0.3.3) stands for its whole class: any Low Quality Leather will
+/// do where the recipe names Spork Leather. The icon shown is the named item's.
+/// </param>
+public sealed record Recipe(byte Id, ItemStack[] Inputs, ItemStack Output, CraftStation Station = CraftStation.None, bool ByClass = false)
 {
     public bool Uses(ItemId item)
     {
-        foreach (var i in Inputs) if (i.Id == item) return true;
+        foreach (var i in Inputs) if (Accepts(i, item)) return true;
         return false;
     }
+
+    /// <summary>Does this item count toward that input: the item itself, or (by class) another of its class.</summary>
+    public bool Accepts(ItemStack input, ItemId item) =>
+        input.Id == item || ByClass && ClassOf(input) is var c && c != MaterialClass.None && ItemCatalog.Find(item)?.Class == c;
+
+    /// <summary>The class an input stands for, or None when it means just that item.</summary>
+    public MaterialClass ClassOf(ItemStack input) => ByClass ? ItemCatalog.Find(input.Id)?.Class ?? MaterialClass.None : MaterialClass.None;
 }
 
 /// <summary>The recipe book. Add new recipes here.</summary>
@@ -76,7 +87,9 @@ public static class RecipeCatalog
         new(41, new[] { new ItemStack(ItemId.Stick, 1), new ItemStack(ItemId.Rock, 3), new ItemStack(ItemId.Fiber, 3) }, new ItemStack(ItemId.StoneHoe, 1), W),
         new(42, new[] { new ItemStack(ItemId.StoneHoe, 1), new ItemStack(ItemId.FeroIngot, 5) }, new ItemStack(ItemId.FeroHoe, 1), W),
         // The first thing to wear (Miller, 0.3.3): a cloak of Grablin fur, made at a Workbench.
-        new(43, new[] { new ItemStack(ItemId.GrablinFur, 10), new ItemStack(ItemId.Fiber, 10) }, new ItemStack(ItemId.GrablinFurCloak, 1), W));
+        new(43, new[] { new ItemStack(ItemId.GrablinFur, 10), new ItemStack(ItemId.Fiber, 10) }, new ItemStack(ItemId.GrablinFurCloak, 1), W),
+        // Leather Tunic (Miller, 0.3.3): any Low Quality Leather, at a Workbench.
+        new(44, new[] { new ItemStack(ItemId.SporkLeather, 10), new ItemStack(ItemId.Fiber, 10) }, new ItemStack(ItemId.LeatherTunic, 1), W, ByClass: true));
 
     public static IReadOnlyList<Recipe> All => Recipes.All;
 
@@ -105,9 +118,18 @@ public static class RecipeCatalog
 /// <summary>Crafting rules. The host runs Craft; everyone can ask CanCraft to decide what to show.</summary>
 public static class Crafting
 {
+    /// <summary>How much the inventory holds toward an input: of that item, or of everything in its class.</summary>
+    public static int Have(Inventory inv, Recipe recipe, ItemStack input)
+    {
+        if (recipe.ClassOf(input) == MaterialClass.None) return inv.Count(input.Id);
+        int n = 0;
+        foreach (var row in inv.Rows) if (recipe.Accepts(input, row.Id)) n += row.Count;
+        return n;
+    }
+
     public static bool CanCraft(Inventory inv, Recipe recipe)
     {
-        foreach (var i in recipe.Inputs) if (inv.Count(i.Id) < i.Count) return false;
+        foreach (var i in recipe.Inputs) if (Have(inv, recipe, i) < i.Count) return false;
         return true;
     }
 
@@ -115,7 +137,7 @@ public static class Crafting
     public static int MaxCrafts(Inventory inv, Recipe recipe)
     {
         int most = int.MaxValue;
-        foreach (var i in recipe.Inputs) if (i.Count > 0) most = Math.Min(most, inv.Count(i.Id) / i.Count);
+        foreach (var i in recipe.Inputs) if (i.Count > 0) most = Math.Min(most, Have(inv, recipe, i) / i.Count);
         return most == int.MaxValue ? 0 : most;
     }
 
@@ -124,17 +146,28 @@ public static class Crafting
     {
         int n = Math.Min(times, MaxCrafts(inv, recipe));
         if (n <= 0) return 0;
-        foreach (var i in recipe.Inputs) inv.Remove(i.Id, i.Count * n);
+        foreach (var i in recipe.Inputs) Take(inv, recipe, i, i.Count * n);
         inv.Add(recipe.Output.Id, recipe.Output.Count * n);
         return n;
     }
 
     /// <summary>Takes the inputs and adds the output. False (and no change) if something is missing.</summary>
-    public static bool Craft(Inventory inv, Recipe recipe)
+    public static bool Craft(Inventory inv, Recipe recipe) => Craft(inv, recipe, 1) == 1;
+
+    /// <summary>Uses up an input: the named item first, then others of its class, in inventory order.</summary>
+    static void Take(Inventory inv, Recipe recipe, ItemStack input, int count)
     {
-        if (!CanCraft(inv, recipe)) return false;
-        foreach (var i in recipe.Inputs) inv.Remove(i.Id, i.Count);
-        inv.Add(recipe.Output.Id, recipe.Output.Count);
-        return true;
+        int own = Math.Min(count, inv.Count(input.Id));
+        if (own > 0) inv.Remove(input.Id, own);
+        count -= own;
+        while (count > 0)
+        {
+            ItemStack? next = null;
+            foreach (var row in inv.Rows) if (row.Id != input.Id && recipe.Accepts(input, row.Id)) { next = row; break; }
+            if (next is not { } r) return;
+            int take = Math.Min(count, r.Count);
+            inv.Remove(r.Id, take);
+            count -= take;
+        }
     }
 }

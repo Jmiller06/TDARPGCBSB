@@ -62,3 +62,8 @@ facing north; `shoulders` over it).
 The Grablin Fur Cloak is `gear/grablin_cloak/` (`back_*` the cloak, `shoulders_*`
 the fur ruff), made by `tools/make_cloak_art.py <body folder> <out folder>`;
 redraw any of it by hand if you like. `icon_grablin_fur_cloak.png` is its icon.
+
+The Leather Tunic is `gear/leather_tunic/top_<direction>.png`, made by
+`tools/make_tunic_art.py`. Anything worn on the `top` layer has the body's bare
+arms drawn back over it (cut from the body's own frames), so arms swing in front
+of a tunic. `icon_spork_leather.png` and `icon_leather_tunic.png` are the icons.

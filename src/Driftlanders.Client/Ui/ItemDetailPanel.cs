@@ -148,7 +148,8 @@ public sealed class ItemDetailPanel : UiPanel
         Outline(sb, iconBox, line);
         sb.Draw(Art.Icons[_detailShown], new Vector2(iconBox.X + 2, iconBox.Y + 2), null, Color.White, 0, Vector2.Zero, 2f, SpriteEffects.None, 0);
         Font.Draw(sb, def.Name, new Vector2(d.X + 52, d.Y + 10), Color.White);
-        string kind = def is WearableItem wear ? $"Worn on: {wear.Spot}" : (def.IsPlaceable ? "Placeable " : "") + def.Category;
+        string kind = def is WearableItem wear ? $"Worn on: {wear.Spot}" : def.Class != MaterialClass.None ? UiState.ClassName(def.Class)
+            : (def.IsPlaceable ? "Placeable " : "") + def.Category;
         Font.Draw(sb, kind, new Vector2(d.X + 52, d.Y + 21), new Color(255, 230, 150) * 0.8f);
         bool wearing = def is WearableItem && Array.IndexOf(inv.Worn.ToBytes(), (byte)_detailShown) >= 0;
         Font.Draw(sb, $"You have {inv.Count(_detailShown)}" + (wearing ? ", wearing 1" : ""), new Vector2(d.X + 52, d.Y + 32), Color.White * 0.55f);
@@ -171,6 +172,8 @@ public sealed class ItemDetailPanel : UiPanel
             bool cold = Ui.Cold(recipe);
             if (away && row.Contains(Ui.Mouse)) Font.Draw(sb, UiState.NeedsText(recipe) + " nearby", new Vector2(row.X + 4, row.Y + 20), new Color(255, 200, 120));
             else if (cold && row.Contains(Ui.Mouse)) Font.Draw(sb, "The kiln needs fuel", new Vector2(row.X + 4, row.Y + 20), new Color(255, 200, 120));
+            else if (row.Contains(Ui.Mouse) && recipe.Inputs.Select(recipe.ClassOf).FirstOrDefault(c => c != MaterialClass.None) is var cls && cls != MaterialClass.None)
+                Font.Draw(sb, $"Any {UiState.ClassName(cls)}", new Vector2(row.X + 4, row.Y + 20), new Color(255, 230, 150) * 0.85f);
             else Font.Draw(sb, ItemCatalog.Get(recipe.Output.Id).Name, new Vector2(row.X + 4, row.Y + 20), Color.White * 0.7f);
             if (away)
             {

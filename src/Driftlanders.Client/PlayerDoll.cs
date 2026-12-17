@@ -32,6 +32,11 @@ public enum DollMove { Stand, Walk, Run, Crouch, CrouchWalk, Swing }
 public sealed class PlayerDoll : IDisposable
 {
     public const string BodyPiece = "base";
+    /// <summary>
+    /// The body's bare arms (0.3.3), cut out of its own frames: drawn back over something worn on the top layer
+    /// (a tunic), so the arms stay in front of it as they swing.
+    /// </summary>
+    const string BareArmsPiece = "_bare_arms";
     static readonly string[] DirNames = { "south", "east", "north", "west" };
 
     /// <summary>File names of the moves, as in &lt;piece&gt;_&lt;name&gt;_&lt;direction&gt;.png.</summary>
@@ -110,6 +115,7 @@ public sealed class PlayerDoll : IDisposable
         }
 
         LoadGear(artFolder, load);
+        if (_pieces.TryGetValue((DollLayer.Body, BodyPiece), out var bodySheets)) MakeBareArms(gd, bodySheets);
 
         if (!_pieces.TryGetValue((DollLayer.Body, BodyPiece), out var body) || body[0] is not { } south) return;
         Ready = true;
@@ -155,6 +161,8 @@ public sealed class PlayerDoll : IDisposable
     void DrawLayer(Painter sb, Vector2 feet, int d, DollLayer layer, IReadOnlyDictionary<DollLayer, string>? worn, Color color, DollMove move, float phase, float rotation = 0f, float size = 1f)
     {
         string? piece = layer == DollLayer.Body ? BodyPiece : worn != null && worn.TryGetValue(layer, out var w) ? w : null;
+        // Something worn over the chest and nothing on the arms: the bare arms go back over it.
+        if (layer == DollLayer.Arms && piece == null && worn != null && worn.ContainsKey(DollLayer.Top)) piece = BareArmsPiece;
         if (piece == null) return;
         if (_gear.TryGetValue((layer, piece), out var gear)) { DrawGear(sb, feet, d, gear[d], color, move, phase, rotation, size); return; }
         if (!_pieces.TryGetValue((layer, piece), out var sheets) || sheets[d] is not { } sheet) return;
@@ -255,6 +263,52 @@ public sealed class PlayerDoll : IDisposable
         if (t < 0.33f) { float u = t / 0.33f; return new Vector2(-2f * u, -7f * u); }
         float v = (t - 0.33f) / 0.67f;
         return new Vector2(MathHelper.Lerp(-2f, 4f, v), MathHelper.Lerp(-7f, 3f, v));
+    }
+
+    /// <summary>
+    /// The bare arms of every body frame: below the neck, the skin and the dark outline touching it. In a side view
+    /// the arm is the skin over the shirt; from the front or back, the skin either side of it.
+    /// </summary>
+    void MakeBareArms(GraphicsDevice gd, Sheet?[] body)
+    {
+        var arms = new Sheet?[4];
+        for (int d = 0; d < 4; d++)
+        {
+            if (body[d] is not { } sheet) continue;
+            Texture2D? Cut(Texture2D? strip, Anchor[]? necks)
+            {
+                if (strip == null) return null;
+                var src = new Color[strip.Width * strip.Height];
+                strip.GetData(src);
+                int w = strip.Width, h = strip.Height, frame = sheet.Frame;
+                bool Skin(int x, int y)
+                {
+                    if (x < 0 || y < 0 || x >= w || y >= h) return false;
+                    var c = src[y * w + x];
+                    int lo = Math.Min(c.R, Math.Min(c.G, c.B)), hi = Math.Max(c.R, Math.Max(c.G, c.B));
+                    return c.A > 40 && lo <= 150 && hi >= 70 && c.R > c.B + 20;   // warm, neither the white shirt nor the dark outline
+                }
+                var dst = new Color[src.Length];
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        int f = x / frame;
+                        float neckY = necks != null && f < necks.Length ? necks[f].Neck.Y : frame;
+                        if (y < neckY + 1 || src[y * w + x].A <= 40) continue;
+                        bool dark = Math.Max(src[y * w + x].R, Math.Max(src[y * w + x].G, src[y * w + x].B)) < 70;
+                        if (Skin(x, y) || dark && (Skin(x - 1, y) || Skin(x + 1, y) || Skin(x, y - 1) || Skin(x, y + 1))) dst[y * w + x] = src[y * w + x];
+                    }
+                var t = new Texture2D(gd, w, h);
+                t.SetData(dst);
+                _owned.Add(t);
+                return t;
+            }
+            var stand = Cut(sheet.Stand, sheet.Necks[0])!;
+            var moves = new Texture2D?[MoveNames.Length];
+            for (int m = 1; m < MoveNames.Length; m++) moves[m] = Cut(sheet.Moves[m], sheet.Necks[m]);
+            arms[d] = new Sheet(stand, moves);
+        }
+        _pieces[(DollLayer.Arms, BareArmsPiece)] = arms;
     }
 
     /// <summary>Gear from art/gear/&lt;piece&gt;/&lt;layer&gt;_&lt;direction&gt;.png, with &lt;layer&gt;_walk_ and &lt;layer&gt;_run_ strips if it has them.</summary>

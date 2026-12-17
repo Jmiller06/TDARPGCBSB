@@ -377,7 +377,12 @@ public sealed class Spork : Mob
         Health -= blow.Damage;
         if (Health <= 0)
         {
-            if (!Baby) blow.World.Drops.Spawn(ItemId.RawSpam, 1, X, Y, Z + 0.4f, 4f);   // a baby leaves nothing
+            if (!Baby)   // a baby leaves nothing
+            {
+                blow.World.Drops.Spawn(ItemId.RawSpam, 1, X, Y, Z + 0.4f, 4f);
+                int leather = herd.Rng.Next(0, 3);   // and 0 to 2 Spork Leather (Miller, 0.3.3)
+                if (leather > 0) blow.World.Drops.Spawn(ItemId.SporkLeather, leather, X, Y, Z + 0.4f, 4f);
+            }
             return BlowResult.Killed;
         }
         Hurt = 0f;

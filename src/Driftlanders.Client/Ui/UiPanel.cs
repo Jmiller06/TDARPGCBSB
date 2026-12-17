@@ -62,6 +62,9 @@ public sealed class UiState
     /// <summary>A kiln recipe with a kiln near, but no fuel in it (0.2.4).</summary>
     public bool Cold(Recipe recipe) => recipe.Station == CraftStation.Kiln && AtStation(recipe.Station) && (KilnCrafts?.Invoke() ?? 0) <= 0;
 
+    /// <summary>"Low Quality Leather" for a material class (0.3.3).</summary>
+    public static string ClassName(MaterialClass c) => c switch { MaterialClass.LowQualityLeather => "Low Quality Leather", _ => c.ToString() };
+
     public static string NeedsText(Recipe recipe) => StationItem(recipe.Station) is var st && st != ItemId.None ? $"Needs a {ItemCatalog.Get(st).Name}" : "";
 
     public static ItemId StationItem(CraftStation station) => station switch
@@ -145,7 +148,7 @@ public abstract class UiPanel
     {
         foreach (var input in recipe.Inputs)
         {
-            bool enough = inv.Count(input.Id) >= input.Count;
+            bool enough = Crafting.Have(inv, recipe, input) >= input.Count;   // any of its class, where the recipe takes a class (0.3.3)
             sb.Draw(Art.Icons[input.Id], new Vector2(x, y), Color.White * (enough ? 1f : 0.45f));
             string n = $"x{input.Count}";
             Font.Draw(sb, n, new Vector2(x + 18, y + 5), enough ? Color.White : new Color(255, 130, 130));

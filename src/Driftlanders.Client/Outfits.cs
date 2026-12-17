@@ -14,6 +14,7 @@ public static class Outfits
     static readonly Dictionary<ItemId, (DollLayer Layer, string Piece)[]> Art = new()
     {
         [ItemId.GrablinFurCloak] = new[] { (DollLayer.Back, "grablin_cloak"), (DollLayer.Shoulders, "grablin_cloak") },
+        [ItemId.LeatherTunic] = new[] { (DollLayer.Top, "leather_tunic") },
     };
 
     static readonly Dictionary<string, IReadOnlyDictionary<DollLayer, string>?> Cache = new();

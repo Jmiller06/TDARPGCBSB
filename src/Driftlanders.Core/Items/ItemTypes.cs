@@ -58,6 +58,9 @@ public abstract class Item
     /// <summary>Health a swing of it takes off a creature; 0 for something that is no weapon.</summary>
     public int Damage { get; init; }
 
+    /// <summary>The class of material it belongs to (0.3.3), which recipes may ask for in its place; None for most.</summary>
+    public MaterialClass Class { get; init; }
+
     /// <summary>Health you get back by consuming one.</summary>
     public virtual int Heals => 0;
 

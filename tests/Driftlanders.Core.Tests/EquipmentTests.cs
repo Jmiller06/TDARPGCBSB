@@ -119,4 +119,60 @@ public class EquipmentTests
         var save = WorldSave.Decode(host.ToSave().Encode())!;
         Assert.Equal(ItemId.GrablinFurCloak, save.Players.Single(p => p.IsHost).Inventory.Worn[EquipSlot.Back]);
     }
+
+    [Fact]
+    public void TheTunicTakesAnyLowQualityLeatherAndTenFiberAtAWorkbench()
+    {
+        var recipe = RecipeCatalog.Making(ItemId.LeatherTunic).Single();
+        Assert.Equal(CraftStation.Workbench, recipe.Station);
+        Assert.Equal(MaterialClass.LowQualityLeather, recipe.ClassOf(recipe.Inputs.Single(i => i.Id == ItemId.SporkLeather)));
+        Assert.Equal(10, recipe.Inputs.Single(i => i.Id == ItemId.Fiber).Count);
+        var tunic = Assert.IsType<WearableItem>(ItemCatalog.Get(ItemId.LeatherTunic));
+        Assert.Equal(WearSpot.Body, tunic.Spot);
+        Assert.Equal(2, tunic.Armor);
+        Assert.Contains(recipe, RecipeCatalog.UsedIn(ItemId.SporkLeather));
+
+        var inv = new Inventory();
+        inv.Add(ItemId.SporkLeather, 9);
+        inv.Add(ItemId.Fiber, 10);
+        Assert.False(Crafting.CanCraft(inv, recipe));
+        inv.Add(ItemId.SporkLeather, 2);
+        Assert.True(Crafting.Craft(inv, recipe));
+        Assert.Equal(1, inv.Count(ItemId.SporkLeather));
+        Assert.Equal(0, inv.Count(ItemId.Fiber));
+        Assert.Equal(1, inv.Count(ItemId.LeatherTunic));
+    }
+
+    [Fact]
+    public void TunicAndCloakTogetherTakeThreeOffEachBlow()
+    {
+        var host = NewHost();
+        var inv = host.InventoryOf(1)!;
+        inv.Add(ItemId.GrablinFurCloak);
+        inv.Add(ItemId.LeatherTunic);
+        host.Equip(1, ItemId.GrablinFurCloak);
+        host.Equip(1, ItemId.LeatherTunic);
+        Assert.Equal(ItemId.LeatherTunic, inv.Worn[EquipSlot.Body]);
+        Assert.Equal(17, host.Blocked(1, 20));
+    }
+
+    [Fact]
+    public void GrownSporksDropNoneToTwoLeather()
+    {
+        var seen = new System.Collections.Generic.HashSet<int>();
+        for (int run = 0; run < 40; run++)
+        {
+            var host = new HostSim(new IslandWorld(100 + run), new DayNightClock(0.5f));
+            host.AddPlayer(HostSim.HostId);
+            var s = host.States[1];
+            int id = host.World.Mobs.Add(MobKind.Spork, s.X, s.Y + 12, s.Z);
+            host.World.Mobs.Face(id, 0, 1);
+            host.World.Mobs.Attack(host.World, s, 0, 1, Spork.MaxHealth, out _);
+            int leather = host.World.Drops.All.Where(d => d.Item == ItemId.SporkLeather).Sum(d => d.Count);
+            Assert.InRange(leather, 0, 2);
+            Assert.Equal(1, host.World.Drops.All.Where(d => d.Item == ItemId.RawSpam).Sum(d => d.Count));
+            seen.Add(leather);
+        }
+        Assert.Equal(3, seen.Count);
+    }
 }

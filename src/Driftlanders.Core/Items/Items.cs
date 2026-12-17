@@ -62,7 +62,15 @@ public enum ItemId : byte
     FeroHoe = 53,
     GrablinFur = 54,
     GrablinFurCloak = 55,
+    SporkLeather = 56,
+    LeatherTunic = 57,
 }
+
+/// <summary>
+/// A class of material (0.3.3): items of one class stand in for each other in recipes that ask for the class.
+/// Values are saved nowhere yet, but keep them append-only like the rest.
+/// </summary>
+public enum MaterialClass : byte { None = 0, LowQualityLeather = 1 }
 
 /// <summary>Inventory filter groups.</summary>
 public enum ItemCategory : byte { Tool, Material, Seed, Furniture }
@@ -135,6 +143,8 @@ public static class ItemCatalog
         new MaterialItem(ItemId.Fero, "Fero", "A chunk of rusty iron ore. Smelt it in a kiln into a Fero Ingot."),
         new MaterialItem(ItemId.GrablinFur, "Grablin Fur", "A scruffy tuft of green fur from a Night Grablin. It smells of mischief. Woven with fiber at a Workbench, it makes a cloak."),
         new WearableItem(ItemId.GrablinFurCloak, "Grablin Fur Cloak", "A shaggy green cloak of Grablin fur stitched with fiber. Worn on your back, every blow on you does 1 less damage.", WearSpot.Back) { Armor = 1 },
+        new WearableItem(ItemId.LeatherTunic, "Leather Tunic", "A plain sleeveless tunic of rough leather, laced up with fiber. Worn on your body, every blow on you does 2 less damage.", WearSpot.Body) { Armor = 2 },
+        new MaterialItem(ItemId.SporkLeather, "Spork Leather", "A tough, bristly hide from a Spork. Low quality leather: any will do where a recipe asks for low quality leather.") { Class = MaterialClass.LowQualityLeather },
         new MaterialItem(ItemId.DoomCore, "Doom Core", "A green crystal from the heart of a Doom Dropper. It glows, and hums a little. No use for it yet."),
         new ConsumableItem(ItemId.RawSpam, "Raw Spam", "A pink slab of Spork meat. Eat it to get 5 health back.", heals: 5),
         new ConsumableItem(ItemId.GrubRoot, "Grub Root", "A fat white root, curled like a larva, with a leafy green top where its head should be. Eat it to get 2 health back. Sporks love them: hold one and they follow you, and click a Spork with it to feed it.", heals: 2),
