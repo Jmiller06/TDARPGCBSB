@@ -157,6 +157,18 @@ public class EquipmentTests
     }
 
     [Fact]
+    public void TheHatIsFiveFurAndFiveFiberForTheHead()
+    {
+        var recipe = RecipeCatalog.Making(ItemId.GrablinFurHat).Single();
+        Assert.Equal(CraftStation.Workbench, recipe.Station);
+        Assert.Equal(5, recipe.Inputs.Single(i => i.Id == ItemId.GrablinFur).Count);
+        Assert.Equal(5, recipe.Inputs.Single(i => i.Id == ItemId.Fiber).Count);
+        var hat = Assert.IsType<WearableItem>(ItemCatalog.Get(ItemId.GrablinFurHat));
+        Assert.Equal(WearSpot.Head, hat.Spot);
+        Assert.Equal(1, hat.Armor);
+    }
+
+    [Fact]
     public void TunicAndCloakTogetherTakeThreeOffEachBlow()
     {
         var host = NewHost();

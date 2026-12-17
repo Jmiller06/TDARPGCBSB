@@ -164,7 +164,7 @@ public sealed class PlayerDoll : IDisposable
         // Something worn over the chest and nothing on the arms: the bare arms go back over it.
         if (layer == DollLayer.Arms && piece == null && worn != null && worn.ContainsKey(DollLayer.Top)) piece = BareArmsPiece;
         if (piece == null) return;
-        if (_gear.TryGetValue((layer, piece), out var gear)) { DrawGear(sb, feet, d, gear[d], color, move, phase, rotation, size); return; }
+        if (_gear.TryGetValue((layer, piece), out var gear)) { DrawGear(sb, feet, d, gear[d], color, move, phase, rotation, size, squashes: layer < DollLayer.Hair); return; }
         if (!_pieces.TryGetValue((layer, piece), out var sheets) || sheets[d] is not { } sheet) return;
         var scale = Vector2.One;
         var strip = sheet.Strip(move);
@@ -353,7 +353,8 @@ public sealed class PlayerDoll : IDisposable
     /// A piece of gear pinned to the body: its own picture moved with the neck of the body frame being drawn, and
     /// squashed from the neck down by as much as the body is shorter there than standing.
     /// </summary>
-    void DrawGear(Painter sb, Vector2 feet, int d, Gear? gear, Color color, DollMove move, float phase, float rotation, float size)
+    /// <param name="squashes">False for what sits above the neck (a hat): the head keeps its size in a crouch.</param>
+    void DrawGear(Painter sb, Vector2 feet, int d, Gear? gear, Color color, DollMove move, float phase, float rotation, float size, bool squashes = true)
     {
         if (gear == null || !_pieces.TryGetValue((DollLayer.Body, BodyPiece), out var body) || body[d] is not { } sheet) return;
         if (sheet.Necks[0] is not { } standNecks) return;
@@ -371,7 +372,7 @@ public sealed class PlayerDoll : IDisposable
         }
         else if (bodyMove is DollMove.Crouch or DollMove.CrouchWalk) { now = rest with { Neck = Feet + (rest.Neck - Feet) * SquashCrouch }; }
         float restLen = rest.Bottom - rest.Neck.Y, nowLen = now.Bottom - now.Neck.Y;
-        if (restLen > 0 && nowLen < restLen) squash = Math.Max(0.4f, nowLen / restLen);
+        if (squashes && restLen > 0 && nowLen < restLen) squash = Math.Max(0.4f, nowLen / restLen);
 
         // The gear's own flutter: walking or running plays its strips, at their own frame count.
         var strip = move is DollMove.Run ? gear.Run ?? gear.Walk : move is DollMove.Walk or DollMove.CrouchWalk ? gear.Walk : null;

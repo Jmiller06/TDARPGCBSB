@@ -72,3 +72,7 @@ Leather Trousers have to move with the legs, so they are drawn frame for frame
 with the body instead: `player/bottoms/leather_trousers[_<move>]_<direction>.png`,
 made by `tools/make_trousers_art.py` (it recolours the body's shorts and legs).
 `icon_leather_trousers.png` is the icon.
+
+The Grablin Fur Hat is `gear/grablin_hat/head_<direction>.png` (a Phrygian cap,
+laid out by hand in `tools/make_hat_art.py`). Gear on the `hair` and `head`
+layers keeps its size when the body crouches.
