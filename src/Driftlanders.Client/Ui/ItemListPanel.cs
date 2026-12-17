@@ -30,14 +30,21 @@ public sealed class ItemListPanel : UiPanel
     /// <summary>The item of the row under the mouse, or None.</summary>
     public ItemId Hovered => _hoverRow >= 0 ? _visible[_hoverRow].Id : ItemId.None;
 
-    /// <summary>Tab: the next tab.</summary>
-    public void NextFilter() { _filter = (_filter + 1) % Filters.Length; _scroll = 0; }
+    /// <summary>Tab: the next tab; Shift+Tab, the one before. The header arrows do the same (0.3.3).</summary>
+    public void NextFilter(int step = 1) { _filter = (_filter + step + Filters.Length) % Filters.Length; _scroll = 0; KeepTabInView(); }
+
+    /// <summary>Test aid: the tab to open on, by label, in place of the usual one.</summary>
+    public string? StartFilter { get; set; }
 
     /// <summary>The inventory just opened: Craftable when a crafting station is near, otherwise All (Miller, 0.3.1).</summary>
     public void OpenOn(bool atStation)
     {
-        _filter = Array.FindIndex(Filters, f => f.Craftable == atStation && f.Category == null);
+        _filter = Array.FindIndex(Filters, f => f.Craftable == atStation && f.Match == null);
+        if (StartFilter != null && Array.FindIndex(Filters, f => f.Label.Equals(StartFilter, StringComparison.OrdinalIgnoreCase)) is var at and >= 0) _filter = at;
+        StartFilter = null;
         _scroll = 0;
+        _tabFirst = 0;
+        KeepTabInView();
     }
 
     /// <summary>Finds the row under the mouse.</summary>
@@ -75,22 +82,57 @@ public sealed class ItemListPanel : UiPanel
         }
     }
 
-    /// <summary>A press of the mouse: picks the tab under it, if any.</summary>
+    /// <summary>A press of the mouse: picks the tab under it, or steps along the tabs on an arrow (0.3.3).</summary>
     public void ClickTabs(Point m)
     {
-        for (int i = 0; i < Filters.Length; i++)
-            if (FilterRect(i).Contains(m)) { _filter = i; _scroll = 0; }
+        if (LeftArrow.Contains(m)) { NextFilter(-1); return; }
+        if (RightArrow.Contains(m)) { NextFilter(1); return; }
+        for (int i = _tabFirst; i < Filters.Length; i++)
+            if (TabShown(i) && FilterRect(i).Contains(m)) { _filter = i; _scroll = 0; KeepTabInView(); }
     }
 
     /// <summary>
     /// The tabs over the list. Craftable (Miller, 0.2.4): everything you hold the materials to make, those you
     /// already have first, each part by name. It is the tab you open on beside a station; All is, elsewhere (0.3.1).
+    /// Equipment, Consumables and Materials (Miller, 0.3.3): what you wear, what you eat, and what you craft with
+    /// (not the things you place, which have a Building tab of their own). More than fit across, so the header
+    /// scrolls with arrows at either end.
     /// </summary>
-    static readonly (string Label, ItemCategory? Category, bool Craftable)[] Filters =
+    static readonly (string Label, Func<Item, bool>? Match, bool Craftable)[] Filters =
     {
-        ("Craftable", null, true), ("All", null, false), ("Tools", ItemCategory.Tool, false), ("Materials", ItemCategory.Material, false),
-        ("Seeds", ItemCategory.Seed, false), ("Furniture", ItemCategory.Furniture, false),
+        ("Craftable", null, true),
+        ("All", null, false),
+        ("Equipment", i => i is WearableItem, false),
+        ("Tools", i => i.Category == ItemCategory.Tool && i is not WearableItem, false),
+        ("Materials", i => i.Category == ItemCategory.Material && !i.IsConsumable && !i.IsPlaceable, false),
+        ("Consumables", i => i.IsConsumable, false),
+        ("Building", i => i.Category == ItemCategory.Material && !i.IsConsumable && i.IsPlaceable, false),
+        ("Seeds", i => i.Category == ItemCategory.Seed, false),
+        ("Furniture", i => i.Category == ItemCategory.Furniture, false),
     };
+
+    /// <summary>Every tab, by label, for tests.</summary>
+    public static IEnumerable<string> FilterLabels => Filters.Select(f => f.Label);
+
+    /// <summary>Does this tab list the item? (Craftable also wants the materials, which this doesn't check.)</summary>
+    public static bool FilterLists(string label, ItemId item) =>
+        Array.Find(Filters, f => f.Label == label) is var f && f.Label != null && (f.Match == null || f.Match(ItemCatalog.Get(item)));
+
+    // The header strip: an arrow at each end, the tabs that fit between, starting from _tabFirst.
+    const int ArrowW = 9, TabY = PanelY + 18, TabH = 11;
+    static Rectangle LeftArrow => new(PanelX + 4, TabY, ArrowW, TabH);
+    static Rectangle RightArrow => new(PanelX + PanelW - 4 - ArrowW, TabY, ArrowW, TabH);
+    const int StripLeft = PanelX + 4 + ArrowW + 3, StripRight = PanelX + PanelW - 4 - ArrowW - 3;
+    int _tabFirst;
+
+    bool TabShown(int i) => i >= _tabFirst && FilterRect(i).Right <= StripRight;
+
+    /// <summary>Slides the header so the chosen tab is in it.</summary>
+    void KeepTabInView()
+    {
+        if (_filter < _tabFirst) _tabFirst = _filter;
+        while (_tabFirst < _filter && FilterRect(_filter).Right > StripRight) _tabFirst++;
+    }
 
     /// <summary>Do you hold everything one of the item's recipes takes? (A station you are away from doesn't count against it.)</summary>
     static bool Craftable(Inventory inv, ItemId item)
@@ -120,9 +162,9 @@ public sealed class ItemListPanel : UiPanel
     {
         Refresh(inv);
         int at = _visible.FindIndex(x => x.Id == item);
-        if (at < 0 && (Filters[_filter].Category != null || Filters[_filter].Craftable))
+        if (at < 0 && (Filters[_filter].Match != null || Filters[_filter].Craftable))
         {
-            int all = Array.FindIndex(Filters, f => f.Category == null && !f.Craftable);
+            int all = Array.FindIndex(Filters, f => f.Match == null && !f.Craftable);
             if (all < 0) return;
             int was = _filter;
             _filter = all;
@@ -139,7 +181,7 @@ public sealed class ItemListPanel : UiPanel
     public void Refresh(Inventory inv)
     {
         _visible.Clear();
-        var cat = Filters[_filter].Category;
+        var match = Filters[_filter].Match;
         if (Filters[_filter].Craftable)
         {
             var byName = Comparer<ItemStack>.Create((x, y) => string.CompareOrdinal(ItemCatalog.Get(x.Id).Name, ItemCatalog.Get(y.Id).Name));
@@ -154,21 +196,21 @@ public sealed class ItemListPanel : UiPanel
             return;
         }
         foreach (var row in inv.Rows)
-            if (cat == null || ItemCatalog.Get(row.Id).Category == cat) _visible.Add(row);
+            if (match == null || match(ItemCatalog.Get(row.Id))) _visible.Add(row);
         // Then everything you have none of, faded and by name, so its recipes are a click away (Miller, 0.2.3).
         int own = _visible.Count;
         foreach (var def in ItemCatalog.All)
-            if (!inv.Has(def.Id) && (cat == null || def.Category == cat)) _visible.Add(new ItemStack(def.Id, 0));
+            if (!inv.Has(def.Id) && (match == null || match(def))) _visible.Add(new ItemStack(def.Id, 0));
         _visible.Sort(own, _visible.Count - own, Comparer<ItemStack>.Create((x, y) => string.CompareOrdinal(ItemCatalog.Get(x.Id).Name, ItemCatalog.Get(y.Id).Name)));
         _scroll = Math.Clamp(_scroll, 0, Math.Max(0, _visible.Count - ListRows));
     }
 
     Rectangle FilterRect(int i)
     {
-        // Packed tight since Furniture and Craftable joined them (0.2.4), so all six fit across the panel.
-        int x = PanelX + 4;
-        for (int j = 0; j < i; j++) x += Font.Measure(Filters[j].Label) + 4;
-        return new Rectangle(x, PanelY + 18, Font.Measure(Filters[i].Label) + 5, 11);
+        // Packed tight, from the first tab shown, between the arrows (0.3.3).
+        int x = StripLeft;
+        for (int j = _tabFirst; j < i; j++) x += Font.Measure(Filters[j].Label) + 4;
+        return new Rectangle(x, TabY, Font.Measure(Filters[i].Label) + 5, TabH);
     }
 
     public override void Draw(SpriteBatch sb, Inventory inv)
@@ -181,7 +223,9 @@ public sealed class ItemListPanel : UiPanel
         Font.Draw(sb, "Inventory", new Vector2(p.X + 6, p.Y + 5), Color.White);
         Font.Draw(sb, "I close", new Vector2(p.Right - Font.Measure("I close") - 6, p.Y + 5), Color.White * 0.45f);
 
-        for (int i = 0; i < Filters.Length; i++)
+        DrawArrow(sb, LeftArrow, -1);
+        DrawArrow(sb, RightArrow, 1);
+        for (int i = _tabFirst; i < Filters.Length && TabShown(i); i++)
         {
             var r = FilterRect(i);
             if (i == _filter) sb.Draw(Art.Pixel, r, new Color(70, 90, 130));
@@ -218,6 +262,20 @@ public sealed class ItemListPanel : UiPanel
         sb.Draw(Art.Pixel, new Rectangle(p.X + 4, fy - 4, p.Width - 8, 1), line);
         if (_hoverRow >= 0)
             Font.Draw(sb, Wrap(ItemCatalog.Get(_visible[_hoverRow].Id).Description, p.Width - 16), new Vector2(p.X + 8, fy), Color.White * 0.85f);
-        Font.Draw(sb, "Click: details and recipes\nDrag to the bar. Tab: filter", new Vector2(p.X + 8, p.Bottom - 20), Color.White * 0.45f);
+        Font.Draw(sb, "Click: details and recipes\nDrag to the bar. Tab or arrows: tabs", new Vector2(p.X + 8, p.Bottom - 20), Color.White * 0.45f);
+    }
+
+    /// <summary>A header arrow: a little triangle pointing the way it steps, lit under the mouse.</summary>
+    void DrawArrow(SpriteBatch sb, Rectangle r, int dir)
+    {
+        bool hot = r.Contains(Ui.Mouse);
+        if (hot) sb.Draw(Art.Pixel, r, new Color(70, 90, 130));
+        var c = hot ? Color.White : Color.White * 0.7f;
+        int cy = r.Y + r.Height / 2;
+        for (int k = 0; k < 4; k++)
+        {
+            int x = dir < 0 ? r.X + 2 + k : r.Right - 3 - k;
+            sb.Draw(Art.Pixel, new Rectangle(x, cy - k, 1, 2 * k + 1), c);
+        }
     }
 }

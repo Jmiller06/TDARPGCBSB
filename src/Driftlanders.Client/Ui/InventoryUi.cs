@@ -71,6 +71,9 @@ public sealed class InventoryUi
     /// <summary>Opens the description panel for an item (None closes it).</summary>
     public void Inspect(ItemId item) => _detail.Inspect(item);
 
+    /// <summary>Test aid: the tab the inventory opens on, by label.</summary>
+    public string? StartFilter { set => _list.StartFilter = value; }
+
     public static Rectangle SlotRect(int i) => ToolbarPanel.SlotRect(i);
 
     /// <summary>True when the mouse is over UI, so a click shouldn't swing the axe.</summary>
@@ -106,7 +109,11 @@ public sealed class InventoryUi
         // Each time it opens (I, or E on a station): the Craftable tab beside a crafting station, All elsewhere (Miller, 0.3.1).
         if (Open && !_wasOpen) _list.OpenOn(NearAnyStation());
         _wasOpen = Open;
-        if (Open && pressed(Keys.Tab)) _list.NextFilter();
+        if (Open && pressed(Keys.Tab))
+        {
+            var held = Keyboard.GetState();
+            _list.NextFilter(held.IsKeyDown(Keys.LeftShift) || held.IsKeyDown(Keys.RightShift) ? -1 : 1);
+        }
 
         _list.Refresh(inv);
         _list.Hover(m);

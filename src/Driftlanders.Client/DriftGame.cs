@@ -133,6 +133,7 @@ public sealed partial class DriftGame : Game
         _ui.KilnCrafts = () => _session?.World is { } kw && _session.MyState is { } km ? ItemUse.KilnCraftsLeft(kw, km) : 0;
         _ui.KilnUse = action => { if (Kiln() is { } k) _session?.UseKiln(k.Q, k.R, k.Level, action); };
         _ui.ForceCraftMode = _options.CraftMod == "shift" ? 1 : _options.CraftMod == "all" ? 2 : 0;
+        if (_options.Filter != null) _ui.StartFilter = _options.Filter;
         if (_options.Inspect is { } inspect && Enum.TryParse<ItemId>(inspect, true, out var inspected)) { _ui.Inspect(inspected); _ui.RecipeScroll = _options.RecipeScroll; }
         _renderer = null;
         _cameraPlaced = false;
