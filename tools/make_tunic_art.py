@@ -24,15 +24,16 @@ for d in ('south', 'east', 'north', 'west'):
     cand = [y for y in range(top + 6, top + 13) if rows[y]]
     neck = min(cand, key=lambda y: (max(rows[y]) - min(rows[y]), -y))
     y0 = neck + 1
-    hem = max(y for y in range(F) if any(white(px(x, y)) for x in range(F))) + 2   # past the shorts, so a stride doesn't show them
+    # Down over the top of the shorts, no further, and straight at the sides (Miller: less like a skirt).
+    nwhite = lambda y: sum(1 for x in range(F) if white(px(x, y)))
+    low = max(y for y in range(F - 4) if nwhite(y) >= 2)
+    hip = low
+    while nwhite(hip - 1) > 0: hip -= 1
+    hem = hip + 1
     start = y0 + 1
     mask = set()
     for y in range(start, hem + 1):
         for x in rows[y]: mask.add((x, y))
-    # a little flare at the hem
-    for y in (hem - 1, hem):
-        if rows[y]:
-            mask.add((min(rows[y]) - 1, y)); mask.add((max(rows[y]) + 1, y))
     belt = start + round((hem - start) * 0.55)
     xs = [x for (x, y) in mask if y == start + 1]
     cx = (min(xs) + max(xs)) // 2 if xs else F // 2
