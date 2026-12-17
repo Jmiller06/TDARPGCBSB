@@ -543,7 +543,7 @@ public sealed class HostSim
             var input = id == HostId
                 ? new InputFrame(++_hostInputSeq, moveX, moveY, jump, sprint, crouch)
                 : _queues[id].Next();
-            PlayerSim.Step(ref s, input, World);
+            PlayerSim.Step(ref s, input, World, speedFactor: _inventories.TryGetValue(id, out var inv) ? inv.Worn.SpeedFactor : 1f);
             _states[id] = s;
         }
 

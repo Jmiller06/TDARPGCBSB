@@ -760,6 +760,7 @@ public sealed partial class GameSession : IDisposable
         if (_prediction == null) return;
         _localPrev = _prediction.State;
         var input = new InputFrame(++_inputSeq, localMove.X, localMove.Y, jump, _sprint, _crouch);
+        _prediction.SpeedFactor = MyInventory.Worn.SpeedFactor;   // boots (0.3.3); the host walks you at the same speed
         _prediction.ApplyLocalInput(input);
 
         // Animate dropped items the way the host does; only the host hands them out.

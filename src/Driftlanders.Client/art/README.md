@@ -76,3 +76,8 @@ made by `tools/make_trousers_art.py` (it recolours the body's shorts and legs).
 The Grablin Fur Hat is `gear/grablin_hat/head_<direction>.png` (a Phrygian cap,
 laid out by hand in `tools/make_hat_art.py`). Gear on the `hair` and `head`
 layers keeps its size when the body crouches.
+
+Survivor Boots move with the feet, so like the trousers they are drawn frame for
+frame: `player/shoes/survivor_boots[_<move>]_<direction>.png`, made by
+`tools/make_boots_art.py` (it recolours the bare feet and ankles as leather with a
+green fur cuff). `icon_survivor_boots.png` is the icon.

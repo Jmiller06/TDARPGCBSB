@@ -22,6 +22,9 @@ public sealed class WearableItem : Item
     /// <summary>Health taken off every blow that lands on the wearer (Miller, 0.3.3: the Grablin Fur Cloak takes 1).</summary>
     public int Armor { get; init; }
 
+    /// <summary>Extra walking speed as a share of the usual (Miller, 0.3.3: Survivor Boots give 0.05, +5%).</summary>
+    public float SpeedBonus { get; init; }
+
     /// <summary>Listed with the tools: the inventory has no room for another tab.</summary>
     public override ItemCategory Category => ItemCategory.Tool;
 
@@ -39,6 +42,17 @@ public sealed class Equipment
     public bool Any => Array.Exists(_worn, w => w != ItemId.None);
 
     /// <summary>Health taken off each blow by everything worn.</summary>
+    /// <summary>What everything worn multiplies walking speed by: 1 plus every item's bonus.</summary>
+    public float SpeedFactor
+    {
+        get
+        {
+            float f = 1f;
+            foreach (var id in _worn) if (ItemCatalog.Find(id) is WearableItem w) f += w.SpeedBonus;
+            return f;
+        }
+    }
+
     public int Armor
     {
         get

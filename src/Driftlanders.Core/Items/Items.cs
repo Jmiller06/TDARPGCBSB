@@ -66,6 +66,7 @@ public enum ItemId : byte
     LeatherTunic = 57,
     LeatherTrousers = 58,
     GrablinFurHat = 59,
+    SurvivorBoots = 60,
 }
 
 /// <summary>
@@ -146,6 +147,7 @@ public static class ItemCatalog
         new MaterialItem(ItemId.GrablinFur, "Grablin Fur", "A scruffy tuft of green fur from a Night Grablin. It smells of mischief. Woven with fiber at a Workbench, it makes a cloak."),
         new WearableItem(ItemId.GrablinFurCloak, "Grablin Fur Cloak", "A shaggy green cloak of Grablin fur stitched with fiber. Worn on your back, every blow on you does 1 less damage.", WearSpot.Back) { Armor = 1 },
         new WearableItem(ItemId.GrablinFurHat, "Grablin Fur Hat", "A soft, pointed cap of green Grablin fur whose tip flops forward. Worn on your head, every blow on you does 1 less damage.", WearSpot.Head) { Armor = 1 },
+        new WearableItem(ItemId.SurvivorBoots, "Survivor Boots", "Tough leather boots lined with Grablin fur. Worn on your feet, every blow on you does 1 less damage and you walk 5% faster.", WearSpot.Feet) { Armor = 1, SpeedBonus = 0.05f },
         new WearableItem(ItemId.LeatherTunic, "Leather Tunic", "A plain sleeveless tunic of rough leather, laced up with fiber. Worn on your body, every blow on you does 2 less damage.", WearSpot.Body) { Armor = 2 },
         new WearableItem(ItemId.LeatherTrousers, "Leather Trousers", "Sturdy trousers of rough leather, stitched with fiber. Worn on your legs, every blow on you does 2 less damage.", WearSpot.Legs) { Armor = 2 },
         new MaterialItem(ItemId.SporkLeather, "Spork Leather", "A tough, bristly hide from a Spork. Low quality leather: any will do where a recipe asks for low quality leather.") { Class = MaterialClass.LowQualityLeather },

@@ -93,7 +93,8 @@ public static class RecipeCatalog
         // Leather Trousers (Miller, 0.3.3): the same, for the legs.
         new(45, new[] { new ItemStack(ItemId.SporkLeather, 10), new ItemStack(ItemId.Fiber, 10) }, new ItemStack(ItemId.LeatherTrousers, 1), W, ByClass: true),
         // Grablin Fur Hat (Miller, 0.3.3): fiber, so at a Workbench.
-        new(46, new[] { new ItemStack(ItemId.GrablinFur, 5), new ItemStack(ItemId.Fiber, 5) }, new ItemStack(ItemId.GrablinFurHat, 1), W));
+        new(46, new[] { new ItemStack(ItemId.GrablinFur, 5), new ItemStack(ItemId.Fiber, 5) }, new ItemStack(ItemId.GrablinFurHat, 1), W),
+        new(47, new[] { new ItemStack(ItemId.SporkLeather, 5), new ItemStack(ItemId.GrablinFur, 5), new ItemStack(ItemId.Fiber, 5) }, new ItemStack(ItemId.SurvivorBoots, 1), W, ByClass: true));
 
     public static IReadOnlyList<Recipe> All => Recipes.All;
 

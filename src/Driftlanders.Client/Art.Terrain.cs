@@ -85,6 +85,7 @@ public sealed partial class Art
         Icons[ItemId.SporkLeather] = TryLoad("icon_spork_leather.png") ?? Icons[ItemId.RawSpam];   // 0.3.3
         Icons[ItemId.GrablinFurHat] = TryLoad("icon_grablin_fur_hat.png") ?? Icons[ItemId.GrablinFur];
         Icons[ItemId.LeatherTrousers] = TryLoad("icon_leather_trousers.png") ?? Icons[ItemId.SporkLeather];
+        Icons[ItemId.SurvivorBoots] = TryLoad("icon_survivor_boots.png") ?? Icons[ItemId.SporkLeather];
         Icons[ItemId.LeatherTunic] = TryLoad("icon_leather_tunic.png") ?? Icons[ItemId.GrablinFurCloak];
         Icons[ItemId.DoomCore] = TryLoad("icon_doom_core.png") ?? FromRows(gd, ChunkRows,
             new() { ['o'] = Ink, ['A'] = new Color(70, 220, 110), ['B'] = new Color(28, 140, 72), ['W'] = new Color(190, 255, 200) });

@@ -61,6 +61,7 @@ public class ItemTypeTests
         (ItemId.GrablinFur, "Grablin Fur", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.GrablinFurCloak, "Grablin Fur Cloak", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),   // 0.3.3
         (ItemId.GrablinFurHat, "Grablin Fur Hat", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.SurvivorBoots, "Survivor Boots", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.LeatherTunic, "Leather Tunic", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.LeatherTrousers, "Leather Trousers", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.SporkLeather, "Spork Leather", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),

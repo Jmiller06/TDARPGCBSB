@@ -20,6 +20,9 @@ public sealed class ClientPrediction
     /// <summary>Distance, in pixels, of the last correction. Handy for a debug overlay.</summary>
     public float LastCorrection { get; private set; }
 
+    /// <summary>What the local player's worn items multiply walking speed by; must match the host's (0.3.3).</summary>
+    public float SpeedFactor { get; set; } = 1f;
+
     public int PendingCount => _pending.Count;
 
     public ClientPrediction(IslandWorld world, PlayerState initial)
@@ -32,7 +35,7 @@ public sealed class ClientPrediction
     {
         _pending.Add(input);
         if (_pending.Count > 120) _pending.RemoveAt(0); // host stopped answering; don't grow forever
-        PlayerSim.Step(ref State, input, _world);
+        PlayerSim.Step(ref State, input, _world, speedFactor: SpeedFactor);
     }
 
     public void Reconcile(PlayerState authoritative, int lastAckedSeq)
@@ -41,7 +44,7 @@ public sealed class ClientPrediction
 
         var replay = authoritative;
         foreach (var input in _pending)
-            PlayerSim.Step(ref replay, input, _world);
+            PlayerSim.Step(ref replay, input, _world, speedFactor: SpeedFactor);
 
         float dx = replay.X - State.X, dy = replay.Y - State.Y;
         LastCorrection = System.MathF.Sqrt(dx * dx + dy * dy);

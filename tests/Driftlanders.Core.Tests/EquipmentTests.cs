@@ -169,6 +169,52 @@ public class EquipmentTests
     }
 
     [Fact]
+    public void BootsAreFiveLeatherFiveFurAndFiveFiberForTheFeet()
+    {
+        var recipe = RecipeCatalog.Making(ItemId.SurvivorBoots).Single();
+        Assert.Equal(CraftStation.Workbench, recipe.Station);
+        Assert.True(recipe.ByClass);
+        Assert.Equal(new[] { 5, 5, 5 }, new[] { ItemId.SporkLeather, ItemId.GrablinFur, ItemId.Fiber }.Select(id => recipe.Inputs.Single(i => i.Id == id).Count).ToArray());
+        var boots = Assert.IsType<WearableItem>(ItemCatalog.Get(ItemId.SurvivorBoots));
+        Assert.Equal(WearSpot.Feet, boots.Spot);
+        Assert.Equal(1, boots.Armor);
+        Assert.Equal(0.05f, boots.SpeedBonus);
+    }
+
+    [Fact]
+    public void BootsWalkYouFivePercentFaster()
+    {
+        float Walked(bool boots)
+        {
+            var host = NewHost();
+            if (boots)
+            {
+                host.InventoryOf(1)!.Add(ItemId.SurvivorBoots);
+                host.Equip(1, ItemId.SurvivorBoots);
+                Assert.Equal(ItemId.SurvivorBoots, host.InventoryOf(1)!.Worn[EquipSlot.Feet]);
+            }
+            for (int i = 0; i < 5; i++) host.Step(0, 0, false);   // settle on the ground
+            float x0 = host.States[1].X;
+            for (int i = 0; i < 10; i++) host.Step(1, 0, false);
+            return host.States[1].X - x0;
+        }
+        float plain = Walked(false), shod = Walked(true);
+        Assert.True(plain > 1f);
+        Assert.InRange(shod / plain, 1.04f, 1.06f);
+    }
+
+    [Fact]
+    public void PredictionWalksAtTheBootsSpeedToo()
+    {
+        var host = NewHost();
+        var start = host.States[1];
+        var plain = new ClientPrediction(host.World, start);
+        var shod = new ClientPrediction(host.World, start) { SpeedFactor = 1.05f };
+        for (int i = 1; i <= 10; i++) { plain.ApplyLocalInput(new InputFrame(i, 1, 0, false)); shod.ApplyLocalInput(new InputFrame(i, 1, 0, false)); }
+        Assert.True(shod.State.X - start.X > plain.State.X - start.X);
+    }
+
+    [Fact]
     public void TunicAndCloakTogetherTakeThreeOffEachBlow()
     {
         var host = NewHost();

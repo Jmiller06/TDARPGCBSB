@@ -10,7 +10,7 @@ namespace Driftlanders.Core.Sim;
 /// </summary>
 public static class PlayerSim
 {
-    public static void Step(ref PlayerState s, InputFrame input, IslandWorld world, float dt = SimConfig.TickSeconds)
+    public static void Step(ref PlayerState s, InputFrame input, IslandWorld world, float dt = SimConfig.TickSeconds, float speedFactor = 1f)
     {
         if (s.Mode == PlayerMode.Falling)
         {
@@ -62,7 +62,7 @@ public static class PlayerSim
         // Sprint is decided on your feet and carried through a jump, so a running jump goes further.
         if (s.OnGround) s.Sprinting = input.Sprint && !s.Crouched && len > 0.01f;
         else if (s.Crouched) s.Sprinting = false;
-        float speed = SimConfig.WalkSpeed * (s.Sprinting ? SimConfig.SprintFactor : s.Crouched ? SimConfig.CrouchFactor : 1f);
+        float speed = SimConfig.WalkSpeed * (s.Sprinting ? SimConfig.SprintFactor : s.Crouched ? SimConfig.CrouchFactor : 1f) * speedFactor;
         float height = s.Height;
 
         if (len > 0.01f)

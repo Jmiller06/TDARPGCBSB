@@ -117,7 +117,9 @@ public sealed class CharacterPanel : UiPanel
         int armor = inv.Worn.Armor;
         var line = r.Bottom - 34;
         sb.Draw(Art.Pixel, new Rectangle(r.X + 4, line - 4, r.Width - 8, 1), Line);
-        Font.Draw(sb, armor > 0 ? $"Armor {armor}: hits on you -{armor}" : "Armor 0", new Vector2(r.X + 6, line), armor > 0 ? new Color(170, 230, 160) : Color.White * 0.6f);
+        int speed = (int)System.MathF.Round((inv.Worn.SpeedFactor - 1f) * 100f);
+        string gearLine = speed != 0 ? $"Armor {armor}, speed +{speed}%" : armor > 0 ? $"Armor {armor}: hits on you -{armor}" : "Armor 0";
+        Font.Draw(sb, gearLine, new Vector2(r.X + 6, line), armor > 0 || speed != 0 ? new Color(170, 230, 160) : Color.White * 0.6f);
         string hint = "Drag gear onto a slot";
         if (SlotAt(Ui.Mouse) is { } over)
             hint = inv.Worn[over] is var w && w != ItemId.None ? $"{ItemCatalog.Get(w).Name}. Click to take off" : $"{Equipment.NameOf(over)}: empty";

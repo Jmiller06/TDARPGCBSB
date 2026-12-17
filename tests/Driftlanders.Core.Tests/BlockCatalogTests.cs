@@ -120,10 +120,11 @@ public class BlockCatalogTests
         Assert.Equal(55, (int)ItemId.GrablinFurCloak);
         Assert.Equal(new[] { 56, 57, 58 }, new[] { (int)ItemId.SporkLeather, (int)ItemId.LeatherTunic, (int)ItemId.LeatherTrousers });
         Assert.Equal(59, (int)ItemId.GrablinFurHat);
+        Assert.Equal(60, (int)ItemId.SurvivorBoots);
         Assert.Equal(1, (int)MaterialClass.LowQualityLeather);
         Assert.Equal(30, (int)Driftlanders.Core.Net.Msg.Equip);
         Assert.Equal(new[] { 0, 4, 6, 7, 8 }, new[] { EquipSlot.Head, EquipSlot.Back, EquipSlot.Ring1, EquipSlot.Ring2, EquipSlot.Neck }.Select(k => (int)k).ToArray());
-        Assert.Equal(Enumerable.Range(0, 60).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
+        Assert.Equal(Enumerable.Range(0, 61).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
     }
 
     [Fact]
