@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Driftlanders.Core.Items;
 using Driftlanders.Core.Sim;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -18,7 +19,8 @@ public sealed partial class WorldRenderer
     /// <summary>The views of creatures, one per class of creature.</summary>
     ViewFactory<Mob, MobView> _mobViews => _mobViewFactory ??= new ViewFactory<Mob, MobView>(mob => mob.GetType())
         .For<Spork>(_ => new SporkView(this))
-        .For<DoomDropper>(_ => new DoomDropperView(this));
+        .For<DoomDropper>(_ => new DoomDropperView(this))
+        .For<Grablin>(_ => new GrablinView(this));
 
     /// <summary>The picture side of one kind of creature. One view draws every creature of its kind.</summary>
     abstract class MobView
@@ -105,6 +107,61 @@ public sealed partial class WorldRenderer
                     sb.Draw(Art.Pixel, new Rectangle((int)star.X - 1, (int)star.Y, 3, 1), color);
                     sb.Draw(Art.Pixel, new Rectangle((int)star.X, (int)star.Y - 1, 1, 3), color);
                 }
+        }
+    }
+
+    /// <summary>
+    /// A Night Grablin (0.3.2): a small shadow, the hunched little body, and whatever it has snatched held up over
+    /// its head. Squealing over a fresh prize it hops on the spot; at dawn it goes up in a puff of dust.
+    /// </summary>
+    sealed class GrablinView : MobView
+    {
+        public GrablinView(WorldRenderer r) : base(r) { }
+
+        public override void Draw(Painter sb, MobVisual v, Vector2 feet)
+        {
+            var m = (Grablin)v.Mob;
+            float poof = m.Act == MobAct.Poof ? 1f - Math.Clamp(m.ActTime / Grablin.PoofSeconds, 0f, 1f) : 0f;
+            if (poof < 0.5f)
+            {
+                float fade = 1f - poof * 2f;
+                sb.Draw(Art.Shadow, feet, null, Color.White * 0.8f * fade, 0, new Vector2(7, 3), 0.6f, SpriteEffects.None, 0);
+                var at = feet;
+                // A hop of glee over a fresh prize.
+                if (m.Act == MobAct.Grab) at.Y -= MathF.Round(MathF.Abs(MathF.Sin((float)Now * 14f)) * 3f);
+                var facing = FacingOf(m);
+                float phase = v.Walked > 0f ? v.Walked / (MobSprites.Stride * 0.7f) % 1f : -1f;
+                Art.Grablin.Draw(sb, at, facing, phase >= 0 ? MobPose.Walk : MobPose.Stand, MathF.Max(phase, 0f), Color.White * fade);
+                if (m.Hurt < 0.12f) Art.Grablin.DrawFlash(sb, at, facing, Color.White * 0.8f);
+                // The prize, held high and jiggling.
+                if (m.Held != ItemId.None && Art.Icons.TryGetValue(m.Held, out var icon))
+                {
+                    var over = at - new Vector2(icon.Width * 0.3f, 17 + icon.Height * 0.6f + MathF.Round(MathF.Sin((float)Now * 9f + m.Id)));
+                    sb.Draw(icon, over, null, Color.White * fade, 0, Vector2.Zero, 0.6f, SpriteEffects.None, 0);
+                }
+            }
+            if (m.Act == MobAct.Poof) DrawPoof(sb, feet, poof, m.Id);
+        }
+
+        /// <summary>A little ninja puff: grey-white blobs bursting out and fading, a few specks flying off.</summary>
+        void DrawPoof(Painter sb, Vector2 feet, float t, int seed)
+        {
+            var mid = feet - new Vector2(0, 6);
+            float spread = 3f + t * 9f, alpha = 1f - t * t;
+            for (int k = 0; k < 7; k++)
+            {
+                float a = k * MathF.PI * 2f / 7f + seed * 0.7f;
+                var c = mid + new Vector2(MathF.Cos(a) * spread, MathF.Sin(a) * spread * 0.6f - t * 4f);
+                int size = (int)MathF.Round(4f + 3f * (1f - t));
+                var col = (k % 2 == 0 ? new Color(232, 230, 236) : new Color(176, 172, 184)) * alpha;
+                sb.Draw(Art.Pixel, new Rectangle((int)c.X - size / 2, (int)c.Y - size / 2, size, size), col);
+            }
+            for (int k = 0; k < 4; k++)
+            {
+                float a = k * MathF.PI / 2f + 0.4f + seed;
+                var c = mid + new Vector2(MathF.Cos(a), MathF.Sin(a) * 0.6f) * (6f + t * 16f);
+                sb.Draw(Art.Pixel, new Rectangle((int)c.X, (int)c.Y, 1, 1), new Color(220, 220, 228) * alpha);
+            }
         }
     }
 }

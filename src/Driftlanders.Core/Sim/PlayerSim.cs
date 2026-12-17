@@ -256,6 +256,7 @@ public static class PlayerSim
         s.Z = keep.SpawnLevel + IslandWorld.CotTop;
         s.OnGround = true;
         s.HasSpawn = true; s.SpawnQ = keep.SpawnQ; s.SpawnR = keep.SpawnR; s.SpawnLevel = keep.SpawnLevel;
+        s.Xp = keep.Xp; s.Health = s.MaxHealth;
         return true;
     }
 
@@ -289,6 +290,7 @@ public static class PlayerSim
         int top = world.ColumnTop(tx, ty);
         if (top != IslandWorld.NoGround) s.Z = top;
         s.HasSpawn = keep.HasSpawn; s.SpawnQ = keep.SpawnQ; s.SpawnR = keep.SpawnR; s.SpawnLevel = keep.SpawnLevel;   // your cot is still yours
+        s.Xp = keep.Xp; s.Health = s.MaxHealth;   // and your experience
     }
 
     public static bool IsSafeSpot(IslandWorld world, float x, float y)

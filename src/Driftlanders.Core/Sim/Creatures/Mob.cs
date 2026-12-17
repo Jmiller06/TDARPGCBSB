@@ -7,7 +7,7 @@ using Driftlanders.Core.World;
 namespace Driftlanders.Core.Sim;
 
 /// <summary>Every kind of creature. Values go over the network: only append.</summary>
-public enum MobKind : byte { Spork = 1, DoomDropper = 2 }
+public enum MobKind : byte { Spork = 1, DoomDropper = 2, Grablin = 3 }
 
 /// <summary>What a creature is doing right now. Values go over the network: only append.</summary>
 public enum MobAct : byte
@@ -31,6 +31,22 @@ public enum MobAct : byte
     Eye = 11,
     /// <summary>Spork in mating mode: going to another that is too.</summary>
     Court = 12,
+    /// <summary>Night Grablin (0.3.2): going for an item lying on the ground.</summary>
+    Seek = 13,
+    /// <summary>Night Grablin: squealing with delight over the item it just snatched up.</summary>
+    Grab = 14,
+    /// <summary>Night Grablin: running round in circles with its prize.</summary>
+    Joy = 15,
+    /// <summary>Night Grablin: creeping round a player to get at their back.</summary>
+    Stalk = 16,
+    /// <summary>Night Grablin: darting in to strike.</summary>
+    Lunge = 17,
+    /// <summary>Night Grablin: backing off after a strike, before it comes round again.</summary>
+    Retreat = 18,
+    /// <summary>Night Grablin: scurrying out of torch light.</summary>
+    Shun = 19,
+    /// <summary>Night Grablin: vanishing in a puff of dust at dawn.</summary>
+    Poof = 20,
 }
 
 /// <summary>A creature hurt a player this tick: the host takes the health off and shoves them.</summary>
@@ -38,7 +54,7 @@ public readonly record struct MobHit(int Player, int Damage, float DirX, float D
 
 /// <summary>What one tick gives a creature to go by: the world, the time step, the players and what they hold, and the clock.</summary>
 public readonly record struct MobTick(IslandWorld World, float Dt, IReadOnlyDictionary<int, PlayerState> Players,
-    IReadOnlyDictionary<int, ItemId>? Held, double NowDays);
+    IReadOnlyDictionary<int, ItemId>? Held, double NowDays, bool Daylight = true);
 
 /// <summary>What became of a creature in the arc of a swing.</summary>
 public enum BlowResult : byte
@@ -119,6 +135,12 @@ public abstract class Mob
 
     /// <summary>Client: takes what the host's flags say.</summary>
     protected internal virtual void ReadWireFlags(int flags) { }
+
+    /// <summary>The spare 16 bits the host sends: how high up it is, for most kinds (see <see cref="Mobs.Encode"/>).</summary>
+    protected internal virtual ushort WireAux => (ushort)Math.Clamp((int)MathF.Round(Air), 0, ushort.MaxValue);
+
+    /// <summary>Client: takes what the host sent in <see cref="WireAux"/>.</summary>
+    protected internal virtual void ReadWireAux(ushort value) => Air = value;
 }
 
 /// <summary>
@@ -132,6 +154,7 @@ public static class MobFactory
     {
         [MobKind.Spork] = () => new Spork(),
         [MobKind.DoomDropper] = () => new DoomDropper(),
+        [MobKind.Grablin] = () => new Grablin(),
     };
 
     /// <summary>Is this a kind of creature this version knows?</summary>

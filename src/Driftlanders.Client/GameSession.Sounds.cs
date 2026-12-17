@@ -203,6 +203,7 @@ public sealed partial class GameSession
     void MobSounds(in Mob m, Vector2 at)
     {
         if (m.Kind == MobKind.DoomDropper) { DoomSounds(m, at); return; }
+        if (m.Kind == MobKind.Grablin) { GrablinSounds(m, at); return; }
         if (!_mobHeard.TryGetValue(m.Id, out var was))
         {
             _mobHeard[m.Id] = (m.Health, m.Act, 0, _now + 2 + Random.Shared.NextDouble() * 8);
@@ -257,9 +258,59 @@ public sealed partial class GameSession
         _doomHeard[m.Id] = (m.Health, m.Act, m.Hurt);
     }
 
+    readonly Dictionary<int, (int Health, MobAct Act, double NextCall)> _grablinHeard = new();
+    const float CackleVolume = 0.45f, EvilCackleVolume = 0.6f, DelightVolume = 0.6f, GrablinPainVolume = 0.6f, PoofVolume = 0.7f;
+
+    /// <summary>
+    /// A Night Grablin (0.3.2): high cackles now and then as it prowls, more sinister ones once it has a player in
+    /// its sights, a squeal of delight as it snatches something, giggles as it runs round with it, shrieks of pain
+    /// as it bolts, and a puff at dawn.
+    /// </summary>
+    void GrablinSounds(in Mob m, Vector2 at)
+    {
+        if (!_grablinHeard.TryGetValue(m.Id, out var was))
+        {
+            _grablinHeard[m.Id] = (m.Health, m.Act, _now + 1 + Random.Shared.NextDouble() * 5);
+            return;
+        }
+        double next = was.NextCall;
+        bool hunting = m.Act is MobAct.Stalk or MobAct.Lunge or MobAct.Retreat;
+        if (m.Health < was.Health)
+        {
+            Sfx.Play("hit_meat", at, MeatVolume * 0.8f);
+            Sfx.Play("grablin_pain", at, GrablinPainVolume, 0.08f);
+            next = _now + 0.8;
+        }
+        else if (m.Act == MobAct.Grab && was.Act != MobAct.Grab) { Sfx.Play("grablin_delight", at, DelightVolume, 0.06f); next = _now + 1.5; }
+        else if (m.Act == MobAct.Poof && was.Act != MobAct.Poof) Sfx.Play("grablin_poof", at, PoofVolume, 0.1f);
+        else if (hunting && !(was.Act is MobAct.Stalk or MobAct.Lunge or MobAct.Retreat)) { Sfx.Play("grablin_cackle_evil", at, EvilCackleVolume, 0.05f); next = _now + 3 + Random.Shared.NextDouble() * 3; }
+        else if (_now >= next)
+        {
+            switch (m.Act)
+            {
+                case MobAct.Flee: Sfx.Play("grablin_pain", at, GrablinPainVolume * 0.8f, 0.1f); next = _now + 0.7 + Random.Shared.NextDouble() * 0.5; break;
+                case MobAct.Joy: Sfx.Play("grablin_cackle", at, CackleVolume * 1.2f, 0.1f); next = _now + 2 + Random.Shared.NextDouble() * 2; break;
+                case MobAct.Stalk or MobAct.Lunge or MobAct.Retreat: Sfx.Play("grablin_cackle_evil", at, EvilCackleVolume, 0.06f); next = _now + 3 + Random.Shared.NextDouble() * 3; break;
+                case MobAct.Poof or MobAct.Grab: break;
+                default: Sfx.Play("grablin_cackle", at, CackleVolume, 0.1f); next = _now + 6 + Random.Shared.NextDouble() * 8; break;
+            }
+        }
+        _grablinHeard[m.Id] = (m.Health, m.Act, next);
+    }
+
     /// <summary>A Spork left the list: one that was hurt and close by was killed (the far-off ones are just forgotten).</summary>
     void MobGone(int id, Vector2 at)
     {
+        // A Grablin that was hurt and close by, and not off in a puff, was killed.
+        if (_grablinHeard.Remove(id, out var grablin))
+        {
+            if (grablin.Act != MobAct.Poof && grablin.Health < Grablin.MaxHealth && Sfx.Listener is { } by && Vector2.Distance(by, at) < Sfx.HearRange)
+            {
+                Sfx.Play("hit_meat", at, MeatVolume * 0.8f);
+                Sfx.Play("grablin_pain", at, GrablinPainVolume, 0.15f);
+            }
+            return;
+        }
         // A Doom Dropper that was on the ground near you and is gone was broken up.
         if (_doomHeard.Remove(id, out var doom))
         {
@@ -276,6 +327,8 @@ public sealed partial class GameSession
     // ------------------------------------------------------------ around you
 
     int _lastItems = -1;
+    int _lastLevel;
+    const float LevelUpVolume = 0.7f;
     int _lastSpam;
     double _nextBird, _nextCricket, _nextFireScan;
     float _fireLevel;
@@ -303,6 +356,18 @@ public sealed partial class GameSession
         }
         _lastItems = items;
         _lastSpam = spam;
+
+        // Gone up a level (0.3.2): a chime and a line in the chat.
+        if (MyState is { } who)
+        {
+            int level = who.Level;
+            if (_lastLevel > 0 && level > _lastLevel)
+            {
+                Sfx.Play("level_up", LevelUpVolume, 0f);
+                AddChat(0, $"Level up! You are level {level}. Max health {who.MaxHealth}.");
+            }
+            _lastLevel = level;
+        }
 
         if (MyState is not { } me) { Sfx.Loop("ambient_wind", 0f, dt); Sfx.Loop("torch_crackle", 0f, dt); return; }
         var (q, r) = Hex.FromPixel(me.X, me.Y);

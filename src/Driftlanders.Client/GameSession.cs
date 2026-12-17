@@ -186,6 +186,26 @@ public sealed partial class GameSession : IDisposable
         // Test aid: a Doom Dropper already on its way down, or (ground) one sitting a little way off.
         if (_options.Doom is "ground" or "dazed") { var me = host.States[HostId]; int dropper = World.Mobs.AddDropper(me.X + 46f, me.Y + 10f, me.Z); if (_options.Doom == "dazed") World.Mobs.Daze(dropper); }
         else if (_options.Doom != null) { World.Mobs.DropOn(World, HostId, host.States[HostId]); if (float.TryParse(_options.Doom, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float skip)) for (float t = 0; t < skip; t += SimConfig.TickSeconds) World.Mobs.Step(World, SimConfig.TickSeconds, host.States, false); }
+        // Test aid: experience to start with.
+        if (_options.StartXp > 0) { var me = host.States[HostId]; Progression.Award(ref me, _options.StartXp); me.Health = me.MaxHealth; host.SetState(HostId, me); }
+        // Test aid: Night Grablins in a ring round the spawn point; "N:joy" gives the first a prize, "N:stalk" sets them on you.
+        if (_options.Grablins is { } grablins)
+        {
+            var parts = grablins.Split(':');
+            int.TryParse(parts[0], out int count);
+            World.Mobs.GrablinsOut = false;
+            for (int i = 0; i < count; i++)
+            {
+                var me = host.States[HostId];
+                float a = i * 2.4f + 0.3f, ring = 40f + 8f * (i % 3);
+                float x = me.X + MathF.Cos(a) * ring, y = me.Y + MathF.Sin(a) * ring;
+                int top = World.ColumnTopAtPixel(x, y);
+                if (top == IslandWorld.NoGround) continue;
+                int id = World.Mobs.AddGrablin(x, y, top, parts.Length > 1 && parts[1] == "stalk" ? HostId : 0);
+                if (i == 0 && parts.Length > 1 && parts[1] == "joy") World.Mobs.Change<Grablin>(id, g => { g.Held = Driftlanders.Core.Items.ItemId.Torch; g.HeldCount = 1; g.Act = MobAct.Joy; g.CircleX = x + 16; g.CircleY = y; });
+                if (parts.Length > 1 && parts[1] == "poof") World.Mobs.Change<Grablin>(id, g => { g.Act = MobAct.Poof; g.ActTime = Grablin.PoofSeconds * (0.5f + 0.15f * i); });
+            }
+        }
         // Test aid: Sporks in a ring round the spawn point.
         for (int i = 0; i < _options.StartSporks; i++)
         {
@@ -856,7 +876,8 @@ public sealed partial class GameSession : IDisposable
             var next = pos + (target - pos) * ease;
             // (Following, courting or going to a root it stops and starts: it walks only while it covers ground.)
             bool stopStart = m.Act is MobAct.Follow or MobAct.Court or MobAct.Eye;
-            walked = m.Act is MobAct.Wander or MobAct.Flee or MobAct.Strike || stopStart && Vector2.Distance(target, pos) > 0.6f ? walked + Vector2.Distance(next, pos) : 0f;
+            if (m.Kind == MobKind.Grablin) stopStart = m.Act != MobAct.Grab && m.Act != MobAct.Poof;   // a Grablin scurries whenever it moves
+            walked = m.Act is MobAct.Wander or MobAct.Flee or MobAct.Strike && m.Kind != MobKind.Grablin || stopStart && Vector2.Distance(target, pos) > 0.6f ? walked + Vector2.Distance(next, pos) : 0f;
             z += (m.Z - z) * ease;
             _mobShown[m.Id] = (next, z, walked);
             // How high a Doom Dropper is comes in steps too.

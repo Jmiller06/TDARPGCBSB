@@ -245,8 +245,17 @@ public sealed class HostSim
                     : s.Mode != PlayerMode.Walking || !DoomDropper.UnderOpenSky(World, s.X, s.Y, s.Z) ? "Nothing comes: it cannot get at you under cover."
                     : "Nothing comes: there are too many creatures about.";
                 break;
+            case "/grablin":
+                // A Night Grablin creeps up behind whoever asks for it (0.3.2, for trying them out).
+                {
+                    float bx = s.X - s.FaceX * 70f, by = s.Y - s.FaceY * 70f;
+                    int top = World.ColumnTopAtPixel(bx, by);
+                    reply = top != IslandWorld.NoGround && World.Mobs.AddGrablin(bx, by, top, id) != 0 ? "Something giggles in the dark behind you..."
+                        : "Nothing comes: there is no ground behind you, or too many creatures about.";
+                }
+                break;
             case "/help":
-                reply = "Commands: /doom calls a Doom Dropper down on you.";
+                reply = "Commands: /doom calls a Doom Dropper down on you. /grablin sets a Night Grablin on you.";
                 break;
             default:
                 reply = $"No such command: {command}. Try /help.";
@@ -282,6 +291,10 @@ public sealed class HostSim
         _states[id] = s;
         World.Mobs.Attack(World, s, dirX, dirY, ItemCatalog.Get(item).Damage, out int counter, out float knockX, out float knockY, ItemCatalog.Get(item).Tool);
         ItemUse.Slash(World, s, dirX, dirY, _pendingEdits);   // and cuts what grows or lies in its arc
+        // Experience for each creature this swing killed (0.3.2).
+        int xp = 0;
+        foreach (var kind in World.Mobs.Kills) xp += Progression.XpFor(kind);
+        if (xp > 0) { Progression.Award(ref s, xp); _states[id] = s; }
         if (counter > 0)
         {
             // Creatures that were facing the swing hit back, and the blow shoves the player a little.
@@ -300,8 +313,8 @@ public sealed class HostSim
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
         if (s.Mode != PlayerMode.Walking || !ItemCatalog.Exists(item)) return;
         var def = ItemCatalog.Get(item);
-        if (!def.IsConsumable || def.Heals <= 0 || s.Health >= SimConfig.MaxHealth || !inv.Remove(item)) return;
-        s.Health = Math.Min(SimConfig.MaxHealth, s.Health + def.Heals);
+        if (!def.IsConsumable || def.Heals <= 0 || s.Health >= s.MaxHealth || !inv.Remove(item)) return;
+        s.Health = Math.Min(s.MaxHealth, s.Health + def.Heals);
         _states[id] = s;
         InventoryChanged?.Invoke(id);
     }
@@ -531,7 +544,7 @@ public sealed class HostSim
         Tick++;
 
         // Creatures turn up by day, amble, root and run.
-        World.Mobs.Step(World, SimConfig.TickSeconds, _states, Mobs.IsDaylight(Clock), _held, Clock.TotalDays);
+        World.Mobs.Step(World, SimConfig.TickSeconds, _states, Mobs.IsDaylight(Clock), _held, Clock.TotalDays, Clock.IsNight);
         _pendingEdits.AddRange(World.Mobs.Edits);   // a Spork rooted a Grub Root up
         if (World.Mobs.Born != 0) MobBorn?.Invoke(World.Mobs.Born);
         // A Doom Dropper came down on someone: the health comes off, and they are shoved clear of it.

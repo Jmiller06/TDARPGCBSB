@@ -494,6 +494,81 @@ def you_died(rng):
         out = mix(out, at(lowpass(tone, 1400) * e * 0.35, start, total))
     return fade_out(out, 0.3)
 
+# ---------- Night Grablins (Miller, 0.3.2) ----------
+
+def _voice(f, d, lo, hi, harm=8, tilt=0.9):
+    """A small throaty voice: harmonics of a pitch curve through a formant band."""
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    return bandpass(sum(np.sin(k * ph) / k ** tilt for k in range(1, harm + 1)), lo, hi)
+
+def cackle(rng, evil=False):
+    """A run of quick high 'hee-hee-hee's; the sinister one is lower, slower, rasping, and ends in a falling 'heh'."""
+    count = rng.integers(5, 8) if not evil else rng.integers(4, 6)
+    syl = (0.055, 0.075) if not evil else (0.08, 0.11)
+    gap = (0.025, 0.04) if not evil else (0.05, 0.075)
+    f_top = rng.uniform(1350, 1650) if not evil else rng.uniform(620, 760)
+    parts = []; t0 = 0.0
+    for i in range(count):
+        g = rng.uniform(*syl); tt = t_of(g)
+        # each syllable a quick up-down chirp, the run sagging as it goes
+        sag = 1 - 0.18 * i / count
+        f = f_top * sag * (1 + 0.12 * np.sin(np.pi * tt / g)) * (1 + 0.03 * np.sin(2 * np.pi * 40 * tt))
+        v = _voice(f, g, 900 if not evil else 450, 4200 if not evil else 2600)
+        e = np.sin(np.pi * np.clip(tt / g, 0, 1)) ** 0.7
+        breath = bandpass(noise(g, rng), 2500, 6000) * (0.25 if not evil else 0.15)
+        x = (v + breath) * e
+        if evil: x *= (1 + 0.7 * np.sign(np.sin(2 * np.pi * 55 * tt)))   # a rasp in the throat
+        parts.append((t0, x)); t0 += g + rng.uniform(*gap)
+    if evil:
+        # the drawn-out falling 'hehhh' at the end, and a low growl under it
+        g = 0.38; tt = t_of(g)
+        f = np.linspace(f_top * 0.85, f_top * 0.45, len(tt))
+        x = _voice(f, g, 300, 2200) * (1 + 0.8 * np.sign(np.sin(2 * np.pi * 48 * tt))) * env(len(tt), 0.02, 0.2, curve=2)
+        growl = lowpass(sum(np.sin(k * 2 * np.pi * np.cumsum(np.full(len(tt), 85)) / SR) for k in range(1, 6)), 700) * env(len(tt), 0.05, 0.3, curve=1.5)
+        parts.append((t0, x + growl * 0.5)); t0 += g
+    total = t0 + 0.05
+    return mix(*[at(x, s, total) for s, x in parts])
+
+def delight(rng):
+    """A squeal of delight: a quick rising squeak, a wobble at the top, a giggle after."""
+    d = 0.42; tt = t_of(d)
+    f0 = rng.uniform(1500, 1750)
+    f = f0 * (0.7 + 0.6 * np.clip(tt / 0.2, 0, 1)) * (1 + 0.06 * np.sin(2 * np.pi * 22 * tt))
+    v = _voice(f, d, 1200, 5500, harm=6)
+    e = env(len(tt), 0.015, 0.3, curve=1.5) * np.minimum(1, (d - tt) / 0.05)
+    giggle = cackle(rng) * 0.45
+    return mix(v * e, at(giggle, d - 0.04, d + len(giggle) / SR))
+
+def grablin_pain(rng):
+    """A sharp shriek of pain: high, cracking, falling off."""
+    d = rng.uniform(0.25, 0.35); tt = t_of(d)
+    f0 = rng.uniform(1700, 2000)
+    f = f0 * (1.1 - 0.45 * (tt / d)) * (1 + 0.08 * np.sin(2 * np.pi * 35 * tt))
+    v = _voice(f, d, 1000, 6000, harm=7, tilt=0.7)
+    crack = (1 + 0.5 * np.sign(np.sin(2 * np.pi * 70 * tt)))
+    breath = bandpass(noise(d, rng), 3000, 7000) * 0.35
+    return (v * crack + breath) * env(len(tt), 0.006, d * 0.6, curve=2) * np.minimum(1, (d - tt) / 0.04)
+
+def poof(rng):
+    """A soft puff of air and a tiny high sparkle: a ninja vanishing in dust."""
+    d = 0.45; n = int(SR * d)
+    puff = bandpass(noise(d, rng), 300, 2600) * env(n, 0.01, 0.12, curve=3)
+    whoosh = bandpass(noise(d, rng), 1500, 6000) * env(n, 0.03, 0.2, curve=4) * 0.4
+    spark = sweep(4200, 6000, 0.12) * env(int(SR * 0.12), 0.002, 0.05) * 0.15
+    return mix(puff, whoosh, at(spark, 0.05, d))
+
+def midi(n): return 440.0 * 2 ** ((n - 69) / 12)
+
+def level_up(rng):
+    """A bright rising arpeggio with a little shimmer: you went up a level."""
+    total = 0.9; out = np.zeros(int(SR * total))
+    for i, n in enumerate((72, 76, 79, 84)):
+        d = 0.5 - i * 0.06; tt = t_of(d); f = midi(n)
+        tone = np.sin(2 * np.pi * f * tt) + 0.3 * np.sin(2 * np.pi * 2 * f * tt) + 0.12 * np.sin(2 * np.pi * 3 * f * tt)
+        out = mix(out, at(tone * env(len(tt), 0.005, 0.25, curve=3) * 0.35, i * 0.085, total))
+    sh = bandpass(noise(0.5, rng), 5000, 9000) * env(int(SR * 0.5), 0.02, 0.3, curve=3) * 0.08
+    return fade_out(mix(out, at(sh, 0.25, total)), 0.1)
+
 GAME = {
     # name: (function of rng, number of variants, peak). Files already on disk are kept unless named in --redo.
     'step': (step, 4, 0.9), 'land': (land, 2, 0.9), 'chop': (chop, 3, 0.9),
@@ -512,6 +587,9 @@ GAME = {
     'doom_crack': (doom_crack, 2, 0.8), 'doom_break': (doom_break, 1, 0.85),
     'lullaby': (lambda r: lullaby(), 1, 0.6), 'you_died': (you_died, 1, 0.7),
     'ambient_day_birds': (birds, 1, 0.5), 'spork_grunt': (grunt, 1, 0.7), 'spork_rooting': (snuffle, 1, 0.7),
+    'grablin_cackle': (cackle, 3, 0.6), 'grablin_cackle_evil': (lambda r: cackle(r, evil=True), 3, 0.7),
+    'grablin_delight': (delight, 2, 0.7), 'grablin_pain': (grablin_pain, 3, 0.7), 'grablin_poof': (poof, 1, 0.7),
+    'level_up': (level_up, 1, 0.7),
 }
 
 LOOPS = {'ambient_wind', 'torch_crackle'}
