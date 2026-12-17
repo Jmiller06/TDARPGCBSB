@@ -217,7 +217,12 @@ public sealed partial class DriftGame
             feed = _renderer.SporkAt(m.ToVector2(), mob => !mob.Baby && mob.Love <= 0f && mob.Act is not (MobAct.Flee or MobAct.Strike)
                 && MathF.Abs(mob.Z - feeder.Z) <= 1.5f && (mob.X - feeder.X) * (mob.X - feeder.X) + (mob.Y - feeder.Y) * (mob.Y - feeder.Y) <= Spork.FeedReach * Spork.FeedReach);
         if (_renderer != null) _renderer.FeedTarget = feed;
-        if (food)
+        if (ItemCatalog.Find(item) is WearableItem)
+        {
+            // Something to wear in hand (0.3.3): a click puts it on.
+            if (input.ClickPressed && !overUi && session.MyInventory.Has(item)) session.Equip(item);
+        }
+        else if (food)
         {
             // Eating: one per press, like putting a block down.
             if (input.ClickPressed && feed != 0) session.FeedMob(feed);

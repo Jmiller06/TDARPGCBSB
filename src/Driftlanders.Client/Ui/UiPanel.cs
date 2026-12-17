@@ -20,6 +20,16 @@ public sealed class UiState
 
     /// <summary>Is the inventory screen open.</summary>
     public bool Open;
+    /// <summary>Is the Character panel open (0.3.3). It opens and shuts apart from the inventory.</summary>
+    public bool CharacterOpen;
+    /// <summary>The player's own state, for the Character panel. Set by the game.</summary>
+    public Func<PlayerState?>? Me;
+    /// <summary>The player's display name. Set by the game.</summary>
+    public Func<string>? MyName;
+    /// <summary>Called to put on an item: in this slot, or with none wherever it goes (0.3.3).</summary>
+    public Action<ItemId, EquipSlot?>? EquipRequested;
+    /// <summary>Called to take off what is in a slot (0.3.3).</summary>
+    public Action<EquipSlot>? UnequipRequested;
     public Point Mouse;
     public double Now;
     /// <summary>The item whose description and recipes are shown, or None.</summary>

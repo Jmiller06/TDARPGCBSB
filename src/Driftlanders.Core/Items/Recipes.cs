@@ -74,7 +74,9 @@ public static class RecipeCatalog
         new(40, new[] { new ItemStack(ItemId.StoneStairs, 1), new ItemStack(ItemId.OakFence, 2) }, new ItemStack(ItemId.StoneRailStairs, 1)),
         // Hoes (Miller, 0.3.1): fiber, so at a Workbench; the Fero one like the other Fero tools.
         new(41, new[] { new ItemStack(ItemId.Stick, 1), new ItemStack(ItemId.Rock, 3), new ItemStack(ItemId.Fiber, 3) }, new ItemStack(ItemId.StoneHoe, 1), W),
-        new(42, new[] { new ItemStack(ItemId.StoneHoe, 1), new ItemStack(ItemId.FeroIngot, 5) }, new ItemStack(ItemId.FeroHoe, 1), W));
+        new(42, new[] { new ItemStack(ItemId.StoneHoe, 1), new ItemStack(ItemId.FeroIngot, 5) }, new ItemStack(ItemId.FeroHoe, 1), W),
+        // The first thing to wear (Miller, 0.3.3): a cloak of Grablin fur, made at a Workbench.
+        new(43, new[] { new ItemStack(ItemId.GrablinFur, 10), new ItemStack(ItemId.Fiber, 10) }, new ItemStack(ItemId.GrablinFurCloak, 1), W));
 
     public static IReadOnlyList<Recipe> All => Recipes.All;
 

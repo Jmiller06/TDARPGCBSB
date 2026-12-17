@@ -1,0 +1,122 @@
+using System.Linq;
+using Driftlanders.Core.Items;
+using Driftlanders.Core.Net;
+using Driftlanders.Core.Save;
+using Driftlanders.Core.Sim;
+using Driftlanders.Core.World;
+using Xunit;
+
+namespace Driftlanders.Core.Tests;
+
+/// <summary>Equipment slots, the Character panel's rules and the Grablin Fur Cloak (Miller, 0.3.3).</summary>
+public class EquipmentTests
+{
+    static HostSim NewHost()
+    {
+        var host = new HostSim(new IslandWorld(42), new DayNightClock(0.5f));
+        host.AddPlayer(HostSim.HostId);
+        return host;
+    }
+
+    [Fact]
+    public void TheCloakIsMadeFromTenFurAndTenFiberAtAWorkbench()
+    {
+        var recipe = RecipeCatalog.Making(ItemId.GrablinFurCloak).Single();
+        Assert.Equal(CraftStation.Workbench, recipe.Station);
+        Assert.Equal(10, recipe.Inputs.Single(i => i.Id == ItemId.GrablinFur).Count);
+        Assert.Equal(10, recipe.Inputs.Single(i => i.Id == ItemId.Fiber).Count);
+        var cloak = Assert.IsType<WearableItem>(ItemCatalog.Get(ItemId.GrablinFurCloak));
+        Assert.Equal(WearSpot.Back, cloak.Spot);
+        Assert.Equal(1, cloak.Armor);
+    }
+
+    [Fact]
+    public void ThereAreNineSlotsWithTwoForRings()
+    {
+        Assert.Equal(9, Equipment.Slots);
+        Assert.Equal(2, Enumerable.Range(0, Equipment.Slots).Count(i => Equipment.SpotOf((EquipSlot)i) == WearSpot.Ring));
+    }
+
+    [Fact]
+    public void PuttingOnTakesItOutOfThePackAndTakingOffPutsItBack()
+    {
+        var inv = new Inventory();
+        inv.Add(ItemId.GrablinFurCloak, 2);
+        Assert.False(inv.Equip(EquipSlot.Head, ItemId.GrablinFurCloak));   // a cloak goes on the back
+        Assert.False(inv.Equip(EquipSlot.Back, ItemId.OakLog));
+        Assert.True(inv.Equip(EquipSlot.Back, ItemId.GrablinFurCloak));
+        Assert.Equal(ItemId.GrablinFurCloak, inv.Worn[EquipSlot.Back]);
+        Assert.Equal(1, inv.Count(ItemId.GrablinFurCloak));
+        Assert.Equal(1, inv.Worn.Armor);
+        Assert.True(inv.Unequip(EquipSlot.Back));
+        Assert.Equal(ItemId.None, inv.Worn[EquipSlot.Back]);
+        Assert.Equal(2, inv.Count(ItemId.GrablinFurCloak));
+        Assert.Equal(0, inv.Worn.Armor);
+        Assert.False(inv.Unequip(EquipSlot.Back));
+    }
+
+    [Fact]
+    public void WhatIsWornIsKeptInTheInventoryBytesAndNothingWornChangesNoBytes()
+    {
+        var inv = new Inventory();
+        inv.Add(ItemId.OakLog, 3);
+        int plain = inv.Encode().Length;
+        Assert.Equal(2 + 5, plain);   // the 0.3.2 layout: count, then id and count per row
+        inv.Add(ItemId.GrablinFurCloak);
+        inv.Equip(EquipSlot.Back, ItemId.GrablinFurCloak);
+        var back = Inventory.Decode(inv.Encode())!;
+        Assert.Equal(ItemId.GrablinFurCloak, back.Worn[EquipSlot.Back]);
+        Assert.Equal(3, back.Count(ItemId.OakLog));
+        Assert.False(back.Has(ItemId.GrablinFurCloak));
+    }
+
+    [Fact]
+    public void TheHostPutsItOnWhereItGoesAndEveryoneSeesIt()
+    {
+        var host = NewHost();
+        host.InventoryOf(1)!.Add(ItemId.GrablinFurCloak);
+        host.Equip(1, ItemId.GrablinFurCloak);
+        Assert.Equal(ItemId.GrablinFurCloak, host.InventoryOf(1)!.Worn[EquipSlot.Back]);
+        var snap = Snapshot.Decode(host.Snapshot().Encode())!;
+        Assert.Equal((byte)ItemId.GrablinFurCloak, snap.Players[0].Worn![(int)EquipSlot.Back]);
+        host.Unequip(1, EquipSlot.Back);
+        Assert.Null(Snapshot.Decode(host.Snapshot().Encode())!.Players[0].Worn);
+    }
+
+    [Fact]
+    public void TheCloakTakesOneOffEachBlow()
+    {
+        var host = NewHost();
+        Assert.Equal(10, host.Blocked(1, 10));
+        host.InventoryOf(1)!.Add(ItemId.GrablinFurCloak);
+        host.Equip(1, ItemId.GrablinFurCloak);
+        Assert.Equal(9, host.Blocked(1, 10));
+        Assert.Equal(19, host.Blocked(1, 20));
+        Assert.Equal(0, host.Blocked(1, 1));
+    }
+
+    [Fact]
+    public void ASporkHittingBackDoesOneLessThroughTheCloak()
+    {
+        var host = NewHost();
+        host.InventoryOf(1)!.Add(ItemId.GrablinFurCloak);
+        host.Equip(1, ItemId.GrablinFurCloak);
+        var s = host.States[1];
+        int id = host.World.Mobs.Add(MobKind.Spork, s.X, s.Y + 12, s.Z);
+        host.World.Mobs.Face(id, 0, -1);
+        int before = host.States[1].Health;
+        host.Now += 1;
+        host.Attack(HostSim.HostId, ItemId.SimpleAxe, 0, 1, tryUse: false);
+        Assert.Equal(before - (Spork.CounterDamage - 1), host.States[1].Health);
+    }
+
+    [Fact]
+    public void WhatIsWornIsSavedWithTheWorld()
+    {
+        var host = NewHost();
+        host.InventoryOf(1)!.Add(ItemId.GrablinFurCloak);
+        host.Equip(1, ItemId.GrablinFurCloak);
+        var save = WorldSave.Decode(host.ToSave().Encode())!;
+        Assert.Equal(ItemId.GrablinFurCloak, save.Players.Single(p => p.IsHost).Inventory.Worn[EquipSlot.Back]);
+    }
+}

@@ -5,7 +5,8 @@ using Driftlanders.Core.Sim;
 namespace Driftlanders.Core.Net;
 
 /// <summary>One player's entry in a snapshot, as the host sees it.</summary>
-public readonly record struct PlayerSnapshot(int PeerId, int LastInputSeq, PlayerState State);
+/// <param name="Worn">What they wear, one item byte per <see cref="Items.EquipSlot"/> (0.3.3), so everyone draws it on them; null for nothing.</param>
+public readonly record struct PlayerSnapshot(int PeerId, int LastInputSeq, PlayerState State, byte[]? Worn = null);
 
 /// <summary>
 /// The host's view of the world for one tick, sent to every client.
@@ -13,7 +14,7 @@ public readonly record struct PlayerSnapshot(int PeerId, int LastInputSeq, Playe
 /// </summary>
 public sealed class Snapshot
 {
-    public const byte FormatVersion = 4;   // 3 (0.2.2): crouch and sprint byte per player; 4 (0.3.2): experience
+    public const byte FormatVersion = 5;   // 3 (0.2.2): crouch and sprint byte per player; 4 (0.3.2): experience; 5 (0.3.3): equipment
 
     public int Tick { get; init; }
     public float TimeOfDay { get; init; }
@@ -41,6 +42,9 @@ public sealed class Snapshot
             w.Write(s.Z); w.Write(s.VZ); w.Write(s.OnGround);
             w.Write((byte)((s.Crouched ? 1 : 0) | (s.Sprinting ? 2 : 0) | (s.HasSpawn ? 4 : 0)));
             w.Write(s.Xp);
+            var worn = p.Worn ?? System.Array.Empty<byte>();
+            w.Write((byte)worn.Length);
+            w.Write(worn);
         }
         w.Flush();
         return ms.ToArray();
@@ -76,7 +80,10 @@ public sealed class Snapshot
                 s.Sprinting = (pose & 2) != 0;
                 s.HasSpawn = (pose & 4) != 0;   // whether you have a cot to respawn at (0.2.4); where is the host's business
                 s.Xp = r.ReadInt32();
-                players.Add(new PlayerSnapshot(peer, seq, s));
+                int wornCount = r.ReadByte();
+                var worn = r.ReadBytes(wornCount);
+                if (worn.Length != wornCount) return null;
+                players.Add(new PlayerSnapshot(peer, seq, s, wornCount > 0 ? worn : null));
             }
             return new Snapshot { Tick = tick, TimeOfDay = tod, Players = players };
         }

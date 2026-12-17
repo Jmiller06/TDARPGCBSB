@@ -78,6 +78,10 @@ public sealed class LaunchOptions
     public string? Grablins;
     /// <summary>Test aid: the host starts with this much experience.</summary>
     public int StartXp;
+    /// <summary>Test aid, --wear=Item[,Item]: start with these and wearing them (0.3.3).</summary>
+    public string[] Wear = System.Array.Empty<string>();
+    /// <summary>Test aid, --character: the Character panel starts open (0.3.3).</summary>
+    public bool OpenCharacter;
     /// <summary>Test aid: a Doom Dropper at the start. "" = falling on you from the top, a number = that many seconds into its fall, "ground" = sitting near you, "dazed" = the same but stunned.</summary>
     public string? Doom;
     /// <summary>Test aid: start standing right behind ground this many levels higher (1 or 2).</summary>
@@ -225,6 +229,8 @@ public sealed class LaunchOptions
                 case "sporks": int.TryParse(val, out o.StartSporks); break;
                 case "grablins": o.Grablins = val ?? "1"; break;
                 case "xp": int.TryParse(val, out o.StartXp); break;
+                case "wear": o.Wear = (val ?? "").Split(',', System.StringSplitOptions.RemoveEmptyEntries); break;
+                case "character": o.OpenCharacter = true; break;
                 case "doom": o.Doom = val ?? ""; break;
                 case "demo-ledge": if (!int.TryParse(val, out o.DemoLedge)) o.DemoLedge = 1; break;
                 case "demo-walls": o.DemoWalls = true; o.DemoWallsOn = val == "on"; o.DemoWallsEast = val == "east"; break;

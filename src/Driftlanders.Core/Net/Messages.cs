@@ -68,6 +68,8 @@ public enum Msg : byte
     Kiln = 28,
     /// <summary>Player to host: I hold a Grub Root out to this Spork (0.2.4).</summary>
     FeedMob = 29,
+    /// <summary>Player to host: put on this item, or take off what is in this slot (0.3.3).</summary>
+    Equip = 30,
 }
 
 /// <summary>
@@ -263,6 +265,16 @@ public readonly record struct ConsumeMsg(ItemId Item) : IMessage<ConsumeMsg>
 
     public byte[] Encode() { var m = this; return Wire.Packet(Type, w => w.Write((byte)m.Item)); }
     public static ConsumeMsg? Decode(byte[] payload) => Wire.Read<ConsumeMsg>(payload, r => new ConsumeMsg((ItemId)r.ReadByte()));
+}
+
+/// <summary>Put an item on (in <paramref name="Slot"/>, or 255 for wherever it goes), or with Item None take off what <paramref name="Slot"/> holds.</summary>
+public readonly record struct EquipMsg(ItemId Item, byte Slot) : IMessage<EquipMsg>
+{
+    public const byte AnySlot = 255;
+    public static Msg Type => Msg.Equip;
+
+    public byte[] Encode() { var m = this; return Wire.Packet(Type, w => { w.Write((byte)m.Item); w.Write(m.Slot); }); }
+    public static EquipMsg? Decode(byte[] payload) => Wire.Read<EquipMsg>(payload, r => new EquipMsg((ItemId)r.ReadByte(), r.ReadByte()));
 }
 
 public readonly record struct FeedMobMsg(int Mob) : IMessage<FeedMobMsg>

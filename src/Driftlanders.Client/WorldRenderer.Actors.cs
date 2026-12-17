@@ -193,7 +193,7 @@ public sealed partial class WorldRenderer
     /// swing they are, or negative. Gives back which way the picture faces, and in
     /// <paramref name="hands"/> the feet moved by where the hands are (for the lantern and slash).
     /// </summary>
-    SpriteEffects DrawBody(Painter sb, Vector2 pos, Vector2 faceScreen, DollMove move, float phase, float swing, ItemId item, Color skin, Color tint, float alpha, out Vector2 hands)
+    SpriteEffects DrawBody(Painter sb, Vector2 pos, Vector2 faceScreen, DollMove move, float phase, float swing, ItemId item, Color skin, Color tint, float alpha, out Vector2 hands, IReadOnlyDictionary<DollLayer, string>? worn = null)
     {
         var fx = faceScreen.X < -0.001f ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
         var handShift = Vector2.Zero;   // where the hands are against standing still: held things follow
@@ -211,7 +211,7 @@ public sealed partial class WorldRenderer
             bool swingArt = swinging && !crouched && _art.Doll.HasMove(DollMove.Swing);
             if (swingArt && _art.Doll.SwingFist(facing, swing, out var at, out behind)) fist = new Vector2(MathF.Round(pos.X + at.X), MathF.Round(pos.Y + at.Y));
             if (fist is { } f0 && behind) DrawHeld(sb, f0, fx, item, swing, alpha, feet);
-            _art.Doll.Draw(sb, pos, facing, null, skin * alpha, swingArt ? DollMove.Swing : move, swingArt ? swing : phase);
+            _art.Doll.Draw(sb, pos, facing, worn, skin * alpha, swingArt ? DollMove.Swing : move, swingArt ? swing : phase);
             // What is held moves with the hand: up and down with the body, swaying with the stride.
             var shift = _art.Doll.HandShift(facing, move, phase);
             if (swinging && !crouched && fist == null) shift += _art.Doll.HandShift(facing, DollMove.Swing, swing);
@@ -257,7 +257,7 @@ public sealed partial class WorldRenderer
     /// Test aid (--doll-sheet): every move, facing and step of it in a grid, holding <paramref name="item"/>,
     /// on a plain ground colour, with the view's top left at <paramref name="origin"/>.
     /// </summary>
-    public void DrawDollSheet(SpriteBatch batch, Vector2 origin, ItemId item)
+    public void DrawDollSheet(SpriteBatch batch, Vector2 origin, ItemId item, IReadOnlyDictionary<DollLayer, string>? worn = null)
     {
         var sb = _paint.Direct(batch);
         var faces = new[] { new Vector2(0, 1), new Vector2(1, 0), new Vector2(0, -1), new Vector2(-1, 0) };
@@ -270,7 +270,7 @@ public sealed partial class WorldRenderer
                 {
                     var feet = origin + new Vector2(14 + c * CellW, 28 + (row % 12) * CellH) + new Vector2(row >= 12 ? Cols * CellW + 10 : 0, 0);
                     float t = c / (float)Cols;
-                    DrawBody(sb, feet, faces[f], m == DollMove.Swing ? DollMove.Stand : m, m == DollMove.Swing ? 0f : t, m == DollMove.Swing ? t : -1f, item, Color.White, Color.White, 1f, out _);
+                    DrawBody(sb, feet, faces[f], m == DollMove.Swing ? DollMove.Stand : m, m == DollMove.Swing ? 0f : t, m == DollMove.Swing ? t : -1f, item, Color.White, Color.White, 1f, out _, worn);
                 }
     }
 
@@ -320,7 +320,7 @@ public sealed partial class WorldRenderer
         var skin = p.Hurt >= 0f && !again ? Color.Lerp(new Color(255, 70, 70), Color.White, p.Hurt) : Color.White;
         var swingItem = p.Swing >= 0f && p.SwingItem != ItemId.None ? p.SwingItem : p.Held;
         if (p.Swing >= 0f && swingItem == ItemId.None) swingItem = ItemId.SimpleAxe;
-        var fx = DrawBody(sb, pos, faceScreen, move, MathF.Max(p.Walk, 0f), p.Swing, st.Mode == PlayerMode.Walking ? swingItem : ItemId.None, skin, p.Tint, alpha, out pos);
+        var fx = DrawBody(sb, pos, faceScreen, move, MathF.Max(p.Walk, 0f), p.Swing, st.Mode == PlayerMode.Walking ? swingItem : ItemId.None, skin, p.Tint, alpha, out pos, p.Worn);
 
         if (p.Slash >= 0f && p.State.Mode == PlayerMode.Walking && !again) DrawSlash(sb, pos, p.Slash, p.SlashAngle);
 
@@ -376,7 +376,7 @@ public sealed partial class WorldRenderer
         // Lying on the ground the body rests on its side, a few pixels above the feet's line.
         pos.Y -= MathF.Round(3f * Math.Clamp(MathF.Abs(rotation) / (MathF.PI / 2f), 0f, 1f));
         var color = (again ? Color.White * 0.5f : Color.White) * alpha;
-        if (_art.Doll.Ready) _art.Doll.Draw(sb, pos, facing, null, color, DollMove.Stand, 0f, rotation);
+        if (_art.Doll.Ready) _art.Doll.Draw(sb, pos, facing, p.Worn, color, DollMove.Stand, 0f, rotation);
         else sb.Draw(_art.Player, pos, null, p.Tint * alpha, rotation, new Vector2(8, 23), 1f, side < 0 ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
     }
 }

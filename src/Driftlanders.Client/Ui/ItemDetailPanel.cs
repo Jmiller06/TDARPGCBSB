@@ -148,8 +148,10 @@ public sealed class ItemDetailPanel : UiPanel
         Outline(sb, iconBox, line);
         sb.Draw(Art.Icons[_detailShown], new Vector2(iconBox.X + 2, iconBox.Y + 2), null, Color.White, 0, Vector2.Zero, 2f, SpriteEffects.None, 0);
         Font.Draw(sb, def.Name, new Vector2(d.X + 52, d.Y + 10), Color.White);
-        Font.Draw(sb, (def.IsPlaceable ? "Placeable " : "") + def.Category, new Vector2(d.X + 52, d.Y + 21), new Color(255, 230, 150) * 0.8f);
-        Font.Draw(sb, $"You have {inv.Count(_detailShown)}", new Vector2(d.X + 52, d.Y + 32), Color.White * 0.55f);
+        string kind = def is WearableItem wear ? $"Worn on: {wear.Spot}" : (def.IsPlaceable ? "Placeable " : "") + def.Category;
+        Font.Draw(sb, kind, new Vector2(d.X + 52, d.Y + 21), new Color(255, 230, 150) * 0.8f);
+        bool wearing = def is WearableItem && Array.IndexOf(inv.Worn.ToBytes(), (byte)_detailShown) >= 0;
+        Font.Draw(sb, $"You have {inv.Count(_detailShown)}" + (wearing ? ", wearing 1" : ""), new Vector2(d.X + 52, d.Y + 32), Color.White * 0.55f);
         Font.Draw(sb, Wrap(def.Description, d.Width - 16), new Vector2(d.X + 8, d.Y + 52), Color.White * 0.85f);
 
         // Bottom: recipes it goes into.

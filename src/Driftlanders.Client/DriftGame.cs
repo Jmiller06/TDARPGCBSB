@@ -120,6 +120,11 @@ public sealed partial class DriftGame : Game
         _session = session;
         _ui = new InventoryUi(_art, _font) { Open = _options.OpenInventory };
         _ui.CraftRequested = (recipe, times) => _session?.Craft(recipe, times);
+        _ui.CharacterOpen = _options.OpenCharacter;
+        _ui.EquipRequested = (item, slot) => _session?.Equip(item, slot);
+        _ui.UnequipRequested = slot => _session?.Unequip(slot);
+        _ui.Me = () => _session?.MyState;
+        _ui.MyName = () => _session?.MyName ?? "";
         _ui.StationNear = station => _session?.World is { } sw && _session.MyState is { } me && sw.StationNear(station, me.X, me.Y, me.Z);
         // The kiln the fuel panel works: the nearest in reach.
         (int Q, int R, int Level)? Kiln() => _session?.World is { } kw && _session.MyState is { Mode: PlayerMode.Walking } km
@@ -204,7 +209,7 @@ public sealed partial class DriftGame : Game
                 UpdatePlay(dt, default, mouse, pad);
             }
             else if (Pressed(keys, Keys.Enter)) _chat.Show(_elapsed);
-            else if (Pressed(keys, Keys.Escape) && ui.Open) ui.Open = false;
+            else if (Pressed(keys, Keys.Escape) && (ui.Open || ui.CharacterOpen)) { ui.Open = false; ui.CharacterOpen = false; }
             else if (Pressed(keys, Keys.Escape)) { _menuOpen = true; _menuNote = ""; }
             else UpdatePlay(dt, keys, mouse, pad);
         }

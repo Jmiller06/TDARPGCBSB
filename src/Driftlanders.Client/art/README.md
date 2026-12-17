@@ -46,3 +46,13 @@ square canvas. Directions as for the player; a missing west is east mirrored.
 The Spork is `spork`. With no files a built-in placeholder is drawn.
 `icon_raw_spam.png` replaces the Raw Spam icon.
 `block_oak_platform.png` replaces the Oak Platform tile and `icon_oak_platform.png` its icon.
+
+## Worn equipment (0.3.3)
+
+`Outfits.cs` says which doll pieces each wearable item puts on. The Grablin Fur
+Cloak is `player/back/grablin_cloak_*` (the cloak, behind the body, or over it
+facing north) plus `player/shoulders/grablin_cloak_*` (the fur ruff). Every
+frame of every move is generated from the body's own frames by
+`tools/make_cloak_art.py <body folder> <out folder>`, so it follows the body's
+bob; redraw any of them by hand if you like. `icon_grablin_fur_cloak.png` is
+its icon.
