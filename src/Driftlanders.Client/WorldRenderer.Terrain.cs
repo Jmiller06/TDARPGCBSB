@@ -207,22 +207,6 @@ public sealed partial class WorldRenderer
                         }
                     if (ft == 1 && !ghost) DrawWallFootShade(sb, q, r, level + 1, topAt, fade);
                 }
-                // Underground, a block only some of whose faces are in sight is finished as a wireframe (Miller, 0.4): the part
-                // you can see edged in black, the part you cannot in white, so a lone face reads as a side of a whole block.
-                if (sight && !pressed)
-                {
-                    bool Drawn(int dq, int dr, int dl) => _world.GroundAt(q + dq, r + dr, level + dl) && (_under.SeesFace(q + dq, r + dr, level + dl, SightMap.Top)
-                        || _under.SeesFace(q + dq, r + dr, level + dl, Hex.SouthWest) || _under.SeesFace(q + dq, r + dr, level + dl, Hex.South) || _under.SeesFace(q + dq, r + dr, level + dl, Hex.SouthEast));
-                    int seen = (ft == 1 ? 1 : 0) | (fl == 1 ? 2 : 0) | (fm == 1 ? 4 : 0) | (fr == 1 ? 8 : 0);
-                    // A face out of sight counts as missing unless another drawn block stands against it there.
-                    int hidden = (ft == 0 && !Drawn(0, 0, 1) ? 1 : 0) | (fl == 0 && !Drawn(-1, 1, 0) ? 2 : 0) | (fm == 0 && !Drawn(0, 1, 0) ? 4 : 0) | (fr == 0 && !Drawn(1, 0, 0) ? 8 : 0);
-                    if (seen != 0 && hidden != 0)
-                    {
-                        var frameAt = new Vector2(c.X - Iso.HexW / 2, c.Y - (level + 1) * Art.LevelPx - Iso.HexH / 2);
-                        sb.Draw(_art.BlockOutlines[hidden], frameAt, Color.White * WireHiddenAlpha);
-                        sb.Draw(_art.BlockOutlines[seen], frameAt, Color.Black * WireSeenAlpha);
-                    }
-                }
                 if (kind == TileKind.IncendiumOre && !ghost && (fl == 1 || fm == 1 || fr == 1 || ft == 1))
                     _glows.Add(WorldToView(new Vector2(c.X, c.Y - (level + 0.5f) * Art.LevelPx)));
             }
@@ -271,9 +255,6 @@ public sealed partial class WorldRenderer
 
     /// <summary>Underground, how solid a block out of sight is drawn when you are pressed up against it or have Shift and the mouse on it (Miller, 0.4: half).</summary>
     const float PressedAlpha = 0.5f;
-
-    /// <summary>Underground, the wireframe that finishes a partly seen block: how strong its black (seen) and white (unseen) lines are.</summary>
-    const float WireSeenAlpha = 0.85f, WireHiddenAlpha = 0.5f;
 
     /// <summary>How see-through ground and logs get when they hide a player.</summary>
     const float SeeThrough = 0.4f;
