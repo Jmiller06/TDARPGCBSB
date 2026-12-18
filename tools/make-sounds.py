@@ -158,36 +158,37 @@ def _formants(x, peaks):
     return _shape(x, g)
 
 def doom_scream(rng):
-    """The Doom Dropper coming down (Miller, 0.3.3): five seconds of a raw, wavering "AAAH" scream that swells as it nears.
-    Gravelly (Miller, 11:18 PM): a vocal-fry rattle of uneven pulses, growling undertones and grit in the throat."""
-    d = 5.0; n = int(SR * d); t = t_of(d)
-    # Pitch: wobbles, with a slow random drift.
-    drift = lowpass(rng.normal(0, 1, n), 3) ; drift /= np.max(np.abs(drift)) + 1e-9
-    # An octave below the first cut, and sliding down the whole way (Miller, 11:19 PM): about 255 Hz down to 140.
-    f = (225 + 30 * np.minimum(1, t / 0.12)) * (140 / 255) ** ((t / d) ** 1.2) + 9 * drift
-    f *= 1 + 0.035 * np.sin(2 * np.pi * 5.5 * t + 2 * np.sin(2 * np.pi * 0.7 * t))
-    f *= 1 + 0.02 * lowpass(rng.normal(0, 1, n), 60) / 0.2     # jitter, rougher than a clean voice
+    """The Doom Dropper coming down (Miller, 0.3.3): a man's raw scream, far off and muffled at first, louder and
+    brighter as it nears. Modelled on a clip Miller sent (11:31 PM): a steady belted "AAAH" near 350 Hz, harsh and
+    breathy (about half noise), its energy spread flat from 600 to 3000 Hz, starting muffled under a low rush of air
+    and rising about 13 dB, most of it in the last two seconds."""
+    d = 5.0; n = int(SR * d); t = t_of(d); u = t / d
+    drift = lowpass(rng.normal(0, 1, n), 2); drift /= np.max(np.abs(drift)) + 1e-9
+    f = 345 + 8 * drift + 12 * np.sin(2 * np.pi * 0.4 * t)
+    f *= 1 + 0.012 * np.sin(2 * np.pi * 6 * t)
+    f *= 1 + 0.03 * lowpass(rng.normal(0, 1, n), 120) / 0.25   # strong jitter: a strained throat, not a singer
     ph = 2 * np.pi * np.cumsum(f) / SR
-    buzz = sum(np.sin(k * ph) / k ** 0.8 for k in range(1, 50))
-    # Growl: subharmonics at a half and a third of the pitch, swelling in and out.
-    growl = (0.55 * np.sin(0.5 * ph) + 0.35 * np.sin(ph / 3)) * (0.6 + 0.4 * np.sin(2 * np.pi * 3 * t))
-    # Rattle: the voice comes in uneven pulses, 35-70 a second, like gravel in the throat.
-    rattle = np.ones(n); i = 0
-    while i < n:
-        step = int(SR / rng.uniform(35, 70)); depth = rng.uniform(0.45, 0.85)
-        seg = min(step, n - i); x = np.arange(seg) / step
-        rattle[i:i + seg] = 1 - depth * (1 - np.exp(-6 * x))     # a hard knock, then it sags until the next
-        i += step
-    rasp = noise(d, rng) * (0.5 + 0.4 * np.abs(np.sin(ph)))
-    voice = (buzz + growl * 2.0) * rattle + rasp * 0.9 * rattle
-    voice = _formants(voice, [(780, 150, 1.0), (1200, 170, 0.7), (2600, 280, 0.5), (3500, 320, 0.25), (250, 120, 0.5)])
-    # Attack (Miller, 11:20 PM): it bursts out at full force, harder driven for the first half second.
-    burst = 1 + 1.5 * np.exp(-t / 0.35)
-    voice = np.tanh(voice / (np.max(np.abs(voice)) + 1e-9) * 3.2 * burst)        # strained, distorted
-    air = bandpass(noise(d, rng), 300, 2500) * (0.05 + 0.25 * (t / d) ** 2)
-    swell = np.maximum(0.7 + 0.3 * (t / d) ** 1.3, 1.0 * np.exp(-t / 0.5))    # loud from the start, still growing a little
-    e = np.minimum(1, t / 0.012) * np.minimum(1, (d - t) / 0.03)
-    return (voice * 0.8 + air) * swell * e
+    # A buzzy glottal source: every harmonic, falling off only slowly (brassy, not flute-like).
+    buzz = sum(np.sin(k * ph + rng.uniform(0, 6.28)) / k ** 0.6 for k in range(1, 30))
+    shimmer = 1 + 0.35 * lowpass(rng.normal(0, 1, n), 40) / 0.2
+    breath = noise(d, rng) * (0.6 + 0.4 * np.abs(np.sin(ph / 2)))   # aspiration, pulsing with the voice
+    src = buzz / np.max(np.abs(buzz)) * shimmer + breath * 0.9
+    voice = _formants(highpass(src, 450, order=2), [(720, 170, 0.75), (1150, 200, 0.9), (1450, 220, 1.0),
+                            (1900, 300, 0.8), (2450, 350, 0.85), (3100, 300, 0.5)])
+    voice = np.tanh(voice / (np.max(np.abs(voice)) + 1e-9) * 1.8)
+    # Distance: far off it is muffled (only the low part carries), and it opens up as it comes.
+    seg = SR // 10; out = np.zeros(n)
+    win = np.hanning(2 * seg)
+    for i in range(0, n, seg):
+        lo = max(0, i - seg); chunk = voice[lo:lo + 2 * seg]
+        if len(chunk) < 2 * seg: chunk = np.pad(chunk, (0, 2 * seg - len(chunk)))
+        cut = 350 * (4200 / 350) ** min(1, (i / n) * 1.35)
+        y = lowpass(chunk, cut, order=2) * win
+        out[lo:lo + 2 * seg] += y[:len(out[lo:lo + 2 * seg])]
+    gain = 0.25 + 0.75 * u ** 4
+    rush = lowpass(noise(d, rng), 220) * (1.2 - 0.6 * u) * 0.5          # the air it falls through
+    e = np.minimum(1, t / 0.4) * np.minimum(1, (d - t) / 0.03)
+    return (out * gain + rush) * e
 
 def doom_land(rng):
     """A great stone hitting the ground: a deep thump, a crack, and grit."""
