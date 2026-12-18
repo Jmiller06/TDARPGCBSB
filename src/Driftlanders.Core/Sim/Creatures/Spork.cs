@@ -137,7 +137,7 @@ public sealed class Spork : Mob
                 }
             }
             else if (Act == MobAct.Court) { Act = MobAct.Idle; ActTime = herd.Range(0.4f, 1.2f); }
-            else if (Tempter(t.Players, t.Held) is { } p)
+            else if (RestDays <= 0f && Tempter(t.Players, t.Held) is { } p)   // resting after a litter: not tempted (Miller, 0.3.3)
             {
                 float dx = p.X - X, dy = p.Y - Y, dist = MathF.Sqrt(dx * dx + dy * dy);
                 Act = MobAct.Follow; ActTime = 1f;

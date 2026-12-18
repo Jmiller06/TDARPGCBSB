@@ -155,6 +155,23 @@ public class SporkBoarTests
     }
 
     [Fact]
+    public void ASporkWaitingAfterALitterDoesNotFollowAGrubRoot()
+    {
+        // Miller (0.3.3): resting Sporks don't come over to a Grub Root in your hand.
+        var host = NewHost();
+        var s = host.States[1];
+        int resting = host.World.Mobs.Add(MobKind.Spork, s.X + 90f, s.Y, s.Z);
+        int ready = host.World.Mobs.Add(MobKind.Spork, s.X - 90f, s.Y, s.Z);
+        host.World.Mobs.Change<Spork>(resting, m => m.BreedAt = host.Clock.TotalDays + 0.25);
+        host.InventoryOf(HostSim.HostId)!.Add(ItemId.GrubRoot);
+        host.SetHeld(HostSim.HostId, ItemId.GrubRoot);
+        Run(host, 4.0);
+        Assert.Equal(MobAct.Follow, Get(host, ready).Act);
+        Assert.NotEqual(MobAct.Follow, Get(host, resting).Act);
+        Assert.True(Get(host, resting).X - s.X > 50f, "the resting one stays where it was");
+    }
+
+    [Fact]
     public void BoarsAndTheWaitAreSaved()
     {
         var host = NewHost();
