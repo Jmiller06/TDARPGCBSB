@@ -90,7 +90,7 @@ public class BlockTypeTests
             Assert.Equal(k is >= 30 and <= 32 or 68 ? CraftStation.Workbench : k is >= 41 and <= 43 or 69 ? CraftStation.MasonrySlab : k == 44 ? CraftStation.Kiln : CraftStation.None, kind.StationOf());
             Assert.Equal(k is 1 or 2 or 20 or 33 or 70, kind.IsSolid());
             Assert.Equal(k is 12 or 34 or 71, kind.IsPlatform());
-            Assert.Equal(k is 10 or 11 or 19 or 45 or 46, kind.LiesLoose());
+            Assert.Equal(k is 10 or 11 or 19 or 45 or 46 or 88, kind.LiesLoose());   // 88: Spork Droppings, 0.3.3
             Assert.Equal(k >= 33 && k <= 44 || k >= 53 && k <= 58 || k is 61 or 62 or 65 or 66 or 69 || k >= 70 && k <= 87, kind.IsStone());   // marble counts as stone: a pickaxe takes it back
         }
         for (int d = -6; d < 12; d++)

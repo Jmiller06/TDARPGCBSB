@@ -16,6 +16,58 @@ public sealed partial class Art
     public Texture2D GrubPlant = null!, GrubPlantMask = null!, GrubSprout = null!, GrubSproutMask = null!;
     /// <summary>A little heart over a Spork in mating mode, and its outline over one you could feed.</summary>
     public Texture2D Heart = null!, HeartOutline = null!;
+    /// <summary>Spork Droppings on the ground (Miller, 0.3.3), and their selection shape.</summary>
+    public Texture2D Droppings = null!, DroppingsMask = null!;
+
+    static readonly string[] DroppingsRows =
+    {
+        "...oo....",
+        "..oBbo.o.",
+        ".oBbbooBo",
+        "oBbBbbobo",
+        "obbbbbbbo",
+        ".ooooooo.",
+    };
+
+    static readonly string[] DroppingsIconRows =
+    {
+        "................",
+        "................",
+        "................",
+        "................",
+        "......oo........",
+        ".....oBbo.......",
+        "....oBbbbo..oo..",
+        "...oBbBbbboBbbo.",
+        "...obbbbbbobBbbo",
+        "..oBbBbbbbbbbbbo",
+        "..obbbbbBbbbbbbo",
+        "..obbbbbbbbbbbo.",
+        "...ooooooooooo..",
+        "................",
+        "................",
+        "................",
+    };
+
+    static readonly string[] FertilizerIconRows =
+    {
+        "................",
+        "......o..o......",
+        ".....oTooTo.....",
+        "......oTTo......",
+        ".....oSSSSo.....",
+        "....oSsSSSSo....",
+        "...oSSSSSsSSo...",
+        "...oSSmmmmSSo...",
+        "..oSSmbBbbmSSo..",
+        "..oSSmbbBbmSSo..",
+        "..oSsSmmmmSSso..",
+        "..oSSSSSSSSSSo..",
+        "...oSSsSSSSSo...",
+        "....oooooooo....",
+        "................",
+        "................",
+    };
 
     static readonly string[] GrubPlantRows =
     {
@@ -101,12 +153,22 @@ public sealed partial class Art
         Icons[ItemId.GrubRoot] = TryLoad("icon_grub_root.png") ?? FromRows(gd, GrubIconRows, raw);
         Icons[ItemId.GrilledGrubRoot] = TryLoad("icon_grilled_grub_root.png") ?? FromRows(gd, GrubIconRows, grilled);
         Icons[ItemId.GrubRootSeeds] = TryLoad("icon_grub_root_seeds.png") ?? FromRows(gd, GrubSeedRows, raw);
+        var muck = new Dictionary<char, Color> { ['o'] = Ink, ['B'] = new Color(122, 86, 50), ['b'] = new Color(86, 58, 34) };
+        Droppings = TryLoad("spork_droppings.png") ?? FromRows(gd, DroppingsRows, muck);
+        DroppingsMask = MaskOf(gd, Droppings);
+        Icons[ItemId.SporkDroppings] = TryLoad("icon_spork_droppings.png") ?? FromRows(gd, DroppingsIconRows, muck);
+        // A little sack of it, tied at the neck, with a label of the muck inside.
+        Icons[ItemId.Fertilizer] = TryLoad("icon_fertilizer.png") ?? FromRows(gd, FertilizerIconRows, new()
+        {
+            ['o'] = Ink, ['S'] = new Color(196, 170, 120), ['s'] = new Color(160, 134, 92), ['T'] = new Color(120, 92, 56),
+            ['m'] = new Color(70, 46, 28), ['B'] = new Color(104, 70, 40), ['b'] = new Color(54, 34, 22),
+        });
         Heart = FromRows(gd, HeartRows, new() { ['r'] = new Color(150, 30, 60), ['R'] = new Color(240, 80, 110), ['W'] = new Color(255, 200, 210) });
         HeartOutline = FromRows(gd, HeartRows, new() { ['r'] = Color.White });
     }
 
     void DisposeGrubArt()
     {
-        GrubPlant.Dispose(); GrubPlantMask.Dispose(); GrubSprout.Dispose(); GrubSproutMask.Dispose(); Heart.Dispose(); HeartOutline.Dispose();
+        GrubPlant.Dispose(); GrubPlantMask.Dispose(); GrubSprout.Dispose(); GrubSproutMask.Dispose(); Heart.Dispose(); HeartOutline.Dispose(); Droppings.Dispose(); DroppingsMask.Dispose();
     }
 }

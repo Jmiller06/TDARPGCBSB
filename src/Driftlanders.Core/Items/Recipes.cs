@@ -103,7 +103,10 @@ public static class RecipeCatalog
         new(52, new[] { new ItemStack(ItemId.MarbleBrick, 2) }, new ItemStack(ItemId.MarbleWall, 1), M),
         new(53, new[] { new ItemStack(ItemId.MarblePillar, 2) }, new ItemStack(ItemId.MarbleStairs, 1), M),
         new(54, new[] { new ItemStack(ItemId.MarbleBrick, 8) }, new ItemStack(ItemId.MarbleStairs, 1), M),
-        new(55, new[] { new ItemStack(ItemId.MarbleStairs, 1), new ItemStack(ItemId.OakFence, 2) }, new ItemStack(ItemId.MarbleRailStairs, 1)));
+        new(55, new[] { new ItemStack(ItemId.MarbleStairs, 1), new ItemStack(ItemId.OakFence, 2) }, new ItemStack(ItemId.MarbleRailStairs, 1)),
+        // Spork Droppings (Miller, 0.3.3): one makes a seed, ten make Fertilizer.
+        new(56, new[] { new ItemStack(ItemId.SporkDroppings, 1) }, new ItemStack(ItemId.GrubRootSeeds, 1)),
+        new(57, new[] { new ItemStack(ItemId.SporkDroppings, 10) }, new ItemStack(ItemId.Fertilizer, 1)));
 
     public static IReadOnlyList<Recipe> All => Recipes.All;
 

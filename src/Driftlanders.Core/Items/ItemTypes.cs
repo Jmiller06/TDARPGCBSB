@@ -354,6 +354,14 @@ public sealed class AcornItem : SeedItem
     public override UseResult UseFacing(IslandWorld world, in PlayerState s, in UseAction a) => ItemUse.Plant(world, s, a.Inventory, a.NowDays, a.Edits);
 }
 
+/// <summary>Fertilizer (Miller, 0.3.3): worked into Tilled Soil it makes Fertile Tilled Soil. Kept with the seeds.</summary>
+public sealed class FertilizerItem : SeedItem
+{
+    public FertilizerItem(ItemId id, string name, string description) : base(id, name, description) { }
+    public override bool WouldActAt(in UseTarget t) => ItemUse.CanFertilize(t.World, t.Pick);
+    public override UseResult UseAt(in UseTarget t, in UseAction a) => ItemUse.Fertilize(t.World, a.Inventory, t.Pick, a.NowDays, a.Edits);
+}
+
 /// <summary>Grub Root Seeds: planted on a dirt block, they grow into a Grub Root.</summary>
 public sealed class GrubSeedsItem : SeedItem
 {

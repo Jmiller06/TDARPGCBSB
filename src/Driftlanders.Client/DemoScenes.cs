@@ -576,8 +576,17 @@ public sealed class DemoScenes
         // Cells holding several plants (0.3.3: up to seven): 7, 4 and 2 sprouts, 5 and 3 roots.
         foreach (var (q, r, n) in new[] { (cq - 1, cr, 7), (cq, cr + 1, 4), (cq, cr - 1, 2), (cq, cr, 5), (cq + 1, cr, 3) })
             _host.ApplyEdit(new EditOp(EditKind.CropCount, q, r, Data: (byte)n, Level: lv));
+        // 0.3.3: two cells of Fertile Tilled Soil on the west side, and Spork Droppings lying on the dirt.
+        foreach (var (q, r) in new[] { (cq - 1, cr + 1), (cq - 1, cr) })
+            if (World.CellKind(q, r, lv - 1) == TileKind.TilledSoil) _host.ApplyEdit(new EditOp(EditKind.FillGround, q, r, Data: (byte)TileKind.FertileTilledSoil, Level: lv - 1));
+        foreach (var (q, r) in new[] { (cq + 2, cr - 1), (cq - 2, cr + 2) })
+            if (World.ColumnTop(q, r) == lv && World.Edits.BlockAt(q, r, lv) == BlockKind.None)
+            {
+                Put(q, r, BlockKind.SporkDroppings);
+                _host.ApplyEdit(new EditOp(EditKind.GrubSprout, q, r, _host.Clock.TotalDays + SimConfig.GrubGrowDays, Level: lv));
+            }
         var inv = _host.InventoryOf(HostSim.HostId);
-        foreach (var (item, n) in new[] { (ItemId.GrubRoot, 6), (ItemId.GrilledGrubRoot, 2), (ItemId.GrubRootSeeds, 8), (ItemId.SimpleShovel, 1), (ItemId.StoneHoe, 1), (ItemId.FeroHoe, 1) }) inv?.Add(item, n);
+        foreach (var (item, n) in new[] { (ItemId.GrubRoot, 6), (ItemId.GrilledGrubRoot, 2), (ItemId.GrubRootSeeds, 8), (ItemId.SimpleShovel, 1), (ItemId.StoneHoe, 1), (ItemId.FeroHoe, 1), (ItemId.SporkDroppings, 12), (ItemId.Fertilizer, 2) }) inv?.Add(item, n);
         var me = _host.States[HostSim.HostId];
         int AddSpork(float dx, float dy, float fx = 1f, float fy = 0f)
         {

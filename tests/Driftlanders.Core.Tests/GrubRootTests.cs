@@ -61,7 +61,7 @@ public class GrubRootTests
         Assert.Equal(2, ItemCatalog.Get(ItemId.GrubRoot).Heals);
         Assert.Equal(5, ItemCatalog.Get(ItemId.GrilledGrubRoot).Heals);
         Assert.True(ItemCatalog.Get(ItemId.GrubRoot).IsConsumable && ItemCatalog.Get(ItemId.GrilledGrubRoot).IsConsumable);
-        var seeds = RecipeCatalog.Making(ItemId.GrubRootSeeds).Single();
+        var seeds = RecipeCatalog.Making(ItemId.GrubRootSeeds).Single(r => r.Inputs.Single().Id == ItemId.GrubRoot);   // (0.3.3: Spork Droppings make one too)
         Assert.Equal((ItemId.GrubRoot, 1, 2, CraftStation.None), (seeds.Inputs.Single().Id, seeds.Inputs.Single().Count, seeds.Output.Count, seeds.Station));
         var grilled = RecipeCatalog.Making(ItemId.GrilledGrubRoot).Single();
         Assert.Equal((ItemId.GrubRoot, 1, 1, CraftStation.Kiln), (grilled.Inputs.Single().Id, grilled.Inputs.Single().Count, grilled.Output.Count, grilled.Station));

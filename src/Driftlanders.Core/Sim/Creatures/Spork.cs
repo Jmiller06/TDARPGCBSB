@@ -110,8 +110,13 @@ public sealed class Spork : Mob
         Hurt = MathF.Min(Hurt + dt, 99f);
         ActTime -= dt;
         if (Baby && t.NowDays >= GrowAt) { Baby = false; Health = Math.Min(AdultHealth, Health + AdultHealth - BabyHealth); }
+        // Spork Droppings (Miller, 0.3.3): left behind when the mating mood runs out unmatched, and when the rest
+        // after a litter is over. (A match sets Love to nothing straight away, so it leaves none.)
+        float loveWas = Love, restWas = RestDays;
         Love = MathF.Max(0f, Love - dt);
         RestDays = (float)Math.Max(0.0, BreedAt - t.NowDays);
+        if ((loveWas > 0f && Love <= 0f) || (restWas > 0f && RestDays <= 0f))
+            ItemUse.LeaveDroppings(world, X, Y, Z, t.NowDays, herd.EditsOut);
         // Calm (not hit, not busy with a root): a mate comes first, then a Grub Root in someone's hand.
         if (Act is MobAct.Idle or MobAct.Wander or MobAct.Root or MobAct.Follow or MobAct.Court)
         {
@@ -163,6 +168,8 @@ public sealed class Spork : Mob
                     {
                         world.Drops.Take(Target);
                         Health = Math.Min(Baby ? BabyHealth : AdultHealth, Health + 10);
+                        // A root it found itself puts it in the mood as much as one from your hand (Miller, 0.3.3).
+                        if (!Baby && Love <= 0f && RestDays <= 0f) Love = LoveSeconds;
                         Act = MobAct.Idle; ActTime = herd.Range(1f, 2f);
                     }
                 }
@@ -193,7 +200,8 @@ public sealed class Spork : Mob
                 {
                     Act = MobAct.Idle; ActTime = herd.Range(0.5f, 1.5f);
                     // Rooting near a Grub Root turns it up (Miller, 0.2.4): it lies there, and the Spork stands over it.
-                    if (GrubNear(world) is { } g && ItemUse.UnearthGrub(world, g.Q, g.R, g.Level, herd.EditsOut, one: true) is var drop && drop != 0)
+                    // Not while resting after a litter (Miller, 0.3.3): it leaves the roots in the ground.
+                    if (RestDays <= 0f && GrubNear(world) is { } g && ItemUse.UnearthGrub(world, g.Q, g.R, g.Level, herd.EditsOut, one: true) is var drop && drop != 0)
                     { Act = MobAct.Eye; ActTime = EatSeconds; Target = drop; }
                 }
                 break;

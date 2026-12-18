@@ -79,6 +79,9 @@ public class ItemTypeTests
         (ItemId.GrilledGrubRoot, "Grilled Grub Root", ItemCategory.Material, BlockKind.None, false, true, TileKind.Sky, ToolKind.None, 1f, 0, 5),
         (ItemId.GrubRootSeeds, "Grub Root Seeds", ItemCategory.Seed, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.OakAcorn, "Oak Acorn", ItemCategory.Seed, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        // 0.3.3
+        (ItemId.SporkDroppings, "Spork Droppings", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.Fertilizer, "Fertilizer", ItemCategory.Seed, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
     };
 
     [Fact]

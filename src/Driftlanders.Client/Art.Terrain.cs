@@ -134,6 +134,7 @@ public sealed partial class Art
     static Color WallColor(TileKind kind) => kind switch
     {
         TileKind.Dirt or TileKind.TilledSoil => new Color(118, 86, 58),
+        TileKind.FertileTilledSoil => new Color(78, 54, 36),
         TileKind.Gravel => new Color(128, 122, 114),
         TileKind.Stone or TileKind.IncendiumOre or TileKind.FeroOre => new Color(112, 112, 122),
         TileKind.Aetherroot => AetherDark,

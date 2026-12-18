@@ -65,6 +65,8 @@ public enum BlockKind : byte
     MarblePillar = 70, MarblePlatform = 71,
     MarbleStairs0 = 72, MarbleStairs1 = 73, MarbleStairs2 = 74, MarbleStairs3 = 75, MarbleStairs4 = 76, MarbleStairs5 = 77, MarbleStairs6 = 78, MarbleStairs7 = 79,
     MarbleRailStairs0 = 80, MarbleRailStairs1 = 81, MarbleRailStairs2 = 82, MarbleRailStairs3 = 83, MarbleRailStairs4 = 84, MarbleRailStairs5 = 85, MarbleRailStairs6 = 86, MarbleRailStairs7 = 87,
+    /// <summary>Spork Droppings (Miller, 0.3.3): left on the ground by a Spork; a Grub Root a day later.</summary>
+    SporkDroppings = 88,
 }
 
 /// <summary>How a block sits in its cell.</summary>
@@ -150,11 +152,12 @@ public static class BlockCatalog
     public static readonly LooseBlock TallGrass = new("Tall Grass", ItemId.None, BlockKind.TallGrass) { BreaksInto = ItemId.Fiber, BreaksRocks = false };
     public static readonly PlantBlock GrubRoot = new("Grub Root", ItemId.GrubRoot, BlockKind.GrubRoot);
     public static readonly PlantBlock GrubSprout = new("Grub Root Sprout", ItemId.GrubRootSeeds, BlockKind.GrubSprout);
+    public static readonly LooseBlock SporkDroppings = new("Spork Droppings", ItemId.SporkDroppings, BlockKind.SporkDroppings);
 
     static readonly Catalog<BlockKind, BlockType> Types = new(t => t.Kinds,
         OakLog, OakBeam, Torch, Rock, IncendiumNode, OakPlatform, TallGrass, OakPost, OakStairs, SimpleCot, Workbench,
         StonePillar, StonePlatform, StoneStairs, MasonrySlab, StoneKiln, GrubRoot, GrubSprout, OakRailStairs, StoneRailStairs,
-        MarblePillar, MarblePlatform, MarbleStairs, MarbleRailStairs);
+        MarblePillar, MarblePlatform, MarbleStairs, MarbleRailStairs, SporkDroppings);
 
     /// <summary>The type of a block, or null for None and for values this version doesn't know.</summary>
     public static BlockType? Find(BlockKind kind) => Types.Find(kind);

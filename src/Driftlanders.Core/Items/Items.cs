@@ -76,6 +76,9 @@ public enum ItemId : byte
     MarbleWall = 66,
     MarbleStairs = 67,
     MarbleRailStairs = 68,
+    // Spork Droppings and Fertilizer (Miller, 0.3.3).
+    SporkDroppings = 69,
+    Fertilizer = 70,
 }
 
 /// <summary>
@@ -173,7 +176,9 @@ public static class ItemCatalog
         new ConsumableItem(ItemId.GrubRoot, "Grub Root", "A fat white root, curled like a larva, with a leafy green top where its head should be. Eat it to get 2 health back. Sporks love them: hold one and they follow you, and click a Spork with it to feed it.", heals: 2),
         new ConsumableItem(ItemId.GrilledGrubRoot, "Grilled Grub Root", "A Grub Root grilled brown in a kiln. Eat it to get 5 health back.", heals: 5),
         new GrubSeedsItem(ItemId.GrubRootSeeds, "Grub Root Seeds", "Plant in Tilled Soil (till grass or dirt with a hoe). Grows into a Grub Root in a day."),
-        new AcornItem(ItemId.OakAcorn, "Oak Acorn", "Plant on grass. Grows into an oak in a day."));
+        new AcornItem(ItemId.OakAcorn, "Oak Acorn", "Plant on grass. Grows into an oak in a day."),
+        new MaterialItem(ItemId.SporkDroppings, "Spork Droppings", "What a Spork leaves behind after a Grub Root. Left lying, it grows into a Grub Root in a day. Craft it into a Grub Root Seed, or ten of them into Fertilizer."),
+        new FertilizerItem(ItemId.Fertilizer, "Fertilizer", "Rich, dark muck from Spork Droppings. Work it into Tilled Soil to make it Fertile: Grub Roots grow 50% faster there."));
 
     public static Item Get(ItemId id) => Defs.Get(id);
 
@@ -188,7 +193,7 @@ public static class ItemCatalog
     {
         TileKind.Grass or TileKind.Flowers => ItemId.GrassBlock,
         TileKind.GrassDark => ItemId.LushGrassBlock,
-        TileKind.Dirt or TileKind.TilledSoil => ItemId.DirtBlock,   // tilled soil dug up is plain dirt again (Miller, 0.3.1)
+        TileKind.Dirt or TileKind.TilledSoil or TileKind.FertileTilledSoil => ItemId.DirtBlock,   // tilled soil dug up is plain dirt again (Miller, 0.3.1)
         TileKind.Gravel => ItemId.Gravel,
         TileKind.Stone or TileKind.IncendiumOre or TileKind.FeroOre => ItemId.StoneBlock,
         TileKind.Marble => ItemId.MarbleBlock,
