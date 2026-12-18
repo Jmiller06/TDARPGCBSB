@@ -31,8 +31,8 @@ public sealed class TalentPanel : UiPanel
     /// <summary>Miller's sketch (447 x 489) onto the tablet: the same mapping as tools/make_talent_glyph.py.</summary>
     static Vector2 G(float x, float y) => new((x - 223) * 0.40f + 88, (y - 25) * 0.40f + 10);
 
-    /// <summary>Where each talent's button sits on the figure, in sketch pixels.</summary>
-    static Vector2 SpotOf(Talent t) => t switch
+    /// <summary>Where each talent's button sits on the figure, in sketch pixels: the fallback for the drawn placeholder.</summary>
+    static Vector2 SketchSpot(Talent t) => t switch
     {
         Talent.Acclimation => G(229, 75),         // head
         Talent.MightOfArms => G(140, 188),        // the arm holding the hatchet
@@ -43,6 +43,31 @@ public sealed class TalentPanel : UiPanel
         Talent.Craftiness => G(359, 207),         // the torch
         _ => G(232, 338),                         // legs: Fleet of Foot
     };
+
+    static System.Collections.Generic.Dictionary<Talent, Vector2>? _spots;
+
+    /// <summary>
+    /// Where each talent's button sits on the tablet, in its 176 x 176 pixels. art/ui/talent_glyph.txt says, a line
+    /// a talent ("Acclimation 90 40"), so new art can move them; a talent it leaves out goes where the sketch had it.
+    /// </summary>
+    static Vector2 SpotOf(Talent t)
+    {
+        if (_spots == null)
+        {
+            _spots = new();
+            var path = System.IO.Path.Combine(Art.ArtFolder, "ui", "talent_glyph.txt");
+            if (System.IO.File.Exists(path))
+                foreach (var line in System.IO.File.ReadAllLines(path))
+                {
+                    var bits = line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (bits.Length >= 3 && !bits[0].StartsWith('#') && Enum.TryParse<Talent>(bits[0], true, out var at)
+                        && float.TryParse(bits[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var x)
+                        && float.TryParse(bits[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var y))
+                        _spots[at] = new Vector2(x, y);
+                }
+        }
+        return _spots.TryGetValue(t, out var v) ? v : SketchSpot(t);
+    }
 
     Rectangle ButtonRect(Talent t)
     {
@@ -139,7 +164,7 @@ public sealed class TalentPanel : UiPanel
             // A worn stone roundel: gold when full, warm when a point can go in, dark and faint while out of reach.
             var fill = full ? new Color(150, 118, 46) : rank > 0 ? new Color(84, 74, 52) : reachable ? new Color(54, 60, 74) : new Color(30, 32, 40);
             var edge = hover == def.Id ? Color.White : can ? new Color(255, 214, 110) : full ? new Color(255, 230, 150) : reachable ? new Color(150, 160, 180) : new Color(70, 74, 86);
-            sb.Draw(Art.Pixel, b, fill * 0.95f);
+            sb.Draw(Art.Pixel, b, fill * 0.6f);   // the carving shows through
             Outline(sb, b, edge);
             if (can && (int)(Ui.Now * 2) % 2 == 0) Outline(sb, new Rectangle(b.X - 1, b.Y - 1, b.Width + 2, b.Height + 2), new Color(255, 214, 110) * 0.5f);
             string n = $"{rank}/{TalentTree.MaxRank}";
