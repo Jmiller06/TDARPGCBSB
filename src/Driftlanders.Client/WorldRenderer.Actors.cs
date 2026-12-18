@@ -45,8 +45,9 @@ public sealed partial class WorldRenderer
     public static float SporkScale(Spork s) => s.Baby ? BabyScale : s.Male ? MaleScale : 1f;
 
     /// <summary>
-    /// The time a Spork must still wait before it will breed again, over it where the heart would be, as game hours and
-    /// minutes (Miller, 0.3.3). Drawn over the finished world in view pixels, like names, so it stays crisp at any zoom.
+    /// How long a Spork must still wait before it will breed again, over it where the heart would be (Miller, 0.3.3):
+    /// a little pie of eight slices, full at the start of the wait (12 minutes) and a slice gone every 90 seconds.
+    /// Drawn over the finished world in view pixels, like names.
     /// </summary>
     void DrawBreedWait(SpriteBatch sb)
     {
@@ -54,16 +55,45 @@ public sealed partial class WorldRenderer
         foreach (var v in Mobs)
         {
             if (v.Mob.Id != RestTarget || v.Mob is not Spork s || s.RestDays <= 0f) continue;
-            int minutes = (int)MathF.Ceiling(s.RestDays * 1440f);
-            string text = $"{minutes / 60}:{minutes % 60:00}";
+            int slices = Math.Clamp((int)MathF.Ceiling(s.RestDays * (float)SimConfig.DayLengthSeconds / BreedSliceSeconds - 0.001f), 1, 8);
+            var pie = WaitPie(sb.GraphicsDevice, slices);
             var ground = Iso.ToScreen(v.WorldPos.X, v.WorldPos.Y);
             var feet = WorldToView(new Vector2(ground.X, ground.Y - v.Z * Art.LevelPx));
             float lift = (MathF.Round(13f * SporkScale(s)) + 9) * Zoom;
-            int w = _font.Measure(text);
-            var at = new Vector2(MathF.Round(feet.X - w / 2f), MathF.Round(feet.Y - lift - 2));
-            sb.Draw(_art.Pixel, new Rectangle((int)at.X - 2, (int)at.Y - 2, w + 3, PixelFont.GlyphH + 4), new Color(30, 18, 24) * 0.75f);
-            _font.Draw(sb, text, at, new Color(255, 196, 206));
+            int scale = Math.Max(1, (int)MathF.Round(Zoom));
+            var at = new Vector2(MathF.Round(feet.X - pie.Width * scale / 2f), MathF.Round(feet.Y - lift - 2));
+            sb.Draw(pie, at, null, Color.White, 0, Vector2.Zero, scale, SpriteEffects.None, 0);
         }
+    }
+
+    /// <summary>Real seconds a slice of the wait pie stands for: eight of them make the half day (12 minutes).</summary>
+    const float BreedSliceSeconds = 90f;
+    readonly Texture2D?[] _waitPies = new Texture2D?[9];
+
+    /// <summary>The wait pie with this many slices left, clockwise from the top, the rest dark.</summary>
+    Texture2D WaitPie(GraphicsDevice gd, int slices)
+    {
+        if (_waitPies[slices] is { } known) return known;
+        const int size = 13;
+        var px = new Color[size * size];
+        float c = (size - 1) / 2f;
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float dx = x - c, dy = y - c, d = MathF.Sqrt(dx * dx + dy * dy);
+                if (d > c + 0.5f) continue;
+                if (d > c - 0.6f) { px[y * size + x] = new Color(26, 14, 20); continue; }   // the rim
+                float angle = MathF.Atan2(dx, -dy);
+                if (angle < 0) angle += MathF.PI * 2f;
+                int slice = (int)(angle / (MathF.PI / 4f)) % 8;
+                // Thin lines between the slices, so the eight read.
+                float off = angle % (MathF.PI / 4f);
+                if (d > 0.8f && MathF.Min(off, MathF.PI / 4f - off) * d < 0.45f) { px[y * size + x] = new Color(26, 14, 20); continue; }
+                px[y * size + x] = slice < slices ? new Color(244, 120, 150) : new Color(70, 40, 52) * 0.85f;
+            }
+        var t = new Texture2D(gd, size, size);
+        t.SetData(px);
+        return _waitPies[slices] = t;
     }
 
     /// <summary>
