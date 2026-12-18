@@ -132,4 +132,48 @@ for d in DIRS:
         back, sh = make(d, m, body)
         back.save(os.path.join(GEAR, f'back_{m}_{d}.png' if m else f'back_{d}.png'))
         if not m: sh.save(os.path.join(GEAR, f'shoulders_{d}.png'))
+
+def make_crouch_side(body):
+    """Side-on crouch (Miller, 0.3.3): the cloak drawn frame by frame on the crouching body, draped over the hunched
+    back from the back of the head down to the seat, east-facing (back on the left). Not pinned or squashed: drawn
+    where the body frame is."""
+    n = body.width // F
+    out = Image.new('RGBA', body.size, (0,0,0,0))
+    for f in range(n):
+        rows, top, bottom, neck = analyse(body, f)
+        # The back of the head: the left edge of the head rows; the cloak starts at the chin line under it.
+        head_back = min(rows[y][0] for y in range(top, min(top + 5, bottom)))
+        y0 = min(neck + 1, top + 6)
+        hem = bottom - 2
+        mask = set()
+        for y in range(y0, hem + 1):
+            if y not in rows: continue
+            t = (y - y0) / max(1, hem - y0)
+            l = rows[y][0] - (1 if t > 0.35 else 0)
+            r = head_back + 2 - int(round(t * 3))
+            if y == y0: l = max(l, head_back - 4)
+            for x in range(l, max(l, r) + 1): mask.add((x, y))
+        # The white shorts poke up over the back in some steps: the cloak covers them too.
+        for y in range(top + 3, hem + 1):
+            for x in range(0, head_back + 3):
+                c = body.getpixel((f * F + x, y))
+                if c[3] > 40 and min(c[:3]) > 190:
+                    for dx in (-1, 0, 1):
+                        for dy in (-1, 0, 1): mask.add((x + dx, y + dy))
+        for x in range(F):
+            if (x, hem) in mask and noise(x, 11) % 3 == 0: mask.add((x, hem + 1))
+        put(out, f, shade(mask, head_back, y0))
+    return out
+
+def flip_frames(img):
+    out = Image.new('RGBA', img.size, (0,0,0,0))
+    for f in range(img.width // F):
+        out.paste(img.crop((f*F, 0, f*F+F, F)).transpose(Image.FLIP_LEFT_RIGHT), (f*F, 0))
+    return out
+
+for m in ('crouch', 'crouch_walk'):
+    for d in ('east', 'west'):
+        body = Image.open(os.path.join(BODY, f'base_{m}_{d}.png')).convert('RGBA')
+        art = make_crouch_side(body if d == 'east' else flip_frames(body))
+        (art if d == 'east' else flip_frames(art)).save(os.path.join(GEAR, f'back_{m}_{d}.png'))
 print('ok')

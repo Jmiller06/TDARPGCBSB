@@ -62,7 +62,9 @@ public sealed class PlayerDoll : IDisposable
     /// own for walking and running with any number of frames. It is pinned to the body's neck each frame, and squashed
     /// from the neck down when the body is shorter (crouching), so it never has to be redrawn for each body frame.
     /// </summary>
-    sealed record Gear(Texture2D Stand, Texture2D? Walk, Texture2D? Run)
+    /// <remarks>Crouch strips (&lt;layer&gt;_crouch_ / _crouch_walk_) are the exception: drawn frame for frame on the crouching
+    /// body's canvas and placed like the body, neither pinned nor squashed (Miller, 0.3.3: the cloak side on).</remarks>
+    sealed record Gear(Texture2D Stand, Texture2D? Walk, Texture2D? Run, Texture2D? Crouch = null, Texture2D? CrouchWalk = null)
     {
         public int Frame => Stand.Height;
     }
@@ -348,8 +350,10 @@ public sealed class PlayerDoll : IDisposable
                     if (load(Path.Combine(rel, $"{name}_{DirNames[d]}.png")) is not { } stand) continue;
                     var walk = load(Path.Combine(rel, $"{name}_walk_{DirNames[d]}.png"));
                     var run = load(Path.Combine(rel, $"{name}_run_{DirNames[d]}.png"));
-                    foreach (var t in new[] { stand, walk, run }) if (t != null) _owned.Add(t);
-                    sets[d] = new Gear(stand, walk, run);
+                    var crouch = load(Path.Combine(rel, $"{name}_crouch_{DirNames[d]}.png"));
+                    var crouchWalk = load(Path.Combine(rel, $"{name}_crouch_walk_{DirNames[d]}.png"));
+                    foreach (var t in new[] { stand, walk, run, crouch, crouchWalk }) if (t != null) _owned.Add(t);
+                    sets[d] = new Gear(stand, walk, run, crouch, crouchWalk);
                     any = true;
                 }
                 if (any) _gear[(layer, piece)] = sets;
@@ -365,6 +369,16 @@ public sealed class PlayerDoll : IDisposable
     void DrawGear(Painter sb, Vector2 feet, int d, Gear? gear, Color color, DollMove move, float phase, float rotation, float size, bool squashes = true)
     {
         if (gear == null || !_pieces.TryGetValue((DollLayer.Body, BodyPiece), out var body) || body[d] is not { } sheet) return;
+        // Drawn for the crouch itself: placed exactly like the body frame.
+        var own = move == DollMove.CrouchWalk ? gear.CrouchWalk ?? gear.Crouch : move == DollMove.Crouch ? gear.Crouch : null;
+        if (own != null)
+        {
+            bool still = own == gear.Crouch;
+            int n = Math.Max(1, own.Width / gear.Frame);
+            int k = still ? n - 1 : Math.Clamp((int)(phase * n), 0, n - 1);
+            sb.Draw(own, feet, new Rectangle(k * gear.Frame, 0, gear.Frame, gear.Frame), color, rotation, Feet, new Vector2(size, size), SpriteEffects.None, 0);
+            return;
+        }
         if (sheet.Necks[0] is not { } standNecks) return;
         var rest = standNecks[0];
         // Where the neck is in the body frame drawn now (with the same fallbacks the body uses).
