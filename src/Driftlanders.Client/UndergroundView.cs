@@ -197,7 +197,6 @@ public sealed class UndergroundView
             InHole = _cover.Count > 0;
         }
         else if (_cover.Count > 0) { _cover.Clear(); _coverKey = (int.MinValue, 0, 0, 0); Stamp++; }
-        if (!IsUnderground) _sightKey = (int.MinValue, 0, 0, 0);
         if (InHole) FindBlockers(pq, pr, zi);
         FindTouched(v.X, v.Y, v.Z);
     }

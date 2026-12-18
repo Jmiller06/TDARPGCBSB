@@ -349,7 +349,9 @@ public sealed partial class DriftGame
         if (_surfacePic == null || _surfacePic.Width != world.Width || _surfacePic.Height != world.Height)
         {
             _surfacePic?.Dispose();
-            _surfacePic = new RenderTarget2D(GraphicsDevice, world.Width, world.Height);
+            // Kept when the renderer leaves it for a picture of its own and comes back (the players' ghost pass): without that
+            // the surface was wiped mid-draw, faded as plain black and then popped in whole (Miller, 0.4).
+            _surfacePic = new RenderTarget2D(GraphicsDevice, world.Width, world.Height, false, SurfaceFormat.Color, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
         }
         void Surface(UndergroundView.Forced how)
         {
