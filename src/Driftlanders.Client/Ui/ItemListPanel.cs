@@ -102,11 +102,11 @@ public sealed class ItemListPanel : UiPanel
     {
         ("Craftable", null, true),
         ("All", null, false),
-        ("Equipment", i => i is WearableItem, false),
+        ("Equipment", i => i is WearableItem || i.HandEquipment, false),   // the Torch is equipment too (0.4.1)
         ("Tools", i => i.Category == ItemCategory.Tool && i is not WearableItem, false),
-        ("Materials", i => i.Category == ItemCategory.Material && !i.IsConsumable && !i.IsPlaceable, false),
+        ("Materials", i => i.Category == ItemCategory.Material && !i.IsConsumable && !i.IsPlaceable && !i.HandEquipment, false),
         ("Consumables", i => i.IsConsumable, false),
-        ("Building", i => i.Category == ItemCategory.Material && !i.IsConsumable && i.IsPlaceable, false),
+        ("Building", i => i.Category == ItemCategory.Material && !i.IsConsumable && i.IsPlaceable && !i.HandEquipment, false),
         ("Seeds", i => i.Category == ItemCategory.Seed, false),
         ("Furniture", i => i.Category == ItemCategory.Furniture, false),
     };

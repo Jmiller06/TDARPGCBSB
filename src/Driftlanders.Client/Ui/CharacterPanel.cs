@@ -14,10 +14,11 @@ namespace Driftlanders.Client;
 /// </summary>
 public sealed class CharacterPanel : UiPanel
 {
-    const int X = 6, Y = PanelY, W = 156, H = 252, Slot = 20, RowStep = 31, SlotTop = Y + 48;
+    const int X = 6, Y = PanelY, W = 156, H = 284, Slot = 20, RowStep = 31, SlotTop = Y + 48;
 
-    static readonly EquipSlot[] Left = { EquipSlot.Head, EquipSlot.Neck, EquipSlot.Body, EquipSlot.Hands, EquipSlot.Ring1 };
-    static readonly EquipSlot[] Right = { EquipSlot.Back, EquipSlot.Legs, EquipSlot.Feet, EquipSlot.Ring2 };
+    // Belt, Main Hand and Off Hand (Miller, 0.4.1): the hands go on the bottom row, main on the left.
+    static readonly EquipSlot[] Left = { EquipSlot.Head, EquipSlot.Neck, EquipSlot.Body, EquipSlot.Hands, EquipSlot.Ring1, EquipSlot.MainHand };
+    static readonly EquipSlot[] Right = { EquipSlot.Back, EquipSlot.Legs, EquipSlot.Feet, EquipSlot.Ring2, EquipSlot.Belt, EquipSlot.OffHand };
 
     readonly Painter _paint = new();
     /// <summary>Which way the doll in the panel faces; a click on it turns it.</summary>
@@ -45,7 +46,7 @@ public sealed class CharacterPanel : UiPanel
         return null;
     }
 
-    Rectangle DollRect => new(X + 36, SlotTop - 4, W - 72, 4 * RowStep + Slot + 8);
+    Rectangle DollRect => new(X + 36, SlotTop - 4, W - 72, 5 * RowStep + Slot + 8);
 
     /// <summary>A click (press and release) on the panel: a filled slot takes that thing off; the doll turns round.</summary>
     public void Click(Inventory inv, Point m)
@@ -60,9 +61,9 @@ public sealed class CharacterPanel : UiPanel
     /// <summary>Something dropped on the panel: on a slot it fits, it is put on there. False if it went nowhere.</summary>
     public bool Drop(Inventory inv, Point m, ItemId item)
     {
-        if (ItemCatalog.Find(item) is not WearableItem w || !inv.Has(item)) return false;
+        if (inv.Worn.SlotFor(item) == null || !inv.Has(item)) return false;
         var at = SlotAt(m);
-        if (at is { } slot && !w.Fits(slot)) return false;
+        if (at is { } slot && !Equipment.Fits(item, slot)) return false;
         if (at == null && !Rect.Contains(m)) return false;
         Ui.EquipRequested?.Invoke(item, at);   // dropped on the panel but not a slot: wherever it goes
         Sfx.Play("inventory_open", 0.5f, 0.1f);
@@ -99,12 +100,12 @@ public sealed class CharacterPanel : UiPanel
             Font.Draw(sb, "Click to turn", new Vector2(dr.Center.X - Font.Measure("Click to turn") / 2, dr.Bottom - 12), Color.White * 0.45f);
 
         // The slots: an icon where something is worn, the slot's name under each. Dragging something that fits lights its slot.
-        var dragged = Ui.Dragging ? ItemCatalog.Find(Ui.DragItem) as WearableItem : null;
+        var dragged = Ui.Dragging ? Ui.DragItem : ItemId.None;
         for (var slot = EquipSlot.Head; (int)slot < Equipment.Slots; slot++)
         {
             var box = SlotRect(slot);
             var worn = inv.Worn[slot];
-            bool fits = dragged != null && dragged.Fits(slot);
+            bool fits = dragged != ItemId.None && Equipment.Fits(dragged, slot);
             bool hot = box.Contains(Ui.Mouse);
             sb.Draw(Art.Pixel, box, fits ? new Color(62, 110, 66) * 0.9f : new Color(30, 38, 58) * 0.95f);
             Outline(sb, box, fits ? new Color(160, 230, 150) : hot ? new Color(220, 230, 255) : Line);

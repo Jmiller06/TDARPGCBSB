@@ -58,6 +58,8 @@ public sealed class LaunchOptions
     public bool Still;
     /// <summary>Test aids, --sprint and --crouch: hold Shift or Ctrl the whole time.</summary>
     public bool Sprint, Crouch;
+    /// <summary>Test aid, --offhand: hold left Alt the whole time (0.4.1).</summary>
+    public bool OffHand;
     /// <summary>--mute: no sound effects.</summary>
     public bool Mute;
     /// <summary>--sound-log: print every sound effect played.</summary>
@@ -271,6 +273,7 @@ public sealed class LaunchOptions
                 case "still": o.Still = true; break;
                 case "sprint": o.Sprint = true; break;
                 case "crouch": o.Crouch = true; break;
+                case "offhand": o.OffHand = true; break;
                 case "mute": o.Mute = true; break;
                 case "sound-log": o.SoundLog = true; break;
                 case "doll-sheet": o.DollSheet = true; break;

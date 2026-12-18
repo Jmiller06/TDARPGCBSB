@@ -70,6 +70,8 @@ public sealed partial class GameSession : IDisposable
 
     IReadOnlyDictionary<int, string> Names => _host?.Names ?? _clientNames;
     IReadOnlyDictionary<int, ItemId> Held => _host?.Held ?? _clientHeld;
+    readonly HashSet<int> _clientOffOut = new();   // the host's latest list of who holds Alt, plus me (0.4.1)
+    bool OffOut(int id) => _host != null ? _host.OffOut.Contains(id) : _clientOffOut.Contains(id);
 
     /// <summary>This player's items. On a client it's the host's latest copy.</summary>
     public Inventory MyInventory { get; private set; } = new();
@@ -262,12 +264,14 @@ public sealed partial class GameSession : IDisposable
     }
 
     /// <summary>Tell everyone which item is in your hand (the one selected on the toolbar, if you have any).</summary>
-    public void SetHeld(ItemId item)
+    /// <param name="offOut">Left Alt is held (0.4.1): the off hand's item is out.</param>
+    public void SetHeld(ItemId item, bool offOut = false)
     {
-        if (_host != null) { _host.SetHeld(HostId, item); return; }
-        if (_clientHeld.GetValueOrDefault(_myId) == item) return;
+        if (_host != null) { _host.SetHeld(HostId, item, offOut); return; }
+        if (_clientHeld.GetValueOrDefault(_myId) == item && _clientOffOut.Contains(_myId) == offOut) return;
         _clientHeld[_myId] = item;
-        _net!.Send(new HeldMsg(item).Encode(), DeliveryMethod.ReliableOrdered);
+        if (offOut) _clientOffOut.Add(_myId); else _clientOffOut.Remove(_myId);
+        _net!.Send(new HeldMsg(item, offOut).Encode(), DeliveryMethod.ReliableOrdered);
     }
 
     /// <summary>
@@ -339,6 +343,9 @@ public sealed partial class GameSession : IDisposable
     }
 
     /// <summary>What a player wears (0.3.3), for drawing them; null when nothing is known.</summary>
+    /// <summary>What a player has in each hand (0.4.1), and whether their off hand's item is out.</summary>
+    HandsShown Hands(int id) => WornBy(id) is { } worn ? new HandsShown(worn[EquipSlot.MainHand], worn[EquipSlot.OffHand], OffOut(id)) : default;
+
     public Equipment? WornBy(int id) =>
         _host != null ? _host.InventoryOf(id)?.Worn : id == _myId ? MyInventory.Worn : _clientWorn.GetValueOrDefault(id);
 
@@ -556,7 +563,7 @@ public sealed partial class GameSession : IDisposable
     void SendHeld()
     {
         if (!HasPeers) return;
-        _net!.Send(new HeldAllMsg(_host!.Held.ToList()).Encode(), DeliveryMethod.ReliableOrdered);
+        _net!.Send(new HeldAllMsg(_host!.Held.ToList(), _host.OffOut.ToList()).Encode(), DeliveryMethod.ReliableOrdered);
     }
 
     // ---------------------------------------------------------------- chat
@@ -674,7 +681,7 @@ public sealed partial class GameSession : IDisposable
         {
             if (c.Host.Hello(c.From, m.Name)) Console.WriteLine($"[drift] player {c.From} is {c.Host.Names[c.From]}, back where they left off");
         })
-        .On<HeldMsg>((c, m) => c.Host.SetHeld(c.From, m.Item))
+        .On<HeldMsg>((c, m) => c.Host.SetHeld(c.From, m.Item, m.OffOut))
         .On<ChatMsg>((c, m) => HostChat(c.Host, c.From, m.Text));
 
     /// <summary>Client: news from the host.</summary>
@@ -716,6 +723,10 @@ public sealed partial class GameSession : IDisposable
         {
             foreach (var (who, item) in all.Held)
                 if (who != g._myId) g._clientHeld[who] = ItemCatalog.Exists(item) ? item : ItemId.None;
+            bool mine = g._clientOffOut.Contains(g._myId);
+            g._clientOffOut.Clear();
+            if (all.OffOut != null) foreach (int who in all.OffOut) g._clientOffOut.Add(who);
+            if (mine) g._clientOffOut.Add(g._myId); else g._clientOffOut.Remove(g._myId);
         });
 
     // ---------------------------------------------------------------- client
@@ -859,7 +870,7 @@ public sealed partial class GameSession : IDisposable
                 var prev = _host.PrevStates[id];
                 var pos = Smooth(prev, s, frac);
                 var shown = s with { Z = MathHelper.Lerp(prev.Z, s.Z, frac) };
-                _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id), Held.GetValueOrDefault(id), WalkPhase(id, pos, shown), Slash(id), SlashAngle(id), HurtOf(id, shown), Outfits.Pieces(WornBy(id))));
+                _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id), Held.GetValueOrDefault(id), WalkPhase(id, pos, shown), Slash(id), SlashAngle(id), HurtOf(id, shown), Outfits.Pieces(WornBy(id)), Hands(id)));
                 MoveSounds(id, _visuals[^1]);
                 if (id == HostId && s.Mode is PlayerMode.Walking or PlayerMode.Dead) { focus = pos; FocusZ = shown.Z; }
             }
@@ -871,14 +882,14 @@ public sealed partial class GameSession : IDisposable
                 var s = _prediction.State;
                 var pos = Smooth(_localPrev, s, frac);
                 var shown = s with { Z = MathHelper.Lerp(_localPrev.Z, s.Z, frac) };
-                _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(_myId - 1), NameOf(_myId), Swing(_myId), SwingItem.GetValueOrDefault(_myId), Held.GetValueOrDefault(_myId), WalkPhase(_myId, pos, shown), Slash(_myId), SlashAngle(_myId), HurtOf(_myId, shown), Outfits.Pieces(WornBy(_myId))));
+                _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(_myId - 1), NameOf(_myId), Swing(_myId), SwingItem.GetValueOrDefault(_myId), Held.GetValueOrDefault(_myId), WalkPhase(_myId, pos, shown), Slash(_myId), SlashAngle(_myId), HurtOf(_myId, shown), Outfits.Pieces(WornBy(_myId)), Hands(_myId)));
                 MoveSounds(_myId, _visuals[^1]);
                 if (s.Mode is PlayerMode.Walking or PlayerMode.Dead) { focus = pos; FocusZ = shown.Z; }
             }
             foreach (var (id, history) in _remoteHistory)
             {
                 var s = Interpolate(history, _renderTick);
-                _visuals.Add(new PlayerVisual(new Vector2(s.X, s.Y), s, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id), Held.GetValueOrDefault(id), WalkPhase(id, new Vector2(s.X, s.Y), s), Slash(id), SlashAngle(id), HurtOf(id, s), Outfits.Pieces(WornBy(id))));
+                _visuals.Add(new PlayerVisual(new Vector2(s.X, s.Y), s, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id), Held.GetValueOrDefault(id), WalkPhase(id, new Vector2(s.X, s.Y), s), Slash(id), SlashAngle(id), HurtOf(id, s), Outfits.Pieces(WornBy(id)), Hands(id)));
                 MoveSounds(id, _visuals[^1]);
             }
         }

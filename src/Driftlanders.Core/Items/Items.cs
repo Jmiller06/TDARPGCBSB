@@ -154,7 +154,7 @@ public static class ItemCatalog
         new CoreBlockItem(ItemId.OakPost, "Oak Post", "A slim post of sticks bound with fiber. Place it like a log; it takes up less room.", BlockCatalog.OakPost),
         new MaterialItem(ItemId.Fiber, "Fiber", "Tough strands from tall grass. Binds tools and fences together."),
         new MaterialItem(ItemId.Stick, "Stick", "A straight bit of branch. Handy for handles and torches."),
-        new LooseItem(ItemId.Torch, "Torch", "Burns with Incendium. Place it to light the dark.", BlockCatalog.Torch),
+        new LooseItem(ItemId.Torch, "Torch", "Burns with Incendium. Place it to light the dark, or carry it in a hand (Character panel, C) to light your way.", BlockCatalog.Torch) { HandEquipment = true },
         new GroundItem(ItemId.GrassBlock, "Grass Block", "A sod of earth with grass on top. Put it back on the ground.", TileKind.Grass),
         new GroundItem(ItemId.LushGrassBlock, "Lush Grass", "A sod of rich, dark grass. Put it back on the ground and tall grass grows on it again and again.", TileKind.GrassDark),
         new GroundItem(ItemId.DirtBlock, "Dirt Block", "A block of earth. Put it back on the ground.", TileKind.Dirt),

@@ -117,6 +117,7 @@ public sealed class HostSim
         _lastUse.Remove(id);
         _names.Remove(id);
         _held.Remove(id);
+        _offOut.Remove(id);
         _greeted.Remove(id);
         _buriedFor.Remove(id);
         NamesChanged?.Invoke();
@@ -177,13 +178,18 @@ public sealed class HostSim
     }
 
     /// <summary>A player holds a different item. Unknown items count as an empty hand.</summary>
-    public void SetHeld(int id, ItemId item)
+    public void SetHeld(int id, ItemId item, bool offOut = false)
     {
         item = ItemCatalog.Exists(item) ? item : ItemId.None;
-        if (id == HostId && _held.GetValueOrDefault(id) == item) return;
+        if (id == HostId && _held.GetValueOrDefault(id) == item && _offOut.Contains(id) == offOut) return;
         _held[id] = item;
+        if (offOut) _offOut.Add(id); else _offOut.Remove(id);
         HeldChanged?.Invoke();
     }
+
+    readonly HashSet<int> _offOut = new();
+    /// <summary>Players holding left Alt (0.4.1): the item in their off hand is out, to be used and seen.</summary>
+    public IReadOnlyCollection<int> OffOut => _offOut;
 
     /// <summary>An input from a joined player, to be simulated on a coming tick.</summary>
     public void EnqueueInput(int id, InputFrame input)

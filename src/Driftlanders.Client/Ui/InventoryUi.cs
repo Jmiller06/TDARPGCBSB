@@ -210,7 +210,7 @@ public sealed class InventoryUi
         }
         if (rightClick && ToolbarPanel.SlotAt(m) is >= 0 and var cleared) Toolbar.Clear(cleared);
         // Right click on something to wear in the list puts it on; on a worn slot, takes it off (0.3.3).
-        if (rightClick && Open && _list.Hovered is var hovered && ItemCatalog.Find(hovered) is WearableItem && inv.Has(hovered))
+        if (rightClick && Open && _list.Hovered is var hovered && (ItemCatalog.Find(hovered) is WearableItem or { HandEquipment: true }) && inv.Has(hovered))
             EquipRequested?.Invoke(hovered, null);
         if (rightClick && _character.SlotAt(m) is { } off && inv.Worn[off] != ItemId.None) UnequipRequested?.Invoke(off);
     }

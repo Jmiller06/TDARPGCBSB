@@ -380,20 +380,35 @@ public sealed partial class WorldRenderer
             : p.Walk < 0f ? DollMove.Stand : st.Sprinting ? DollMove.Run : DollMove.Walk;
         // Just lost health: a red flash that fades back.
         var skin = p.Hurt >= 0f && !again ? Color.Lerp(new Color(255, 70, 70), Color.White, p.Hurt) : Color.White;
-        var swingItem = p.Swing >= 0f && p.SwingItem != ItemId.None ? p.SwingItem : p.Held;
+        // The main hand (0.4.1): what is picked on the toolbar, or with nothing picked, what is equipped there.
+        var mainItem = p.Held != ItemId.None ? p.Held : p.Hands.Main;
+        var swingItem = p.Swing >= 0f && p.SwingItem != ItemId.None ? p.SwingItem : mainItem;
         if (p.Swing >= 0f && swingItem == ItemId.None) swingItem = ItemId.SimpleAxe;
         var fx = DrawBody(sb, pos, faceScreen, move, MathF.Max(p.Walk, 0f), p.Swing, st.Mode == PlayerMode.Walking ? swingItem : ItemId.None, skin, p.Tint, alpha, out pos, p.Worn);
 
         if (p.Slash >= 0f && p.State.Mode == PlayerMode.Walking && !again) DrawSlash(sb, pos, p.Slash, p.SlashAngle);
 
-        if (darkness > 0.05f)
+        // No lantern and no light of your own any more (Miller, 0.4.1). The off hand, away from the side the player
+        // faces, shows its item while left Alt is held, or always if it is hand equipment such as a torch.
+        if (st.Mode != PlayerMode.Walking) return;
+        float side = fx == SpriteEffects.FlipHorizontally ? -1 : 1;
+        var off = p.Hands.Off;
+        var offAt = pos + new Vector2(-side * LanternOut, -7);
+        if (off != ItemId.None && (p.Hands.OffOut || ItemCatalog.Find(off) is { HandEquipment: true })) DrawInHand(sb, offAt, fx, off, alpha);
+        // A torch in either hand lights the way, as the lantern did.
+        if (darkness > 0.05f && alpha > 0.05f && !again)
         {
-            // Lantern in the other hand from the tool (Miller, 0.2.3): away from the side the player faces.
-            float side = fx == SpriteEffects.FlipHorizontally ? -1 : 1;
-            var lantern = pos + new Vector2(-side * LanternOut - 2, -12);
-            sb.Draw(_art.Lantern, lantern, Color.White * alpha);
-            if (alpha > 0.05f && !again) _lights.Add(new LightSource(WorldToView(lantern + new Vector2(2, 2)), 0f, p.WorldPos.X, p.WorldPos.Y, p.State.Z + LightHeight, Carried: true));
+            Vector2? flame = off == ItemId.Torch ? offAt + new Vector2(0, -8) : mainItem == ItemId.Torch ? pos + new Vector2(side * 6, -15) : null;
+            if (flame is { } at) _lights.Add(new LightSource(WorldToView(at), 0f, p.WorldPos.X, p.WorldPos.Y, p.State.Z + LightHeight, Carried: true));
         }
+    }
+
+    /// <summary>Something held upright in a hand at <paramref name="hand"/> (its bottom there), in miniature: the off hand's item (0.4.1).</summary>
+    void DrawInHand(Painter sb, Vector2 hand, SpriteEffects fx, ItemId item, float alpha)
+    {
+        if (!_art.Icons.TryGetValue(item, out var icon)) return;
+        float scale = item == ItemId.Torch ? 0.6f : ItemCatalog.ToolOf(item) != ToolKind.None ? 0.6f : 0.4f;
+        sb.Draw(icon, hand, null, Color.White * alpha, 0f, new Vector2(icon.Width / 2f, icon.Height), scale, fx, 0);
     }
 
     /// <summary>Seconds a dying player sways on their feet, then takes to topple, then bounces (0.2.4).</summary>

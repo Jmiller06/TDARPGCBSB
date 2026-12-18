@@ -478,27 +478,31 @@ public readonly record struct HelloMsg(string Name) : IMessage<HelloMsg>
     public static HelloMsg? Decode(byte[] payload) => Wire.Read<HelloMsg>(payload, r => new HelloMsg(Wire.ReadString(r, 64)));
 }
 
-/// <summary>Player to host: the item in my hand.</summary>
-public readonly record struct HeldMsg(ItemId Item) : IMessage<HeldMsg>
+/// <summary>Player to host: the item in my hand, and (0.4.1, a trailing byte) whether my off hand's item is out (left Alt held).</summary>
+public readonly record struct HeldMsg(ItemId Item, bool OffOut = false) : IMessage<HeldMsg>
 {
     public static Msg Type => Msg.Held;
 
-    public byte[] Encode() { var m = this; return Wire.Packet(Type, w => w.Write((byte)m.Item)); }
-    public static HeldMsg? Decode(byte[] payload) => Wire.Read<HeldMsg>(payload, r => new HeldMsg((ItemId)r.ReadByte()));
+    public byte[] Encode() { var m = this; return Wire.Packet(Type, w => { w.Write((byte)m.Item); if (m.OffOut) w.Write((byte)1); }); }
+    public static HeldMsg? Decode(byte[] payload) => Wire.Read<HeldMsg>(payload, r =>
+        new HeldMsg((ItemId)r.ReadByte(), r.BaseStream.Position < r.BaseStream.Length && r.ReadByte() != 0));
 }
 
 /// <summary>Host to players: the item in everyone's hand, by player id.</summary>
-public readonly record struct HeldAllMsg(IReadOnlyList<KeyValuePair<int, ItemId>> Held) : IMessage<HeldAllMsg>
+/// <remarks>Since 0.4.1 the players whose off hand's item is out follow, by id.</remarks>
+public readonly record struct HeldAllMsg(IReadOnlyList<KeyValuePair<int, ItemId>> Held, IReadOnlyCollection<int>? OffOut = null) : IMessage<HeldAllMsg>
 {
     public static Msg Type => Msg.Held;
 
     public byte[] Encode()
     {
         var held = Held;
+        var off = OffOut;
         return Wire.Packet(Type, w =>
         {
             w.Write((byte)held.Count);
             foreach (var (id, item) in held) { w.Write(id); w.Write((byte)item); }
+            if (off is { Count: > 0 }) { w.Write((byte)off.Count); foreach (int id in off) w.Write(id); }
         });
     }
 
@@ -507,7 +511,9 @@ public readonly record struct HeldAllMsg(IReadOnlyList<KeyValuePair<int, ItemId>
         int n = r.ReadByte();
         var held = new List<KeyValuePair<int, ItemId>>(n);
         for (int i = 0; i < n; i++) { int who = r.ReadInt32(); held.Add(new(who, (ItemId)r.ReadByte())); }
-        return new HeldAllMsg(held);
+        var off = new List<int>();
+        if (r.BaseStream.Position < r.BaseStream.Length) { int k = r.ReadByte(); for (int i = 0; i < k; i++) off.Add(r.ReadInt32()); }
+        return new HeldAllMsg(held, off);
     });
 }
 

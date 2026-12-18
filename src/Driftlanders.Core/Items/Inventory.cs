@@ -47,7 +47,7 @@ public sealed class Inventory
         {
             if (_rows[i].Id != id) continue;
             if (_rows[i].Count < count) return false;
-            if (_rows[i].Count == count) _rows.RemoveAt(i);
+            if (_rows[i].Count == count) { _rows.RemoveAt(i); Worn.LetGo(id); }   // the last one: a hand holding it is empty now
             else _rows[i] = _rows[i] with { Count = _rows[i].Count - count };
             Version++;
             return true;
@@ -59,8 +59,15 @@ public sealed class Inventory
     /// <returns>False (and no change) if it isn't held or doesn't go in that slot.</returns>
     public bool Equip(EquipSlot slot, ItemId item)
     {
-        if ((int)slot >= Equipment.Slots || ItemCatalog.Find(item) is not WearableItem w || !w.Fits(slot) || !Has(item)) return false;
+        if ((int)slot >= Equipment.Slots || !Equipment.Fits(item, slot) || !Has(item)) return false;
         if (Worn[slot] == item) return true;
+        if (Equipment.IsHand(slot))
+        {
+            // A hand only points at the item (0.4.1): it stays in the rows, used from there.
+            Worn.Set(slot, item);
+            Version++;
+            return true;
+        }
         Remove(item);
         if (Worn[slot] != ItemId.None) Add(Worn[slot]);
         Worn.Set(slot, item);
@@ -74,6 +81,7 @@ public sealed class Inventory
         if ((int)slot >= Equipment.Slots || Worn[slot] == ItemId.None) return false;
         var item = Worn[slot];
         Worn.Set(slot, ItemId.None);
+        if (Equipment.IsHand(slot)) { Version++; return true; }   // it never left the rows
         Add(item);
         return true;
     }

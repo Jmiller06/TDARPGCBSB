@@ -109,7 +109,7 @@ public sealed partial class DriftGame
             _renderer.TreeTarget = (tr.Q, tr.R, new Color(70, 255, 70));
             _renderer.Target = null;
         }
-        else if (_placeTarget == null && _ui != null && ItemCatalog.ToolOf(_ui.Toolbar.SelectedItem) == ToolKind.Axe
+        else if (_placeTarget == null && _ui != null && ItemCatalog.ToolOf(_inHand) == ToolKind.Axe
             && _renderer.Target is { Pick: { IsWall: false, Side: < 0 } fp } && world.TreeAt(fp.Q, fp.R) != null)
         {
             // No mouse pick: the tree the axe would hit in front of you, marked the same way.
@@ -120,10 +120,10 @@ public sealed partial class DriftGame
         // Shading is measured from your feet, up on a hill as much as down a mine.
         float shadeTarget = session.FocusZ;
         _renderer.ShadeRef += (shadeTarget - _renderer.ShadeRef) * (1f - MathF.Exp(-5f * (float)dt));
-        if (_ui?.Toolbar.SelectedItem is { } held && held != ItemId.None && ItemCatalog.Get(held).Places is var gk && gk != BlockKind.None)
+        if (_inHand is { } held && held != ItemId.None && ItemCatalog.Get(held).Places is var gk && gk != BlockKind.None)
             _renderer.GhostKind = gk.IsStairs() ? BlockKindExtensions.Stairs(gk, _stairDir) : gk.IsFurniture() ? BlockKindExtensions.Furniture(gk, _cotTurn)
                 : gk.IsTorch() && _placeTarget is { } onFace && ItemUse.TorchSpot(world, onFace) is { } spot ? spot.Kind : gk;
-        _renderer.GhostFill = _ui?.Toolbar.SelectedItem is { } fillItem && fillItem != ItemId.None ? ItemCatalog.Get(fillItem).Fills : TileKind.Sky;
+        _renderer.GhostFill = _inHand is { } fillItem && fillItem != ItemId.None ? ItemCatalog.Get(fillItem).Fills : TileKind.Sky;
         _renderer.GhostWall = null;
         _renderer.GhostWall2 = null;
         _renderer.GhostWallStairs = null;
@@ -135,7 +135,7 @@ public sealed partial class DriftGame
         _renderer.DoorTarget = _doorTarget is { } aimDoor ? (aimDoor, new Color(255, 230, 120)) : null;
         _renderer.Marker = null;
         _wallNote = "";
-        if (_ui?.Toolbar.SelectedItem is { } wallItem && ItemUse.WallKindOf(wallItem) is { } wallKind && session.MyInventory.Has(wallItem) && session.MyState is { Mode: PlayerMode.Walking } ws)
+        if (_inHand is { } wallItem && ItemUse.WallKindOf(wallItem) is { } wallKind && session.MyInventory.Has(wallItem) && session.MyState is { Mode: PlayerMode.Walking } ws)
         {
             string wallName = ItemCatalog.Get(wallItem).Name;
             _renderer.GhostWallKind = wallKind;
@@ -185,7 +185,7 @@ public sealed partial class DriftGame
             }
         }
 
-        if (_ui?.Toolbar.SelectedItem is { } doorItem && ItemUse.DoorKindOf(doorItem) is { } doorKind && session.MyInventory.Has(doorItem) && session.MyState is { Mode: PlayerMode.Walking } ds)
+        if (_inHand is { } doorItem && ItemUse.DoorKindOf(doorItem) is { } doorKind && session.MyInventory.Has(doorItem) && session.MyState is { Mode: PlayerMode.Walking } ds)
         {
             string doorName = ItemCatalog.Get(doorItem).Name;
             _renderer.GhostDoorKind = doorKind;
@@ -211,7 +211,7 @@ public sealed partial class DriftGame
                 }
             }
         }
-        else if (_ui?.Toolbar.SelectedItem is { } floorItem && ItemUse.IsFloorItem(floorItem) && session.MyInventory.Has(floorItem) && session.MyState is { Mode: PlayerMode.Walking } fst)
+        else if (_inHand is { } floorItem && ItemUse.IsFloorItem(floorItem) && session.MyInventory.Has(floorItem) && session.MyState is { Mode: PlayerMode.Walking } fst)
         {
             Color good = new(140, 255, 140), bad = new(255, 110, 110);
             string floorName = ItemCatalog.Get(floorItem).Name;
@@ -234,11 +234,11 @@ public sealed partial class DriftGame
                 if (problem != null && problem != "Floor is already there.") _wallNote = problem;
             }
         }
-        else if (_ui?.Toolbar.SelectedItem is { } stairItem && stairItem != ItemId.None && ItemCatalog.Get(stairItem).Places.IsStairs() && session.MyInventory.Has(stairItem))
+        else if (_inHand is { } stairItem && stairItem != ItemId.None && ItemCatalog.Get(stairItem).Places.IsStairs() && session.MyInventory.Has(stairItem))
             _wallNote = $"{ItemCatalog.Get(stairItem).Name}: R turns it. Click to put it down.";
-        else if (_ui?.Toolbar.SelectedItem is { } fi && fi != ItemId.None && ItemCatalog.Get(fi).Places.IsFurniture() && session.MyInventory.Has(fi) && _cotTarget == null)
+        else if (_inHand is { } fi && fi != ItemId.None && ItemCatalog.Get(fi).Places.IsFurniture() && session.MyInventory.Has(fi) && _cotTarget == null)
             _wallNote = ItemCatalog.Get(fi).Places.FurnitureTurns() > 1 ? $"{ItemCatalog.Get(fi).Name}: R turns it. Click to put it down on a floor." : $"{ItemCatalog.Get(fi).Name}: click to put it down on a floor.";
-        else if (_ui?.Toolbar.SelectedItem == ItemId.OakWallStairs && session.MyInventory.Has(ItemId.OakWallStairs))
+        else if (_inHand == ItemId.OakWallStairs && session.MyInventory.Has(ItemId.OakWallStairs))
         {
             _wallNote = _placeTarget is { IsWall: true, WallDir: >= Hex.East } ? "Wall stairs don't fit an east-west wall yet."
                 : "Oak Wall Stairs: point at an Oak Wall. R turns them. Click to build.";
@@ -388,7 +388,7 @@ public sealed partial class DriftGame
     (Pick Pick, Color Color, bool Ghost)? AimTarget(GameSession session, IslandWorld world)
     {
         if (_ui == null || session.MyState is not { Mode: PlayerMode.Walking } s) return null;
-        var item = _ui.Toolbar.SelectedItem;
+        var item = _inHand;
         bool placing = item != ItemId.None && (ItemCatalog.Get(item).Places != BlockKind.None || ItemCatalog.Get(item).Fills != TileKind.Sky);
         if (item is ItemId.OakWall or ItemId.OakDoor or ItemId.OakFence or ItemId.OakFenceGate && session.MyInventory.Has(item)) return null;   // walls and doors show their own marker and ghost
         // Buried: a digging tool goes for the ground around your feet, wherever you point.
