@@ -14,7 +14,8 @@ namespace Driftlanders.Core.World;
 ///
 /// A structure's storeys are cut by its floors (platforms and floor boards): a new storey starts at each level
 /// that has floor in it and is at least two levels over the start of the storey below, so there is room to stand
-/// under it. A floor is the bottom of its own storey, and so the roof of the one under it.
+/// under it. A floor is the bottom of its own storey, and so the roof of the one under it. A small floor (a landing
+/// on the stairs) starts no storey. Wall stairs are no floor: they go with the wall they are on.
 /// </summary>
 public sealed class Structures
 {
@@ -142,18 +143,25 @@ public sealed class Structures
             if (!d.IsGate) _all[_cells[(d.Q, d.R, d.Level)]].Doors.Add(d);
 
         // Storeys, cut by the floors.
-        var levels = new SortedSet<int>();
+        // A floor much smaller than the building's biggest (under a quarter of its tiles) is a landing or a shelf,
+        // not a storey of its own: it belongs to the storey it is in.
+        var levels = new SortedDictionary<int, int>();
         var starts = new List<int>();
         foreach (var s in _all)
         {
             levels.Clear();
-            foreach (var f in s.Floors) levels.Add(f.Level);
+            int most = 0;
+            foreach (var f in s.Floors) { levels[f.Level] = levels.GetValueOrDefault(f.Level) + 1; most = Math.Max(most, levels[f.Level]); }
             starts.Clear();
             starts.Add(s.Base);
-            foreach (int level in levels)
-                if (level >= starts[^1] + 2) starts.Add(level);
+            int lowest = int.MaxValue;
+            foreach (var (level, count) in levels)
+            {
+                lowest = Math.Min(lowest, level);
+                if (level >= starts[^1] + 2 && count * 4 >= most) starts.Add(level);
+            }
             s.Storeys = starts.ToArray();
-            s.GroundFloor = levels.Count > 0 && levels.Min <= s.Base + 1 ? levels.Min : s.Base;
+            s.GroundFloor = lowest <= s.Base + 1 ? lowest : s.Base;
         }
     }
 }

@@ -396,6 +396,8 @@ public sealed class UndergroundView
         _deck.Clear(); _lensBlocks.Clear(); _lensWalls.Clear(); _faintBlocks.Clear(); _faintWalls.Clear();
         _behindWas.Clear(); _behindWas.UnionWith(_behind); _behind.Clear();
         Inside = null;
+        // The level their feet are at, not the floor far under them: on stairs up a wall they are where they stand.
+        zi = Math.Max(zi, (int)MathF.Floor(z + 0.01f));
         if (all.Count > 0)
         {
             var edits = _world.Edits;
@@ -409,7 +411,8 @@ public sealed class UndergroundView
             Inside = over != int.MaxValue ? _structures.At(pq, pr, over) : null;
             Inside ??= edits.FloorAt(pq, pr, zi) || edits.BoardsAt(pq, pr, zi) != 0 ? _structures.At(pq, pr, zi) : null;
             Inside ??= _structures.At(pq, pr, zi) ?? _structures.At(pq, pr, zi + 1);
-            InsideStorey = Inside?.StoreyOf(zi) ?? 0;
+            // Half way up the last level of a climb they are in the storey they are coming up into.
+            InsideStorey = Inside?.StoreyOf(Math.Max(zi, (int)MathF.Floor(z + 0.5f))) ?? 0;
 
             float mine = Iso.Depth(x, y);
             var me = Iso.ToScreen(x, y);

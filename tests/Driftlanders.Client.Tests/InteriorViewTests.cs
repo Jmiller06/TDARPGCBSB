@@ -59,7 +59,7 @@ public class InteriorViewTests
             }
     }
 
-    UndergroundView From(int dq, int dr, int up)
+    UndergroundView From(int dq, int dr, float up)
     {
         var view = new UndergroundView(_world, _tiles);
         var (x, y) = Hex.Center(_q + dq, _r + dr);
@@ -83,6 +83,30 @@ public class InteriorViewTests
         Assert.Equal(0, house.StoreyOf(_lv + 1));
         Assert.Equal(1, house.StoreyOf(_lv + 2));
         Assert.Equal(48, house.Walls.Count);
+    }
+
+    [Fact]
+    public void ALandingStartsNoStorey()
+    {
+        _world.Edits.Apply(new EditOp(EditKind.PlaceBlock, _q, _r, Data: (byte)BlockKind.OakLog, Level: _lv + 5));
+        _world.Edits.Apply(new EditOp(EditKind.PlaceBlock, _q, _r, Data: (byte)BlockKind.OakPlatform, Level: _lv + 6));
+        var house = new UndergroundView(_world, _tiles).Buildings.At(_q, _r, _lv)!;
+        Assert.Same(house, new UndergroundView(_world, _tiles).Buildings.At(_q, _r, _lv + 6) is { } top ? house.Id == top.Id ? house : top : null);
+        Assert.Equal(new[] { _lv, _lv + 2, _lv + 4 }, house.Storeys);
+    }
+
+    [Fact]
+    public void OnStairsTheStoreyIsWhereYouStandNotTheFloorFarBelow()
+    {
+        // High on a flight with the ground floor under them: still the ground storey until half a level from the next.
+        var low = From(0, 0, 1.2f);
+        Assert.Equal(0, low.InsideStorey);
+        Assert.True(low.DeckHidden((_q, _r, _lv + 2)));
+        var high = From(0, 0, 1.7f);
+        Assert.Equal(1, high.InsideStorey);
+        Assert.False(high.DeckHidden((_q, _r, _lv + 2)));
+        Assert.False(high.LensHidesBlock(_q - 1, _r, _lv + 2));
+        Assert.True(high.DeckHidden((_q, _r, _lv + 4)));
     }
 
     [Fact]
