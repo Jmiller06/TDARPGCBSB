@@ -239,15 +239,15 @@ public sealed partial class GameSession
     }
 
     readonly Dictionary<int, (int Health, MobAct Act, float Hurt)> _doomHeard = new();
-    const float DoomWhistleVolume = 0.8f, DoomLandVolume = 1f, DoomHopVolume = 0.55f, DoomHitVolume = 0.8f;
+    const float DoomScreamVolume = 0.8f, DoomLandVolume = 1f, DoomHopVolume = 0.55f, DoomHitVolume = 0.8f;
 
-    /// <summary>A Doom Dropper: the long whistle as it starts down, the slam of each landing, and stone under a tool.</summary>
+    /// <summary>A Doom Dropper: the long scream as it starts down (a whistle before 0.3.3), the slam of each landing, and stone under a tool.</summary>
     void DoomSounds(in Mob m, Vector2 at)
     {
         if (!_doomHeard.TryGetValue(m.Id, out var was))
         {
             // The whistle is the warning: it is heard as loud as if it were beside you, wherever up there it is.
-            if (m.Act == MobAct.Fall && m.Air > DoomDropper.FallHeight * 0.8f) Sfx.Play("doom_whistle", at, DoomWhistleVolume, 0f);
+            if (m.Act == MobAct.Fall && m.Air > DoomDropper.FallHeight * 0.8f) Sfx.Play("doom_scream", at, DoomScreamVolume, 0f);
             _doomHeard[m.Id] = (m.Health, m.Act, m.Hurt);
             return;
         }

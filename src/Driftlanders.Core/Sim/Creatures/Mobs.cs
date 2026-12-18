@@ -27,7 +27,9 @@ public sealed class Mobs
     const float SpawnEvery = 1f;
 
     /// <summary>A Doom Dropper comes for each player out in the open about this often, in game days.</summary>
-    public float DoomMinDays = 1f, DoomMaxDays = 3f;
+    public float DoomMinDays = 0.5f, DoomMaxDays = 2f;   // Miller, 0.3.3: half a day to two days apart
+    /// <summary>No Doom Dropper before this (days since the world began): the world starts at 0.30, so the first full day is quiet (Miller, 0.3.3).</summary>
+    public double DoomQuietUntil = 1.3;
     readonly Dictionary<int, float> _doomIn = new();
 
     readonly List<MobKind> _kills = new();
@@ -138,7 +140,7 @@ public sealed class Mobs
             if (night && GrablinsOut) foreach (var p in players.Values) Grablin.TrySpawnNear(this, world, p);
         }
         _hits.Clear();
-        StepDoom(world, dt, players);
+        StepDoom(world, dt, players, nowDays);
 
         var tick = new MobTick(world, dt, players, held, nowDays, daylight);
         for (int i = _list.Count - 1; i >= 0; i--)
@@ -159,13 +161,14 @@ public sealed class Mobs
 
     // ---------------------------------------------------------------- Doom Droppers coming
 
-    /// <summary>Each player's wait runs down; when it is up and they are out in the open, one starts to fall on them.</summary>
-    void StepDoom(IslandWorld world, float dt, IReadOnlyDictionary<int, PlayerState> players)
+    /// <summary>Each player's wait runs down; when it is up and they are out in the open, one starts to fall on them.
+    /// The wait only starts running once the world's first day is over.</summary>
+    void StepDoom(IslandWorld world, float dt, IReadOnlyDictionary<int, PlayerState> players, double nowDays)
     {
         foreach (var (id, p) in players)
         {
             if (!_doomIn.TryGetValue(id, out float left)) left = Range(DoomMinDays, DoomMaxDays) * SimConfig.DayLengthSeconds;
-            left -= dt;
+            if (nowDays >= DoomQuietUntil) left -= dt;
             if (left <= 0f)
                 left = DropOn(world, id, p) ? Range(DoomMinDays, DoomMaxDays) * SimConfig.DayLengthSeconds : Range(20f, 60f);   // under cover: it looks again shortly
             _doomIn[id] = left;

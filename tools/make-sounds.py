@@ -149,6 +149,33 @@ def doom_whistle():
     e = np.minimum(1, t / 0.25) * np.minimum(1, (d - t) / 0.03)
     return (tone * 0.7 + air) * swell * e
 
+def _formants(x, peaks):
+    """Shapes a buzz into a vowel: a sum of resonant bumps (centre Hz, width Hz, gain) in the spectrum."""
+    def g(f):
+        out = np.zeros_like(f)
+        for c, w, a in peaks: out += a * np.exp(-0.5 * ((f - c) / w) ** 2)
+        return out
+    return _shape(x, g)
+
+def doom_scream(rng):
+    """The Doom Dropper coming down (Miller, 0.3.3): five seconds of a raw, wavering "AAAH" scream that swells as it nears."""
+    d = 5.0; n = int(SR * d); t = t_of(d)
+    # Pitch: climbs into the scream, wobbles, cracks up a little near the end; a slow random drift keeps it human.
+    drift = lowpass(rng.normal(0, 1, n), 3) ; drift /= np.max(np.abs(drift)) + 1e-9
+    f = 430 + 140 * np.minimum(1, t / 0.6) + 60 * (t / d) ** 2 + 18 * drift
+    f *= 1 + 0.035 * np.sin(2 * np.pi * 5.5 * t + 2 * np.sin(2 * np.pi * 0.7 * t))
+    f *= 1 + 0.01 * lowpass(rng.normal(0, 1, n), 60) / 0.2     # jitter
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    buzz = sum(np.sin(k * ph) / k ** 0.9 for k in range(1, 22))
+    buzz += 0.35 * np.sin(0.5 * ph) * (0.6 + 0.4 * np.sin(2 * np.pi * 3 * t))   # a rough undertone: something not quite a person
+    rasp = noise(d, rng) * (0.4 + 0.3 * np.abs(np.sin(ph)))
+    voice = _formants(buzz + rasp * 0.6, [(850, 140, 1.0), (1250, 160, 0.7), (2700, 260, 0.45), (3500, 300, 0.2)])
+    voice = np.tanh(voice / (np.max(np.abs(voice)) + 1e-9) * 2.2)                # strained, distorted
+    air = bandpass(noise(d, rng), 300, 2500) * (0.05 + 0.25 * (t / d) ** 2)
+    swell = 0.2 + 0.8 * (t / d) ** 1.3
+    e = np.minimum(1, t / 0.15) * np.minimum(1, (d - t) / 0.03)
+    return (voice * 0.8 + air) * swell * e
+
 def doom_land(rng):
     """A great stone hitting the ground: a deep thump, a crack, and grit."""
     d = 0.7; n = int(SR * d)
@@ -583,7 +610,7 @@ GAME = {
     'inventory_open': (inv_open, 1, 0.6), 'plant_sapling': (plant, 1, 0.8),
     'block_break': (block_break, 1, 0.8), 'respawn': (lambda r: respawn(), 1, 0.6),
     'ambient_wind': (wind_loop, 1, 0.5), 'ambient_night_crickets': (crickets, 1, 0.5),
-    'doom_whistle': (lambda r: doom_whistle(), 1, 0.7), 'doom_land': (doom_land, 2, 0.95),
+    'doom_whistle': (lambda r: doom_whistle(), 1, 0.7), 'doom_scream': (doom_scream, 1, 0.75), 'doom_land': (doom_land, 2, 0.95),
     'doom_crack': (doom_crack, 2, 0.8), 'doom_break': (doom_break, 1, 0.85),
     'lullaby': (lambda r: lullaby(), 1, 0.6), 'you_died': (you_died, 1, 0.7),
     'ambient_day_birds': (birds, 1, 0.5), 'spork_grunt': (grunt, 1, 0.7), 'spork_rooting': (snuffle, 1, 0.7),

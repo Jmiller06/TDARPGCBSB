@@ -298,7 +298,7 @@ public sealed partial class Art
     public MobSprites Spork = null!;
     /// <summary>The Spork boar (0.3.3): thicker, darker fur on its back and long tusks. Art: art/mobs/spork_male_*.png (tools/make_male_spork_art.py).</summary>
     public MobSprites SporkMale = null!;
-    /// <summary>The Doom Dropper, a stone skull with flexing arms. Replacement art: art/mobs/doom_dropper_*.png.</summary>
+    /// <summary>The Doom Dropper, a stone skull (its arms taken off in 0.3.3, tools/remove_doom_arms.py). Replacement art: art/mobs/doom_dropper_*.png.</summary>
     public MobSprites DoomDropper = null!;
     /// <summary>The Night Grablin, a hunched green raccoon. Replacement art: art/mobs/grablin_*.png.</summary>
     public MobSprites Grablin = null!;
