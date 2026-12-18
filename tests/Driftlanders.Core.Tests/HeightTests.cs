@@ -212,12 +212,27 @@ public class HeightTests
         s.FaceX = 1; s.FaceY = 0;
         s.X += 6; // reach lands in the next hex
         var inv = TestKit.Starter();
-        var result = ItemUse.Use(world, ItemId.SimpleAxe, s, inv, 0, 1, new List<EditOp>());
+        // Only once it is picked (Miller, 0.3.3): swung at the air in front of it, it stays.
+        Assert.Equal(UseOutcome.Nothing, ItemUse.Use(world, ItemId.SimpleAxe, s, inv, 0, 1, new List<EditOp>()).Outcome);
+        Assert.True(world.Edits.BlockAt(q + 1, r, 0).IsSolid());
+        var result = ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, new Pick(q + 1, r, 0), 0, 1, new[] { s }, new List<EditOp>());
         Assert.Equal(UseOutcome.TookBlock, result.Outcome);
         Assert.False(world.Edits.BlockAt(q + 1, r, 0).IsSolid());
         // The log drops where the block stood, to be picked up.
         Assert.Equal(0, inv.Count(ItemId.OakLog));
         Assert.Equal(ItemId.OakLog, Assert.Single(world.Drops.All).Item);
+    }
+
+    [Fact]
+    public void AShovelOrPickaxeWithNothingPickedDigsNothing()
+    {
+        // Miller (0.3.3): tools break only what is picked.
+        var (world, s) = AtSpawn();
+        var inv = TestKit.Starter();
+        int before = world.Edits.Version;
+        foreach (var tool in new[] { ItemId.SimpleShovel, ItemId.SimplePickaxe })
+            Assert.Equal(UseOutcome.Nothing, ItemUse.Use(world, tool, s, inv, 0, 1, new List<EditOp>()).Outcome);
+        Assert.Equal(before, world.Edits.Version);
     }
 
     [Fact]

@@ -159,8 +159,12 @@ public abstract class DiggingToolItem : ToolItem
         return ItemUse.DigCell(t.World, Id, t.Player, t.Pick) is { } cell ? ItemUse.Dig(t.World, Id, cell.Q, cell.R, cell.Level, a.Peer, a.Edits) : default;
     }
 
+    /// <summary>
+    /// With nothing picked a shovel or pickaxe digs nothing (Miller, 0.3.3: tools break only what is picked), except
+    /// to dig its way out when buried.
+    /// </summary>
     public override UseResult UseFacing(IslandWorld world, in PlayerState s, in UseAction a) =>
-        ItemUse.FacingDigCell(world, Id, s) is { } cell ? ItemUse.Dig(world, Id, cell.Q, cell.R, cell.Level, a.Peer, a.Edits) : default;
+        GravelFall.BuriedCell(world, s) is not null && ItemUse.FacingDigCell(world, Id, s) is { } cell ? ItemUse.Dig(world, Id, cell.Q, cell.R, cell.Level, a.Peer, a.Edits) : default;
 }
 
 /// <summary>A hoe (Miller, 0.3.1): tills a top of grass or dirt into Tilled Soil, one tile at a time with a long wait between.</summary>
