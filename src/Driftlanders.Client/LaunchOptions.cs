@@ -125,6 +125,8 @@ public sealed class LaunchOptions
     /// <summary>Test aid: press E on the nearest door this many seconds in.</summary>
     public float DoorAt;
     /// <summary>Test aid: Oak Platforms near the start (flooring, a raised deck, a step) and some in the pack.</summary>
+    /// <summary>Test aid: a two-storey house with furniture, and you inside, upstairs, on its roof, behind it, beside it or in front of it.</summary>
+    public string? DemoHouse;
     public bool DemoPlatforms;
     /// <summary>Test aid, --demo-platforms=under: the raised deck reaches over where you start, so you stand under it.</summary>
     public bool DemoUnderDeck;
@@ -255,6 +257,7 @@ public sealed class LaunchOptions
                     float.TryParse(val?.Replace(",cot", ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.RespawnAt);
                     break;
                 case "door-at": float.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.DoorAt); break;
+                case "demo-house": o.DemoHouse = val ?? "inside"; break;
                 case "demo-platforms": o.DemoPlatforms = true; o.DemoUnderDeck = val == "under"; o.DemoRoof = val == "roof"; o.DemoRoom = val == "room"; break;
                 case "demo-torches": o.DemoTorches = true; break;
                 case "no-upnp": o.NoUpnp = true; break;
