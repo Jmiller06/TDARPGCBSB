@@ -54,7 +54,8 @@ public sealed class PlayerDoll : IDisposable
     }
 
     /// <summary>A point on the body to pin worn gear to: the middle of the neck, and the lowest row the body reaches.</summary>
-    readonly record struct Anchor(Vector2 Neck, float Bottom);
+    /// <summary>Where gear pins to in a body frame: the neck (shoulders' middle, just under the chin), the lowest row, and the top middle of the head.</summary>
+    readonly record struct Anchor(Vector2 Neck, float Bottom, Vector2 Head);
 
     /// <summary>
     /// Gear drawn as its own sprite (0.3.3): one picture per direction on the standing body's canvas, plus strips of its
@@ -106,7 +107,7 @@ public sealed class PlayerDoll : IDisposable
                     {
                         int headRows = -1;   // measured standing (moves come after), then kept for every move
                         for (int m = 0; m < MoveNames.Length; m++)
-                            if (sheet.Strip((DollMove)m) is { } t) { sheet.Tops[m] = TopRows(t, stand.Height); sheet.Necks[m] = NeckAnchors(t, stand.Height, ref headRows); }
+                            if (sheet.Strip((DollMove)m) is { } t) { sheet.Tops[m] = TopRows(t, stand.Height); sheet.Necks[m] = NeckAnchors(t, stand.Height, ref headRows, faceOn: d == 0); }
                     }
                     sheets[d] = sheet;
                 }
@@ -150,8 +151,15 @@ public sealed class PlayerDoll : IDisposable
     {
         int d = (int)facing;
         // Seen from behind, what hangs on the back is in front of everything else.
-        if (facing != DollFacing.North) DrawLayer(sb, feet, d, DollLayer.Back, worn, color, move, phase, rotation, size);
-        for (var layer = DollLayer.Body; layer <= DollLayer.Head; layer++) DrawLayer(sb, feet, d, layer, worn, color, move, phase, rotation, size);
+        // Crouched side on, the hunched back sticks out past where a cloak hangs: it drapes over the back instead,
+        // still under the arms (Miller, 0.3.3: the cloak vanished in a side crouch).
+        bool drapes = (facing is DollFacing.East or DollFacing.West) && (move is DollMove.Crouch or DollMove.CrouchWalk);
+        if (facing != DollFacing.North && !drapes) DrawLayer(sb, feet, d, DollLayer.Back, worn, color, move, phase, rotation, size);
+        for (var layer = DollLayer.Body; layer <= DollLayer.Head; layer++)
+        {
+            if (drapes && layer == DollLayer.Arms) DrawLayer(sb, feet, d, DollLayer.Back, worn, color, move, phase, rotation, size);
+            DrawLayer(sb, feet, d, layer, worn, color, move, phase, rotation, size);
+        }
         if (facing == DollFacing.North) DrawLayer(sb, feet, d, DollLayer.Back, worn, color, move, phase, rotation, size);
     }
 
@@ -380,7 +388,9 @@ public sealed class PlayerDoll : IDisposable
         int frames = Math.Max(1, strip.Width / gear.Frame);
         int f = Math.Clamp((int)(phase * frames), 0, frames - 1);
 
-        var offset = (now.Neck - Feet) * size;
+        // What sits on the head (a hat) follows the head itself, which leans out over the knees in a side crouch.
+        var pin = squashes ? now.Neck : rest.Neck + (now.Head - rest.Head);
+        var offset = (pin - Feet) * size;
         if (rotation != 0f) offset = Vector2.Transform(offset, Matrix.CreateRotationZ(rotation));
         sb.Draw(strip, feet + offset, new Rectangle(f * gear.Frame, 0, gear.Frame, gear.Frame), color, rotation, rest.Neck, new Vector2(size, size * squash), SpriteEffects.None, 0);
     }
@@ -389,7 +399,7 @@ public sealed class PlayerDoll : IDisposable
     /// The neck in each frame: the narrowest row 6 to 12 rows under the top of the head, at the middle of the
     /// shoulders just under it; and the lowest row the figure reaches.
     /// </summary>
-    static Anchor[] NeckAnchors(Texture2D tex, int frame, ref int headRows)
+    static Anchor[] NeckAnchors(Texture2D tex, int frame, ref int headRows, bool faceOn = false)
     {
         var data = new Color[tex.Width * tex.Height];
         tex.GetData(data);
@@ -401,7 +411,7 @@ public sealed class PlayerDoll : IDisposable
             int Right(int y) { for (int x = frame - 1; x >= 0; x--) if (data[y * tex.Width + f * frame + x].A > 40) return x; return -1; }
             int top = -1, bottom = frame - 1;
             for (int y = 0; y < frame; y++) if (Left(y) >= 0) { if (top < 0) top = y; bottom = y; }
-            if (top < 0) { anchors[f] = new Anchor(new Vector2(frame / 2f, frame / 2f), frame - 1); continue; }
+            if (top < 0) { anchors[f] = new Anchor(new Vector2(frame / 2f, frame / 2f), frame - 1, new Vector2(frame / 2f, 0)); continue; }
             // The head is the same size in every frame, so the neck is as far under the top as it is standing
             // (found once, from the first frame: the narrowest row 6 to 12 under the top). Looking for the narrowest
             // row in every frame goes wrong when the body folds up in a crouch.
@@ -417,9 +427,22 @@ public sealed class PlayerDoll : IDisposable
                 headRows = neck0 - top;
             }
             int neck = Math.Min(top + headRows, frame - 1);
+            // Crouched, the head sinks into the shoulders and there is no narrow neck: the shoulders start at the
+            // first row wider than the head (Miller, 0.3.3: a cloak left the shirt showing under the head).
+            int headWidth = 0;
+            float headX = 0; int headN = 0;
+            for (int y = top; y <= Math.Min(top + 5, frame - 1); y++)
+            {
+                if (Left(y) < 0) continue;
+                headWidth = Math.Max(headWidth, Right(y) - Left(y));
+                headX += (Left(y) + Right(y) + 1) / 2f; headN++;
+            }
+            // Not facing you: there the chin is in front of the shoulders and a cloak's clasp must stay under it.
+            for (int y = top + 5; !faceOn && y < neck; y++)
+                if (Left(y) >= 0 && Right(y) - Left(y) > headWidth) { neck = y - 1; break; }
             int sy = Math.Min(neck + 2, frame - 1);
             float cx = Left(sy) >= 0 ? (Left(sy) + Right(sy) + 1) / 2f : frame / 2f;
-            anchors[f] = new Anchor(new Vector2(cx, neck + 1), bottom + 1);
+            anchors[f] = new Anchor(new Vector2(cx, neck + 1), bottom + 1, new Vector2(headN > 0 ? headX / headN : cx, top));
         }
         return anchors;
     }
