@@ -44,22 +44,23 @@ public sealed partial class WorldRenderer
         public override void Draw(Painter sb, MobVisual v, Vector2 feet)
         {
             var m = (Spork)v.Mob;
-            // A baby is the same Spork drawn small (Miller, 0.2.4).
-            float scale = m.Baby ? BabyScale : 1f;
+            // A baby is the same Spork drawn small (Miller, 0.2.4); a boar has its own art, drawn a little bigger (0.3.3).
+            float scale = SporkScale(m);
             sb.Draw(Art.Shadow, feet, null, Color.White * 0.9f, 0, new Vector2(7, 3), scale, SpriteEffects.None, 0);
             var facing = FacingOf(m);
-            var sprites = Art.Spork;
+            var sprites = m.Male ? Art.SporkMale : Art.Spork;
             // Legs follow the ground covered; rooting runs on the clock (offset per creature so a clump is not in step).
             // One standing over a Grub Root it turned up snuffles at it; one following or courting walks only while it moves.
             bool rooting = m.Act == MobAct.Root || m.Act == MobAct.Eye && v.Walked <= 0f;
             float phase = rooting ? (float)((Now * 1.6 + m.Id * 0.37) % 1.0)
-                : m.Act is MobAct.Wander or MobAct.Flee or MobAct.Strike || m.Act is MobAct.Follow or MobAct.Court or MobAct.Eye && v.Walked > 0f ? v.Walked / (MobSprites.Stride * scale) % 1f : -1f;
+                : m.Act is MobAct.Wander or MobAct.Flee or MobAct.Strike or MobAct.Charge || m.Act is MobAct.Follow or MobAct.Court or MobAct.Eye && v.Walked > 0f ? v.Walked / (MobSprites.Stride * scale) % 1f : -1f;
             sprites.Draw(sb, feet, facing, rooting ? MobPose.Root : phase >= 0 ? MobPose.Walk : MobPose.Stand, MathF.Max(phase, 0f), Color.White, scale);
             if (m.Hurt < 0.12f) sprites.DrawFlash(sb, feet, facing, Color.White * 0.8f, scale);
             // A heart over one in mating mode; the outline of one over the Spork a held Grub Root would go to.
             var over = feet - new Vector2(3, MathF.Round(13f * scale) + 9 + MathF.Round(MathF.Sin((float)Now * 4f + m.Id)));
             if (m.Love > 0f) sb.Draw(Art.Heart, over, Color.White);
             else if (m.Id == R.FeedTarget) sb.Draw(Art.HeartOutline, over, Color.White * 0.8f);
+            // (one still waiting to breed again shows its wait there instead: WorldRenderer.DrawBreedWait)
         }
     }
 

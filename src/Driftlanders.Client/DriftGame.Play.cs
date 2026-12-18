@@ -214,9 +214,15 @@ public sealed partial class DriftGame
         int feed = 0;
         if (item == ItemId.GrubRoot && session.MyInventory.Has(item) && _renderer != null && !overUi && session.MyState is { Mode: PlayerMode.Walking } feeder
             && (_options.Bot == null && IsActive || _options.FakeMouse != null))
-            feed = _renderer.SporkAt(m.ToVector2(), mob => !mob.Baby && mob.Love <= 0f && mob.Act is not (MobAct.Flee or MobAct.Strike)
+            feed = _renderer.SporkAt(m.ToVector2(), mob => mob.Hungry
                 && MathF.Abs(mob.Z - feeder.Z) <= 1.5f && (mob.X - feeder.X) * (mob.X - feeder.X) + (mob.Y - feeder.Y) * (mob.Y - feeder.Y) <= Spork.FeedReach * Spork.FeedReach);
-        if (_renderer != null) _renderer.FeedTarget = feed;
+        if (_renderer != null)
+        {
+            _renderer.FeedTarget = feed;
+            // A grown Spork under the mouse still waiting to breed again shows how long (Miller, 0.3.3), near or far.
+            _renderer.RestTarget = item == ItemId.GrubRoot && feed == 0 && !overUi && (_options.Bot == null && IsActive || _options.FakeMouse != null)
+                ? _renderer.SporkAt(m.ToVector2(), mob => !mob.Baby && mob.RestDays > 0f) : 0;
+        }
         if (ItemCatalog.Find(item) is WearableItem)
         {
             // Something to wear in hand (0.3.3): a click puts it on.

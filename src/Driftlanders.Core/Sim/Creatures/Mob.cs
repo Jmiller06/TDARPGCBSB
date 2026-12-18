@@ -47,6 +47,8 @@ public enum MobAct : byte
     Shun = 19,
     /// <summary>Night Grablin: vanishing in a puff of dust at dawn.</summary>
     Poof = 20,
+    /// <summary>Spork boar (0.3.3): charging back at whoever hit it.</summary>
+    Charge = 21,
 }
 
 /// <summary>A creature hurt a player this tick: the host takes the health off and shoves them.</summary>
@@ -78,6 +80,8 @@ public struct Blow
     public ToolKind Tool;
     /// <summary>Which way the swing points (unit vector).</summary>
     public float DirX, DirY;
+    /// <summary>Who swings (a player id; 0 when nobody in particular).</summary>
+    public int Player;
     /// <summary>From the swinger to this creature, and how far that is.</summary>
     public float Dx, Dy, Dist;
 
@@ -117,6 +121,9 @@ public abstract class Mob
 
     /// <summary>The health one of these starts with.</summary>
     public abstract int FullHealth { get; }
+
+    /// <summary>What killing it is worth (0.3.2).</summary>
+    public virtual int Experience => Progression.XpFor(Kind);
 
     /// <summary>Kept however far everyone goes (one the players have had a hand in). Others are forgotten when nobody is near.</summary>
     public virtual bool Kept => false;

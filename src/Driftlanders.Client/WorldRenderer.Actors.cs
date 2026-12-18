@@ -34,8 +34,37 @@ public sealed partial class WorldRenderer
     }
 
     public const float BabyScale = 0.6f;
+    /// <summary>A boar is drawn this much bigger than a sow (0.3.3).</summary>
+    public const float MaleScale = 1.15f;
     /// <summary>The Spork a click would feed (its id), or 0.</summary>
     public int FeedTarget;
+    /// <summary>The Spork under the mouse, with a Grub Root in hand, that is still waiting to breed again (0.3.3): its wait shows where the heart would be.</summary>
+    public int RestTarget;
+
+    /// <summary>How big a Spork is drawn.</summary>
+    public static float SporkScale(Spork s) => s.Baby ? BabyScale : s.Male ? MaleScale : 1f;
+
+    /// <summary>
+    /// The time a Spork must still wait before it will breed again, over it where the heart would be, as game hours and
+    /// minutes (Miller, 0.3.3). Drawn over the finished world in view pixels, like names, so it stays crisp at any zoom.
+    /// </summary>
+    void DrawBreedWait(SpriteBatch sb)
+    {
+        if (RestTarget == 0) return;
+        foreach (var v in Mobs)
+        {
+            if (v.Mob.Id != RestTarget || v.Mob is not Spork s || s.RestDays <= 0f) continue;
+            int minutes = (int)MathF.Ceiling(s.RestDays * 1440f);
+            string text = $"{minutes / 60}:{minutes % 60:00}";
+            var ground = Iso.ToScreen(v.WorldPos.X, v.WorldPos.Y);
+            var feet = WorldToView(new Vector2(ground.X, ground.Y - v.Z * Art.LevelPx));
+            float lift = (MathF.Round(13f * SporkScale(s)) + 9) * Zoom;
+            int w = _font.Measure(text);
+            var at = new Vector2(MathF.Round(feet.X - w / 2f), MathF.Round(feet.Y - lift - 2));
+            sb.Draw(_art.Pixel, new Rectangle((int)at.X - 2, (int)at.Y - 2, w + 3, PixelFont.GlyphH + 4), new Color(30, 18, 24) * 0.75f);
+            _font.Draw(sb, text, at, new Color(255, 196, 206));
+        }
+    }
 
     /// <summary>
     /// The Spork drawn under a point of the view, if any passes <paramref name="ok"/>: the nearest whose body the
@@ -48,7 +77,7 @@ public sealed partial class WorldRenderer
         foreach (var v in Mobs)
         {
             if (v.Mob is not Spork spork || !ok(spork)) continue;
-            float scale = (spork.Baby ? BabyScale : 1f) * Zoom;
+            float scale = SporkScale(spork) * Zoom;
             var ground = Iso.ToScreen(v.WorldPos.X, v.WorldPos.Y);
             var feet = WorldToView(new Vector2(ground.X, ground.Y - v.Z * Art.LevelPx));
             float dx = view.X - feet.X, dy = view.Y - (feet.Y - 8f * scale);

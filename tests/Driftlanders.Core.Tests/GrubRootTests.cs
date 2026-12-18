@@ -243,6 +243,7 @@ public class GrubRootTests
         inv.Add(ItemId.GrubRoot, 3);
         int a = host.World.Mobs.Add(MobKind.Spork, s.X + 20f, s.Y + 6f, s.Z), b = host.World.Mobs.Add(MobKind.Spork, s.X - 20f, s.Y + 6f, s.Z);
         int far = host.World.Mobs.Add(MobKind.Spork, s.X + 60f, s.Y, s.Z);
+        host.World.Mobs.Change<Spork>(b, m => m.SetMale(true));   // a boar and a sow (0.3.3)
         Assert.False(host.FeedMob(HostSim.HostId, far));   // out of reach
         Assert.True(host.FeedMob(HostSim.HostId, a));
         Assert.False(host.FeedMob(HostSim.HostId, a));     // once is enough
@@ -253,7 +254,7 @@ public class GrubRootTests
         Assert.Equal(1, inv.Count(ItemId.GrubRoot));
         host.World.Mobs.Change<Spork>(far, m => { m.X = s.X + 600f; });   // out of the way
         Run(host, 6.0);
-        Assert.True(host.World.Mobs.All.OfType<Spork>().ToList().Any(m => m.Baby), string.Join(" | ", host.World.Mobs.All.OfType<Spork>().ToList().Select(m => $"{m.Id} {m.X - s.X:0},{m.Y - s.Y:0} {m.Act} love {m.Love:0.0}")));
+        Assert.True(host.World.Mobs.All.OfType<Spork>().ToList().Any(m => m.Baby), string.Join(" | ", host.World.Mobs.All.OfType<Spork>().ToList().Select(m => $"{m.Id} {m.X - s.X:0},{m.Y - s.Y:0} {m.Act} love {m.Love:0.0} male {m.Male} z {m.Z}")));
         var baby = host.World.Mobs.All.OfType<Spork>().ToList().Single(m => m.Baby);
         Assert.Equal(4, host.World.Mobs.All.OfType<Spork>().ToList().Count);
         Assert.Equal(Spork.MaxHealth / 2, baby.Health);
@@ -262,7 +263,7 @@ public class GrubRootTests
 
         // It hits back half as hard, and leaves nothing.
         host.World.Mobs.Change<Spork>(a, m => { m.X = s.X + 500f; }); host.World.Mobs.Change<Spork>(b, m => { m.X = s.X + 500f; });
-        host.World.Mobs.Change<Spork>(baby.Id, m => { m.X = s.X; m.Y = s.Y + 12f; m.FaceX = 0; m.FaceY = -1; m.Act = MobAct.Idle; m.ActTime = 5f; });
+        host.World.Mobs.Change<Spork>(baby.Id, m => { m.X = s.X; m.Y = s.Y + 12f; m.FaceX = 0; m.FaceY = -1; m.Act = MobAct.Idle; m.ActTime = 5f; m.Male = false; });
         host.World.Mobs.Attack(host.World, s, 0, 1, 10, out int counter);
         Assert.Equal(Spork.CounterDamage / 2, counter);
         // A day on, it is a grown Spork.

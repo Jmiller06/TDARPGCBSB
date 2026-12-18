@@ -586,7 +586,16 @@ public sealed class DemoScenes
         {
             int a = AddSpork(-34, 22), b = AddSpork(34, 30, -1f);
             World.Mobs.Change<Core.Sim.Spork>(a, m => { m.Love = Core.Sim.Spork.LoveSeconds; m.Tame = true; });
-            World.Mobs.Change<Core.Sim.Spork>(b, m => { m.Love = Core.Sim.Spork.LoveSeconds; m.Tame = true; });
+            World.Mobs.Change<Core.Sim.Spork>(b, m => { m.Love = Core.Sim.Spork.LoveSeconds; m.Tame = true; m.SetMale(true); });   // a sow and a boar (0.3.3)
+        }
+        else if (mode == "boars")
+        {
+            // A sow and a boar side by side (0.3.3), and below you a boar still waiting to breed again: hold a Grub Root over it.
+            int sow = AddSpork(-40, -12);
+            World.Mobs.Change<Core.Sim.Spork>(sow, m => { m.Act = MobAct.Idle; m.ActTime = 99f; m.WandersLeft = 0; });
+            int boar = AddSpork(22, -12, -1f), resting = AddSpork(0, 34, -1f);
+            World.Mobs.Change<Core.Sim.Spork>(boar, m => { m.SetMale(true); m.Act = MobAct.Idle; m.ActTime = 99f; m.WandersLeft = 0; });
+            World.Mobs.Change<Core.Sim.Spork>(resting, m => { m.SetMale(true); m.Tame = true; m.BreedAt = _host.Clock.TotalDays + 0.3; m.Act = MobAct.Idle; m.ActTime = 99f; });
         }
         else if (mode == "root")
         {

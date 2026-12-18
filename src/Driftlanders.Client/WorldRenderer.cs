@@ -439,6 +439,7 @@ public sealed partial class WorldRenderer
             int w = _font.Measure(p.Name);
             _font.Draw(sb, p.Name, new Vector2(MathF.Round(v.X - w / 2f), MathF.Round(v.Y - 34 * Zoom - 8)), Color.White * 0.9f);
         }
+        DrawBreedWait(sb);
         sb.End();
 
         TilesDrawn = drawn;

@@ -289,11 +289,11 @@ public sealed class HostSim
         dirX /= len; dirY /= len;
         s.FaceX = dirX; s.FaceY = dirY;
         _states[id] = s;
-        World.Mobs.Attack(World, s, dirX, dirY, ItemCatalog.Get(item).Damage, out int counter, out float knockX, out float knockY, ItemCatalog.Get(item).Tool);
+        World.Mobs.Attack(World, s, dirX, dirY, ItemCatalog.Get(item).Damage, out int counter, out float knockX, out float knockY, ItemCatalog.Get(item).Tool, id);
         ItemUse.Slash(World, s, dirX, dirY, _pendingEdits);   // and cuts what grows or lies in its arc
         // Experience for each creature this swing killed (0.3.2).
         int xp = 0;
-        foreach (var kind in World.Mobs.Kills) xp += Progression.XpFor(kind);
+        xp += World.Mobs.KillExperience;
         if (xp > 0) { Progression.Award(ref s, xp); _states[id] = s; }
         if (counter > 0)
         {
@@ -346,7 +346,7 @@ public sealed class HostSim
     public bool FeedMob(int id, int mob)
     {
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return false;
-        if (s.Mode != PlayerMode.Walking || !inv.Has(ItemId.GrubRoot) || !World.Mobs.Feed(mob, s)) return false;
+        if (s.Mode != PlayerMode.Walking || !inv.Has(ItemId.GrubRoot) || !World.Mobs.Feed(mob, s, Clock.TotalDays)) return false;
         inv.Remove(ItemId.GrubRoot);
         InventoryChanged?.Invoke(id);
         return true;

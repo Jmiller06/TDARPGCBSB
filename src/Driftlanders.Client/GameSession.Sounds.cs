@@ -210,7 +210,8 @@ public sealed partial class GameSession
             return;
         }
         double next = was.NextSqueal;
-        bool striking = m.Act == MobAct.Strike && was.Act != MobAct.Strike;
+        // The angry squeal on a counter, and on a boar turning to charge (0.3.3).
+        bool striking = m.Act is MobAct.Strike or MobAct.Charge && was.Act != m.Act;
         if (m.Health < was.Health)
         {
             Sfx.Play("hit_meat", at, MeatVolume);

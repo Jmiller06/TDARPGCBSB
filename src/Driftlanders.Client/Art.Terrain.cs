@@ -74,6 +74,8 @@ public sealed partial class Art
             new() { ['o'] = Ink, ['P'] = new Color(238, 150, 150), ['p'] = new Color(208, 112, 118), ['W'] = new Color(252, 214, 208), ['f'] = new Color(250, 236, 220) });
         Spork = new MobSprites(gd, "spork", TryLoad, FromRows(gd, SporkRows,
             new() { ['o'] = Ink, ['B'] = new Color(122, 86, 62), ['b'] = new Color(92, 62, 46), ['L'] = new Color(168, 128, 96), ['S'] = new Color(214, 150, 140), ['e'] = Ink, ['t'] = new Color(240, 232, 214) }));
+        SporkMale = new MobSprites(gd, "spork_male", TryLoad, FromRows(gd, SporkRows,
+            new() { ['o'] = Ink, ['B'] = new Color(122, 86, 62), ['b'] = new Color(92, 62, 46), ['L'] = new Color(168, 128, 96), ['S'] = new Color(214, 150, 140), ['e'] = Ink, ['t'] = new Color(240, 232, 214) }));
         // PixelLab art in art/mobs/doom_dropper_*.png (the _walk_ strips are its hop); without the files, a grey lump and the Incendium chunk in green.
         DoomDropper = new MobSprites(gd, "doom_dropper", TryLoad, FromRows(gd, RockRowsA,
             new() { ['o'] = Ink, ['S'] = new Color(138, 140, 150), ['W'] = new Color(182, 186, 196), ['D'] = new Color(98, 100, 112) }));
@@ -121,7 +123,7 @@ public sealed partial class Art
         foreach (var t in CellWalls) t?.Dispose();
         foreach (var t in Fringes) t.Dispose();
         TorchSprite.Dispose();
-        Spork.Dispose();
+        Spork.Dispose(); SporkMale.Dispose();
         DoomDropper.Dispose();
         Grablin.Dispose();
         TorchMask.Dispose();
@@ -294,6 +296,8 @@ public sealed partial class Art
 
     /// <summary>The Spork, a six-legged wild pig. Replacement art: art/mobs/spork_*.png (see art/README.md).</summary>
     public MobSprites Spork = null!;
+    /// <summary>The Spork boar (0.3.3): thicker, darker fur on its back and long tusks. Art: art/mobs/spork_male_*.png (tools/make_male_spork_art.py).</summary>
+    public MobSprites SporkMale = null!;
     /// <summary>The Doom Dropper, a stone skull with flexing arms. Replacement art: art/mobs/doom_dropper_*.png.</summary>
     public MobSprites DoomDropper = null!;
     /// <summary>The Night Grablin, a hunched green raccoon. Replacement art: art/mobs/grablin_*.png.</summary>
