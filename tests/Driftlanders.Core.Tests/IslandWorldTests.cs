@@ -130,6 +130,22 @@ public class IslandWorldTests
     [InlineData(777)]
     [InlineData(2024)]
     [InlineData(123456789)]
+    [InlineData(3)]
+    [InlineData(17)]
+    [InlineData(99)]
+    [InlineData(314)]
+    [InlineData(1000)]
+    [InlineData(31337)]
+    [InlineData(-4242)]
+    [InlineData(8675309)]
+    [InlineData(11)]
+    [InlineData(23)]
+    [InlineData(58)]
+    [InlineData(606)]
+    [InlineData(4096)]
+    [InlineData(77777)]
+    [InlineData(-31)]
+    [InlineData(2468)]
     public void EveryIslandHasAnotherInSightOfItsCoast(int seed)
     {
         // Miller (0.3.3): "islands to all have at least one new island within view of its edges".

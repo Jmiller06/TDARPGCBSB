@@ -184,7 +184,10 @@ public sealed partial class IslandWorld
         foreach (var (span, _, lo, hi, salt) in BigIslands)
             if (span == p.Span) return PlaceIsland(p.Bx, p.By, span, Lerp(lo, hi, Hash.Unit(Seed, p.Bx, p.By, salt: salt + 1)));
         float sizeT = Hash.Unit(Seed, p.Bx, p.By, salt: 3);
-        float radius = Hash.Unit(Seed, p.Bx, p.By, salt: 2) < 0.5f
+        float roll = Hash.Unit(Seed, p.Bx, p.By, salt: 2);
+        // About a third of single cells hold only a little islet the chains pass through, so the sky is uneven.
+        if (roll < 0.35f) return PlaceIsland(p.Bx, p.By, 1, Lerp(2f, 3.5f, sizeT));
+        float radius = roll < 0.65f
             ? Lerp(4f, 11f, sizeT)              // tiny, like the starting island's neighbours
             : Lerp(13f, MaxRadius, sizeT);      // small
         return PlaceIsland(p.Bx, p.By, 1, radius);
