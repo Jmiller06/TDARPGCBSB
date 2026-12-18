@@ -158,6 +158,29 @@ public sealed class DemoScenes
             _host.SetState(HostSim.HostId, spawn);
             return;
         }
+        if (kind.StartsWith("room"))
+        {
+            // A cave room for the 0.4 sight view: three hexes across and three high, a tunnel out of it to the
+            // north and one to the south, a pillar in the room, a step up at its south side and a ledge at its north.
+            const int f = -6;
+            for (int q = sq - 4; q <= sq + 4; q++)
+                for (int r = sr - 4; r <= sr + 4; r++)
+                {
+                    int d = Hex.Distance(q, r, sq, sr);
+                    if (d > 3) continue;
+                    for (int up = 0; up < (d <= 2 ? 3 : 2); up++) Cell(q, r, f + up);
+                }
+            for (int i = 4; i <= 7; i++) for (int up = 0; up < 2; up++) { Cell(sq, sr - i, f + up); Cell(sq, sr + i, f + up); }
+            Cell(sq + 5, sr + 6, f); Cell(sq + 5, sr + 6, f + 1);   // nothing leads to this one: it must stay unseen
+            for (int up = 0; up < 3; up++) Cell(sq + 1, sr + 1, f + up, TileKind.Stone);     // the pillar, in front
+            Cell(sq - 1, sr + 2, f, TileKind.Stone); Cell(sq, sr + 2, f, TileKind.Stone);   // the step, in front
+            Cell(sq - 1, sr - 2, f, TileKind.Stone); Cell(sq, sr - 3, f, TileKind.Stone); Cell(sq - 1, sr - 2, f + 1, TileKind.Stone);   // the ledge, behind
+            spawn.Z = f;
+            if (kind == "room-south") (spawn.X, spawn.Y) = (Hex.Center(sq - 2, sr + 3).X, Hex.Center(sq - 2, sr + 3).Y + 6f);   // pressed against the south wall
+            if (kind == "room-tunnel") (spawn.X, spawn.Y) = Hex.Center(sq, sr - 6);
+            _host.SetState(HostSim.HostId, spawn);
+            return;
+        }
         const int floor = -5;
         for (int level = -1; level >= floor; level--) Cell(sq, sr, level);
         if (kind == "tunnel")

@@ -32,7 +32,6 @@ public sealed class UndergroundView
     readonly HashSet<(int, int)> _ghostCols = new();
     /// <summary>See-through cells that touch the open space around the player.</summary>
     readonly HashSet<(int, int, int)> _shell = new();
-    readonly HashSet<(int, int, int)> _caveShell = new();
     /// <summary>Shell cells that are only roof (over the space, not beside it): just their tops are drawn, so they don't veil the far wall.</summary>
     readonly HashSet<(int, int, int)> _roofOnly = new();
 
@@ -60,7 +59,7 @@ public sealed class UndergroundView
     /// Underground only the underground is drawn: does this cell belong to it, as part of the
     /// space the local player is in or as its floor, a wall or its roof? Above ground everything does.
     /// </summary>
-    public bool Shows((int Q, int R, int Level) cell) => !IsUnderground || _shown.Contains(cell) || _blockers.Contains(cell);
+    public bool Shows((int Q, int R, int Level) cell) => !IsUnderground || _shown.Contains(cell);
 
     /// <summary>
     /// Underground, a torch is drawn even outside the space the player is in, as long as it is itself
@@ -70,23 +69,21 @@ public sealed class UndergroundView
     public bool ShowsTorch(int q, int r, int level) => !IsUnderground || _shown.Contains((q, r, level))
         || _world.Gen(q, r) is { Ground: true } gen && level < gen.Height || Roofed(q, r, level);
 
-    readonly Dictionary<(int, int), int> _spaceFloor = new();
-    readonly HashSet<(int, int, int)> _wallUp = new();
-    /// <summary>How many levels the wall at the back of the space is drawn on up past the space's own height.</summary>
-    public const int WallRise = 3;
-    /// <summary>The sides of an open cell that its back wall stands on: north-west, north, north-east.</summary>
-    static readonly int[] BackSides = { 1, 2, 3 };
+    readonly SightMap _sight = new();
+    (int, int, int, int) _sightKey = (int.MinValue, 0, 0, 0);
+    /// <summary>The eye is this many levels above the feet: a player is just under two blocks tall (Miller, 0.4).</summary>
+    public const float EyeHeight = 1.5f;
+    /// <summary>How far sight is followed underground, in hexes and in levels up and down.</summary>
+    public const int SightRadius = 26, SightLevels = 12;
 
-    /// <summary>Underground: is this cell of ground part of the back wall drawn on up above the space, with solid rock in front of it?</summary>
-    public bool RaisedWall((int Q, int R, int Level) cell) => IsUnderground && _wallUp.Contains(cell);
+    /// <summary>Underground: can the local player see this face of this cell of ground (a side as Hex.Neighbors, or SightMap.Top)?</summary>
+    public bool SeesFace(int q, int r, int level, int side) => _sight.Sees(q, r, level, side);
 
     /// <summary>
-    /// Underground, is this cell of ground part of the ceiling: hanging over open space of the
-    /// cave that is level with the player's feet or higher? Ceiling is not drawn (Miller, 2026-12-10:
-    /// the back wall that rises higher than him is to show, blocks in the ceiling are not). Ground
-    /// that stands on solid ground all the way up from the floor is wall, and stays.
+    /// Underground: is any face of this cell of ground in the local player's sight, the faces turned away
+    /// from the camera too? Such a cell may be drawn or cut away; either way it is one they know is there.
     /// </summary>
-    public bool Ceiling((int Q, int R, int Level) cell) => IsUnderground && _spaceFloor.TryGetValue((cell.Q, cell.R), out int low) && cell.Level > low && !_blockers.Contains(cell);
+    public bool SeenCell((int Q, int R, int Level) cell) => _sight.Cells.Contains(cell);
 
     /// <summary>Is something at this spot (feet in world pixels, height in levels) inside that space?</summary>
     public bool InSpaceAt(float x, float y, float z)
@@ -145,33 +142,37 @@ public sealed class UndergroundView
         int walls = 0;
         foreach (var (dq, dr) in Hex.Neighbors)
             if (_world.GroundAt(pq + dq, pr + dr, zi) && _world.GroundAt(pq + dq, pr + dr, zi + 1)) walls++;
-        IsUnderground = Force == Forced.Underground || Force != Forced.Surface && (Roofed(pq, pr, zi) || walls >= 5);
+        bool really = Roofed(pq, pr, zi) || walls >= 5;
+        IsUnderground = Force == Forced.Underground || Force != Forced.Surface && really;
         if (Force == Forced.Surface) { FindTouched(v.X, v.Y, v.Z); return; }   // the plain surface, nothing left out
         if (IsUnderground)
         {
-            // The space they're in, worked out again only when they change cell or the world changes.
-            var key = (pq, pr, zi, _world.Edits.Version);
-            if (key != _caveKey)
+            // What they can see from where their eyes are (0.4), worked out again when they move or the world changes.
+            // Only that is drawn. Nothing else is cut or faded: the near walls and the roof have no side that both
+            // they and the camera can see, so they are simply not there.
+            // (While the view fades to or from the surface they may be standing out in the open, with the whole island in
+            // sight: then only a little of it is worked out, as it is fading anyway.)
+            var at = ((int)MathF.Round(v.X / 3f), (int)MathF.Round(v.Y / 3f), (int)MathF.Round(v.Z * 5f), _world.Edits.Version + (really ? 0 : 1 << 30));
+            if (at != _sightKey)
             {
-                _caveKey = key;
-                _was.Clear(); _was.UnionWith(_shown);
-                FindCave(pq, pr, zi);
-                if (!_shown.SetEquals(_was)) Stamp++;   // only when what is shown really changed: lights are repainted on it
+                _sightKey = at;
+                long was = _sight.Sum;
+                _sight.Build(_world, v.X, v.Y, v.Z + EyeHeight, really ? SightRadius : 8, SightLevels, HasGroundUnder);
+                if (_sight.Sum != was)
+                {
+                    Stamp++;
+                    _caveSeen.Clear(); _shown.Clear();
+                    foreach (var (q, r, level) in _sight.Open)
+                    {
+                        _caveSeen.Add((q, r, level));
+                        _shown.Add((q, r, level));
+                        _shown.Add((q, r, level - 1));
+                        _shown.Add((q, r, level + 1));
+                        foreach (var (dq, dr) in Hex.Neighbors) _shown.Add((q + dq, r + dr, level));
+                    }
+                }
             }
-            // With the surface left out, only the faces that look into the space are drawn. Of those,
-            // the ground standing between the player and the camera, over their body on screen, is
-            // left out too (Miller, 2026-12-10): what is behind it shows as it is, with no black cuts.
-            var at = ((int)MathF.Round(v.X / 2f), (int)MathF.Round(v.Y / 2f), (int)MathF.Round(v.Z * 5f), _world.Edits.Version + Stamp * 7919);
-            if (at != _coverKey)
-            {
-                _coverKey = at;
-                _was.Clear(); _was.UnionWith(_cover);
-                FindCover(v.X, v.Y, v.Z, CoverRadius, onlyShown: true);
-                if (!_cover.SetEquals(_was)) Stamp++;
-                _coverKey = (at.Item1, at.Item2, at.Item3, _world.Edits.Version + Stamp * 7919);
-            }
-            foreach (var (q, r, level) in _cover) Add(q, r, level);
-            if (_cover.Count > 0) SolidBefore = int.MaxValue;
+            if (_cover.Count > 0) { _cover.Clear(); _coverKey = (int.MinValue, 0, 0, 0); }
         }
         else if (Sunk(pq, pr, zi, HoleDepth))
         {
@@ -192,7 +193,8 @@ public sealed class UndergroundView
             InHole = _cover.Count > 0;
         }
         else if (_cover.Count > 0) { _cover.Clear(); _coverKey = (int.MinValue, 0, 0, 0); Stamp++; }
-        if (IsUnderground || InHole) FindBlockers(pq, pr, zi);
+        if (!IsUnderground) _sightKey = (int.MinValue, 0, 0, 0);
+        if (InHole) FindBlockers(pq, pr, zi);
         FindTouched(v.X, v.Y, v.Z);
     }
 
@@ -217,7 +219,7 @@ public sealed class UndergroundView
             int q = pq + dq, r = pr + dr;
             bool step = _world.GroundAt(q, r, zi);
             for (int level = zi + 1; level <= zi + (step ? 2 : 1); level++)
-                if (_world.GroundAt(q, r, level) && (_ghost.Contains((q, r, level)) || IsUnderground && (!_shown.Contains((q, r, level)) || _spaceFloor.TryGetValue((q, r), out int low) && level > low)))
+                if (_world.GroundAt(q, r, level) && _ghost.Contains((q, r, level)))
                     _blockers.Add((q, r, level));
         }
     }
@@ -257,8 +259,20 @@ public sealed class UndergroundView
             float dx = x - (ax + ex * t), dy = y - (ay + ey * t);
             if (dx * dx + dy * dy < MathF.Pow(IslandWorld.WallHalfWidth + SimConfig.BodyRadius + TouchSlack, 2)) _touchedWalls.Add((q, r, dir, level));
         }
-        // Ground left out in front of them underground: a hex is about 10 pixels from its middle to a side.
-        if (IsUnderground || InHole)
+        // Underground (0.4): the ground they are pressed up against on any side, and what their head is against.
+        if (IsUnderground)
+        {
+            var (pq, pr) = Hex.FromPixel(x, y);
+            int feet = (int)MathF.Floor(z + 0.01f);
+            foreach (var (dq, dr) in Hex.Neighbors)
+                for (int level = feet; level <= feet + 1; level++)
+                    if (AtBody(level) && _world.GroundAt(pq + dq, pr + dr, level) && IslandWorld.DistToCenter(x, y, pq + dq, pr + dr) < 10f + SimConfig.BodyRadius + TouchSlack)
+                        _touched.Add((pq + dq, pr + dr, level));
+            int head = (int)MathF.Floor(z + SimConfig.BodyHeight + 0.2f);
+            if (head > feet && _world.GroundAt(pq, pr, head)) _touched.Add((pq, pr, head));
+        }
+        // Ground left out in front of them down an open hole: a hex is about 10 pixels from its middle to a side.
+        if (InHole)
             foreach (var (q, r, level) in _cover)
                 if (AtBody(level) && IslandWorld.DistToCenter(x, y, q, r) < 10f + SimConfig.BodyRadius + TouchSlack) _touched.Add((q, r, level));
     }
@@ -558,8 +572,6 @@ public sealed class UndergroundView
     public int Stamp { get; private set; }
 
     (int, int, int, int) _caveKey = (int.MinValue, 0, 0, 0);
-    /// <summary>The ground that hides the roofed space the local player is in (see FindCave).</summary>
-    readonly HashSet<(int, int, int)> _cave = new();
     readonly HashSet<(int, int, int)> _caveSeen = new();
     readonly Queue<(int, int, int)> _caveQueue = new();
 
@@ -582,92 +594,11 @@ public sealed class UndergroundView
         return over && under;
     }
 
-    /// <summary>
-    /// Finds the roofed open space connected to the player (their own cell and
-    /// the ones around it, then on through tunnels and rooms out to the view
-    /// radius), and collects every cell of ground that hides any of it from the
-    /// camera: its roof, and whatever stands across the line of sight in the
-    /// rows in front. Out in the open nothing is roofed, so nothing is collected.
-    /// </summary>
-    void FindCave(int pq, int pr, int zi)
+    /// <summary>Sight is not followed out into the open sky under the island or far up over it: only into cells with ground somewhere under them, up to two levels over the top of it.</summary>
+    bool HasGroundUnder(int q, int r, int level)
     {
-        _cave.Clear();
-        _caveShell.Clear();
-        _caveSeen.Clear();
-        _caveQueue.Clear();
-        _shown.Clear();
-        void Visit(int q, int r, int level)
-        {
-            if (Hex.Distance(q, r, pq, pr) > CaveRadius || level < zi - 12 || level > zi + 12) return;
-            if (_caveSeen.Count >= 20000 || !Roofed(q, r, level) || !_caveSeen.Add((q, r, level))) return;
-            _caveQueue.Enqueue((q, r, level));
-        }
-        // Where they stand always counts, roofed or not (down a pit the sky is overhead).
-        for (int up = 0; up <= 1; up++)
-            if (!_world.IsSolid(pq, pr, zi + up) && _caveSeen.Add((pq, pr, zi + up))) _caveQueue.Enqueue((pq, pr, zi + up));
-        for (int i = -1; i < 6; i++)
-            for (int up = 0; up <= 1; up++)
-                Visit(pq + (i < 0 ? 0 : Hex.Neighbors[i].Dq), pr + (i < 0 ? 0 : Hex.Neighbors[i].Dr), zi + up);
-
-        while (_caveQueue.Count > 0)
-        {
-            var (q, r, level) = _caveQueue.Dequeue();
-            foreach (var (dq, dr) in Hex.Neighbors) Visit(q + dq, r + dr, level);
-            Visit(q, r, level + 1);
-            Visit(q, r, level - 1);
-        }
-
-        // The hiding cells that touch the space itself: its near walls and its roof.
-        foreach (var (q, r, level) in _caveSeen)
-        {
-            foreach (var (dq, dr) in Hex.Neighbors)
-                if (_cave.Contains((q + dq, r + dr, level))) _caveShell.Add((q + dq, r + dr, level));
-            if (_cave.Contains((q, r, level + 1))) _caveShell.Add((q, r, level + 1));
-        }
-        // All that is drawn underground: the space, and whatever touches it.
-        foreach (var (q, r, level) in _caveSeen)
-        {
-            _shown.Add((q, r, level));
-            _shown.Add((q, r, level - 1));
-            _shown.Add((q, r, level + 1));
-            foreach (var (dq, dr) in Hex.Neighbors) _shown.Add((q + dq, r + dr, level));
-        }
-        // The lowest open cell of the space in each column, from the player's feet up: ground over it is ceiling.
-        _spaceFloor.Clear();
-        foreach (var (q, r, level) in _caveSeen)
-            if (level >= zi && (!_spaceFloor.TryGetValue((q, r), out int low) || level < low)) _spaceFloor[(q, r)] = level;
-        // The wall at the back of the space carries on up past its roof, so there is rock to see and
-        // dig into on the way up (Miller, 2026-12-10). Not where that would stand over another part of
-        // the space farther back, and never through ceiling.
-        _wallUp.Clear();
-        foreach (var (sq, sr, level) in _caveSeen)
-        {
-            if (level < zi) continue;
-            foreach (int side in BackSides)
-            {
-                int q = sq + Hex.Neighbors[side].Dq, r = sr + Hex.Neighbors[side].Dr;
-                if (!_world.GroundAt(q, r, level) || _spaceFloor.ContainsKey((q, r))) continue;
-                for (int up = level + 1; up <= level + WallRise && _world.GroundAt(q, r, up); up++)
-                {
-                    if (_caveSeen.Contains((sq, sr, up))) continue;   // still beside the space: drawn anyway
-                    bool covers = false;
-                    for (int j = 1; j <= 5 && !covers; j++)
-                        for (int l = (int)MathF.Floor(up - 1.34f * j - 2f); l <= (int)MathF.Ceiling(up - 1.34f * j + 1f); l++)
-                            if (_caveSeen.Contains((q, r - j, l))) { covers = true; break; }
-                    if (covers) break;
-                    _wallUp.Add((q, r, up));
-                }
-            }
-        }
-        _shown.UnionWith(_wallUp);
-        _roofOnly.Clear();
-        foreach (var (q, r, level) in _caveShell)
-        {
-            bool beside = false;
-            foreach (var (dq, dr) in Hex.Neighbors)
-                if (_caveSeen.Contains((q + dq, r + dr, level))) { beside = true; break; }
-            if (!beside) _roofOnly.Add((q, r, level));
-        }
+        var col = _tiles.Span(q, r);
+        return col.Any && level > col.Lo && level <= col.Hi + 1;   // nor up into the sky over it: the surface seen from a cave mouth, and the air just over it
     }
 
     /// <summary>
