@@ -70,21 +70,22 @@ public class CropTests
     }
 
     [Fact]
-    public void ASwingThroughTheAirLeavesCropsButCutsAWildRoot()
+    public void ASwingThroughTheAirHarvestsRipeRootsButPassesOverSprouts()
     {
         var host = NewHost();
         var s = host.States[1];
         var (q, r, lv) = Tilled(host);
-        host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)BlockKind.GrubRoot, Level: lv));
+        host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)BlockKind.GrubSprout, Level: lv));
+        host.ApplyEdit(new EditOp(EditKind.CropCount, q, r, Data: 5, Level: lv));
         var (cx, cy) = Hex.Center(q, r);
         float dx = cx - s.X, dy = cy - s.Y;
         var edits = new List<EditOp>();
-        ItemUse.Slash(host.World, s, dx, dy, edits);   // (grass or rocks beside it may come away)
-        Assert.Equal(BlockKind.GrubRoot, host.World.Edits.BlockAt(q, r, lv));
-        // The same root in plain dirt is wild: it comes up.
-        host.ApplyEdit(new EditOp(EditKind.FillGround, q, r, Data: (byte)TileKind.Dirt, Level: lv - 1));
+        ItemUse.Slash(host.World, s, dx, dy, edits);
+        Assert.Equal(BlockKind.GrubSprout, host.World.Edits.BlockAt(q, r, lv));   // still growing: left alone
+        host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)BlockKind.GrubRoot, Level: lv));   // ripe
         ItemUse.Slash(host.World, s, dx, dy, edits);
         Assert.Equal(BlockKind.None, host.World.Edits.BlockAt(q, r, lv));
+        Assert.Equal(5, host.World.Drops.All.Where(d => d.Item == ItemId.GrubRoot).Sum(d => d.Count));
     }
 
     [Fact]

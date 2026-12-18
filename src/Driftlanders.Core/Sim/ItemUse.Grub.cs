@@ -30,9 +30,6 @@ public static partial class ItemUse
         return OpenTop(world, p) ? (p.Q, p.R, level) : null;
     }
 
-    /// <summary>A crop: a Grub Root or sprout someone planted in tilled soil (0.3.3), which a swing through the air leaves alone.</summary>
-    public static bool IsCrop(IslandWorld world, int q, int r, int level) =>
-        BlockCatalog.Find(world.Edits.BlockAt(q, r, level)) is PlantBlock && world.CellKind(q, r, level - 1) == TileKind.TilledSoil;
 
     /// <summary>Can a hoe till the picked top: grass or dirt, with nothing on it (Miller, 0.3.1)?</summary>
     public static bool CanTill(IslandWorld world, Pick p) =>
@@ -120,11 +117,13 @@ public static partial class ItemUse
                 for (int level = feet - 1; level <= feet + 1; level++)
                 {
                     var kind = world.Edits.BlockAt(q, r, level);
-                    if (!Slashable(kind) || IsCrop(world, q, r, level)) continue;   // crops come up only when picked (0.3.3)
+                    // Ripe Grub Roots come up, every one in the cell; sprouts still growing are passed over (Miller, 0.3.3).
+                    if (!Slashable(kind)) continue;
+                    int count = kind == BlockKind.GrubRoot ? world.Edits.CropsAt(q, r, level) : 1;
                     var op = new EditOp(EditKind.RemoveBlock, q, r, Level: level);
                     world.Edits.Apply(op);
                     edits.Add(op);
-                    SpillBlock(world, kind, q, r, level);
+                    SpillBlock(world, kind, q, r, level, count);
                     cut++;
                 }
             }
