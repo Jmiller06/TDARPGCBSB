@@ -119,4 +119,24 @@ public class CropTests
         host.Attack(HostSim.HostId, ItemId.SimpleAxe, 0, 1, tryUse: false, target: id);
         Assert.True(host.World.Mobs.All.Single(m => m.Id == id).Health < before);
     }
+
+    [Fact]
+    public void AHoeOnTilledSoilTurnsItBackToDirtAndWhatWasSownPopsOut()
+    {
+        var host = NewHost();
+        var inv = host.InventoryOf(1)!;
+        inv.Add(ItemId.GrubRootSeeds, 3);
+        inv.Add(ItemId.StoneHoe);
+        var (q, r, lv) = Tilled(host);
+        for (int i = 0; i < 3; i++) Use(host, ItemId.GrubRootSeeds, new Pick(q, r, lv - 1));
+        Use(host, ItemId.StoneHoe, new Pick(q, r, lv));   // picked on the sprouts
+        Assert.Equal(TileKind.Dirt, host.World.CellKind(q, r, lv - 1));
+        Assert.Equal(BlockKind.None, host.World.Edits.BlockAt(q, r, lv));
+        Assert.Equal(3, host.World.Drops.All.Where(d => d.Item == ItemId.GrubRootSeeds).Sum(d => d.Count));
+        // Bare tilled soil too, and the dirt tills again.
+        Use(host, ItemId.StoneHoe, new Pick(q, r, lv - 1));
+        Assert.Equal(TileKind.TilledSoil, host.World.CellKind(q, r, lv - 1));
+        Use(host, ItemId.StoneHoe, new Pick(q, r, lv - 1));
+        Assert.Equal(TileKind.Dirt, host.World.CellKind(q, r, lv - 1));
+    }
 }

@@ -109,7 +109,8 @@ public abstract class ToolItem : Item
 
     public sealed override UseResult UseAt(in UseTarget t, in UseAction a)
     {
-        if (!t.DiggingOut && !t.Pick.IsWall && ItemUse.Picked(t.World, t.Pick).IsLoose())
+        // (A hoe on crops in tilled soil works the soil under them instead, 0.3.3.)
+        if (!t.DiggingOut && !t.Pick.IsWall && ItemUse.Picked(t.World, t.Pick).IsLoose() && !(Tool == ToolKind.Hoe && ItemUse.CanTill(t.World, t.Pick)))
             return ItemUse.TakeBlock(t.World, t.Pick.Q, t.Pick.R, t.Pick.Level, a.Inventory, a.Edits, a.Peer);
         return WorkAt(t, a);
     }

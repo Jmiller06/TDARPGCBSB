@@ -31,15 +31,33 @@ public static partial class ItemUse
     }
 
 
-    /// <summary>Can a hoe till the picked top: grass or dirt, with nothing on it (Miller, 0.3.1)?</summary>
-    public static bool CanTill(IslandWorld world, Pick p) =>
-        p.IsTop && !p.IsWall && !p.IsHung && p.Side != Pick.Floor && world.CellKind(p.Q, p.R, p.Level) is var k && (k.IsGrass() || k == TileKind.Dirt) && OpenTop(world, p);
+    /// <summary>
+    /// Can a hoe work the picked top: grass or dirt with nothing on it, to till it (Miller, 0.3.1), or tilled soil,
+    /// bare or planted, to turn it back to dirt (0.3.3)? Picked on the plants, it is the soil under them.
+    /// </summary>
+    public static bool CanTill(IslandWorld world, Pick p) => TillCell(world, p) is not null;
 
-    /// <summary>Host: a hoe turns the picked top of grass or dirt into Tilled Soil.</summary>
-    public static UseResult Till(IslandWorld world, Pick p, List<EditOp> edits)
+    static Pick? TillCell(IslandWorld world, Pick p)
     {
-        if (!CanTill(world, p)) return default;
-        var op = new EditOp(EditKind.FillGround, p.Q, p.R, Data: (byte)TileKind.TilledSoil, Level: p.Level);
+        if (!p.IsTop || p.IsWall || p.IsHung || p.Side == Pick.Floor) return null;
+        if (BlockCatalog.Find(world.Edits.BlockAt(p.Q, p.R, p.Level)) is PlantBlock && world.CellKind(p.Q, p.R, p.Level - 1) == TileKind.TilledSoil)
+            return p with { Level = p.Level - 1 };
+        var k = world.CellKind(p.Q, p.R, p.Level);
+        if (k == TileKind.TilledSoil)
+            return OpenTop(world, p) || BlockCatalog.Find(world.Edits.BlockAt(p.Q, p.R, p.Level + 1)) is PlantBlock ? p : null;
+        return (k.IsGrass() || k == TileKind.Dirt) && OpenTop(world, p) ? p : null;
+    }
+
+    /// <summary>
+    /// Host: a hoe turns the picked top of grass or dirt into Tilled Soil, or tilled soil back into dirt (Miller, 0.3.3),
+    /// and then whatever was sown in it pops out: the seeds of sprouts, the roots of ripe ones.
+    /// </summary>
+    public static UseResult Till(IslandWorld world, Pick picked, List<EditOp> edits)
+    {
+        if (TillCell(world, picked) is not { } p) return default;
+        bool untill = world.CellKind(p.Q, p.R, p.Level) == TileKind.TilledSoil;
+        if (untill) UnearthGrub(world, p.Q, p.R, p.Level + 1, edits);
+        var op = new EditOp(EditKind.FillGround, p.Q, p.R, Data: (byte)(untill ? TileKind.Dirt : TileKind.TilledSoil), Level: p.Level);
         world.Edits.Apply(op);
         edits.Add(op);
         return new UseResult(UseOutcome.Filled, p.Q, p.R);
