@@ -14,7 +14,7 @@ namespace Driftlanders.Client;
 /// </summary>
 public sealed class ItemDetailPanel : UiPanel
 {
-    const int DetailW = 190, RecipeTop = PanelY + 122, RecipeRowH = 32;
+    const int DetailW = 204, RecipeTop = PanelY + 122, RecipeRowH = 32;
     const double SlideSeconds = 0.15;
     static readonly RasterizerState Clip = new() { ScissorTestEnable = true, CullMode = CullMode.None };
 
@@ -165,12 +165,14 @@ public sealed class ItemDetailPanel : UiPanel
             // The recipe that makes this item comes first, marked in a warmer colour.
             bool makes = recipe.Output.Id == _detailShown;
             sb.Draw(Art.Pixel, row, makes ? new Color(78, 64, 40) * 0.75f : new Color(40, 52, 78) * 0.6f);
-            DrawRecipeLine(sb, inv, recipe, row.X + 4, row.Y + 2);
+            // Up to where the station or fuel mark sits; a recipe of many parts takes the name's line for the rest of them (0.3.3).
+            bool full = DrawRecipeLine(sb, inv, recipe, row.X + 4, row.Y + 2, button.Right - 22 - row.X - 4) > 1;
             // A recipe made at a station says so while you are away from one (0.2.4): the station's picture where CRAFT
             // would be, and with the mouse on the row, what it means in place of the name.
             bool away = recipe.Station != CraftStation.None && !Ui.AtStation(recipe.Station);
             bool cold = Ui.Cold(recipe);
-            if (away && row.Contains(Ui.Mouse)) Font.Draw(sb, UiState.NeedsText(recipe) + " nearby", new Vector2(row.X + 4, row.Y + 20), new Color(255, 200, 120));
+            if (full) { }
+            else if (away && row.Contains(Ui.Mouse)) Font.Draw(sb, UiState.NeedsText(recipe) + " nearby", new Vector2(row.X + 4, row.Y + 20), new Color(255, 200, 120));
             else if (cold && row.Contains(Ui.Mouse)) Font.Draw(sb, "The kiln needs fuel", new Vector2(row.X + 4, row.Y + 20), new Color(255, 200, 120));
             else if (row.Contains(Ui.Mouse) && recipe.Inputs.Select(recipe.ClassOf).FirstOrDefault(c => c != MaterialClass.None) is var cls && cls != MaterialClass.None)
                 Font.Draw(sb, $"Any {UiState.ClassName(cls)}", new Vector2(row.X + 4, row.Y + 20), new Color(255, 230, 150) * 0.85f);
