@@ -34,23 +34,85 @@ public sealed partial class WorldRenderer
     }
 
     public const float BabyScale = 0.6f;
+    /// <summary>A boar is drawn this much bigger than a sow (0.3.3).</summary>
+    public const float MaleScale = 1.15f;
     /// <summary>The Spork a click would feed (its id), or 0.</summary>
     public int FeedTarget;
+    /// <summary>The Spork under the mouse, with a Grub Root in hand, that is still waiting to breed again (0.3.3): its wait shows where the heart would be.</summary>
+    public int RestTarget;
+
+    /// <summary>How big a Spork is drawn.</summary>
+    public static float SporkScale(Spork s) => s.Baby ? BabyScale : s.Male ? MaleScale : 1f;
+
+    /// <summary>
+    /// How long a Spork must still wait before it will breed again, over it where the heart would be (Miller, 0.3.3):
+    /// a little pie of eight slices, full at the start of the wait (12 minutes) and a slice gone every 90 seconds.
+    /// Drawn over the finished world in view pixels, like names.
+    /// </summary>
+    void DrawBreedWait(SpriteBatch sb)
+    {
+        if (RestTarget == 0) return;
+        foreach (var v in Mobs)
+        {
+            if (v.Mob.Id != RestTarget || v.Mob is not Spork s || s.RestDays <= 0f) continue;
+            int slices = Math.Clamp((int)MathF.Ceiling(s.RestDays * (float)SimConfig.DayLengthSeconds / BreedSliceSeconds - 0.001f), 1, 8);
+            var pie = WaitPie(sb.GraphicsDevice, slices);
+            var ground = Iso.ToScreen(v.WorldPos.X, v.WorldPos.Y);
+            var feet = WorldToView(new Vector2(ground.X, ground.Y - v.Z * Art.LevelPx));
+            float lift = (MathF.Round(13f * SporkScale(s)) + 9) * Zoom;
+            int scale = Math.Max(1, (int)MathF.Round(Zoom));
+            var at = new Vector2(MathF.Round(feet.X - pie.Width * scale / 2f), MathF.Round(feet.Y - lift - 2));
+            sb.Draw(pie, at, null, Color.White, 0, Vector2.Zero, scale, SpriteEffects.None, 0);
+        }
+    }
+
+    /// <summary>Real seconds a slice of the wait pie stands for: eight of them make the half day (12 minutes).</summary>
+    const float BreedSliceSeconds = 90f;
+    readonly Texture2D?[] _waitPies = new Texture2D?[9];
+
+    /// <summary>The wait pie with this many slices left, clockwise from the top, the rest dark.</summary>
+    Texture2D WaitPie(GraphicsDevice gd, int slices)
+    {
+        if (_waitPies[slices] is { } known) return known;
+        const int size = 13;
+        var px = new Color[size * size];
+        float c = (size - 1) / 2f;
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float dx = x - c, dy = y - c, d = MathF.Sqrt(dx * dx + dy * dy);
+                if (d > c + 0.5f) continue;
+                if (d > c - 0.6f) { px[y * size + x] = new Color(26, 14, 20); continue; }   // the rim
+                float angle = MathF.Atan2(dx, -dy);
+                if (angle < 0) angle += MathF.PI * 2f;
+                int slice = (int)(angle / (MathF.PI / 4f)) % 8;
+                // Thin lines between the slices, so the eight read.
+                float off = angle % (MathF.PI / 4f);
+                if (d > 0.8f && MathF.Min(off, MathF.PI / 4f - off) * d < 0.45f) { px[y * size + x] = new Color(26, 14, 20); continue; }
+                px[y * size + x] = slice < slices ? new Color(244, 120, 150) : new Color(70, 40, 52) * 0.85f;
+            }
+        var t = new Texture2D(gd, size, size);
+        t.SetData(px);
+        return _waitPies[slices] = t;
+    }
 
     /// <summary>
     /// The Spork drawn under a point of the view, if any passes <paramref name="ok"/>: the nearest whose body the
     /// point is on (a box about its picture).
     /// </summary>
-    public int SporkAt(Vector2 view, Func<Spork, bool> ok)
+    public int SporkAt(Vector2 view, Func<Spork, bool> ok) => MobAt(view, m => m is Spork s && ok(s));
+
+    /// <summary>The creature drawn under a point of the view, if any passes <paramref name="ok"/> (0.3.3: a swing goes at it).</summary>
+    public int MobAt(Vector2 view, Func<Mob, bool> ok)
     {
         int best = 0;
         float bestDist = float.MaxValue;
         foreach (var v in Mobs)
         {
-            if (v.Mob is not Spork spork || !ok(spork)) continue;
-            float scale = (spork.Baby ? BabyScale : 1f) * Zoom;
+            if (!ok(v.Mob)) continue;
+            float scale = (v.Mob is Spork spork ? SporkScale(spork) : 1f) * Zoom;
             var ground = Iso.ToScreen(v.WorldPos.X, v.WorldPos.Y);
-            var feet = WorldToView(new Vector2(ground.X, ground.Y - v.Z * Art.LevelPx));
+            var feet = WorldToView(new Vector2(ground.X, ground.Y - v.Z * Art.LevelPx - v.Air));
             float dx = view.X - feet.X, dy = view.Y - (feet.Y - 8f * scale);
             if (MathF.Abs(dx) > 14f * scale || MathF.Abs(dy) > 11f * scale) continue;
             float d = dx * dx + dy * dy;
@@ -193,7 +255,7 @@ public sealed partial class WorldRenderer
     /// swing they are, or negative. Gives back which way the picture faces, and in
     /// <paramref name="hands"/> the feet moved by where the hands are (for the lantern and slash).
     /// </summary>
-    SpriteEffects DrawBody(Painter sb, Vector2 pos, Vector2 faceScreen, DollMove move, float phase, float swing, ItemId item, Color skin, Color tint, float alpha, out Vector2 hands)
+    SpriteEffects DrawBody(Painter sb, Vector2 pos, Vector2 faceScreen, DollMove move, float phase, float swing, ItemId item, Color skin, Color tint, float alpha, out Vector2 hands, IReadOnlyDictionary<DollLayer, string>? worn = null)
     {
         var fx = faceScreen.X < -0.001f ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
         var handShift = Vector2.Zero;   // where the hands are against standing still: held things follow
@@ -211,7 +273,7 @@ public sealed partial class WorldRenderer
             bool swingArt = swinging && !crouched && _art.Doll.HasMove(DollMove.Swing);
             if (swingArt && _art.Doll.SwingFist(facing, swing, out var at, out behind)) fist = new Vector2(MathF.Round(pos.X + at.X), MathF.Round(pos.Y + at.Y));
             if (fist is { } f0 && behind) DrawHeld(sb, f0, fx, item, swing, alpha, feet);
-            _art.Doll.Draw(sb, pos, facing, null, skin * alpha, swingArt ? DollMove.Swing : move, swingArt ? swing : phase);
+            _art.Doll.Draw(sb, pos, facing, worn, skin * alpha, swingArt ? DollMove.Swing : move, swingArt ? swing : phase);
             // What is held moves with the hand: up and down with the body, swaying with the stride.
             var shift = _art.Doll.HandShift(facing, move, phase);
             if (swinging && !crouched && fist == null) shift += _art.Doll.HandShift(facing, DollMove.Swing, swing);
@@ -257,7 +319,7 @@ public sealed partial class WorldRenderer
     /// Test aid (--doll-sheet): every move, facing and step of it in a grid, holding <paramref name="item"/>,
     /// on a plain ground colour, with the view's top left at <paramref name="origin"/>.
     /// </summary>
-    public void DrawDollSheet(SpriteBatch batch, Vector2 origin, ItemId item)
+    public void DrawDollSheet(SpriteBatch batch, Vector2 origin, ItemId item, IReadOnlyDictionary<DollLayer, string>? worn = null)
     {
         var sb = _paint.Direct(batch);
         var faces = new[] { new Vector2(0, 1), new Vector2(1, 0), new Vector2(0, -1), new Vector2(-1, 0) };
@@ -270,7 +332,7 @@ public sealed partial class WorldRenderer
                 {
                     var feet = origin + new Vector2(14 + c * CellW, 28 + (row % 12) * CellH) + new Vector2(row >= 12 ? Cols * CellW + 10 : 0, 0);
                     float t = c / (float)Cols;
-                    DrawBody(sb, feet, faces[f], m == DollMove.Swing ? DollMove.Stand : m, m == DollMove.Swing ? 0f : t, m == DollMove.Swing ? t : -1f, item, Color.White, Color.White, 1f, out _);
+                    DrawBody(sb, feet, faces[f], m == DollMove.Swing ? DollMove.Stand : m, m == DollMove.Swing ? 0f : t, m == DollMove.Swing ? t : -1f, item, Color.White, Color.White, 1f, out _, worn);
                 }
     }
 
@@ -320,7 +382,7 @@ public sealed partial class WorldRenderer
         var skin = p.Hurt >= 0f && !again ? Color.Lerp(new Color(255, 70, 70), Color.White, p.Hurt) : Color.White;
         var swingItem = p.Swing >= 0f && p.SwingItem != ItemId.None ? p.SwingItem : p.Held;
         if (p.Swing >= 0f && swingItem == ItemId.None) swingItem = ItemId.SimpleAxe;
-        var fx = DrawBody(sb, pos, faceScreen, move, MathF.Max(p.Walk, 0f), p.Swing, st.Mode == PlayerMode.Walking ? swingItem : ItemId.None, skin, p.Tint, alpha, out pos);
+        var fx = DrawBody(sb, pos, faceScreen, move, MathF.Max(p.Walk, 0f), p.Swing, st.Mode == PlayerMode.Walking ? swingItem : ItemId.None, skin, p.Tint, alpha, out pos, p.Worn);
 
         if (p.Slash >= 0f && p.State.Mode == PlayerMode.Walking && !again) DrawSlash(sb, pos, p.Slash, p.SlashAngle);
 
@@ -376,7 +438,7 @@ public sealed partial class WorldRenderer
         // Lying on the ground the body rests on its side, a few pixels above the feet's line.
         pos.Y -= MathF.Round(3f * Math.Clamp(MathF.Abs(rotation) / (MathF.PI / 2f), 0f, 1f));
         var color = (again ? Color.White * 0.5f : Color.White) * alpha;
-        if (_art.Doll.Ready) _art.Doll.Draw(sb, pos, facing, null, color, DollMove.Stand, 0f, rotation);
+        if (_art.Doll.Ready) _art.Doll.Draw(sb, pos, facing, p.Worn, color, DollMove.Stand, 0f, rotation);
         else sb.Draw(_art.Player, pos, null, p.Tint * alpha, rotation, new Vector2(8, 23), 1f, side < 0 ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
     }
 }

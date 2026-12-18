@@ -14,7 +14,7 @@ namespace Driftlanders.Client;
 /// </summary>
 public sealed class ItemDetailPanel : UiPanel
 {
-    const int DetailW = 190, RecipeTop = PanelY + 122, RecipeRowH = 32;
+    const int DetailW = 204, RecipeTop = PanelY + 122, RecipeRowH = 32;
     const double SlideSeconds = 0.15;
     static readonly RasterizerState Clip = new() { ScissorTestEnable = true, CullMode = CullMode.None };
 
@@ -148,8 +148,11 @@ public sealed class ItemDetailPanel : UiPanel
         Outline(sb, iconBox, line);
         sb.Draw(Art.Icons[_detailShown], new Vector2(iconBox.X + 2, iconBox.Y + 2), null, Color.White, 0, Vector2.Zero, 2f, SpriteEffects.None, 0);
         Font.Draw(sb, def.Name, new Vector2(d.X + 52, d.Y + 10), Color.White);
-        Font.Draw(sb, (def.IsPlaceable ? "Placeable " : "") + def.Category, new Vector2(d.X + 52, d.Y + 21), new Color(255, 230, 150) * 0.8f);
-        Font.Draw(sb, $"You have {inv.Count(_detailShown)}", new Vector2(d.X + 52, d.Y + 32), Color.White * 0.55f);
+        string kind = def is WearableItem wear ? $"Worn on: {wear.Spot}" : def.Class != MaterialClass.None ? UiState.ClassName(def.Class)
+            : (def.IsPlaceable ? "Placeable " : "") + def.Category;
+        Font.Draw(sb, kind, new Vector2(d.X + 52, d.Y + 21), new Color(255, 230, 150) * 0.8f);
+        bool wearing = def is WearableItem && Array.IndexOf(inv.Worn.ToBytes(), (byte)_detailShown) >= 0;
+        Font.Draw(sb, $"You have {inv.Count(_detailShown)}" + (wearing ? ", wearing 1" : ""), new Vector2(d.X + 52, d.Y + 32), Color.White * 0.55f);
         Font.Draw(sb, Wrap(def.Description, d.Width - 16), new Vector2(d.X + 8, d.Y + 52), Color.White * 0.85f);
 
         // Bottom: recipes it goes into.
@@ -162,13 +165,17 @@ public sealed class ItemDetailPanel : UiPanel
             // The recipe that makes this item comes first, marked in a warmer colour.
             bool makes = recipe.Output.Id == _detailShown;
             sb.Draw(Art.Pixel, row, makes ? new Color(78, 64, 40) * 0.75f : new Color(40, 52, 78) * 0.6f);
-            DrawRecipeLine(sb, inv, recipe, row.X + 4, row.Y + 2);
+            // Up to where the station or fuel mark sits; a recipe of many parts takes the name's line for the rest of them (0.3.3).
+            bool full = DrawRecipeLine(sb, inv, recipe, row.X + 4, row.Y + 2, button.Right - 22 - row.X - 4) > 1;
             // A recipe made at a station says so while you are away from one (0.2.4): the station's picture where CRAFT
             // would be, and with the mouse on the row, what it means in place of the name.
             bool away = recipe.Station != CraftStation.None && !Ui.AtStation(recipe.Station);
             bool cold = Ui.Cold(recipe);
-            if (away && row.Contains(Ui.Mouse)) Font.Draw(sb, UiState.NeedsText(recipe) + " nearby", new Vector2(row.X + 4, row.Y + 20), new Color(255, 200, 120));
+            if (full) { }
+            else if (away && row.Contains(Ui.Mouse)) Font.Draw(sb, UiState.NeedsText(recipe) + " nearby", new Vector2(row.X + 4, row.Y + 20), new Color(255, 200, 120));
             else if (cold && row.Contains(Ui.Mouse)) Font.Draw(sb, "The kiln needs fuel", new Vector2(row.X + 4, row.Y + 20), new Color(255, 200, 120));
+            else if (row.Contains(Ui.Mouse) && recipe.Inputs.Select(recipe.ClassOf).FirstOrDefault(c => c != MaterialClass.None) is var cls && cls != MaterialClass.None)
+                Font.Draw(sb, $"Any {UiState.ClassName(cls)}", new Vector2(row.X + 4, row.Y + 20), new Color(255, 230, 150) * 0.85f);
             else Font.Draw(sb, ItemCatalog.Get(recipe.Output.Id).Name, new Vector2(row.X + 4, row.Y + 20), Color.White * 0.7f);
             if (away)
             {

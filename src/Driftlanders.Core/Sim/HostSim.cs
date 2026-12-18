@@ -269,7 +269,8 @@ public sealed class HostSim
     /// face (a tree to chop); when that does nothing, or without it, the swing goes through the air
     /// the way it is aimed and hurts the creatures in its arc. The player turns to face the swing.
     /// </summary>
-    public void Attack(int id, ItemId item, float dirX, float dirY, bool tryUse)
+    /// <param name="target">The creature the mouse was on (0.3.3): the swing goes at it, and a baby is only hit this way.</param>
+    public void Attack(int id, ItemId item, float dirX, float dirY, bool tryUse, int target = 0)
     {
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
         if (s.Mode != PlayerMode.Walking || !ItemCatalog.Exists(item) || !inv.Has(item) || ItemCatalog.Get(item).Damage <= 0) return;
@@ -283,28 +284,48 @@ public sealed class HostSim
             if (inv.Version != before) InventoryChanged?.Invoke(id);
             if (_pendingEdits.Count != firstEdit || inv.Version != before) return;
         }
+        // At the creature the mouse was on, wherever it has got to (0.3.3).
+        if (target != 0 && World.Mobs.All.FirstOrDefault(m => m.Id == target) is { } aimed && (aimed.X - s.X) * (aimed.X - s.X) + (aimed.Y - s.Y) * (aimed.Y - s.Y) > 0.25f)
+        { dirX = aimed.X - s.X; dirY = aimed.Y - s.Y; }
         float len = MathF.Sqrt(dirX * dirX + dirY * dirY);
         if (float.IsNaN(len) || len < 0.01f) { dirX = s.FaceX; dirY = s.FaceY; len = MathF.Sqrt(dirX * dirX + dirY * dirY); }
         if (len < 0.01f) { dirX = 0; dirY = 1; len = 1; }
         dirX /= len; dirY /= len;
         s.FaceX = dirX; s.FaceY = dirY;
         _states[id] = s;
-        World.Mobs.Attack(World, s, dirX, dirY, ItemCatalog.Get(item).Damage, out int counter, out float knockX, out float knockY, ItemCatalog.Get(item).Tool);
+        World.Mobs.Attack(World, s, dirX, dirY, ItemCatalog.Get(item).Damage, out int counter, out float knockX, out float knockY, ItemCatalog.Get(item).Tool, id, target);
         ItemUse.Slash(World, s, dirX, dirY, _pendingEdits);   // and cuts what grows or lies in its arc
         // Experience for each creature this swing killed (0.3.2).
         int xp = 0;
-        foreach (var kind in World.Mobs.Kills) xp += Progression.XpFor(kind);
+        xp += World.Mobs.KillExperience;
         if (xp > 0) { Progression.Award(ref s, xp); _states[id] = s; }
         if (counter > 0)
         {
             // Creatures that were facing the swing hit back, and the blow shoves the player a little.
-            s.Health -= counter;
+            s.Health -= Blocked(id, counter);
             if (s.Health <= 0) PlayerSim.Die(ref s);
             else PlayerSim.Knockback(ref s, World, knockX, knockY, Spork.CounterKnockback);
             _states[id] = s;
         }
         int degrees = (int)MathF.Round(MathF.Atan2(dirY, dirX) * 180f / MathF.PI);
         _pendingEdits.Add(new EditOp(EditKind.Swing, degrees, 0, Peer: id, Data: (byte)item));
+    }
+
+    /// <summary>A creature's blow on a player, less what they wear takes off it (0.3.3: a Grablin Fur Cloak takes 1).</summary>
+    public int Blocked(int id, int damage) =>
+        Math.Max(0, damage - (_inventories.TryGetValue(id, out var inv) ? inv.Worn.Armor : 0));
+
+    /// <summary>One player puts on an item from their inventory, in this slot or (with none) wherever it goes (0.3.3).</summary>
+    public void Equip(int id, ItemId item, EquipSlot? slot = null)
+    {
+        if (!_inventories.TryGetValue(id, out var inv) || !_states.TryGetValue(id, out var s) || s.Mode == PlayerMode.Dead) return;
+        if ((slot ?? inv.Worn.SlotFor(item)) is { } at && inv.Equip(at, item)) InventoryChanged?.Invoke(id);
+    }
+
+    /// <summary>One player takes off what they wear in a slot, back into their inventory (0.3.3).</summary>
+    public void Unequip(int id, EquipSlot slot)
+    {
+        if (_inventories.TryGetValue(id, out var inv) && inv.Unequip(slot)) InventoryChanged?.Invoke(id);
     }
 
     /// <summary>One player eats or drinks one of an item. Nothing happens at full health, so none is wasted.</summary>
@@ -329,7 +350,7 @@ public sealed class HostSim
     public bool FeedMob(int id, int mob)
     {
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return false;
-        if (s.Mode != PlayerMode.Walking || !inv.Has(ItemId.GrubRoot) || !World.Mobs.Feed(mob, s)) return false;
+        if (s.Mode != PlayerMode.Walking || !inv.Has(ItemId.GrubRoot) || !World.Mobs.Feed(mob, s, Clock.TotalDays)) return false;
         inv.Remove(ItemId.GrubRoot);
         InventoryChanged?.Invoke(id);
         return true;
@@ -526,7 +547,7 @@ public sealed class HostSim
             var input = id == HostId
                 ? new InputFrame(++_hostInputSeq, moveX, moveY, jump, sprint, crouch)
                 : _queues[id].Next();
-            PlayerSim.Step(ref s, input, World);
+            PlayerSim.Step(ref s, input, World, speedFactor: _inventories.TryGetValue(id, out var inv) ? inv.Worn.SpeedFactor : 1f);
             _states[id] = s;
         }
 
@@ -551,7 +572,7 @@ public sealed class HostSim
         foreach (var hit in World.Mobs.Hits)
         {
             if (!_states.TryGetValue(hit.Player, out var hs) || hs.Mode != PlayerMode.Walking) continue;
-            hs.Health -= hit.Damage;
+            hs.Health -= Blocked(hit.Player, hit.Damage);
             if (hs.Health <= 0) PlayerSim.Die(ref hs);
             else PlayerSim.Knockback(ref hs, World, hit.DirX, hit.DirY, hit.Knockback);
             _states[hit.Player] = hs;
@@ -610,7 +631,8 @@ public sealed class HostSim
     {
         Tick = Tick,
         TimeOfDay = Clock.TimeOfDay,
-        Players = _states.Select(kv => new PlayerSnapshot(kv.Key, LastInputSeq(kv.Key), kv.Value)).ToList(),
+        Players = _states.Select(kv => new PlayerSnapshot(kv.Key, LastInputSeq(kv.Key), kv.Value,
+            _inventories.TryGetValue(kv.Key, out var inv) && inv.Worn.Any ? inv.Worn.ToBytes() : null)).ToList(),
     };
 
     /// <summary>The world as it stands, to write to disk. Players who left are kept in it.</summary>

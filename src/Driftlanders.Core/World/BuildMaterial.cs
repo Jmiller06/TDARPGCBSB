@@ -15,8 +15,10 @@ public sealed class BuildMaterial
 {
     public static readonly BuildMaterial Oak = new("Oak", ToolKind.Axe, "hatchet", HitSound.Wood, ItemId.OakFloor);
     public static readonly BuildMaterial Stone = new("Stone", ToolKind.Pickaxe, "pickaxe", HitSound.Stone, ItemId.StoneFloor);
+    /// <summary>Marble (Miller, 0.3.3): built like stone and taken back the same way, white.</summary>
+    public static readonly BuildMaterial Marble = new("Marble", ToolKind.Pickaxe, "pickaxe", HitSound.Stone, ItemId.MarbleFloor);
 
-    public static IReadOnlyList<BuildMaterial> All { get; } = new[] { Oak, Stone };
+    public static IReadOnlyList<BuildMaterial> All { get; } = new[] { Oak, Stone, Marble };
 
     BuildMaterial(string name, ToolKind takenWith, string toolName, HitSound sound, ItemId floor)
     {

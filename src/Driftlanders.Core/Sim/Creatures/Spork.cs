@@ -51,9 +51,34 @@ public sealed class Spork : Mob
     public const float Gap = 9f, BabyGapScale = 0.6f, PartSpeed = 30f;
     /// <summary>Wild Sporks turn up at least this many hexes from any wall or fence.</summary>
     public const int BuiltClear = 6;
+    /// <summary>Game days after a litter before either parent will take a Grub Root again (Miller, 0.3.3: half a day).</summary>
+    public const double BreedCooldownDays = 0.5;
+
+    // ---- Males (Miller, 0.3.3). The Spork as it was is the female.
+    /// <summary>A boar has half again the health and hits twice as hard.</summary>
+    public const int MaleHealth = MaxHealth * 3 / 2, MaleCounterDamage = CounterDamage * 2;
+    /// <summary>Hit, a boar runs half as long, then turns, squeals and charges back at whoever hit it for as long again.</summary>
+    public const float MaleFleeSeconds = FleeSeconds / 2f, ChargeSeconds = MaleFleeSeconds, ChargeSpeed = 84f;
+    /// <summary>How near the charge has to come to someone to hit them.</summary>
+    public const float ChargeReach = 9f;
 
     public override MobKind Kind => MobKind.Spork;
-    public override int FullHealth => MaxHealth;
+    public override int FullHealth => Male ? MaleHealth : MaxHealth;
+    public override int Experience => Male ? 2 : 1;
+
+    /// <summary>A boar (0.3.3): bigger, tusked, tougher; it charges back when hit. Only a boar and a sow make a litter.</summary>
+    public bool Male;
+    /// <summary>The game day it may breed again (0.3.3), and (kept up each tick, and sent to everyone) the days still to wait.</summary>
+    public double BreedAt;
+    public float RestDays;
+    /// <summary>The player a charging boar is after.</summary>
+    public int Foe;
+
+    /// <summary>Health when grown.</summary>
+    int AdultHealth => Male ? MaleHealth : MaxHealth;
+
+    /// <summary>A Spork's sex from its id: half and half, the same on every machine, and with no draw on the herd's dice (so spawning goes as it did).</summary>
+    public static bool MaleById(int id) => (((uint)id * 2654435761u) >> 16 & 1) == 1;
 
     /// <summary>Walks still to take before it settles down to root.</summary>
     public int WandersLeft;
@@ -84,8 +109,14 @@ public sealed class Spork : Mob
 
         Hurt = MathF.Min(Hurt + dt, 99f);
         ActTime -= dt;
-        if (Baby && t.NowDays >= GrowAt) { Baby = false; Health = Math.Min(MaxHealth, Health * 2); }
+        if (Baby && t.NowDays >= GrowAt) { Baby = false; Health = Math.Min(AdultHealth, Health + AdultHealth - BabyHealth); }
+        // Spork Droppings (Miller, 0.3.3): left behind when the mating mood runs out unmatched, and when the rest
+        // after a litter is over. (A match sets Love to nothing straight away, so it leaves none.)
+        float loveWas = Love, restWas = RestDays;
         Love = MathF.Max(0f, Love - dt);
+        RestDays = (float)Math.Max(0.0, BreedAt - t.NowDays);
+        if ((loveWas > 0f && Love <= 0f) || (restWas > 0f && RestDays <= 0f))
+            ItemUse.LeaveDroppings(world, X, Y, Z, t.NowDays, herd.EditsOut);
         // Calm (not hit, not busy with a root): a mate comes first, then a Grub Root in someone's hand.
         if (Act is MobAct.Idle or MobAct.Wander or MobAct.Root or MobAct.Follow or MobAct.Court)
         {
@@ -100,15 +131,18 @@ public sealed class Spork : Mob
                 {
                     // They meet: a baby, between the two of them. Both are done with mating for now.
                     Love = 0f; mate.Love = 0f; Tame = mate.Tame = true;
+                    BreedAt = mate.BreedAt = t.NowDays + BreedCooldownDays;
+                    RestDays = mate.RestDays = (float)BreedCooldownDays;
                     Act = mate.Act = MobAct.Idle; ActTime = mate.ActTime = herd.Range(1f, 2f);
                     int id = herd.Add(MobKind.Spork, (X + mate.X) / 2f, (Y + mate.Y) / 2f, Z);
                     var baby = (Spork)herd.All[^1];
                     baby.Baby = true; baby.Tame = true; baby.Health = BabyHealth; baby.GrowAt = t.NowDays + BabyGrowDays;
+                    baby.Male = MaleById(id);
                     herd.Born = id;
                 }
             }
             else if (Act == MobAct.Court) { Act = MobAct.Idle; ActTime = herd.Range(0.4f, 1.2f); }
-            else if (Tempter(t.Players, t.Held) is { } p)
+            else if (RestDays <= 0f && Tempter(t.Players, t.Held) is { } p)   // resting after a litter: not tempted (Miller, 0.3.3)
             {
                 float dx = p.X - X, dy = p.Y - Y, dist = MathF.Sqrt(dx * dx + dy * dy);
                 Act = MobAct.Follow; ActTime = 1f;
@@ -133,7 +167,9 @@ public sealed class Spork : Mob
                     if (ActTime <= 0f)
                     {
                         world.Drops.Take(Target);
-                        Health = Math.Min(Baby ? BabyHealth : MaxHealth, Health + 10);
+                        Health = Math.Min(Baby ? BabyHealth : AdultHealth, Health + 10);
+                        // A root it found itself puts it in the mood as much as one from your hand (Miller, 0.3.3).
+                        if (!Baby && Love <= 0f && RestDays <= 0f) Love = LoveSeconds;
                         Act = MobAct.Idle; ActTime = herd.Range(1f, 2f);
                     }
                 }
@@ -164,14 +200,31 @@ public sealed class Spork : Mob
                 {
                     Act = MobAct.Idle; ActTime = herd.Range(0.5f, 1.5f);
                     // Rooting near a Grub Root turns it up (Miller, 0.2.4): it lies there, and the Spork stands over it.
-                    if (GrubNear(world) is { } g && ItemUse.UnearthGrub(world, g.Q, g.R, g.Level, herd.EditsOut) is var drop && drop != 0)
+                    // Not while resting after a litter (Miller, 0.3.3): it leaves the roots in the ground.
+                    if (RestDays <= 0f && GrubNear(world) is { } g && ItemUse.UnearthGrub(world, g.Q, g.R, g.Level, herd.EditsOut, one: true) is var drop && drop != 0)
                     { Act = MobAct.Eye; ActTime = EatSeconds; Target = drop; }
                 }
                 break;
             case MobAct.Strike:
                 // A short lunge at whoever hit it, then it turns tail.
                 Walk(world, FaceX, FaceY, StrikeSpeed * dt);
-                if (ActTime <= 0f) { Act = MobAct.Flee; ActTime = FleeSeconds; FaceX = -FaceX; FaceY = -FaceY; }
+                if (ActTime <= 0f) { Act = MobAct.Flee; ActTime = FleeSeconds; FaceX = -FaceX; FaceY = -FaceY; Foe = 0; }
+                break;
+            case MobAct.Charge:
+                // A boar comes back at whoever hit it (0.3.3). It hits them or runs out of time, and then it runs off for good.
+                if (t.Players.TryGetValue(Foe, out var foe) && foe.Mode == PlayerMode.Walking && MathF.Abs(foe.Z - Z) <= 1.5f)
+                {
+                    float dx = foe.X - X, dy = foe.Y - Y, dist = MathF.Sqrt(dx * dx + dy * dy);
+                    if (dist > 0.01f) { FaceX = dx / dist; FaceY = dy / dist; }
+                    if (dist <= ChargeReach)
+                    {
+                        herd.Hurts(new MobHit(Foe, MaleCounterDamage, FaceX, FaceY, CounterKnockback));
+                        ActTime = 0f;
+                    }
+                    else Walk(world, FaceX, FaceY, MathF.Min(ChargeSpeed * dt, dist - ChargeReach * 0.8f));
+                }
+                else ActTime = 0f;
+                if (ActTime <= 0f) { Act = MobAct.Flee; ActTime = FleeSeconds; FaceX = -FaceX; FaceY = -FaceY; Foe = 0; }
                 break;
             case MobAct.Flee:
                 if (!Walk(world, FaceX, FaceY, FleeSpeed * dt))
@@ -181,7 +234,12 @@ public sealed class Spork : Mob
                     float c = MathF.Cos(turn), s = MathF.Sin(turn);
                     (FaceX, FaceY) = (FaceX * c - FaceY * s, FaceX * s + FaceY * c);
                 }
-                if (ActTime <= 0f) { Act = MobAct.Idle; ActTime = herd.Range(0.6f, 1.6f); WandersLeft = herd.Rng.Next(1, 4); }
+                if (ActTime <= 0f)
+                {
+                    // A boar that was hit turns round and charges, squealing; anyone else calms down.
+                    if (Foe != 0) { Act = MobAct.Charge; ActTime = ChargeSeconds; FaceX = -FaceX; FaceY = -FaceY; }
+                    else { Act = MobAct.Idle; ActTime = herd.Range(0.6f, 1.6f); WandersLeft = herd.Rng.Next(1, 4); }
+                }
                 break;
         }
         return true;
@@ -264,7 +322,7 @@ public sealed class Spork : Mob
         float bestDist = CourtRange;
         foreach (var other in herd.All)
         {
-            if (other is not Spork o || o == this || o.Baby || o.Love <= 0f || o.Act is MobAct.Flee or MobAct.Strike || MathF.Abs(o.Z - z) > 2f) continue;
+            if (other is not Spork o || o == this || o.Male == Male || o.Baby || o.Love <= 0f || o.Act is MobAct.Flee or MobAct.Strike or MobAct.Charge || MathF.Abs(o.Z - z) > 2f) continue;
             float d = MathF.Sqrt((o.X - X) * (o.X - X) + (o.Y - Y) * (o.Y - Y));
             if (d < bestDist) { bestDist = d; best = o; }
         }
@@ -275,13 +333,23 @@ public sealed class Spork : Mob
     /// A player holds a Grub Root out to it (Miller, 0.2.4): a grown one in reach takes it and goes into mating
     /// mode. False when it is already in that mood, running, or a baby.
     /// </summary>
-    internal bool Feed(in PlayerState s)
+    internal bool Feed(in PlayerState s, double nowDays)
     {
         float dx = X - s.X, dy = Y - s.Y;
-        if (Baby || Love > 0f || Act is MobAct.Flee or MobAct.Strike || dx * dx + dy * dy > FeedReach * FeedReach || MathF.Abs(Z - s.Z) > 1.5f) return false;
+        if (Baby || Love > 0f || nowDays < BreedAt || Act is MobAct.Flee or MobAct.Strike or MobAct.Charge || dx * dx + dy * dy > FeedReach * FeedReach || MathF.Abs(Z - s.Z) > 1.5f) return false;
         Love = LoveSeconds; Tame = true;
         if (Act == MobAct.Eye) { Act = MobAct.Idle; ActTime = 0.5f; }
         return true;
+    }
+
+    /// <summary>Can it be fed a Grub Root now (as far as anyone can see from what the host sends)?</summary>
+    public bool Hungry => !Baby && Love <= 0f && RestDays <= 0f && Act is not (MobAct.Flee or MobAct.Strike or MobAct.Charge);
+
+    /// <summary>Makes it a boar or a sow, with the health that goes with it (tests and set-up).</summary>
+    public void SetMale(bool male)
+    {
+        Male = male;
+        Health = Baby ? Math.Min(Health, BabyHealth) : FullHealth;
     }
 
     /// <summary>Makes it a baby, due to grow up on that day (tests and set-up).</summary>
@@ -310,6 +378,8 @@ public sealed class Spork : Mob
     /// <summary>Moves it a step if the way is clear, also a little further on, so it turns before an edge instead of at it.</summary>
     bool Walk(IslandWorld world, float dx, float dy, float dist)
     {
+        // A trunk ahead turns it round the side instead of stopping it (0.3.3).
+        world.SteerAroundTrees(X, Y, BodyRadius, Z, dist + 7f, ref dx, ref dy);
         float nx = X + dx * dist, ny = Y + dy * dist;
         if (!CanStand(world, nx, ny, Z) || !CanStand(world, nx + dx * 7f, ny + dy * 7f, Z)) return false;
         if (world.WallBlocksMove(X, Y, nx, ny, Z, BodyRadius, BodyHeight)) return false;
@@ -367,7 +437,8 @@ public sealed class Spork : Mob
     static void Place(Mobs herd, IslandWorld world, int q, int r)
     {
         var (cx, cy) = Hex.Center(q, r);
-        herd.Add(MobKind.Spork, cx + herd.Range(-4f, 4f), cy + herd.Range(-3f, 3f), world.ColumnTop(q, r));
+        int id = herd.Add(MobKind.Spork, cx + herd.Range(-4f, 4f), cy + herd.Range(-3f, 3f), world.ColumnTop(q, r));
+        if (herd.Find<Spork>(id) is { } spork && MaleById(id)) spork.SetMale(true);   // half are boars (0.3.3)
     }
 
     // ---------------------------------------------------------------- fighting
@@ -377,7 +448,13 @@ public sealed class Spork : Mob
         Health -= blow.Damage;
         if (Health <= 0)
         {
-            if (!Baby) blow.World.Drops.Spawn(ItemId.RawSpam, 1, X, Y, Z + 0.4f, 4f);   // a baby leaves nothing
+            if (!Baby)   // a baby leaves nothing
+            {
+                blow.World.Drops.Spawn(ItemId.RawSpam, 1, X, Y, Z + 0.4f, 4f);
+                // and Spork Leather (Miller, 0.3.3): 0 to 2 from a sow, 1 to 3 from a boar
+                int leather = Male ? herd.Rng.Next(1, 4) : herd.Rng.Next(0, 3);
+                if (leather > 0) blow.World.Drops.Spawn(ItemId.SporkLeather, leather, X, Y, Z + 0.4f, 4f);
+            }
             return BlowResult.Killed;
         }
         Hurt = 0f;
@@ -385,17 +462,21 @@ public sealed class Spork : Mob
         // Looking at the one who hit it (and not already running or mid-lunge): it gores them first.
         bool facing = Act is not (MobAct.Flee or MobAct.Strike)
             && -(FaceX * awayX + FaceY * awayY) >= MathF.Cos(CounterHalfAngle);
+        bool boar = Male && !Baby;
         if (facing)
         {
-            blow.Counter += Baby ? BabyCounterDamage : CounterDamage;
+            int counter = boar ? MaleCounterDamage : CounterDamage;
+            blow.Counter += Baby ? counter / 2 : counter;
             blow.KnockX -= awayX; blow.KnockY -= awayY;
             Act = MobAct.Strike; ActTime = StrikeSeconds;
             FaceX = -awayX; FaceY = -awayY;
         }
         else
         {
-            Act = MobAct.Flee; ActTime = FleeSeconds;
+            // A boar runs half as long, then comes back at them (0.3.3).
+            Act = MobAct.Flee; ActTime = boar ? MaleFleeSeconds : FleeSeconds;
             FaceX = awayX; FaceY = awayY;
+            Foe = boar ? blow.Player : 0;
         }
         return BlowResult.Hit;
     }
@@ -403,6 +484,16 @@ public sealed class Spork : Mob
     // ---------------------------------------------------------------- wire and save
 
     const int BabyBit = 0x80, LoveBit = 0x40;
+    const ushort MaleAux = 0x8000;
+
+    /// <summary>A Spork is never up in the air: the spare 16 bits carry whether it is a boar and the game minutes until it may breed again (0.3.3).</summary>
+    protected internal override ushort WireAux => (ushort)((Male ? MaleAux : 0) | (ushort)Math.Clamp((int)MathF.Ceiling(RestDays * 1440f), 0, 0x7FFF));
+
+    protected internal override void ReadWireAux(ushort value)
+    {
+        Male = (value & MaleAux) != 0;
+        RestDays = (value & 0x7FFF) / 1440f;
+    }
 
     protected internal override int WireFlags => (Baby ? BabyBit : 0) | (Love > 0f ? LoveBit : 0);
 
@@ -420,18 +511,22 @@ public sealed class Spork : Mob
         // Running, lunging or standing over a root does not keep: it comes back at ease.
         w.Write((byte)(Act is MobAct.Wander or MobAct.Root ? Act : MobAct.Idle));
         w.Write(MathF.Max(ActTime, 0f)); w.Write((byte)Math.Clamp(WandersLeft, 0, 255));
-        w.Write((byte)((Baby ? 1 : 0) | (Tame ? 2 : 0)));
+        w.Write((byte)((Baby ? 1 : 0) | (Tame ? 2 : 0) | (Male ? 4 : 0)));
         w.Write(Love); w.Write(GrowAt);
+        w.Write(BreedAt);   // layout 2 (0.3.3)
     }
 
     /// <summary>Reads what <see cref="WriteSave"/> wrote. Returns whether it makes a sound Spork.</summary>
-    internal bool ReadSave(BinaryReader r)
+    /// <param name="layout">1 for a world saved before boars (0.3.3): each comes back a boar or a sow at random, half and half (Miller).</param>
+    internal bool ReadSave(BinaryReader r, int layout, Random rng)
     {
         X = r.ReadSingle(); Y = r.ReadSingle(); Z = r.ReadSingle(); FaceX = r.ReadSingle(); FaceY = r.ReadSingle(); Hurt = 99f;
         Health = r.ReadInt16(); Act = (MobAct)r.ReadByte(); ActTime = r.ReadSingle(); WandersLeft = r.ReadByte();
         int flags = r.ReadByte();
         Baby = (flags & 1) != 0; Tame = (flags & 2) != 0;
         Love = r.ReadSingle(); GrowAt = r.ReadDouble();
+        if (layout >= 2) { Male = (flags & 4) != 0; BreedAt = r.ReadDouble(); }
+        else { Male = rng.Next(2) == 0; if (Male && !Baby) Health = Health * MaleHealth / MaxHealth; }
         bool sound = !float.IsNaN(X) && !float.IsNaN(Y) && !float.IsNaN(Z) && Health > 0 && Act is MobAct.Idle or MobAct.Wander or MobAct.Root;
         if (!(MathF.Abs(FaceX) + MathF.Abs(FaceY) > 0.01f)) { FaceX = 0; FaceY = 1; }
         return sound;

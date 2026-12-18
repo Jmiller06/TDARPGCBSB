@@ -40,16 +40,8 @@ public static partial class ItemUse
 
     internal static UseResult Chop(IslandWorld world, in PlayerState s, Inventory inv, int peer, List<EditOp> edits)
     {
-        if (ChopTarget(world, s) is not { } tree)
-        {
-            // No tree: take the highest block in front that's no higher than your head.
-            var (q, r) = PlantTile(s);
-            var blocks = world.Edits.BlocksIn(q, r);
-            for (int i = blocks.Count - 1; i >= 0; i--)
-                if (blocks[i].Key < s.Z + s.Height && blocks[i].Key >= s.Z - 1)
-                    return TakeBlock(world, q, r, blocks[i].Key, inv, edits, peer);
-            return default;
-        }
+        // No tree: nothing. A block comes away only when it is picked (Miller, 0.3.3); loose things in front are slashed.
+        if (ChopTarget(world, s) is not { } tree) return default;
         return Fell(world, tree, inv, peer, edits);
     }
 

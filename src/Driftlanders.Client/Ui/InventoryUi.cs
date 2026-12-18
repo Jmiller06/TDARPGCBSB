@@ -21,6 +21,7 @@ public sealed class InventoryUi
     readonly ItemListPanel _list;
     readonly ItemDetailPanel _detail;
     readonly KilnPanel _kiln;
+    readonly CharacterPanel _character;
     /// <summary>Every panel, in the order they are drawn: later ones lie over earlier ones.</summary>
     readonly UiPanel[] _panels;
 
@@ -31,11 +32,22 @@ public sealed class InventoryUi
         _list = new ItemListPanel(_ui);
         _detail = new ItemDetailPanel(_ui);
         _kiln = new KilnPanel(_ui);
-        _panels = new UiPanel[] { _bar, _detail, _list, _kiln };
+        _character = new CharacterPanel(_ui);
+        _panels = new UiPanel[] { _bar, _character, _detail, _list, _kiln };
     }
 
     public Toolbar Toolbar => _ui.Toolbar;
     public bool Open { get => _ui.Open; set => _ui.Open = value; }
+    /// <summary>Is the Character panel open (C, 0.3.3).</summary>
+    public bool CharacterOpen { get => _ui.CharacterOpen; set => _ui.CharacterOpen = value; }
+    /// <summary>The player's own state, for the Character panel. Set by the game.</summary>
+    public Func<PlayerState?>? Me { get => _ui.Me; set => _ui.Me = value; }
+    /// <summary>The player's display name, for the Character panel. Set by the game.</summary>
+    public Func<string>? MyName { get => _ui.MyName; set => _ui.MyName = value; }
+    /// <summary>Called to put on an item, in a slot or wherever it goes.</summary>
+    public Action<ItemId, EquipSlot?>? EquipRequested { get => _ui.EquipRequested; set => _ui.EquipRequested = value; }
+    /// <summary>Called to take off what is in a slot.</summary>
+    public Action<EquipSlot>? UnequipRequested { get => _ui.UnequipRequested; set => _ui.UnequipRequested = value; }
     /// <summary>The item whose description and recipes are shown, or None.</summary>
     public ItemId Inspected => _ui.Inspected;
     /// <summary>Called when the player presses CRAFT on a recipe.</summary>
@@ -59,6 +71,9 @@ public sealed class InventoryUi
     /// <summary>Opens the description panel for an item (None closes it).</summary>
     public void Inspect(ItemId item) => _detail.Inspect(item);
 
+    /// <summary>Test aid: the tab the inventory opens on, by label.</summary>
+    public string? StartFilter { set => _list.StartFilter = value; }
+
     public static Rectangle SlotRect(int i) => ToolbarPanel.SlotRect(i);
 
     /// <summary>True when the mouse is over UI, so a click shouldn't swing the axe.</summary>
@@ -79,6 +94,7 @@ public sealed class InventoryUi
     };
 
     bool _wasOpen;
+    Point? _characterPress;
 
     bool NearAnyStation() =>
         _ui.StationNear is { } near && (near(CraftStation.Workbench) || near(CraftStation.MasonrySlab) || near(CraftStation.Kiln));
@@ -88,11 +104,16 @@ public sealed class InventoryUi
     {
         _ui.Mouse = m;
         if (pressed(Keys.I)) { Open = !Open; Sfx.Play("inventory_open", Open ? 0.5f : 0.35f, 0.05f); }
+        if (pressed(Keys.C)) { CharacterOpen = !CharacterOpen; Sfx.Play("inventory_open", CharacterOpen ? 0.5f : 0.35f, 0.1f); }
         if (!Open) _ui.Inspected = ItemId.None;
         // Each time it opens (I, or E on a station): the Craftable tab beside a crafting station, All elsewhere (Miller, 0.3.1).
         if (Open && !_wasOpen) _list.OpenOn(NearAnyStation());
         _wasOpen = Open;
-        if (Open && pressed(Keys.Tab)) _list.NextFilter();
+        if (Open && pressed(Keys.Tab))
+        {
+            var held = Keyboard.GetState();
+            _list.NextFilter(held.IsKeyDown(Keys.LeftShift) || held.IsKeyDown(Keys.RightShift) ? -1 : 1);
+        }
 
         _list.Refresh(inv);
         _list.Hover(m);
@@ -130,6 +151,7 @@ public sealed class InventoryUi
 
         if (down && !wasDown)
         {
+            if (_character.Contains(m)) _characterPress = m;
             if (Open)
             {
                 _list.ClickTabs(m);
@@ -160,7 +182,9 @@ public sealed class InventoryUi
             if (_ui.Dragging)
             {
                 int target = ToolbarPanel.SlotAt(m);
-                if (target >= 0 && _ui.DragFromSlot >= 0) Toolbar.Swap(_ui.DragFromSlot, target);
+                // Dropped on the Character panel (0.3.3): put on, if it is something to wear. The bar keeps its slot.
+                if (target < 0 && _character.Contains(m)) _character.Drop(inv, m, _ui.DragItem);
+                else if (target >= 0 && _ui.DragFromSlot >= 0) Toolbar.Swap(_ui.DragFromSlot, target);
                 else if (target >= 0) Toolbar.Assign(target, _ui.DragItem);
                 else if (_ui.DragFromSlot >= 0) Toolbar.Clear(_ui.DragFromSlot);  // dragged off the bar
             }
@@ -178,7 +202,17 @@ public sealed class InventoryUi
             _ui.DragFromSlot = -1;
             _ui.Dragging = false;
         }
+        // A click on the Character panel that is not the end of a drag: take off, or turn the doll.
+        if (!down && wasDown && _characterPress is { } press)
+        {
+            if (!_ui.Dragging && _character.Contains(m) && (press - m).ToVector2().LengthSquared() <= 9) _character.Click(inv, m);
+            _characterPress = null;
+        }
         if (rightClick && ToolbarPanel.SlotAt(m) is >= 0 and var cleared) Toolbar.Clear(cleared);
+        // Right click on something to wear in the list puts it on; on a worn slot, takes it off (0.3.3).
+        if (rightClick && Open && _list.Hovered is var hovered && ItemCatalog.Find(hovered) is WearableItem && inv.Has(hovered))
+            EquipRequested?.Invoke(hovered, null);
+        if (rightClick && _character.SlotAt(m) is { } off && inv.Worn[off] != ItemId.None) UnequipRequested?.Invoke(off);
     }
 
     public void Draw(SpriteBatch sb, Inventory inv)

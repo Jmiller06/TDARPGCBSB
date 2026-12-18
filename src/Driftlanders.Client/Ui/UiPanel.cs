@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using Driftlanders.Core.Items;
 using Driftlanders.Core.Sim;
@@ -20,6 +21,16 @@ public sealed class UiState
 
     /// <summary>Is the inventory screen open.</summary>
     public bool Open;
+    /// <summary>Is the Character panel open (0.3.3). It opens and shuts apart from the inventory.</summary>
+    public bool CharacterOpen;
+    /// <summary>The player's own state, for the Character panel. Set by the game.</summary>
+    public Func<PlayerState?>? Me;
+    /// <summary>The player's display name. Set by the game.</summary>
+    public Func<string>? MyName;
+    /// <summary>Called to put on an item: in this slot, or with none wherever it goes (0.3.3).</summary>
+    public Action<ItemId, EquipSlot?>? EquipRequested;
+    /// <summary>Called to take off what is in a slot (0.3.3).</summary>
+    public Action<EquipSlot>? UnequipRequested;
     public Point Mouse;
     public double Now;
     /// <summary>The item whose description and recipes are shown, or None.</summary>
@@ -51,6 +62,9 @@ public sealed class UiState
 
     /// <summary>A kiln recipe with a kiln near, but no fuel in it (0.2.4).</summary>
     public bool Cold(Recipe recipe) => recipe.Station == CraftStation.Kiln && AtStation(recipe.Station) && (KilnCrafts?.Invoke() ?? 0) <= 0;
+
+    /// <summary>"Low Quality Leather" for a material class (0.3.3).</summary>
+    public static string ClassName(MaterialClass c) => c switch { MaterialClass.LowQualityLeather => "Low Quality Leather", _ => c.ToString() };
 
     public static string NeedsText(Recipe recipe) => StationItem(recipe.Station) is var st && st != ItemId.None ? $"Needs a {ItemCatalog.Get(st).Name}" : "";
 
@@ -130,20 +144,74 @@ public abstract class UiPanel
         return sb.ToString();
     }
 
-    /// <summary>A recipe on one line: what goes in, an arrow, what comes out. Parts you are short of are faded and red.</summary>
-    protected void DrawRecipeLine(SpriteBatch sb, Inventory inv, Recipe recipe, int x, int y)
+    /// <summary>What a recipe input's count reads: how many you have of it, over how many it takes: "5/1" (Miller, 0.3.3).</summary>
+    static string HaveText(Inventory inv, Recipe recipe, ItemStack input) => $"{Crafting.Have(inv, recipe, input)}/{input.Count}";
+
+    /// <summary>How wide a recipe line is drawn, in the ordinary font or the small one.</summary>
+    protected int RecipeLineWidth(Inventory inv, Recipe recipe, bool small = false)
     {
-        foreach (var input in recipe.Inputs)
+        int w = 0;
+        foreach (var input in recipe.Inputs) w += InputWidth(HaveText(inv, recipe, input), small);
+        return w + 10 + 18 + Font.Measure($"x{recipe.Output.Count}");
+    }
+
+    int InputWidth(string text, bool small) => small ? 17 + SmallWidth(text) + 3 : 18 + Font.Measure(text) + 4;
+
+    /// <summary>
+    /// A recipe on one line: what goes in, each with how many you have of it over how many it takes, an arrow, what
+    /// comes out. Parts you are short of are faded and red. Given <paramref name="maxWidth"/>, a line that would be
+    /// wider uses small figures, and if it still does not fit, the inputs that are left go on a second line under it.
+    /// Returns how many lines it took.
+    /// </summary>
+    protected int DrawRecipeLine(SpriteBatch sb, Inventory inv, Recipe recipe, int x, int y, int maxWidth = int.MaxValue)
+    {
+        bool small = RecipeLineWidth(inv, recipe) > maxWidth;
+        int x0 = x, right = x0 + maxWidth, lines = 1;
+        int tail = 10 + 18 + Font.Measure($"x{recipe.Output.Count}");
+        for (int k = 0; k < recipe.Inputs.Length; k++)
         {
-            bool enough = inv.Count(input.Id) >= input.Count;
+            var input = recipe.Inputs[k];
+            string n = HaveText(inv, recipe, input);
+            // The last input has to leave room for the arrow and what comes out; the others only for themselves.
+            int need = InputWidth(n, small) + (k == recipe.Inputs.Length - 1 ? tail : 0);
+            if (x + need > right && x > x0 && lines == 1) { x = x0; y += 18; lines = 2; }
+            bool enough = Crafting.Have(inv, recipe, input) >= input.Count;   // any of its class, where the recipe takes a class (0.3.3)
             sb.Draw(Art.Icons[input.Id], new Vector2(x, y), Color.White * (enough ? 1f : 0.45f));
-            string n = $"x{input.Count}";
-            Font.Draw(sb, n, new Vector2(x + 18, y + 5), enough ? Color.White : new Color(255, 130, 130));
-            x += 20 + Font.Measure(n) + 4;
+            var colour = enough ? Color.White : new Color(255, 130, 130);
+            if (small) DrawSmall(sb, n, new Vector2(x + 17, y + 7), colour);
+            else Font.Draw(sb, n, new Vector2(x + 18, y + 5), colour);
+            x += InputWidth(n, small);
         }
         Font.Draw(sb, ">", new Vector2(x, y + 5), Color.White * 0.6f);
         x += 10;
         sb.Draw(Art.Icons[recipe.Output.Id], new Vector2(x, y), Color.White);
         Font.Draw(sb, $"x{recipe.Output.Count}", new Vector2(x + 18, y + 5), Color.White);
+        return lines;
+    }
+
+    // ---- Small figures (3 by 5) for counts that would not fit in the ordinary font.
+    static readonly Dictionary<char, string> SmallGlyphs = new()
+    {
+        ['0'] = "111101101101111", ['1'] = "010110010010111", ['2'] = "111001111100111", ['3'] = "111001111001111",
+        ['4'] = "101101111001001", ['5'] = "111100111001111", ['6'] = "111100111101111", ['7'] = "111001001010010",
+        ['8'] = "111101111101111", ['9'] = "111101111001111", ['/'] = "001001010100100", ['x'] = "000101010101000",
+    };
+
+    static int SmallWidth(string text) => text.Length * 4 - 1;
+
+    /// <summary>Draws figures in the small font, with a drop shadow like the ordinary one.</summary>
+    void DrawSmall(SpriteBatch sb, string text, Vector2 at, Color color)
+    {
+        foreach (var (shift, c) in new[] { (new Vector2(1, 1), new Color(0, 0, 0, 200)), (Vector2.Zero, color) })
+        {
+            float x = at.X + shift.X;
+            foreach (char ch in text)
+            {
+                if (SmallGlyphs.TryGetValue(ch, out var g))
+                    for (int k = 0; k < 15; k++)
+                        if (g[k] == '1') sb.Draw(Art.Pixel, new Rectangle((int)x + k % 3, (int)(at.Y + shift.Y) + k / 3, 1, 1), c);
+                x += 4;
+            }
+        }
     }
 }

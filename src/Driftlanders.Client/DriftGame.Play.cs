@@ -41,6 +41,9 @@ public sealed partial class DriftGame
         ? new Point(fm[Math.Min(_fakeClicks, fm.Count - 1)].X, fm[Math.Min(_fakeClicks, fm.Count - 1)].Y)
         : WindowToView(mouse.Position);
 
+    readonly CrouchToggle _crouchToggle = new();
+    double _playClock;
+
     /// <summary>One frame of play, with no menu up.</summary>
     void UpdatePlay(double dt, KeyboardState keys, MouseState mouse, GamePadState pad)
     {
@@ -59,7 +62,9 @@ public sealed partial class DriftGame
         bool jump = keys.IsKeyDown(Keys.Space) || pad.IsButtonDown(Buttons.A) || _botJump;
         // Shift sprints, Ctrl crouches (Miller, 0.2.2). Shift also picks see-through ground, which matters only standing still.
         bool sprint = keys.IsKeyDown(Keys.LeftShift) || keys.IsKeyDown(Keys.RightShift) || pad.IsButtonDown(Buttons.LeftStick) || _options.Sprint;
-        bool crouch = keys.IsKeyDown(Keys.LeftControl) || keys.IsKeyDown(Keys.RightControl) || pad.IsButtonDown(Buttons.B) || _options.Crouch;
+        // A double tap of Ctrl (or B) locks the crouch on until the next double tap (Miller, 0.3.3).
+        bool crouch = _crouchToggle.Update(keys.IsKeyDown(Keys.LeftControl) || keys.IsKeyDown(Keys.RightControl) || pad.IsButtonDown(Buttons.B),
+            _playClock += dt) || _options.Crouch;
         session.Update(dt, move, jump, fastTime: keys.IsKeyDown(Keys.T), sprint, crouch);
         UpdateSleepFade(session, (float)dt);
 
@@ -187,7 +192,7 @@ public sealed partial class DriftGame
             && session.World is { } fw && session.MyState is { Mode: PlayerMode.Walking } fst
             && !overStairs && ItemUse.FloorPicked(fw, fp) is { } boarded && ItemUse.Picked(fw, fp) == BlockKind.None
             && _renderer.FloorPieceAtLevel(m.ToVector2(), boarded.Level) is var fat
-            && (ItemCatalog.ToolOf(item) == ToolKind.Axe || fat.Q == boarded.Q && fat.R == boarded.R && (fw.Edits.StoneBoardsAt(fat.Q, fat.R, boarded.Level) & 1 << fat.Piece) != 0))
+            && (ItemCatalog.ToolOf(item) == ToolKind.Axe || fat.Q == boarded.Q && fat.R == boarded.R && (fw.Edits.BoardsTakenWith(fat.Q, fat.R, boarded.Level, ToolKind.Pickaxe) & 1 << fat.Piece) != 0))
         {
             overFloor = true;
             if (fat.Q == boarded.Q && fat.R == boarded.R && ItemUse.TakeFloorPieceProblem(fw, fst, session.MyInventory, item, fat.Q, fat.R, boarded.Level, fat.Piece) == null)
@@ -214,10 +219,24 @@ public sealed partial class DriftGame
         int feed = 0;
         if (item == ItemId.GrubRoot && session.MyInventory.Has(item) && _renderer != null && !overUi && session.MyState is { Mode: PlayerMode.Walking } feeder
             && (_options.Bot == null && IsActive || _options.FakeMouse != null))
-            feed = _renderer.SporkAt(m.ToVector2(), mob => !mob.Baby && mob.Love <= 0f && mob.Act is not (MobAct.Flee or MobAct.Strike)
+            feed = _renderer.SporkAt(m.ToVector2(), mob => mob.Hungry
                 && MathF.Abs(mob.Z - feeder.Z) <= 1.5f && (mob.X - feeder.X) * (mob.X - feeder.X) + (mob.Y - feeder.Y) * (mob.Y - feeder.Y) <= Spork.FeedReach * Spork.FeedReach);
-        if (_renderer != null) _renderer.FeedTarget = feed;
-        if (food)
+        if (_renderer != null)
+        {
+            _renderer.FeedTarget = feed;
+            // A grown Spork under the mouse still waiting to breed again shows how long (Miller, 0.3.3), near or far.
+            _renderer.RestTarget = item == ItemId.GrubRoot && feed == 0 && !overUi && (_options.Bot == null && IsActive || _options.FakeMouse != null)
+                ? _renderer.SporkAt(m.ToVector2(), mob => !mob.Baby && mob.RestDays > 0f) : 0;
+        }
+        // A weapon in hand and a creature under the mouse (Miller, 0.3.3): it is the target, and a click swings at it.
+        int aimMob = weapon && _renderer != null && !overUi && session.World != null && (_options.Bot == null && IsActive || _options.FakeMouse != null)
+            ? _renderer.MobAt(m.ToVector2(), _ => true) : 0;
+        if (ItemCatalog.Find(item) is WearableItem)
+        {
+            // Something to wear in hand (0.3.3): a click puts it on.
+            if (input.ClickPressed && !overUi && session.MyInventory.Has(item)) session.Equip(item);
+        }
+        else if (food)
         {
             // Eating: one per press, like putting a block down.
             if (input.ClickPressed && feed != 0) session.FeedMob(feed);
@@ -225,7 +244,10 @@ public sealed partial class DriftGame
         }
         else if (act && item != ItemId.None)
         {
-            if (_placeTarget is { } pt && WouldActHere(item, pt))
+            if (weapon && aimMob != 0 && input.ClickHeld && !_botWantsUse && session.MyState is { } me
+                && session.World!.Mobs.All.FirstOrDefault(x => x.Id == aimMob) is { } aimed)
+                session.Attack(item, new Vector2(aimed.X - me.X, aimed.Y - me.Y), tryUse: false, target: aimMob);
+            else if (_placeTarget is { } pt && WouldActHere(item, pt))
             {
                 // Stairs go down turned the way their preview shows.
                 if (ItemCatalog.Get(item).Places.IsStairs() && session.World is { } sw) { var cell = ItemUse.BlockCell(sw, pt); session.PlaceStairs(cell.Q, cell.R, cell.Level, _stairDir, item); }
@@ -628,7 +650,7 @@ public sealed partial class DriftGame
         const float Eye = 1.2f;
         // A pickaxe takes Stone Walls back and nothing else that stands as a wall: the rest it looks straight past.
         bool pickaxe = _ui != null && ItemCatalog.ToolOf(_ui.Toolbar.SelectedItem) == ToolKind.Pickaxe;
-        bool Ok(Pick p) => ItemUse.InReach(world, s, p) && !(pickaxe && p.IsWall && world.Edits.WallKindAt(p.Q, p.R, p.WallDir, p.Level) != WallKind.StoneWall) && (!sightOnly || p.IsWall || _renderer.IsRaisedWall(p.Q, p.R, p.Level) || world.CanSeeCell(s.X, s.Y, s.Z + Eye, p.Q, p.R, p.Level));
+        bool Ok(Pick p) => ItemUse.InReach(world, s, p) && !(pickaxe && p.IsWall && !world.Edits.WallKindAt(p.Q, p.R, p.WallDir, p.Level).IsStone()) && (!sightOnly || p.IsWall || _renderer.IsRaisedWall(p.Q, p.R, p.Level) || world.CanSeeCell(s.X, s.Y, s.Z + Eye, p.Q, p.R, p.Level));
         _treeTarget = null;
         bool axe = _ui != null && ItemCatalog.ToolOf(_ui.Toolbar.SelectedItem) == ToolKind.Axe;
         _ghostUnderMouse = !shift && _renderer.PickFace(mouseView.ToVector2(), Nearby(s), Ok, true) is { IsWall: false } g

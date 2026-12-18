@@ -66,10 +66,10 @@ public static partial class ItemUse
     public static bool TakesPlaced(IslandWorld world, Pick p, BuildMaterial? material)
     {
         if (material == null || p.IsHung) return false;
-        if (p.IsWall) return world.Edits.HasWall(p.Q, p.R, p.WallDir, p.Level) && world.Edits.WallKindAt(p.Q, p.R, p.WallDir, p.Level).Material() == material;
-        if (FloorPicked(world, p) is { } c && world.Edits.BoardsOf(c.Q, c.R, c.Level, material) != 0) return true;
+        if (p.IsWall) return world.Edits.HasWall(p.Q, p.R, p.WallDir, p.Level) && world.Edits.WallKindAt(p.Q, p.R, p.WallDir, p.Level).Material().TakenWith == material.TakenWith;
+        if (FloorPicked(world, p) is { } c && world.Edits.BoardsTakenWith(c.Q, c.R, c.Level, material.TakenWith) != 0) return true;
         var kind = Picked(world, p);
-        return kind != BlockKind.None && !kind.IsLoose() && kind.Material() == material;
+        return kind != BlockKind.None && !kind.IsLoose() && kind.Material()?.TakenWith == material.TakenWith;
     }
 
     /// <summary>

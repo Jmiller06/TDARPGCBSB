@@ -43,6 +43,13 @@ public class ItemTypeTests
         // Added in 0.3 (railed stairs), in their place in the catalogue.
         (ItemId.OakRailStairs, "Railed Oak Stair Block", ItemCategory.Material, BlockKind.OakRailStairs0, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.StoneRailStairs, "Railed Stone Stair Block", ItemCategory.Material, BlockKind.StoneRailStairs0, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.MarblePillar, "Marble Pillar", ItemCategory.Material, BlockKind.MarblePillar, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.MarbleBrick, "Marble Brick", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.MarblePlatform, "Marble Platform", ItemCategory.Material, BlockKind.MarblePlatform, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.MarbleFloor, "Marble Floor", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.MarbleWall, "Marble Wall", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.MarbleStairs, "Marble Stair Block", ItemCategory.Material, BlockKind.MarbleStairs0, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.MarbleRailStairs, "Railed Marble Stair Block", ItemCategory.Material, BlockKind.MarbleRailStairs0, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.Charcoal, "Charcoal", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.FeroIngot, "Fero Ingot", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.CookedSpam, "Cooked Spam", ItemCategory.Material, BlockKind.None, false, true, TileKind.Sky, ToolKind.None, 1f, 0, 10),
@@ -55,16 +62,26 @@ public class ItemTypeTests
         (ItemId.DirtBlock, "Dirt Block", ItemCategory.Material, BlockKind.None, true, false, TileKind.Dirt, ToolKind.None, 1f, 0, 0),
         (ItemId.Gravel, "Gravel", ItemCategory.Material, BlockKind.None, true, false, TileKind.Gravel, ToolKind.None, 1f, 0, 0),
         (ItemId.StoneBlock, "Stone Block", ItemCategory.Material, BlockKind.None, true, false, TileKind.Stone, ToolKind.None, 1f, 0, 0),
+        (ItemId.MarbleBlock, "Marble Block", ItemCategory.Material, BlockKind.None, true, false, TileKind.Marble, ToolKind.None, 1f, 0, 0),
         (ItemId.Rock, "Rock", ItemCategory.Material, BlockKind.Rock, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.Incendium, "Incendium", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.Fero, "Fero", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.GrablinFur, "Grablin Fur", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.GrablinFurCloak, "Grablin Fur Cloak", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),   // 0.3.3
+        (ItemId.GrablinFurHat, "Grablin Fur Hat", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.SurvivorBoots, "Survivor Boots", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.LeatherTunic, "Leather Tunic", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.LeatherTrousers, "Leather Trousers", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.SporkLeather, "Spork Leather", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.DoomCore, "Doom Core", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.RawSpam, "Raw Spam", ItemCategory.Material, BlockKind.None, false, true, TileKind.Sky, ToolKind.None, 1f, 0, 5),
         (ItemId.GrubRoot, "Grub Root", ItemCategory.Material, BlockKind.None, false, true, TileKind.Sky, ToolKind.None, 1f, 0, 2),
         (ItemId.GrilledGrubRoot, "Grilled Grub Root", ItemCategory.Material, BlockKind.None, false, true, TileKind.Sky, ToolKind.None, 1f, 0, 5),
         (ItemId.GrubRootSeeds, "Grub Root Seeds", ItemCategory.Seed, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.OakAcorn, "Oak Acorn", ItemCategory.Seed, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        // 0.3.3
+        (ItemId.SporkDroppings, "Spork Droppings", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.Fertilizer, "Fertilizer", ItemCategory.Seed, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
     };
 
     [Fact]

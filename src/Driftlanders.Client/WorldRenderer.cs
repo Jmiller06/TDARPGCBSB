@@ -9,7 +9,7 @@ using Microsoft.Xna.Framework.Graphics;
 namespace Driftlanders.Client;
 
 /// <summary>One player as the renderer needs to see them this frame.</summary>
-public readonly record struct PlayerVisual(Vector2 WorldPos, PlayerState State, Color Tint, string Name, float Swing = -1f, ItemId SwingItem = ItemId.None, ItemId Held = ItemId.None, float Walk = -1f, float Slash = -1f, float SlashAngle = 0f, float Hurt = -1f);
+public readonly record struct PlayerVisual(Vector2 WorldPos, PlayerState State, Color Tint, string Name, float Swing = -1f, ItemId SwingItem = ItemId.None, ItemId Held = ItemId.None, float Walk = -1f, float Slash = -1f, float SlashAngle = 0f, float Hurt = -1f, IReadOnlyDictionary<DollLayer, string>? Worn = null);
 
 /// <summary>A creature as drawn this frame: eased position, and how far it has walked since it last stood still (for its legs).</summary>
 public readonly record struct MobVisual(Vector2 WorldPos, float Z, Mob Mob, float Walked, float Air = 0f);
@@ -44,6 +44,7 @@ public sealed partial class WorldRenderer
 
     /// <summary>How strongly a player shows through what stands in front of them.</summary>
     public const float BodyGhostAlpha = 0.4f;
+    RenderTarget2D? _ghostPic;   // the ghost pass's players, drawn whole before being laid over see-through
 
     readonly record struct Actor(float Depth, PlayerVisual? Player, Tree? Tree, (int Q, int R)? Sapling = null, Drop? Drop = null, WallPiece? Wall = null, MobVisual? Mob = null, (Texture2D Tex, Vector2 At, Color Color)? Sprite = null, SeenTag Tag = default, int Level = 0);
 
@@ -54,7 +55,7 @@ public sealed partial class WorldRenderer
     public IReadOnlyList<MobVisual> Mobs = Array.Empty<MobVisual>();
 
     /// <summary>A quarter of a wall section (0 is nearest its home hex), cut up so players sort in front of or behind each part.</summary>
-    readonly record struct WallPiece(Vector2 Foot, int Dir, int Quarter, Color Color, float ClipTop = float.MinValue, bool Covered = false, DoorLeaf? Door = null, bool Fence = false, bool Bare = false, bool Window = false, (Texture2D Tex, Vector2 At)? Sprite = null, SeenTag Tag = default, bool Stone = false, int Level = 0, float Depth = 0f, int Trim = 0);
+    readonly record struct WallPiece(Vector2 Foot, int Dir, int Quarter, Color Color, float ClipTop = float.MinValue, bool Covered = false, DoorLeaf? Door = null, bool Fence = false, bool Bare = false, bool Window = false, (Texture2D Tex, Vector2 At)? Sprite = null, SeenTag Tag = default, bool Stone = false, int Level = 0, float Depth = 0f, int Trim = 0, bool Marble = false);
 
     /// <summary>A wall that would be built: from a cell, toward a neighbour direction (0 to 5), so many steps. Drawn see-through.</summary>
     public (int Q, int R, int Level, int Dir, int Length, Color Color)? GhostWall;
@@ -421,14 +422,35 @@ public sealed partial class WorldRenderer
         // Whoever is partly hidden behind something shows through it as a faint ghost: everyone is drawn
         // once more, see-through, over the finished world. Where a player was in plain view this lands on
         // their own pixels and changes nothing; only the covered part of them appears.
+        // The doll is several layers (a cloak behind the body, a hat over the head), so each is drawn whole first
+        // into a picture of its own and only that is laid over see-through: drawn straight at 40% the hidden layers
+        // showed through the ones over them (Miller, 0.3.3: the cloak tinted the body green).
         bool anyGhost = false;
+        var gd = sb.GraphicsDevice;
+        var back = gd.GetRenderTargets();
+        var to = back.Length > 0 ? back[0].RenderTarget as RenderTarget2D : null;
         foreach (var actor in _actors)
         {
             if (actor.Player is not { State.Mode: PlayerMode.Walking } pl) continue;
-            if (!anyGhost) { anyGhost = true; sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: m); }
-            DrawPlayer(_paint.Direct(sb), pl, darkness, again: true, alpha: BodyGhostAlpha);
+            if (!anyGhost)
+            {
+                anyGhost = true;
+                int w = to?.Width ?? gd.PresentationParameters.BackBufferWidth, h = to?.Height ?? gd.PresentationParameters.BackBufferHeight;
+                if (_ghostPic == null || _ghostPic.Width != w || _ghostPic.Height != h) { _ghostPic?.Dispose(); _ghostPic = new RenderTarget2D(gd, w, h); }
+                gd.SetRenderTarget(_ghostPic);
+                gd.Clear(Color.Transparent);
+                sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: m);
+            }
+            DrawPlayer(_paint.Direct(sb), pl, darkness, again: true);
         }
-        if (anyGhost) sb.End();
+        if (anyGhost)
+        {
+            sb.End();
+            gd.SetRenderTarget(to);
+            sb.Begin(samplerState: SamplerState.PointClamp);
+            sb.Draw(_ghostPic!, Vector2.Zero, Color.White * BodyGhostAlpha);
+            sb.End();
+        }
 
         // Names on top of everything, so they're readable behind cliffs and trees.
         sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: ToTarget);
@@ -439,6 +461,7 @@ public sealed partial class WorldRenderer
             int w = _font.Measure(p.Name);
             _font.Draw(sb, p.Name, new Vector2(MathF.Round(v.X - w / 2f), MathF.Round(v.Y - 34 * Zoom - 8)), Color.White * 0.9f);
         }
+        DrawBreedWait(sb);
         sb.End();
 
         TilesDrawn = drawn;

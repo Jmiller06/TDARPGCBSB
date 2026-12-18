@@ -27,12 +27,16 @@ public sealed class Mobs
     const float SpawnEvery = 1f;
 
     /// <summary>A Doom Dropper comes for each player out in the open about this often, in game days.</summary>
-    public float DoomMinDays = 1f, DoomMaxDays = 3f;
+    public float DoomMinDays = 0.5f, DoomMaxDays = 2f;   // Miller, 0.3.3: half a day to two days apart
+    /// <summary>No Doom Dropper before this (days since the world began): the world starts at 0.30, so the first full day is quiet (Miller, 0.3.3).</summary>
+    public double DoomQuietUntil = 1.3;
     readonly Dictionary<int, float> _doomIn = new();
 
     readonly List<MobKind> _kills = new();
     /// <summary>The kinds of creature the last <see cref="Attack"/> killed (for experience, 0.3.2).</summary>
     public IReadOnlyList<MobKind> Kills => _kills;
+    /// <summary>The experience the creatures the last <see cref="Attack"/> killed are worth, in all (a boar is worth more than a sow).</summary>
+    public int KillExperience { get; private set; }
 
     readonly List<MobHit> _hits = new();
     /// <summary>The players creatures hurt in the last <see cref="Step"/>.</summary>
@@ -107,7 +111,7 @@ public sealed class Mobs
     /// A player holds a Grub Root out to a Spork (Miller, 0.2.4): a grown one in reach takes it and goes into mating
     /// mode. False when there is no such Spork, or it is already in that mood, running, or a baby.
     /// </summary>
-    public bool Feed(int id, in PlayerState s) => Find<Spork>(id)?.Feed(s) ?? false;
+    public bool Feed(int id, in PlayerState s, double nowDays = 0) => Find<Spork>(id)?.Feed(s, nowDays) ?? false;
 
     /// <summary>Makes a Spork a baby, due to grow up on that day (tests and set-up).</summary>
     public void MakeBaby(int id, double growAt) => Find<Spork>(id)?.MakeBaby(growAt);
@@ -136,7 +140,7 @@ public sealed class Mobs
             if (night && GrablinsOut) foreach (var p in players.Values) Grablin.TrySpawnNear(this, world, p);
         }
         _hits.Clear();
-        StepDoom(world, dt, players);
+        StepDoom(world, dt, players, nowDays);
 
         var tick = new MobTick(world, dt, players, held, nowDays, daylight);
         for (int i = _list.Count - 1; i >= 0; i--)
@@ -157,13 +161,14 @@ public sealed class Mobs
 
     // ---------------------------------------------------------------- Doom Droppers coming
 
-    /// <summary>Each player's wait runs down; when it is up and they are out in the open, one starts to fall on them.</summary>
-    void StepDoom(IslandWorld world, float dt, IReadOnlyDictionary<int, PlayerState> players)
+    /// <summary>Each player's wait runs down; when it is up and they are out in the open, one starts to fall on them.
+    /// The wait only starts running once the world's first day is over.</summary>
+    void StepDoom(IslandWorld world, float dt, IReadOnlyDictionary<int, PlayerState> players, double nowDays)
     {
         foreach (var (id, p) in players)
         {
             if (!_doomIn.TryGetValue(id, out float left)) left = Range(DoomMinDays, DoomMaxDays) * SimConfig.DayLengthSeconds;
-            left -= dt;
+            if (nowDays >= DoomQuietUntil) left -= dt;
             if (left <= 0f)
                 left = DropOn(world, id, p) ? Range(DoomMinDays, DoomMaxDays) * SimConfig.DayLengthSeconds : Range(20f, 60f);   // under cover: it looks again shortly
             _doomIn[id] = left;
@@ -216,12 +221,12 @@ public sealed class Mobs
 
     /// <param name="knockX">With <paramref name="knockY"/>: which way the blows that came back shove the player (unit vector, or zero).</param>
     /// <param name="tool">What is swung. Only a pickaxe hurts a Doom Dropper; anything else just sends it sliding.</param>
-    public int Attack(IslandWorld world, in PlayerState s, float dirX, float dirY, int damage, out int counter, out float knockX, out float knockY, ToolKind tool = ToolKind.Axe)
+    public int Attack(IslandWorld world, in PlayerState s, float dirX, float dirY, int damage, out int counter, out float knockX, out float knockY, ToolKind tool = ToolKind.Axe, int player = 0, int target = 0)
     {
         counter = 0; knockX = 0; knockY = 0;
-        _kills.Clear();
+        _kills.Clear(); KillExperience = 0;
         if (damage <= 0) return 0;
-        var blow = new Blow { World = world, Damage = damage, Tool = tool, DirX = dirX, DirY = dirY };
+        var blow = new Blow { World = world, Damage = damage, Tool = tool, DirX = dirX, DirY = dirY, Player = player };
         int hits = 0;
         for (int i = _list.Count - 1; i >= 0; i--)
         {
@@ -229,6 +234,8 @@ public sealed class Mobs
             float dx = m.X - s.X, dy = m.Y - s.Y;
             float dist = MathF.Sqrt(dx * dx + dy * dy);
             if (dist > AttackReach + Spork.BodyRadius || MathF.Abs(m.Z - s.Z) > 1.5f) continue;
+            // A swing through the air passes over babies: only one aimed at the baby itself hits it (Miller, 0.3.3).
+            if (m is Spork { Baby: true } && m.Id != target) continue;
             if (dist > AttackPointBlank)
             {
                 float dot = (dx * dirX + dy * dirY) / dist;
@@ -238,7 +245,7 @@ public sealed class Mobs
             var result = m.TakeBlow(this, ref blow);
             if (result == BlowResult.Untouched) continue;
             hits++;
-            if (result == BlowResult.Killed) { _kills.Add(m.Kind); _list.RemoveAt(i); }
+            if (result == BlowResult.Killed) { _kills.Add(m.Kind); KillExperience += m.Experience; _list.RemoveAt(i); }
         }
         counter = blow.Counter; knockX = blow.KnockX; knockY = blow.KnockY;
         float knock = MathF.Sqrt(knockX * knockX + knockY * knockY);
@@ -259,7 +266,7 @@ public sealed class Mobs
         int n = 0;
         foreach (var m in _list) if (m is Spork) n++;
         if (n == 0) return Array.Empty<byte>();
-        w.Write((byte)1);   // layout version
+        w.Write((byte)2);   // layout version (2 since 0.3.3: boars and the breeding wait)
         w.Write((ushort)n);
         foreach (var m in _list) if (m is Spork spork) spork.WriteSave(w);
         w.Flush();
@@ -273,13 +280,14 @@ public sealed class Mobs
         try
         {
             using var r = new BinaryReader(new MemoryStream(data));
-            if (r.ReadByte() != 1) return false;
+            int layout = r.ReadByte();
+            if (layout is not (1 or 2)) return false;
             int n = r.ReadUInt16();
             var list = new List<Mob>(n);
             for (int i = 0; i < n; i++)
             {
                 var m = MobFactory.Create<Spork>();
-                if (m.ReadSave(r) && list.Count < MaxMobs) { m.Id = _nextId++; list.Add(m); }
+                if (m.ReadSave(r, layout, _rng) && list.Count < MaxMobs) { m.Id = _nextId++; list.Add(m); }
             }
             _list.RemoveAll(m => m is Spork);
             _list.AddRange(list);

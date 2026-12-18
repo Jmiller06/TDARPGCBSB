@@ -63,6 +63,7 @@ public sealed partial class GameSession : IDisposable
     int _latestTick = -1;
     readonly Dictionary<int, string> _clientNames = new();   // the host's latest list
     readonly Dictionary<int, ItemId> _clientHeld = new();    // the host's latest list, plus my own
+    readonly Dictionary<int, Equipment> _clientWorn = new();   // what the others wear, from the latest snapshot (0.3.3)
     readonly List<KeyValuePair<int, PlayerState>> _dropPlayers = new();   // scratch list
 
     readonly List<PlayerVisual> _visuals = new();
@@ -187,6 +188,8 @@ public sealed partial class GameSession : IDisposable
         if (_options.Doom is "ground" or "dazed") { var me = host.States[HostId]; int dropper = World.Mobs.AddDropper(me.X + 46f, me.Y + 10f, me.Z); if (_options.Doom == "dazed") World.Mobs.Daze(dropper); }
         else if (_options.Doom != null) { World.Mobs.DropOn(World, HostId, host.States[HostId]); if (float.TryParse(_options.Doom, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float skip)) for (float t = 0; t < skip; t += SimConfig.TickSeconds) World.Mobs.Step(World, SimConfig.TickSeconds, host.States, false); }
         // Test aid: experience to start with.
+        foreach (var name in _options.Wear)
+            if (Enum.TryParse<ItemId>(name, true, out var wear)) { host.InventoryOf(HostId)!.Add(wear); host.Equip(HostId, wear); }
         if (_options.StartXp > 0) { var me = host.States[HostId]; Progression.Award(ref me, _options.StartXp); me.Health = me.MaxHealth; host.SetState(HostId, me); }
         // Test aid: Night Grablins in a ring round the spawn point; "N:joy" gives the first a prize, "N:stalk" sets them on you.
         if (_options.Grablins is { } grablins)
@@ -247,6 +250,9 @@ public sealed partial class GameSession : IDisposable
 
     // ---------------------------------------------------------------- what this player does
 
+    /// <summary>The name others see for this player.</summary>
+    public string MyName => _myName;
+
     /// <summary>Change the name others see for this player.</summary>
     public void SetMyName(string name)
     {
@@ -295,14 +301,15 @@ public sealed partial class GameSession : IDisposable
     /// Swing a weapon. <paramref name="dir"/> is where it is aimed in world space (zero: the way you face).
     /// With <paramref name="tryUse"/> the host first tries the tool on what you face, and swings only if that does nothing.
     /// </summary>
-    public bool Attack(ItemId item, Vector2 dir, bool tryUse)
+    /// <param name="target">The creature the mouse is on (0.3.3): the swing goes at it, and only so does it hit a baby.</param>
+    public bool Attack(ItemId item, Vector2 dir, bool tryUse, int target = 0)
     {
         if (World == null || item == ItemId.None || _now - _myLastUse < HostSim.CooldownFor(item)) return false;
         if (MyState is not { Mode: PlayerMode.Walking }) return false;
         _myLastUse = _now;
         StartSwing(_myId, item);
-        if (_host != null) { _host.Now = _now; _host.Attack(HostId, item, dir.X, dir.Y, tryUse); }
-        else _net!.Send(new AttackMsg(item, dir.X, dir.Y, tryUse).Encode(), DeliveryMethod.ReliableOrdered);
+        if (_host != null) { _host.Now = _now; _host.Attack(HostId, item, dir.X, dir.Y, tryUse, target); }
+        else _net!.Send(new AttackMsg(item, dir.X, dir.Y, tryUse, (ushort)target).Encode(), DeliveryMethod.ReliableOrdered);
         return true;
     }
 
@@ -314,6 +321,26 @@ public sealed partial class GameSession : IDisposable
         if (_host != null) _host.FeedMob(HostId, mob);
         else _net!.Send(new FeedMobMsg(mob).Encode(), DeliveryMethod.ReliableOrdered);
     }
+
+    /// <summary>Put on an item (0.3.3): in a slot, or with none wherever it goes. The host checks it and sends the new inventory.</summary>
+    public void Equip(ItemId item, EquipSlot? slot = null)
+    {
+        if (World == null || MyState is not { } me || me.Mode == PlayerMode.Dead) return;
+        if (_host != null) _host.Equip(HostId, item, slot);
+        else _net!.Send(new EquipMsg(item, slot is { } at ? (byte)at : EquipMsg.AnySlot).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>Take off what is worn in a slot, back into the inventory (0.3.3).</summary>
+    public void Unequip(EquipSlot slot)
+    {
+        if (World == null) return;
+        if (_host != null) _host.Unequip(HostId, slot);
+        else _net!.Send(new EquipMsg(ItemId.None, (byte)slot).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>What a player wears (0.3.3), for drawing them; null when nothing is known.</summary>
+    public Equipment? WornBy(int id) =>
+        _host != null ? _host.InventoryOf(id)?.Worn : id == _myId ? MyInventory.Worn : _clientWorn.GetValueOrDefault(id);
 
     public void Consume(ItemId item)
     {
@@ -622,13 +649,18 @@ public sealed partial class GameSession : IDisposable
         .On<InputsMsg>((c, m) => { foreach (var frame in m.Frames) c.Host.EnqueueInput(c.From, frame); })
         .On<UseItemMsg>((c, m) => c.Host.Use(c.From, m.Item))
         .On<UseAtMsg>((c, m) => c.Host.UseAt(c.From, m.Item, m.Pick))
-        .On<AttackMsg>((c, m) => c.Host.Attack(c.From, m.Item, m.DirX, m.DirY, m.TryUse))
+        .On<AttackMsg>((c, m) => c.Host.Attack(c.From, m.Item, m.DirX, m.DirY, m.TryUse, m.Target))
         .On<FeedMobMsg>((c, m) => c.Host.FeedMob(c.From, m.Mob))
         .On<ConsumeMsg>((c, m) => c.Host.Consume(c.From, m.Item))
+        .On<EquipMsg>((c, m) =>
+        {
+            if (m.Item == ItemId.None) { if (m.Slot < Equipment.Slots) c.Host.Unequip(c.From, (EquipSlot)m.Slot); }
+            else c.Host.Equip(c.From, m.Item, m.Slot < Equipment.Slots ? (EquipSlot)m.Slot : null);
+        })
         .On<TakeAtMsg>((c, m) => c.Host.TakeAt(c.From, new Pick(m.Q, m.R, m.Level, m.Side)))
-        .On<PlaceWallMsg>((c, m) => c.Host.PlaceWall(c.From, m.Q, m.R, m.Level, m.Dir, m.Length, (WallKind)Math.Min(m.Kind, (byte)WallKind.StoneWall)))
+        .On<PlaceWallMsg>((c, m) => c.Host.PlaceWall(c.From, m.Q, m.R, m.Level, m.Dir, m.Length, (WallKind)Math.Min(m.Kind, (byte)WallKindExtensions.Last)))
         .On<TakeFloorPieceMsg>((c, m) => c.Host.TakeFloorPiece(c.From, (ItemId)m.Tool, m.Q, m.R, m.Level, m.Piece))
-        .On<SwapWallsMsg>((c, m) => c.Host.SwapWalls(c.From, m.Q, m.R, m.Level, m.Dir, m.Length, (WallKind)Math.Min(m.Kind, (byte)WallKind.StoneWall)))
+        .On<SwapWallsMsg>((c, m) => c.Host.SwapWalls(c.From, m.Q, m.R, m.Level, m.Dir, m.Length, (WallKind)Math.Min(m.Kind, (byte)WallKindExtensions.Last)))
         .On<PlaceWallStairsMsg>((c, m) => c.Host.PlaceWallStairs(c.From, m.Q, m.R, m.Dir, m.Level, (m.Flags & 1) != 0, (m.Flags & 2) != 0))
         .On<PlaceStairsMsg>((c, m) => c.Host.PlaceStairs(c.From, m.Q, m.R, m.Level, m.Dir, m.Item))
         .On<RespawnMsg>((c, m) => c.Host.Respawn(c.From, m.AtCot))
@@ -710,13 +742,18 @@ public sealed partial class GameSession : IDisposable
                 else _prediction.Reconcile(p.State, p.LastInputSeq);
                 continue;
             }
+            if (!_clientWorn.TryGetValue(p.PeerId, out var worn)) _clientWorn[p.PeerId] = worn = new Equipment();
+            worn.FromBytes(p.Worn ?? System.Array.Empty<byte>());
             if (!_remoteHistory.TryGetValue(p.PeerId, out var history))
                 _remoteHistory[p.PeerId] = history = new();
             history.Add((snap.Tick, p.State));
             if (history.Count > 30) history.RemoveAt(0);
         }
         foreach (var id in _remoteHistory.Keys.Where(id => !present.Contains(id)).ToList())
+        {
             _remoteHistory.Remove(id);
+            _clientWorn.Remove(id);
+        }
     }
 
     void ClientTick(Vector2 localMove, bool jump)
@@ -724,6 +761,7 @@ public sealed partial class GameSession : IDisposable
         if (_prediction == null) return;
         _localPrev = _prediction.State;
         var input = new InputFrame(++_inputSeq, localMove.X, localMove.Y, jump, _sprint, _crouch);
+        _prediction.SpeedFactor = MyInventory.Worn.SpeedFactor;   // boots (0.3.3); the host walks you at the same speed
         _prediction.ApplyLocalInput(input);
 
         // Animate dropped items the way the host does; only the host hands them out.
@@ -821,7 +859,7 @@ public sealed partial class GameSession : IDisposable
                 var prev = _host.PrevStates[id];
                 var pos = Smooth(prev, s, frac);
                 var shown = s with { Z = MathHelper.Lerp(prev.Z, s.Z, frac) };
-                _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id), Held.GetValueOrDefault(id), WalkPhase(id, pos, shown), Slash(id), SlashAngle(id), HurtOf(id, shown)));
+                _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id), Held.GetValueOrDefault(id), WalkPhase(id, pos, shown), Slash(id), SlashAngle(id), HurtOf(id, shown), Outfits.Pieces(WornBy(id))));
                 MoveSounds(id, _visuals[^1]);
                 if (id == HostId && s.Mode is PlayerMode.Walking or PlayerMode.Dead) { focus = pos; FocusZ = shown.Z; }
             }
@@ -833,14 +871,14 @@ public sealed partial class GameSession : IDisposable
                 var s = _prediction.State;
                 var pos = Smooth(_localPrev, s, frac);
                 var shown = s with { Z = MathHelper.Lerp(_localPrev.Z, s.Z, frac) };
-                _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(_myId - 1), NameOf(_myId), Swing(_myId), SwingItem.GetValueOrDefault(_myId), Held.GetValueOrDefault(_myId), WalkPhase(_myId, pos, shown), Slash(_myId), SlashAngle(_myId), HurtOf(_myId, shown)));
+                _visuals.Add(new PlayerVisual(pos, shown, WorldRenderer.PlayerColor(_myId - 1), NameOf(_myId), Swing(_myId), SwingItem.GetValueOrDefault(_myId), Held.GetValueOrDefault(_myId), WalkPhase(_myId, pos, shown), Slash(_myId), SlashAngle(_myId), HurtOf(_myId, shown), Outfits.Pieces(WornBy(_myId))));
                 MoveSounds(_myId, _visuals[^1]);
                 if (s.Mode is PlayerMode.Walking or PlayerMode.Dead) { focus = pos; FocusZ = shown.Z; }
             }
             foreach (var (id, history) in _remoteHistory)
             {
                 var s = Interpolate(history, _renderTick);
-                _visuals.Add(new PlayerVisual(new Vector2(s.X, s.Y), s, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id), Held.GetValueOrDefault(id), WalkPhase(id, new Vector2(s.X, s.Y), s), Slash(id), SlashAngle(id), HurtOf(id, s)));
+                _visuals.Add(new PlayerVisual(new Vector2(s.X, s.Y), s, WorldRenderer.PlayerColor(id - 1), NameOf(id), Swing(id), SwingItem.GetValueOrDefault(id), Held.GetValueOrDefault(id), WalkPhase(id, new Vector2(s.X, s.Y), s), Slash(id), SlashAngle(id), HurtOf(id, s), Outfits.Pieces(WornBy(id))));
                 MoveSounds(id, _visuals[^1]);
             }
         }

@@ -118,8 +118,14 @@ public sealed partial class DriftGame : Game
     {
         if (session == null) { _menuStatus = error ?? "Something went wrong."; Console.WriteLine($"[drift] {_menuStatus}"); return; }
         _session = session;
+        _crouchToggle.Reset();
         _ui = new InventoryUi(_art, _font) { Open = _options.OpenInventory };
         _ui.CraftRequested = (recipe, times) => _session?.Craft(recipe, times);
+        _ui.CharacterOpen = _options.OpenCharacter;
+        _ui.EquipRequested = (item, slot) => _session?.Equip(item, slot);
+        _ui.UnequipRequested = slot => _session?.Unequip(slot);
+        _ui.Me = () => _session?.MyState;
+        _ui.MyName = () => _session?.MyName ?? "";
         _ui.StationNear = station => _session?.World is { } sw && _session.MyState is { } me && sw.StationNear(station, me.X, me.Y, me.Z);
         // The kiln the fuel panel works: the nearest in reach.
         (int Q, int R, int Level)? Kiln() => _session?.World is { } kw && _session.MyState is { Mode: PlayerMode.Walking } km
@@ -128,6 +134,7 @@ public sealed partial class DriftGame : Game
         _ui.KilnCrafts = () => _session?.World is { } kw && _session.MyState is { } km ? ItemUse.KilnCraftsLeft(kw, km) : 0;
         _ui.KilnUse = action => { if (Kiln() is { } k) _session?.UseKiln(k.Q, k.R, k.Level, action); };
         _ui.ForceCraftMode = _options.CraftMod == "shift" ? 1 : _options.CraftMod == "all" ? 2 : 0;
+        if (_options.Filter != null) _ui.StartFilter = _options.Filter;
         if (_options.Inspect is { } inspect && Enum.TryParse<ItemId>(inspect, true, out var inspected)) { _ui.Inspect(inspected); _ui.RecipeScroll = _options.RecipeScroll; }
         _renderer = null;
         _cameraPlaced = false;
@@ -204,7 +211,7 @@ public sealed partial class DriftGame : Game
                 UpdatePlay(dt, default, mouse, pad);
             }
             else if (Pressed(keys, Keys.Enter)) _chat.Show(_elapsed);
-            else if (Pressed(keys, Keys.Escape) && ui.Open) ui.Open = false;
+            else if (Pressed(keys, Keys.Escape) && (ui.Open || ui.CharacterOpen)) { ui.Open = false; ui.CharacterOpen = false; }
             else if (Pressed(keys, Keys.Escape)) { _menuOpen = true; _menuNote = ""; }
             else UpdatePlay(dt, keys, mouse, pad);
         }

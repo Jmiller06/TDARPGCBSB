@@ -29,7 +29,7 @@ public sealed partial class IslandWorld
     {
         var gen = Gen(q, r);
         if (!gen.Ground || (q, r) == SpawnTile) return null;
-        bool stony = gen.Surface is TileKind.Stone or TileKind.Gravel;
+        bool stony = gen.Surface is TileKind.Stone or TileKind.Gravel or TileKind.Marble;
         float roll = Hash.Unit(Seed, q, r, salt: 60);
         float node = stony ? NodeOnStone : NodeOnGrass, rock = stony ? RockOnStone : RockOnGrass;
         if (NaturalTreeAt(q, r) != null) return null;
@@ -121,14 +121,15 @@ public sealed partial class IslandWorld
         return false;
     }
 
-    /// <summary>The island whose land covers a point (in units), if any.</summary>
+    /// <summary>The island whose land covers a point (in units), if any: the main island of the sky it is in, or one of the stepping stones round it.</summary>
     Island? IslandAtUnits(float u, float v)
     {
-        int cx = CellOf(u), cy = CellOf(v);
-        if (!InStartBlock(cx, cy)) return IslandInCell(cx, cy) is { } one && CoastMargin(one, u, v) > 0f ? one : null;
-        if (CoastMargin(StartIsland, u, v) > 0f) return StartIsland;
-        foreach (var n in StartNeighbours)
-            if (CoastMargin(n, u, v) > 0f) return n;
+        foreach (var island in Layout(OwnerOf(CellOf(u), CellOf(v))))
+        {
+            float reach = island.Radius * MaxReach;
+            if (MathF.Abs(u - island.CenterX) > reach || MathF.Abs(v - island.CenterY) > reach) continue;
+            if (CoastMargin(island, u, v) > 0f) return island;
+        }
         return null;
     }
 
@@ -139,32 +140,82 @@ public sealed partial class IslandWorld
         return (x / UnitSize, y / UnitSize);
     }
 
-    /// <summary>The island in a cell, or null if that patch of sky is empty.</summary>
+    /// <summary>
+    /// The island that owns a cell, or null if that patch of sky is empty. Since 0.3.3 (Miller: Tiny, Small, Medium,
+    /// Large and Huge islands) the sky is cut into blocks of cells, each the right size for one island of a size:
+    /// 12 by 12 cells for a Huge island, 6 by 6 for a Large, 3 by 3 for a Medium, a single cell for a Small or Tiny.
+    /// A block first rolls for its own size of island; if it gets none, each of the blocks inside it rolls in turn.
+    /// Nothing big goes in a block that touches the starting island's own block.
+    /// </summary>
     public Island? IslandInCell(int cellX, int cellY)
     {
         if (cellX == 0 && cellY == 0)
             return StartIsland;
         // The rest of the starting island's block holds only it and its neighbours (see StartNeighbours).
         if (InStartBlock(cellX, cellY)) return null;
+        return Layout(OwnerOf(cellX, cellY))[0];
+    }
 
-        if (Hash.Unit(Seed, cellX, cellY, salt: 1) > 0.6f)
-            return null;
+    /// <summary>
+    /// The patch of sky a cell belongs to: the starting island's block, a block of cells a big island has to itself,
+    /// or the cell alone. Every patch outside the starting block has its main island (since 0.3.3 none is left empty,
+    /// Miller: every island in sight of another).
+    /// </summary>
+    internal readonly record struct SkyPatch(int Bx, int By, int Span, bool Start)
+    {
+        public bool Plain => Span == 1 && !Start;
+    }
 
-        float sizeRoll = Hash.Unit(Seed, cellX, cellY, salt: 2);
-        float sizeT = Hash.Unit(Seed, cellX, cellY, salt: 3);
-        float radius = sizeRoll switch
+    internal SkyPatch OwnerOf(int cellX, int cellY)
+    {
+        if (InStartBlock(cellX, cellY)) return new SkyPatch(-StartBlock, -StartBlock, 2 * StartBlock + 1, true);
+        foreach (var (span, chance, _, _, salt) in BigIslands)
         {
-            < 0.35f => Lerp(3f, 5.9f, sizeT),     // tiny
-            < 0.70f => Lerp(6f, 10.9f, sizeT),    // small
-            < 0.92f => Lerp(11f, 16.9f, sizeT),   // medium
-            _ => Lerp(17f, MaxRadius, sizeT),     // large
-        };
+            int bx = FloorDiv(cellX, span) * span, by = FloorDiv(cellY, span) * span;
+            if (BlockTouchesStart(bx, by, span)) continue;
+            if (Hash.Unit(Seed, bx, by, salt: salt) < chance) return new SkyPatch(bx, by, span, false);
+        }
+        return new SkyPatch(cellX, cellY, 1, false);
+    }
 
-        float reach = radius * MaxReach;
-        float slack = CellSize - 2 * CellMargin - 2 * reach;
-        float cx = cellX * CellSize + CellMargin + reach + slack * Hash.Unit(Seed, cellX, cellY, salt: 4);
-        float cy = cellY * CellSize + CellMargin + reach + slack * Hash.Unit(Seed, cellX, cellY, salt: 5);
-        return new Island(cellX, cellY, cx, cy, radius);
+    /// <summary>The main island of a patch outside the starting block.</summary>
+    Island MainIsland(SkyPatch p)
+    {
+        foreach (var (span, _, lo, hi, salt) in BigIslands)
+            if (span == p.Span) return PlaceIsland(p.Bx, p.By, span, Lerp(lo, hi, Hash.Unit(Seed, p.Bx, p.By, salt: salt + 1)));
+        float sizeT = Hash.Unit(Seed, p.Bx, p.By, salt: 3);
+        float roll = Hash.Unit(Seed, p.Bx, p.By, salt: 2);
+        // About a third of single cells hold only a little islet the chains pass through, so the sky is uneven.
+        if (roll < 0.35f) return PlaceIsland(p.Bx, p.By, 1, Lerp(2f, 3.5f, sizeT));
+        float radius = roll < 0.65f
+            ? Lerp(4f, 11f, sizeT)              // tiny, like the starting island's neighbours
+            : Lerp(13f, MaxRadius, sizeT);      // small
+        return PlaceIsland(p.Bx, p.By, 1, radius);
+    }
+
+    /// <summary>Block side in cells, the chance a block has its island, the radius range in units, the hash salt: Huge, Large, Medium.</summary>
+    static readonly (int Span, float Chance, float Lo, float Hi, int Salt)[] BigIslands =
+    {
+        (12, 0.15f, 176f, 208f, 500),   // Huge: twice a Large across
+        (6, 0.20f, 88f, 104f, 510),     // Large: twice a Medium across
+        (3, 0.25f, 40f, 54f, 520),      // Medium: about the starting island's size (48)
+    };
+
+    /// <summary>How likely an island away from the start is Rocky rather than Sky Meadows (my number).</summary>
+    public const float RockyChance = 0.35f;
+
+    static bool BlockTouchesStart(int bx, int by, int span) =>
+        bx <= StartBlock && bx + span - 1 >= -StartBlock && by <= StartBlock && by + span - 1 >= -StartBlock;
+
+    /// <summary>An island of this radius somewhere inside a block of cells, leaving sky all round, with its biome.</summary>
+    Island PlaceIsland(int bx, int by, int span, float radius)
+    {
+        float reach = radius * MaxReach, size = span * CellSize;
+        float slack = MathF.Max(0f, size - 2 * CellMargin - 2 * reach);
+        float cx = bx * CellSize + CellMargin + reach + slack * Hash.Unit(Seed, bx, by, salt: 4);
+        float cy = by * CellSize + CellMargin + reach + slack * Hash.Unit(Seed, bx, by, salt: 5);
+        var biome = Hash.Unit(Seed, bx, by, salt: 6) < RockyChance ? Biome.Rocky : Biome.SkyMeadows;
+        return new Island(bx, by, cx, cy, radius, biome);
     }
 
     /// <summary>Largest radius that still fits inside a cell.</summary>
@@ -184,7 +235,7 @@ public sealed partial class IslandWorld
     /// then Soil cells of dirt, then stone (with ore here and there), and the
     /// lowest cell is always Aetherroot.
     /// </summary>
-    public readonly record struct ColumnGen(bool Ground, sbyte Height, sbyte Bottom, TileKind Surface, byte Soil);
+    public readonly record struct ColumnGen(bool Ground, sbyte Height, sbyte Bottom, TileKind Surface, byte Soil, Biome Biome = Biome.SkyMeadows);
 
     readonly System.Collections.Generic.Dictionary<(int, int), ColumnGen> _gen = new();
 
@@ -208,7 +259,16 @@ public sealed partial class IslandWorld
         // What lies on top.
         float n = ValueNoise.Fbm(Seed + 7, u / 6f, v / 6f);
         TileKind surface;
-        if (n > 0.74f) surface = TileKind.Stone;
+        if (island.Biome == Biome.Rocky)
+        {
+            // Rocky (Miller, 0.3.3): no grass, no lush grass, no trees. Bare stone with fields of marble,
+            // gravel beds and a few patches of dirt.
+            if (ValueNoise.Fbm(Seed + 13, u / 3f, v / 3f, 2) > 0.68f) surface = TileKind.Gravel;
+            else if (n > 0.6f) surface = TileKind.Marble;
+            else if (n < 0.3f) surface = TileKind.Dirt;
+            else surface = TileKind.Stone;
+        }
+        else if (n > 0.74f) surface = TileKind.Stone;
         else if (n > 0.67f) surface = TileKind.Dirt;
         else if (ValueNoise.Fbm(Seed + 13, u / 3f, v / 3f, 2) > 0.76f) surface = TileKind.Gravel;
         else if (n < 0.33f) surface = TileKind.GrassDark;
@@ -232,7 +292,18 @@ public sealed partial class IslandWorld
         int depth = Math.Clamp(MinDepth + (int)(margin * island.Radius * 0.6f + rough), MinDepth, MaxDepth);
 
         int soil = surface == TileKind.Stone ? 0 : 2 + (int)(Hash.Mix(Seed, q, r, 40) & 1);
-        return new ColumnGen(true, (sbyte)height, (sbyte)-depth, surface, (byte)soil);
+        if (island.Biome == Biome.Rocky)
+        {
+            // Rocky ground is mostly rock to the top; dirt lies one cell thick, gravel two.
+            soil = surface switch { TileKind.Dirt => 1, TileKind.Gravel => 2, _ => 0 };
+            // And it is rougher: crags up to four levels high.
+            if (fromSpawn > SpawnClearing + 1)
+            {
+                float crag = ValueNoise.Fbm(Seed + 57, u / 5f, v / 5f, 2);
+                height = crag > 0.72f ? 4 : crag > 0.64f ? 3 : crag > 0.55f ? 2 : crag > 0.45f ? 1 : 0;
+            }
+        }
+        return new ColumnGen(true, (sbyte)height, (sbyte)-depth, surface, (byte)soil, island.Biome);
     }
 
     /// <summary>The kind of cell the seed grows at a level of a column (Sky outside it).</summary>
@@ -242,10 +313,16 @@ public sealed partial class IslandWorld
         if (!g.Ground || level < g.Bottom || level >= g.Height) return TileKind.Sky;
         if (level == g.Bottom) return TileKind.Aetherroot;
         if (level == g.Height - 1) return g.Surface;
-        if (level >= g.Height - 1 - g.Soil) return TileKind.Dirt;
+        if (level >= g.Height - 1 - g.Soil) return g.Biome == Biome.Rocky && g.Surface == TileKind.Gravel ? TileKind.Gravel : TileKind.Dirt;
         float ore = Hash.Unit(Seed, q, r, salt: 300 + level);
         if (ore < 0.035f) return TileKind.IncendiumOre;
         if (ore < 0.10f) return TileKind.FeroOre;
+        // Rocky islands (0.3.3): big seams of marble through the stone.
+        if (g.Biome == Biome.Rocky)
+        {
+            var (u, v) = Units(q, r);
+            if (ValueNoise.Fbm(Seed + 211, u / 4f + level * 0.37f, v / 4f - level * 0.23f, 2) > 0.58f) return TileKind.Marble;
+        }
         return TileKind.Stone;
     }
 

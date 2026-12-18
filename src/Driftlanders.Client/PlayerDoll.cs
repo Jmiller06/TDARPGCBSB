@@ -32,6 +32,11 @@ public enum DollMove { Stand, Walk, Run, Crouch, CrouchWalk, Swing }
 public sealed class PlayerDoll : IDisposable
 {
     public const string BodyPiece = "base";
+    /// <summary>
+    /// The body's bare arms (0.3.3), cut out of its own frames: drawn back over something worn on the top layer
+    /// (a tunic), so the arms stay in front of it as they swing.
+    /// </summary>
+    const string BareArmsPiece = "_bare_arms";
     static readonly string[] DirNames = { "south", "east", "north", "west" };
 
     /// <summary>File names of the moves, as in &lt;piece&gt;_&lt;name&gt;_&lt;direction&gt;.png.</summary>
@@ -44,7 +49,27 @@ public sealed class PlayerDoll : IDisposable
         public Texture2D? Strip(DollMove m) => m == DollMove.Stand ? Stand : Moves[(int)m];
         /// <summary>Top row of the figure in each frame of each move (index 0 standing), for moving what is held with the body.</summary>
         public int[]?[] Tops = new int[]?[MoveNames.Length];
+        /// <summary>The body only: where the neck is in each frame of each move, and the lowest row (0.3.3), for pinning gear on.</summary>
+        public Anchor[]?[] Necks = new Anchor[]?[MoveNames.Length];
     }
+
+    /// <summary>A point on the body to pin worn gear to: the middle of the neck, and the lowest row the body reaches.</summary>
+    /// <summary>Where gear pins to in a body frame: the neck (shoulders' middle, just under the chin), the lowest row, and the top middle of the head.</summary>
+    readonly record struct Anchor(Vector2 Neck, float Bottom, Vector2 Head);
+
+    /// <summary>
+    /// Gear drawn as its own sprite (0.3.3): one picture per direction on the standing body's canvas, plus strips of its
+    /// own for walking and running with any number of frames. It is pinned to the body's neck each frame, and squashed
+    /// from the neck down when the body is shorter (crouching), so it never has to be redrawn for each body frame.
+    /// </summary>
+    /// <remarks>Crouch strips (&lt;layer&gt;_crouch_ / _crouch_walk_) are the exception: drawn frame for frame on the crouching
+    /// body's canvas and placed like the body, neither pinned nor squashed (Miller, 0.3.3: the cloak side on).</remarks>
+    sealed record Gear(Texture2D Stand, Texture2D? Walk, Texture2D? Run, Texture2D? Crouch = null, Texture2D? CrouchWalk = null)
+    {
+        public int Frame => Stand.Height;
+    }
+
+    readonly Dictionary<(DollLayer Layer, string Piece), Gear?[]> _gear = new();
 
     readonly Dictionary<(DollLayer Layer, string Piece), Sheet?[]> _pieces = new();
     readonly List<Texture2D> _owned = new();
@@ -81,13 +106,19 @@ public sealed class PlayerDoll : IDisposable
                         if ((moves[m] = load(Path.Combine(rel, $"{piece}_{MoveNames[m]}_{DirNames[d]}.png"))) is { } strip) _owned.Add(strip);
                     var sheet = new Sheet(stand, moves);
                     if (layer == DollLayer.Body)
+                    {
+                        int headRows = -1;   // measured standing (moves come after), then kept for every move
                         for (int m = 0; m < MoveNames.Length; m++)
-                            if (sheet.Strip((DollMove)m) is { } t) sheet.Tops[m] = TopRows(t, stand.Height);
+                            if (sheet.Strip((DollMove)m) is { } t) { sheet.Tops[m] = TopRows(t, stand.Height); sheet.Necks[m] = NeckAnchors(t, stand.Height, ref headRows, faceOn: d == 0); }
+                    }
                     sheets[d] = sheet;
                 }
                 _pieces[(layer, piece)] = sheets;
             }
         }
+
+        LoadGear(artFolder, load);
+        if (_pieces.TryGetValue((DollLayer.Body, BodyPiece), out var bodySheets)) MakeBareArms(gd, bodySheets);
 
         if (!_pieces.TryGetValue((DollLayer.Body, BodyPiece), out var body) || body[0] is not { } south) return;
         Ready = true;
@@ -117,22 +148,34 @@ public sealed class PlayerDoll : IDisposable
     /// crouching, crouching to standing squashed down; walking to standing.
     /// </summary>
     /// <param name="rotation">Turns the whole doll about its feet, clockwise in radians (falling over when dying, 0.2.4).</param>
-    public void Draw(Painter sb, Vector2 feet, DollFacing facing, IReadOnlyDictionary<DollLayer, string>? worn, Color color, DollMove move = DollMove.Stand, float phase = 0f, float rotation = 0f)
+    /// <param name="size">Drawn this many times its size (the Character panel shows it at 3, 0.3.3).</param>
+    public void Draw(Painter sb, Vector2 feet, DollFacing facing, IReadOnlyDictionary<DollLayer, string>? worn, Color color, DollMove move = DollMove.Stand, float phase = 0f, float rotation = 0f, float size = 1f)
     {
         int d = (int)facing;
         // Seen from behind, what hangs on the back is in front of everything else.
-        if (facing != DollFacing.North) DrawLayer(sb, feet, d, DollLayer.Back, worn, color, move, phase, rotation);
-        for (var layer = DollLayer.Body; layer <= DollLayer.Head; layer++) DrawLayer(sb, feet, d, layer, worn, color, move, phase, rotation);
-        if (facing == DollFacing.North) DrawLayer(sb, feet, d, DollLayer.Back, worn, color, move, phase, rotation);
+        // Crouched side on, the hunched back sticks out past where a cloak hangs: it drapes over the back instead,
+        // still under the arms (Miller, 0.3.3: the cloak vanished in a side crouch).
+        bool drapes = (facing is DollFacing.East or DollFacing.West) && (move is DollMove.Crouch or DollMove.CrouchWalk);
+        if (facing != DollFacing.North && !drapes) DrawLayer(sb, feet, d, DollLayer.Back, worn, color, move, phase, rotation, size);
+        for (var layer = DollLayer.Body; layer <= DollLayer.Head; layer++)
+        {
+            if (drapes && layer == DollLayer.Arms) DrawLayer(sb, feet, d, DollLayer.Back, worn, color, move, phase, rotation, size);
+            DrawLayer(sb, feet, d, layer, worn, color, move, phase, rotation, size);
+        }
+        if (facing == DollFacing.North) DrawLayer(sb, feet, d, DollLayer.Back, worn, color, move, phase, rotation, size);
     }
 
     /// <summary>How far down a crouch squashes a doll with no crouch art (its height times this).</summary>
     const float SquashCrouch = 0.62f;
 
-    void DrawLayer(Painter sb, Vector2 feet, int d, DollLayer layer, IReadOnlyDictionary<DollLayer, string>? worn, Color color, DollMove move, float phase, float rotation = 0f)
+    void DrawLayer(Painter sb, Vector2 feet, int d, DollLayer layer, IReadOnlyDictionary<DollLayer, string>? worn, Color color, DollMove move, float phase, float rotation = 0f, float size = 1f)
     {
         string? piece = layer == DollLayer.Body ? BodyPiece : worn != null && worn.TryGetValue(layer, out var w) ? w : null;
-        if (piece == null || !_pieces.TryGetValue((layer, piece), out var sheets) || sheets[d] is not { } sheet) return;
+        // Something worn over the chest and nothing on the arms: the bare arms go back over it.
+        if (layer == DollLayer.Arms && piece == null && worn != null && worn.ContainsKey(DollLayer.Top)) piece = BareArmsPiece;
+        if (piece == null) return;
+        if (_gear.TryGetValue((layer, piece), out var gear)) { DrawGear(sb, feet, d, gear[d], color, move, phase, rotation, size, squashes: layer < DollLayer.Hair); return; }
+        if (!_pieces.TryGetValue((layer, piece), out var sheets) || sheets[d] is not { } sheet) return;
         var scale = Vector2.One;
         var strip = sheet.Strip(move);
         if (strip == null && move == DollMove.Run) strip = sheet.Strip(DollMove.Walk);
@@ -143,7 +186,7 @@ public sealed class PlayerDoll : IDisposable
         int frames = Math.Max(1, strip.Width / sheet.Frame);
         // Crouching still: the strip goes from standing down to crouched, so it holds on the last frame.
         int frame = move == DollMove.Crouch ? frames - 1 : Math.Clamp((int)(phase * frames), 0, frames - 1);
-        sb.Draw(strip, feet, new Rectangle(frame * sheet.Frame, 0, sheet.Frame, sheet.Frame), color, rotation, Feet, scale, SpriteEffects.None, 0);
+        sb.Draw(strip, feet, new Rectangle(frame * sheet.Frame, 0, sheet.Frame, sheet.Frame), color, rotation, Feet, scale * size, SpriteEffects.None, 0);
     }
 
     /// <summary>
@@ -230,6 +273,192 @@ public sealed class PlayerDoll : IDisposable
         if (t < 0.33f) { float u = t / 0.33f; return new Vector2(-2f * u, -7f * u); }
         float v = (t - 0.33f) / 0.67f;
         return new Vector2(MathHelper.Lerp(-2f, 4f, v), MathHelper.Lerp(-7f, 3f, v));
+    }
+
+    /// <summary>
+    /// The bare arms of every body frame: below the neck, the skin and the dark outline touching it. In a side view
+    /// the arm is the skin over the shirt; from the front or back, the skin either side of it.
+    /// </summary>
+    void MakeBareArms(GraphicsDevice gd, Sheet?[] body)
+    {
+        var arms = new Sheet?[4];
+        for (int d = 0; d < 4; d++)
+        {
+            if (body[d] is not { } sheet) continue;
+            Texture2D? Cut(Texture2D? strip, Anchor[]? necks)
+            {
+                if (strip == null) return null;
+                var src = new Color[strip.Width * strip.Height];
+                strip.GetData(src);
+                int w = strip.Width, h = strip.Height, frame = sheet.Frame;
+                bool Skin(int x, int y)
+                {
+                    if (x < 0 || y < 0 || x >= w || y >= h) return false;
+                    var c = src[y * w + x];
+                    int lo = Math.Min(c.R, Math.Min(c.G, c.B)), hi = Math.Max(c.R, Math.Max(c.G, c.B));
+                    return c.A > 40 && lo <= 150 && hi >= 70 && c.R > c.B + 20;   // warm, neither the white shirt nor the dark outline
+                }
+                // Not below the lowest row of the white shorts in each frame: what is bare there is legs, not arms.
+                int n = Math.Max(1, w / frame);
+                var lowest = new int[n];
+                for (int f = 0; f < n; f++)
+                {
+                    lowest[f] = frame - 1;
+                    for (int y = frame - 1; y >= 0 && lowest[f] == frame - 1; y--)
+                        for (int x = f * frame; x < (f + 1) * frame; x++)
+                            if (src[y * w + x] is { A: > 40 } c && Math.Min(c.R, Math.Min(c.G, c.B)) > 150) { lowest[f] = y; break; }
+                }
+                var dst = new Color[src.Length];
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        int f = x / frame;
+                        float neckY = necks != null && f < necks.Length ? necks[f].Neck.Y : frame;
+                        if (y < neckY + 1 || f < n && y > lowest[f] || src[y * w + x].A <= 40) continue;
+                        bool dark = Math.Max(src[y * w + x].R, Math.Max(src[y * w + x].G, src[y * w + x].B)) < 70;
+                        if (Skin(x, y) || dark && (Skin(x - 1, y) || Skin(x + 1, y) || Skin(x, y - 1) || Skin(x, y + 1))) dst[y * w + x] = src[y * w + x];
+                    }
+                var t = new Texture2D(gd, w, h);
+                t.SetData(dst);
+                _owned.Add(t);
+                return t;
+            }
+            var stand = Cut(sheet.Stand, sheet.Necks[0])!;
+            var moves = new Texture2D?[MoveNames.Length];
+            for (int m = 1; m < MoveNames.Length; m++) moves[m] = Cut(sheet.Moves[m], sheet.Necks[m]);
+            arms[d] = new Sheet(stand, moves);
+        }
+        _pieces[(DollLayer.Arms, BareArmsPiece)] = arms;
+    }
+
+    /// <summary>Gear from art/gear/&lt;piece&gt;/&lt;layer&gt;_&lt;direction&gt;.png, with &lt;layer&gt;_walk_ and &lt;layer&gt;_run_ strips if it has them.</summary>
+    void LoadGear(string artFolder, Func<string, Texture2D?> load)
+    {
+        string root = Path.Combine(artFolder, "gear");
+        if (!Directory.Exists(root)) return;
+        foreach (var dir in Directory.GetDirectories(root))
+        {
+            string piece = Path.GetFileName(dir);
+            foreach (DollLayer layer in Enum.GetValues<DollLayer>())
+            {
+                string name = layer.ToString().ToLowerInvariant();
+                var sets = new Gear?[4];
+                bool any = false;
+                for (int d = 0; d < 4; d++)
+                {
+                    string rel = Path.Combine("gear", piece);
+                    if (load(Path.Combine(rel, $"{name}_{DirNames[d]}.png")) is not { } stand) continue;
+                    var walk = load(Path.Combine(rel, $"{name}_walk_{DirNames[d]}.png"));
+                    var run = load(Path.Combine(rel, $"{name}_run_{DirNames[d]}.png"));
+                    var crouch = load(Path.Combine(rel, $"{name}_crouch_{DirNames[d]}.png"));
+                    var crouchWalk = load(Path.Combine(rel, $"{name}_crouch_walk_{DirNames[d]}.png"));
+                    foreach (var t in new[] { stand, walk, run, crouch, crouchWalk }) if (t != null) _owned.Add(t);
+                    sets[d] = new Gear(stand, walk, run, crouch, crouchWalk);
+                    any = true;
+                }
+                if (any) _gear[(layer, piece)] = sets;
+            }
+        }
+    }
+
+    /// <summary>
+    /// A piece of gear pinned to the body: its own picture moved with the neck of the body frame being drawn, and
+    /// squashed from the neck down by as much as the body is shorter there than standing.
+    /// </summary>
+    /// <param name="squashes">False for what sits above the neck (a hat): the head keeps its size in a crouch.</param>
+    void DrawGear(Painter sb, Vector2 feet, int d, Gear? gear, Color color, DollMove move, float phase, float rotation, float size, bool squashes = true)
+    {
+        if (gear == null || !_pieces.TryGetValue((DollLayer.Body, BodyPiece), out var body) || body[d] is not { } sheet) return;
+        // Drawn for the crouch itself: placed exactly like the body frame.
+        var own = move == DollMove.CrouchWalk ? gear.CrouchWalk ?? gear.Crouch : move == DollMove.Crouch ? gear.Crouch : null;
+        if (own != null)
+        {
+            bool still = own == gear.Crouch;
+            int n = Math.Max(1, own.Width / gear.Frame);
+            int k = still ? n - 1 : Math.Clamp((int)(phase * n), 0, n - 1);
+            sb.Draw(own, feet, new Rectangle(k * gear.Frame, 0, gear.Frame, gear.Frame), color, rotation, Feet, new Vector2(size, size), SpriteEffects.None, 0);
+            return;
+        }
+        if (sheet.Necks[0] is not { } standNecks) return;
+        var rest = standNecks[0];
+        // Where the neck is in the body frame drawn now (with the same fallbacks the body uses).
+        var bodyMove = move;
+        if (sheet.Strip(bodyMove) == null && bodyMove == DollMove.Run) bodyMove = DollMove.Walk;
+        if (sheet.Strip(bodyMove) == null && bodyMove == DollMove.CrouchWalk) bodyMove = DollMove.Crouch;
+        var now = rest;
+        float squash = 1f;
+        if (sheet.Necks[(int)bodyMove] is { } necks)
+        {
+            int frame = bodyMove == DollMove.Crouch ? necks.Length - 1 : Math.Clamp((int)(phase * necks.Length), 0, necks.Length - 1);
+            now = necks[frame];
+        }
+        else if (bodyMove is DollMove.Crouch or DollMove.CrouchWalk) { now = rest with { Neck = Feet + (rest.Neck - Feet) * SquashCrouch }; }
+        float restLen = rest.Bottom - rest.Neck.Y, nowLen = now.Bottom - now.Neck.Y;
+        if (squashes && restLen > 0 && nowLen < restLen) squash = Math.Max(0.4f, nowLen / restLen);
+
+        // The gear's own flutter: walking or running plays its strips, at their own frame count.
+        var strip = move is DollMove.Run ? gear.Run ?? gear.Walk : move is DollMove.Walk or DollMove.CrouchWalk ? gear.Walk : null;
+        strip ??= gear.Stand;
+        int frames = Math.Max(1, strip.Width / gear.Frame);
+        int f = Math.Clamp((int)(phase * frames), 0, frames - 1);
+
+        // What sits on the head (a hat) follows the head itself, which leans out over the knees in a side crouch.
+        var pin = squashes ? now.Neck : rest.Neck + (now.Head - rest.Head);
+        var offset = (pin - Feet) * size;
+        if (rotation != 0f) offset = Vector2.Transform(offset, Matrix.CreateRotationZ(rotation));
+        sb.Draw(strip, feet + offset, new Rectangle(f * gear.Frame, 0, gear.Frame, gear.Frame), color, rotation, rest.Neck, new Vector2(size, size * squash), SpriteEffects.None, 0);
+    }
+
+    /// <summary>
+    /// The neck in each frame: the narrowest row 6 to 12 rows under the top of the head, at the middle of the
+    /// shoulders just under it; and the lowest row the figure reaches.
+    /// </summary>
+    static Anchor[] NeckAnchors(Texture2D tex, int frame, ref int headRows, bool faceOn = false)
+    {
+        var data = new Color[tex.Width * tex.Height];
+        tex.GetData(data);
+        int n = Math.Max(1, tex.Width / frame);
+        var anchors = new Anchor[n];
+        for (int f = 0; f < n; f++)
+        {
+            int Left(int y) { for (int x = 0; x < frame; x++) if (data[y * tex.Width + f * frame + x].A > 40) return x; return -1; }
+            int Right(int y) { for (int x = frame - 1; x >= 0; x--) if (data[y * tex.Width + f * frame + x].A > 40) return x; return -1; }
+            int top = -1, bottom = frame - 1;
+            for (int y = 0; y < frame; y++) if (Left(y) >= 0) { if (top < 0) top = y; bottom = y; }
+            if (top < 0) { anchors[f] = new Anchor(new Vector2(frame / 2f, frame / 2f), frame - 1, new Vector2(frame / 2f, 0)); continue; }
+            // The head is the same size in every frame, so the neck is as far under the top as it is standing
+            // (found once, from the first frame: the narrowest row 6 to 12 under the top). Looking for the narrowest
+            // row in every frame goes wrong when the body folds up in a crouch.
+            if (headRows < 0)
+            {
+                int neck0 = top + 9, narrowest = int.MaxValue;
+                for (int y = top + 6; y <= Math.Min(top + 12, frame - 1); y++)
+                {
+                    if (Left(y) < 0) continue;
+                    int w = Right(y) - Left(y);
+                    if (w <= narrowest) { narrowest = w; neck0 = y; }
+                }
+                headRows = neck0 - top;
+            }
+            int neck = Math.Min(top + headRows, frame - 1);
+            // Crouched, the head sinks into the shoulders and there is no narrow neck: the shoulders start at the
+            // first row wider than the head (Miller, 0.3.3: a cloak left the shirt showing under the head).
+            int headWidth = 0;
+            float headX = 0; int headN = 0;
+            for (int y = top; y <= Math.Min(top + 5, frame - 1); y++)
+            {
+                if (Left(y) < 0) continue;
+                headWidth = Math.Max(headWidth, Right(y) - Left(y));
+                headX += (Left(y) + Right(y) + 1) / 2f; headN++;
+            }
+            // Not facing you: there the chin is in front of the shoulders and a cloak's clasp must stay under it.
+            for (int y = top + 5; !faceOn && y < neck; y++)
+                if (Left(y) >= 0 && Right(y) - Left(y) > headWidth) { neck = y - 1; break; }
+            int sy = Math.Min(neck + 2, frame - 1);
+            float cx = Left(sy) >= 0 ? (Left(sy) + Right(sy) + 1) / 2f : frame / 2f;
+            anchors[f] = new Anchor(new Vector2(cx, neck + 1), bottom + 1, new Vector2(headN > 0 ? headX / headN : cx, top));
+        }
+        return anchors;
     }
 
     static int[] TopRows(Texture2D tex, int frame)

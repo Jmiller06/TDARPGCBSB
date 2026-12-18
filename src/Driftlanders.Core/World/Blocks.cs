@@ -61,6 +61,12 @@ public enum BlockKind : byte
     OakRailStairs6 = 63, OakRailStairs7 = 64, StoneRailStairs6 = 65, StoneRailStairs7 = 66,
     /// <summary>Furniture turned its fourth way (0.3): its long side running north to south, end on to the camera.</summary>
     SimpleCot3 = 67, Workbench3 = 68, MasonrySlab3 = 69,
+    /// <summary>Marble (Miller, 0.3.3): the stone pieces again, of white marble.</summary>
+    MarblePillar = 70, MarblePlatform = 71,
+    MarbleStairs0 = 72, MarbleStairs1 = 73, MarbleStairs2 = 74, MarbleStairs3 = 75, MarbleStairs4 = 76, MarbleStairs5 = 77, MarbleStairs6 = 78, MarbleStairs7 = 79,
+    MarbleRailStairs0 = 80, MarbleRailStairs1 = 81, MarbleRailStairs2 = 82, MarbleRailStairs3 = 83, MarbleRailStairs4 = 84, MarbleRailStairs5 = 85, MarbleRailStairs6 = 86, MarbleRailStairs7 = 87,
+    /// <summary>Spork Droppings (Miller, 0.3.3): left on the ground by a Spork; a Grub Root a day later.</summary>
+    SporkDroppings = 88,
 }
 
 /// <summary>How a block sits in its cell.</summary>
@@ -113,16 +119,20 @@ public static class BlockCatalog
     public static readonly CoreBlock OakBeam = new("Oak Beam", ItemId.OakBeam, BlockKind.OakBeam);
     public static readonly CoreBlock OakPost = new("Oak Post", ItemId.OakPost, BlockKind.OakPost) { Radius = 2.5f, Sound = HitSound.None };   // silent in 0.2.4 (probably an oversight; kept so nothing changes)
     public static readonly CoreBlock StonePillar = new("Stone Pillar", ItemId.StonePillar, BlockKind.StonePillar) { Material = BuildMaterial.Stone };
+    public static readonly CoreBlock MarblePillar = new("Marble Pillar", ItemId.MarblePillar, BlockKind.MarblePillar) { Material = BuildMaterial.Marble };
 
     // ---- Platforms
     public static readonly PlatformBlock OakPlatform = new("Oak Platform", ItemId.OakPlatform, BlockKind.OakPlatform);
     public static readonly PlatformBlock StonePlatform = new("Stone Platform", ItemId.StonePlatform, BlockKind.StonePlatform) { Material = BuildMaterial.Stone };
+    public static readonly PlatformBlock MarblePlatform = new("Marble Platform", ItemId.MarblePlatform, BlockKind.MarblePlatform) { Material = BuildMaterial.Marble };
 
     // ---- Stair Blocks, turned eight ways: toward each neighbour, then due east and west (0.3)
     public static readonly StairBlock OakStairs = new("Oak Stair Block", ItemId.OakStairs, BlockKind.OakStairs0, BlockKind.OakStairs6);
     public static readonly StairBlock StoneStairs = new("Stone Stair Block", ItemId.StoneStairs, BlockKind.StoneStairs0, BlockKind.StoneStairs6) { Material = BuildMaterial.Stone };
     public static readonly StairBlock OakRailStairs = new("Railed Oak Stair Block", ItemId.OakRailStairs, BlockKind.OakRailStairs0, BlockKind.OakRailStairs6) { Railed = true };
     public static readonly StairBlock StoneRailStairs = new("Railed Stone Stair Block", ItemId.StoneRailStairs, BlockKind.StoneRailStairs0, BlockKind.StoneRailStairs6) { Material = BuildMaterial.Stone, Railed = true };
+    public static readonly StairBlock MarbleStairs = new("Marble Stair Block", ItemId.MarbleStairs, BlockKind.MarbleStairs0, BlockKind.MarbleStairs6) { Material = BuildMaterial.Marble };
+    public static readonly StairBlock MarbleRailStairs = new("Railed Marble Stair Block", ItemId.MarbleRailStairs, BlockKind.MarbleRailStairs0, BlockKind.MarbleRailStairs6) { Material = BuildMaterial.Marble, Railed = true };
 
     // ---- Torches
     public static readonly TorchBlock Torch = new("Torch", ItemId.Torch, BlockKind.Torch, BlockKind.TorchSide0, BlockKind.TorchOn0) { Light = BlockLight.Lamp };
@@ -142,10 +152,12 @@ public static class BlockCatalog
     public static readonly LooseBlock TallGrass = new("Tall Grass", ItemId.None, BlockKind.TallGrass) { BreaksInto = ItemId.Fiber, BreaksRocks = false };
     public static readonly PlantBlock GrubRoot = new("Grub Root", ItemId.GrubRoot, BlockKind.GrubRoot);
     public static readonly PlantBlock GrubSprout = new("Grub Root Sprout", ItemId.GrubRootSeeds, BlockKind.GrubSprout);
+    public static readonly LooseBlock SporkDroppings = new("Spork Droppings", ItemId.SporkDroppings, BlockKind.SporkDroppings);
 
     static readonly Catalog<BlockKind, BlockType> Types = new(t => t.Kinds,
         OakLog, OakBeam, Torch, Rock, IncendiumNode, OakPlatform, TallGrass, OakPost, OakStairs, SimpleCot, Workbench,
-        StonePillar, StonePlatform, StoneStairs, MasonrySlab, StoneKiln, GrubRoot, GrubSprout, OakRailStairs, StoneRailStairs);
+        StonePillar, StonePlatform, StoneStairs, MasonrySlab, StoneKiln, GrubRoot, GrubSprout, OakRailStairs, StoneRailStairs,
+        MarblePillar, MarblePlatform, MarbleStairs, MarbleRailStairs, SporkDroppings);
 
     /// <summary>The type of a block, or null for None and for values this version doesn't know.</summary>
     public static BlockType? Find(BlockKind kind) => Types.Find(kind);
@@ -200,7 +212,7 @@ public static class BlockKindExtensions
     /// <summary>The oak stairs that climb toward neighbour <paramref name="dir"/> (0 to 5).</summary>
     public static BlockKind Stairs(int dir) => BlockCatalog.OakStairs.Turned(dir);
 
-    /// <summary>Stairs of the same make as <paramref name="any"/> (oak or stone), climbing toward neighbour <paramref name="dir"/>.</summary>
+    /// <summary>Stairs of the same make as <paramref name="any"/> (oak, stone or marble), climbing toward neighbour <paramref name="dir"/>.</summary>
     public static BlockKind Stairs(BlockKind any, int dir) => (BlockCatalog.Find(any) as StairBlock ?? BlockCatalog.OakStairs).Turned(dir);
 
     /// <summary>Made of stone: a pickaxe takes it back (0.2.4).</summary>

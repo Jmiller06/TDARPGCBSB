@@ -80,9 +80,25 @@ public class DoomDropperTests
     {
         var host = NewHost();
         host.World.Mobs.DoomMinDays = host.World.Mobs.DoomMaxDays = 2f / SimConfig.DayLengthSeconds;   // two seconds
+        host.World.Mobs.DoomQuietUntil = 0;
         Run(host, 1f);
         Assert.Empty(host.World.Mobs.All);
         Run(host, 1.5f);
+        Assert.Equal(MobAct.Fall, Dropper(host).Act);
+    }
+
+    [Fact]
+    public void NoneComesOnTheWorldsFirstDay()
+    {
+        // Miller (0.3.3): half a day to two days apart, none on the first day.
+        var host = NewHost();
+        Assert.Equal(0.5f, new Mobs().DoomMinDays);
+        Assert.Equal(2f, new Mobs().DoomMaxDays);
+        host.World.Mobs.DoomMinDays = host.World.Mobs.DoomMaxDays = 2f / SimConfig.DayLengthSeconds;   // two seconds
+        Run(host, 4f);      // the clock stands still at the very start of the world
+        Assert.Empty(host.World.Mobs.All);
+        host.Clock.TotalDays = 1.3;     // a full day after the morning it began
+        Run(host, 2.5f);
         Assert.Equal(MobAct.Fall, Dropper(host).Act);
     }
 

@@ -99,4 +99,42 @@ public sealed partial class IslandWorld
         }
         return false;
     }
+
+    /// <summary>
+    /// Trunks are slippery (Miller, 0.3.3): a body heading into one is turned to go round it. If a step of
+    /// <paramref name="look"/> pixels along (dx, dy) would touch a trunk, the direction is bent to run along the
+    /// trunk's side, the way it was already leaning (straight at the middle, it goes round the left). The length of
+    /// (dx, dy) is kept. False if no trunk is in the way.
+    /// </summary>
+    public bool SteerAroundTrees(float x, float y, float radius, float z, float look, ref float dx, ref float dy)
+    {
+        float len = MathF.Sqrt(dx * dx + dy * dy);
+        if (len < 0.0001f) return false;
+        float ux = dx / len, uy = dy / len;
+        float px = x + ux * look, py = y + uy * look;
+        var (hq, hr) = Hex.FromPixel(px, py);
+        float reach = radius + Tree.TrunkRadius;
+        for (int i = -1; i < 6; i++)
+        {
+            int q = hq, r = hr;
+            if (i >= 0) { q += Hex.Neighbors[i].Dq; r += Hex.Neighbors[i].Dr; }
+            if (TreeAt(q, r) is not { } t) continue;
+            if (!float.IsNaN(z) && z >= NaturalHeight(q, r) + 2.5f) continue;
+            float ox = px - t.X, oy = py - t.Y;
+            if (ox * ox + oy * oy >= reach * reach) continue;
+            // From the trunk out to the body, and the two ways round.
+            float cx = x - t.X, cy = y - t.Y, cl = MathF.Sqrt(cx * cx + cy * cy);
+            if (cl < 0.0001f) return false;
+            cx /= cl; cy /= cl;
+            float tx = -cy, ty = cx;                       // one way round
+            float side = ux * tx + uy * ty;
+            if (MathF.Abs(side) < 0.05f) side = -1f;       // dead on: always the same way, so it doesn't dither
+            if (side < 0) { tx = -tx; ty = -ty; }
+            // Along the side, and a little outward so the step clears the trunk.
+            float nx = tx + cx * 0.15f, ny = ty + cy * 0.15f, nl = MathF.Sqrt(nx * nx + ny * ny);
+            dx = nx / nl * len; dy = ny / nl * len;
+            return true;
+        }
+        return false;
+    }
 }

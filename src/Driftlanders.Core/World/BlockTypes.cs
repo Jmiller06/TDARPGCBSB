@@ -50,8 +50,8 @@ public abstract class BlockType
     /// <summary>What it is made of: that settles which tool takes it back (a pickaxe for stone, a hatchet for oak).</summary>
     public BuildMaterial Material { get; init; } = BuildMaterial.Oak;
 
-    /// <summary>Built of stone (0.2.4).</summary>
-    public bool Stone => Material == BuildMaterial.Stone;
+    /// <summary>Built of stone or marble (0.2.4, marble 0.3.3): a pickaxe takes it back.</summary>
+    public bool Stone => Material.TakenWith == Driftlanders.Core.Items.ToolKind.Pickaxe;
 
     readonly HitSound? _sound;
 

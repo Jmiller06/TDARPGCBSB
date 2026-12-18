@@ -39,7 +39,7 @@ public static partial class ItemUse
     }
 
     public static int HitsToDig(TileKind kind) =>
-        kind.IsSoil() ? SimConfig.SoilHits : kind == TileKind.Stone ? SimConfig.RockHits : SimConfig.OreHits;
+        kind.IsSoil() ? SimConfig.SoilHits : kind is TileKind.Stone or TileKind.Marble ? SimConfig.RockHits : SimConfig.OreHits;
 
     /// <summary>How many ore chunks a cell gives: 1 to 3, fixed by the cell so it can't be rerolled.</summary>
     public static int OreChunks(IslandWorld world, int q, int r, int level) => 1 + (int)(Hash.Mix(world.Seed, q, r, 700 + level) % 3);

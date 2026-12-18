@@ -58,6 +58,9 @@ public abstract class Item
     /// <summary>Health a swing of it takes off a creature; 0 for something that is no weapon.</summary>
     public int Damage { get; init; }
 
+    /// <summary>The class of material it belongs to (0.3.3), which recipes may ask for in its place; None for most.</summary>
+    public MaterialClass Class { get; init; }
+
     /// <summary>Health you get back by consuming one.</summary>
     public virtual int Heals => 0;
 
@@ -106,7 +109,8 @@ public abstract class ToolItem : Item
 
     public sealed override UseResult UseAt(in UseTarget t, in UseAction a)
     {
-        if (!t.DiggingOut && !t.Pick.IsWall && ItemUse.Picked(t.World, t.Pick).IsLoose())
+        // (A hoe on crops in tilled soil works the soil under them instead, 0.3.3.)
+        if (!t.DiggingOut && !t.Pick.IsWall && ItemUse.Picked(t.World, t.Pick).IsLoose() && !(Tool == ToolKind.Hoe && ItemUse.CanTill(t.World, t.Pick)))
             return ItemUse.TakeBlock(t.World, t.Pick.Q, t.Pick.R, t.Pick.Level, a.Inventory, a.Edits, a.Peer);
         return WorkAt(t, a);
     }
@@ -156,8 +160,12 @@ public abstract class DiggingToolItem : ToolItem
         return ItemUse.DigCell(t.World, Id, t.Player, t.Pick) is { } cell ? ItemUse.Dig(t.World, Id, cell.Q, cell.R, cell.Level, a.Peer, a.Edits) : default;
     }
 
+    /// <summary>
+    /// With nothing picked a shovel or pickaxe digs nothing (Miller, 0.3.3: tools break only what is picked), except
+    /// to dig its way out when buried.
+    /// </summary>
     public override UseResult UseFacing(IslandWorld world, in PlayerState s, in UseAction a) =>
-        ItemUse.FacingDigCell(world, Id, s) is { } cell ? ItemUse.Dig(world, Id, cell.Q, cell.R, cell.Level, a.Peer, a.Edits) : default;
+        GravelFall.BuriedCell(world, s) is not null && ItemUse.FacingDigCell(world, Id, s) is { } cell ? ItemUse.Dig(world, Id, cell.Q, cell.R, cell.Level, a.Peer, a.Edits) : default;
 }
 
 /// <summary>A hoe (Miller, 0.3.1): tills a top of grass or dirt into Tilled Soil, one tile at a time with a long wait between.</summary>
@@ -344,6 +352,14 @@ public sealed class AcornItem : SeedItem
         t.Pick.IsTop && ItemUse.IsGroundTop(t.World, t.Pick) ? ItemUse.PlantAt(t.World, t.Pick.Q, t.Pick.R, a.Inventory, a.NowDays, a.Edits) : default;
 
     public override UseResult UseFacing(IslandWorld world, in PlayerState s, in UseAction a) => ItemUse.Plant(world, s, a.Inventory, a.NowDays, a.Edits);
+}
+
+/// <summary>Fertilizer (Miller, 0.3.3): worked into Tilled Soil it makes Fertile Tilled Soil. Kept with the seeds.</summary>
+public sealed class FertilizerItem : SeedItem
+{
+    public FertilizerItem(ItemId id, string name, string description) : base(id, name, description) { }
+    public override bool WouldActAt(in UseTarget t) => ItemUse.CanFertilize(t.World, t.Pick);
+    public override UseResult UseAt(in UseTarget t, in UseAction a) => ItemUse.Fertilize(t.World, a.Inventory, t.Pick, a.NowDays, a.Edits);
 }
 
 /// <summary>Grub Root Seeds: planted on a dirt block, they grow into a Grub Root.</summary>

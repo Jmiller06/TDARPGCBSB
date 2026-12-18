@@ -116,7 +116,21 @@ public class BlockCatalogTests
         Assert.Equal(54, (int)ItemId.GrablinFur);
         Assert.Equal(3, (int)Driftlanders.Core.Sim.MobKind.Grablin);
         Assert.Equal(new[] { 13, 20 }, new[] { (int)Driftlanders.Core.Sim.MobAct.Seek, (int)Driftlanders.Core.Sim.MobAct.Poof });
-        Assert.Equal(Enumerable.Range(0, 55).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
+        // 0.3.3 equipment.
+        Assert.Equal(55, (int)ItemId.GrablinFurCloak);
+        Assert.Equal(new[] { 56, 57, 58 }, new[] { (int)ItemId.SporkLeather, (int)ItemId.LeatherTunic, (int)ItemId.LeatherTrousers });
+        Assert.Equal(59, (int)ItemId.GrablinFurHat);
+        Assert.Equal(60, (int)ItemId.SurvivorBoots);
+        // 0.3.3 marble.
+        Assert.Equal(new[] { 61, 62, 63, 64, 65, 66, 67, 68 }, new[] { ItemId.MarbleBlock, ItemId.MarblePillar, ItemId.MarbleBrick, ItemId.MarblePlatform, ItemId.MarbleFloor, ItemId.MarbleWall, ItemId.MarbleStairs, ItemId.MarbleRailStairs }.Select(i => (int)i).ToArray());
+        Assert.Equal(11, (int)TileKind.Marble);
+        Assert.Equal(4, (int)WallKind.MarbleWall);
+        Assert.Equal(new[] { 70, 71, 72, 79, 80, 87 }, new[] { BlockKind.MarblePillar, BlockKind.MarblePlatform, BlockKind.MarbleStairs0, BlockKind.MarbleStairs7, BlockKind.MarbleRailStairs0, BlockKind.MarbleRailStairs7 }.Select(k => (int)k).ToArray());
+        Assert.Equal(1, (int)MaterialClass.LowQualityLeather);
+        Assert.Equal(30, (int)Driftlanders.Core.Net.Msg.Equip);
+        Assert.Equal(new[] { 0, 4, 6, 7, 8 }, new[] { EquipSlot.Head, EquipSlot.Back, EquipSlot.Ring1, EquipSlot.Ring2, EquipSlot.Neck }.Select(k => (int)k).ToArray());
+        Assert.Equal(new[] { 69, 70 }, new[] { (int)ItemId.SporkDroppings, (int)ItemId.Fertilizer });   // 0.3.3
+        Assert.Equal(Enumerable.Range(0, 71).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
     }
 
     [Fact]

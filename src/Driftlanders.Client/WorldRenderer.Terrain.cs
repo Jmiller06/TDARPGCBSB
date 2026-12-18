@@ -276,6 +276,8 @@ public sealed partial class WorldRenderer
     public (int Level, Dictionary<(int Q, int R), byte> Tiles, Color Color)? GhostFloor;
     /// <summary>The floor being previewed is Stone Floor.</summary>
     public bool GhostFloorStone;
+    /// <summary>The floor being previewed is Marble Floor (0.3.3).</summary>
+    public bool GhostFloorMarble;
 
     /// <summary>
     /// Boards (and the preview of ones being laid) with nothing under them, in the levels from lo to hi of a hex:
@@ -322,7 +324,8 @@ public sealed partial class WorldRenderer
         if (sb.Recording) sb.Floor(level, c.Y / Iso.HalfRow);
         // Which of the pieces are stone (0.2.4): the world's own for a real floor, all of them for a preview of Stone Floor.
         byte stone = cell is { } sc ? _world.Edits.StoneBoardsAt(sc.Q, sc.R, level) : GhostFloorStone ? mask : (byte)0;
-        Texture2D Piece(int k) => (stone & 1 << k) != 0 ? _art.StoneFloorPieces[k] : _art.FloorPieces[k];
+        byte marble = cell is { } mc ? _world.Edits.MarbleBoardsAt(mc.Q, mc.R, level) : GhostFloorMarble ? mask : (byte)0;
+        Texture2D Piece(int k) => (marble & 1 << k) != 0 ? _art.MarbleFloorPieces[k] : (stone & 1 << k) != 0 ? _art.StoneFloorPieces[k] : _art.FloorPieces[k];
         var at = new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - level * Art.LevelPx);
         for (int k = 0; k < 6; k++)
             if ((mask & 1 << k) != 0)

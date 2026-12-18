@@ -78,6 +78,10 @@ public sealed class LaunchOptions
     public string? Grablins;
     /// <summary>Test aid: the host starts with this much experience.</summary>
     public int StartXp;
+    /// <summary>Test aid, --wear=Item[,Item]: start with these and wearing them (0.3.3).</summary>
+    public string[] Wear = System.Array.Empty<string>();
+    /// <summary>Test aid, --character: the Character panel starts open (0.3.3).</summary>
+    public bool OpenCharacter;
     /// <summary>Test aid: a Doom Dropper at the start. "" = falling on you from the top, a number = that many seconds into its fall, "ground" = sitting near you, "dazed" = the same but stunned.</summary>
     public string? Doom;
     /// <summary>Test aid: start standing right behind ground this many levels higher (1 or 2).</summary>
@@ -134,6 +138,8 @@ public sealed class LaunchOptions
     public bool NoUpnp;
     /// <summary>Test aid: start on the starting island's coast facing its Nth neighbour island (1 is the first).</summary>
     public int DemoCoast;
+    /// <summary>Test aid (0.3.3): --demo-island=rocky|meadows|small|medium|large|huge, or rocky-large: start on the nearest such island.</summary>
+    public string? DemoIsland;
     /// <summary>Test aid: this many seconds in, right click at the (fake) mouse.</summary>
     public float TakeAt;
     /// <summary>Test aid: start at the bottom of a dug shaft, "tunnel" (with a tunnel leading east) or "shaft" (closed in).</summary>
@@ -154,6 +160,8 @@ public sealed class LaunchOptions
     /// <summary>Test aid: extra items every player starts with.</summary>
     public readonly System.Collections.Generic.List<(Driftlanders.Core.Items.ItemId Item, int Count)> Give = new();
     public string? Inspect;
+    /// <summary>Test aid: --filter=Label, the inventory tab to open on.</summary>
+    public string? Filter;
     /// <summary>Test aid: how many recipes the --inspect panel is scrolled down.</summary>
     public int RecipeScroll;
     /// <summary>Test aid, with --logs: hold this item (an ItemId name) instead of logs once you have it.</summary>
@@ -216,6 +224,7 @@ public sealed class LaunchOptions
                     }
                     break;
                 case "inspect": o.Inspect = val; break;
+                case "filter": o.Filter = val; break;
                 case "recipe-scroll": o.RecipeScroll = int.TryParse(val, out int rs) ? rs : 0; break;
                 case "craft": int.TryParse(val, out o.CraftTimes); break;
                 case "say": o.Say = val; break;
@@ -225,6 +234,8 @@ public sealed class LaunchOptions
                 case "sporks": int.TryParse(val, out o.StartSporks); break;
                 case "grablins": o.Grablins = val ?? "1"; break;
                 case "xp": int.TryParse(val, out o.StartXp); break;
+                case "wear": o.Wear = (val ?? "").Split(',', System.StringSplitOptions.RemoveEmptyEntries); break;
+                case "character": o.OpenCharacter = true; break;
                 case "doom": o.Doom = val ?? ""; break;
                 case "demo-ledge": if (!int.TryParse(val, out o.DemoLedge)) o.DemoLedge = 1; break;
                 case "demo-walls": o.DemoWalls = true; o.DemoWallsOn = val == "on"; o.DemoWallsEast = val == "east"; break;
@@ -247,6 +258,7 @@ public sealed class LaunchOptions
                 case "demo-platforms": o.DemoPlatforms = true; o.DemoUnderDeck = val == "under"; o.DemoRoof = val == "roof"; o.DemoRoom = val == "room"; break;
                 case "demo-torches": o.DemoTorches = true; break;
                 case "no-upnp": o.NoUpnp = true; break;
+                case "demo-island": o.DemoIsland = val ?? "rocky"; break;
                 case "demo-coast": if (!int.TryParse(val, out o.DemoCoast)) o.DemoCoast = 1; break;
                 case "take-at": float.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.TakeAt); break;
                 case "hold-fade": o.HoldFade = float.TryParse(val, System.Globalization.CultureInfo.InvariantCulture, out var hf) ? hf : 0.5f; break;

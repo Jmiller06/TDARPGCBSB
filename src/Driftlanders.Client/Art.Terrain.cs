@@ -64,6 +64,7 @@ public sealed partial class Art
         Icons[ItemId.DirtBlock] = TryLoad("icon_dirt_block.png") ?? MakeBlockIcon(gd, TileKind.Dirt);
         Icons[ItemId.Gravel] = TryLoad("icon_gravel.png") ?? MakeBlockIcon(gd, TileKind.Gravel);
         Icons[ItemId.StoneBlock] = TryLoad("icon_stone_block.png") ?? MakeBlockIcon(gd, TileKind.Stone);
+        Icons[ItemId.MarbleBlock] = TryLoad("icon_marble_block.png") ?? MakeBlockIcon(gd, TileKind.Marble);
 
         Icons[ItemId.Incendium] = TryLoad("icon_incendium.png") ?? FromRows(gd, ChunkRows,
             new() { ['o'] = Ink, ['A'] = IncendiumHot, ['B'] = new Color(214, 84, 30), ['W'] = IncendiumCore });
@@ -73,6 +74,8 @@ public sealed partial class Art
             new() { ['o'] = Ink, ['P'] = new Color(238, 150, 150), ['p'] = new Color(208, 112, 118), ['W'] = new Color(252, 214, 208), ['f'] = new Color(250, 236, 220) });
         Spork = new MobSprites(gd, "spork", TryLoad, FromRows(gd, SporkRows,
             new() { ['o'] = Ink, ['B'] = new Color(122, 86, 62), ['b'] = new Color(92, 62, 46), ['L'] = new Color(168, 128, 96), ['S'] = new Color(214, 150, 140), ['e'] = Ink, ['t'] = new Color(240, 232, 214) }));
+        SporkMale = new MobSprites(gd, "spork_male", TryLoad, FromRows(gd, SporkRows,
+            new() { ['o'] = Ink, ['B'] = new Color(122, 86, 62), ['b'] = new Color(92, 62, 46), ['L'] = new Color(168, 128, 96), ['S'] = new Color(214, 150, 140), ['e'] = Ink, ['t'] = new Color(240, 232, 214) }));
         // PixelLab art in art/mobs/doom_dropper_*.png (the _walk_ strips are its hop); without the files, a grey lump and the Incendium chunk in green.
         DoomDropper = new MobSprites(gd, "doom_dropper", TryLoad, FromRows(gd, RockRowsA,
             new() { ['o'] = Ink, ['S'] = new Color(138, 140, 150), ['W'] = new Color(182, 186, 196), ['D'] = new Color(98, 100, 112) }));
@@ -81,6 +84,12 @@ public sealed partial class Art
             new() { ['o'] = Ink, ['G'] = new Color(92, 128, 64), ['g'] = new Color(62, 92, 46), ['L'] = new Color(150, 176, 120), ['M'] = new Color(34, 52, 30), ['e'] = new Color(250, 226, 90) }));
         Icons[ItemId.GrablinFur] = TryLoad("icon_grablin_fur.png") ?? FromRows(gd, FurRows,
             new() { ['o'] = Ink, ['G'] = new Color(92, 128, 64), ['g'] = new Color(62, 92, 46), ['L'] = new Color(150, 176, 120) });
+        Icons[ItemId.GrablinFurCloak] = TryLoad("icon_grablin_fur_cloak.png") ?? Icons[ItemId.GrablinFur];   // 0.3.3
+        Icons[ItemId.SporkLeather] = TryLoad("icon_spork_leather.png") ?? Icons[ItemId.RawSpam];   // 0.3.3
+        Icons[ItemId.GrablinFurHat] = TryLoad("icon_grablin_fur_hat.png") ?? Icons[ItemId.GrablinFur];
+        Icons[ItemId.LeatherTrousers] = TryLoad("icon_leather_trousers.png") ?? Icons[ItemId.SporkLeather];
+        Icons[ItemId.SurvivorBoots] = TryLoad("icon_survivor_boots.png") ?? Icons[ItemId.SporkLeather];
+        Icons[ItemId.LeatherTunic] = TryLoad("icon_leather_tunic.png") ?? Icons[ItemId.GrablinFurCloak];
         Icons[ItemId.DoomCore] = TryLoad("icon_doom_core.png") ?? FromRows(gd, ChunkRows,
             new() { ['o'] = Ink, ['A'] = new Color(70, 220, 110), ['B'] = new Color(28, 140, 72), ['W'] = new Color(190, 255, 200) });
         Icons[ItemId.OakPlanks] = TryLoad("icon_oak_planks.png") ?? FromRows(gd, PlankRows,
@@ -114,7 +123,7 @@ public sealed partial class Art
         foreach (var t in CellWalls) t?.Dispose();
         foreach (var t in Fringes) t.Dispose();
         TorchSprite.Dispose();
-        Spork.Dispose();
+        Spork.Dispose(); SporkMale.Dispose();
         DoomDropper.Dispose();
         Grablin.Dispose();
         TorchMask.Dispose();
@@ -125,9 +134,11 @@ public sealed partial class Art
     static Color WallColor(TileKind kind) => kind switch
     {
         TileKind.Dirt or TileKind.TilledSoil => new Color(118, 86, 58),
+        TileKind.FertileTilledSoil => new Color(78, 54, 36),
         TileKind.Gravel => new Color(128, 122, 114),
         TileKind.Stone or TileKind.IncendiumOre or TileKind.FeroOre => new Color(112, 112, 122),
         TileKind.Aetherroot => AetherDark,
+        TileKind.Marble => new Color(214, 212, 206),
         _ => new Color(126, 92, 62),   // earth under grass
     };
 
@@ -156,6 +167,10 @@ public sealed partial class Art
                     break;
                 case TileKind.Stone:
                     if (ry == LevelPx - 1 || (x + ry / 6 * 5) % 9 == 0 && ry % 6 != 0) c = Shade(c, 0.82f);   // cracks between blocks
+                    break;
+                case TileKind.Marble:
+                    if (ry == LevelPx - 1) c = Shade(c, 0.86f);
+                    else if (MarbleVein(x, ry + x / 3)) c = MarbleVeinColor;
                     break;
                 case TileKind.IncendiumOre:
                     if (blob < 0.24f) c = n < 0.4f ? IncendiumCore : IncendiumHot;
@@ -282,7 +297,9 @@ public sealed partial class Art
 
     /// <summary>The Spork, a six-legged wild pig. Replacement art: art/mobs/spork_*.png (see art/README.md).</summary>
     public MobSprites Spork = null!;
-    /// <summary>The Doom Dropper, a stone skull with flexing arms. Replacement art: art/mobs/doom_dropper_*.png.</summary>
+    /// <summary>The Spork boar (0.3.3): thicker, darker fur on its back and long tusks. Art: art/mobs/spork_male_*.png (tools/make_male_spork_art.py).</summary>
+    public MobSprites SporkMale = null!;
+    /// <summary>The Doom Dropper, a stone skull (its arms taken off in 0.3.3, tools/remove_doom_arms.py). Replacement art: art/mobs/doom_dropper_*.png.</summary>
     public MobSprites DoomDropper = null!;
     /// <summary>The Night Grablin, a hunched green raccoon. Replacement art: art/mobs/grablin_*.png.</summary>
     public MobSprites Grablin = null!;

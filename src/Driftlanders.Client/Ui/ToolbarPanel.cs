@@ -162,9 +162,7 @@ public sealed class ToolbarPanel : UiPanel
             bool can = Ui.CanMake(inv, recipe);
             int times = !can ? 0 : Ui.CraftMode == 2 ? Crafting.MaxCrafts(inv, recipe) : 1;
             string hint = can ? $"Click: make {times * recipe.Output.Count}" : Crafting.CanCraft(inv, recipe) ? UiState.NeedsText(recipe) : "Missing materials";
-            int w = 8;
-            foreach (var input in recipe.Inputs) w += 20 + Font.Measure($"x{input.Count}") + 4;
-            w += 10 + 20 + Font.Measure($"x{recipe.Output.Count}") + 4;
+            int w = 8 + RecipeLineWidth(inv, recipe);
             w = Math.Max(w, Math.Max(Font.Measure(name), Font.Measure(hint)) + 8);
             var box = new Rectangle(Math.Clamp(slot.Center.X - w / 2, 2, WorldRenderer.ViewW - w - 2), slot.Y - 46, w, 42);
             sb.Draw(Art.Pixel, box, bg);

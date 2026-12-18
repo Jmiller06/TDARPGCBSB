@@ -17,6 +17,9 @@ public sealed class Inventory
 
     public IReadOnlyList<ItemStack> Rows => _rows;
 
+    /// <summary>What is worn (0.3.3). A worn item is out of the rows: putting it on takes one from them, taking it off puts it back.</summary>
+    public Equipment Worn { get; } = new();
+
     /// <summary>Goes up on every change, so views know when to refresh.</summary>
     public int Version { get; private set; }
 
@@ -52,11 +55,35 @@ public sealed class Inventory
         return false;
     }
 
+    /// <summary>Puts one of an item on in a slot it fits, taking it from the rows; whatever was there goes back into them.</summary>
+    /// <returns>False (and no change) if it isn't held or doesn't go in that slot.</returns>
+    public bool Equip(EquipSlot slot, ItemId item)
+    {
+        if ((int)slot >= Equipment.Slots || ItemCatalog.Find(item) is not WearableItem w || !w.Fits(slot) || !Has(item)) return false;
+        if (Worn[slot] == item) return true;
+        Remove(item);
+        if (Worn[slot] != ItemId.None) Add(Worn[slot]);
+        Worn.Set(slot, item);
+        Version++;
+        return true;
+    }
+
+    /// <summary>Takes off what is worn in a slot, back into the rows.</summary>
+    public bool Unequip(EquipSlot slot)
+    {
+        if ((int)slot >= Equipment.Slots || Worn[slot] == ItemId.None) return false;
+        var item = Worn[slot];
+        Worn.Set(slot, ItemId.None);
+        Add(item);
+        return true;
+    }
+
     /// <summary>Replaces the contents with what the host says we have.</summary>
     public void CopyFrom(Inventory other)
     {
         _rows.Clear();
         _rows.AddRange(other._rows);
+        Worn.CopyFrom(other.Worn);
         Version++;
     }
 
@@ -66,6 +93,8 @@ public sealed class Inventory
         using var w = new BinaryWriter(ms);
         w.Write((ushort)_rows.Count);
         foreach (var r in _rows) { w.Write((byte)r.Id); w.Write(r.Count); }
+        // What is worn (0.3.3) follows, only when something is: so saves with nothing worn keep their old bytes.
+        if (Worn.Any) { w.Write((byte)Equipment.Slots); w.Write(Worn.ToBytes()); }
         w.Flush();
         return ms.ToArray();
     }
@@ -82,6 +111,11 @@ public sealed class Inventory
                 var id = (ItemId)r.ReadByte();
                 int count = r.ReadInt32();
                 if (ItemCatalog.Exists(id) && count > 0) inv._rows.Add(new ItemStack(id, count));
+            }
+            if (r.BaseStream.Position < r.BaseStream.Length)
+            {
+                int slots = r.ReadByte();
+                inv.Worn.FromBytes(r.ReadBytes(slots));
             }
             return inv;
         }

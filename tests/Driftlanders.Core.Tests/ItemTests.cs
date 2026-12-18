@@ -33,8 +33,10 @@ public class ItemTests
     static (IslandWorld, Tree, PlayerState) FacingATree(int seed = 11)
     {
         var world = new IslandWorld(seed);
-        for (int y = -200; y < 200; y++)
-            for (int x = -200; x < 200; x++)
+        // On the starting island (0.3.3: islands further out have changed since).
+        var (sq, sr) = world.SpawnTile;
+        for (int y = sr - 30; y < sr + 30; y++)
+            for (int x = sq - 30; x < sq + 30; x++)
                 if (world.TreeAt(x, y) is { } t && world.IsFertile(x - 1, y) && world.TreeAt(x - 1, y) == null && !world.HitsTree(t.X - 10f, t.Y, SimConfig.BodyRadius))
                 {
                     var s = PlayerState.SpawnAt(t.X - 10f, t.Y);

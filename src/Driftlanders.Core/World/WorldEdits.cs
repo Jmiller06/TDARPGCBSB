@@ -54,6 +54,8 @@ public enum EditKind : byte
     KilnPuff = 23,
     /// <summary>The Grub Root sprout in cell (Q, R, Level) will be a full Grub Root once it is day Day (0.2.4). Host bookkeeping, kept in saves.</summary>
     GrubSprout = 24,
+    /// <summary>How many plants the Grub Root sprout or root in cell (Q, R, Level) is (Data, 1 to 7; 0.3.3: tilled soil holds up to seven). Kept in saves.</summary>
+    CropCount = 25,
 }
 
 /// <summary>
@@ -140,6 +142,8 @@ public enum WallKind : byte
     WoodWindowFrame = 2,
     /// <summary>A brick wall (Miller, 0.2.4): like an Oak Wall, of stone; a pickaxe takes it down.</summary>
     StoneWall = 3,
+    /// <summary>A marble brick wall (Miller, 0.3.3): a Stone Wall of marble.</summary>
+    MarbleWall = 4,
 }
 
 public static class WallKindExtensions
@@ -147,10 +151,15 @@ public static class WallKindExtensions
     /// <summary>Do light and sight pass through it? Through a fence's rails and an empty window frame, yes.</summary>
     public static bool LetsLightThrough(this WallKind kind) => kind is WallKind.OakFence or WallKind.WoodWindowFrame;
 
-    public static bool IsStone(this WallKind kind) => kind == WallKind.StoneWall;
+    /// <summary>Stone or marble: a pickaxe takes it down.</summary>
+    public static bool IsStone(this WallKind kind) => kind is WallKind.StoneWall or WallKind.MarbleWall;
 
     /// <summary>What a wall section is made of: that settles which tool takes it down.</summary>
-    public static BuildMaterial Material(this WallKind kind) => kind == WallKind.StoneWall ? BuildMaterial.Stone : BuildMaterial.Oak;
+    public static BuildMaterial Material(this WallKind kind) =>
+        kind == WallKind.StoneWall ? BuildMaterial.Stone : kind == WallKind.MarbleWall ? BuildMaterial.Marble : BuildMaterial.Oak;
+
+    /// <summary>The last wall kind there is: anything higher off the wire is clamped to it.</summary>
+    public const WallKind Last = WallKind.MarbleWall;
 }
 
 public sealed partial class WorldEdits
@@ -314,6 +323,14 @@ public sealed partial class WorldEdits
     readonly Dictionary<(int, int, int), double> _grubs = new();
     public IReadOnlyDictionary<(int, int, int), double> GrubSprouts => _grubs;
 
+    /// <summary>Cells of tilled soil holding more than one plant (0.3.3), and how many. A cell not listed holds one.</summary>
+    readonly Dictionary<(int, int, int), int> _crops = new();
+    /// <summary>The most plants one cell of tilled soil holds (Miller, 0.3.3).</summary>
+    public const int MaxCrops = 7;
+
+    /// <summary>How many plants the Grub Root sprout or root in this cell is: 1 to 7.</summary>
+    public int CropsAt(int q, int r, int level) => _crops.TryGetValue((q, r, level), out int n) ? n : 1;
+
     /// <summary>The block at (q, r, level), or None.</summary>
     public BlockKind BlockAt(int q, int r, int level)
     {
@@ -412,6 +429,8 @@ public sealed partial class WorldEdits
             {
                 _sprouts.Remove((op.Q, op.R, op.Level));
                 if ((BlockKind)op.Data != BlockKind.GrubSprout) _grubs.Remove((op.Q, op.R, op.Level));
+                // A sprout ripening into a root keeps its count; anything else put in the cell starts it afresh.
+                if ((BlockKind)op.Data is not (BlockKind.GrubSprout or BlockKind.GrubRoot)) _crops.Remove((op.Q, op.R, op.Level));
                 // Tall grass put down by regrowth is trampled too (a new tuft just takes its place).
                 if (_blocks.TryGetValue(key, out var had) && (BlockKind)op.Data != BlockKind.TallGrass)
                     had.RemoveAll(e => e.Key == op.Level && e.Value == BlockKind.TallGrass);
@@ -436,7 +455,7 @@ public sealed partial class WorldEdits
             {
                 // What stands in the cell goes first; the platform under it only once the cell is otherwise empty.
                 // Data names a kind when it is the platform that is taken from under what stands on it.
-                if (op.Data == 0) _grubs.Remove((op.Q, op.R, op.Level));
+                if (op.Data == 0) { _grubs.Remove((op.Q, op.R, op.Level)); _crops.Remove((op.Q, op.R, op.Level)); }
                 int i = _blocks.TryGetValue(key, out var col) ? col.FindLastIndex(e => e.Key == op.Level && (op.Data == 0 ? e.Value.TorchFace() < 0 : (byte)e.Value == op.Data)) : -1;
                 if (i < 0 && op.Data != 0) return;
                 if (i < 0)
@@ -478,6 +497,9 @@ public sealed partial class WorldEdits
                 break;
             case EditKind.GrubSprout:
                 _grubs[(op.Q, op.R, op.Level)] = op.Day;
+                break;
+            case EditKind.CropCount:
+                if (op.Data <= 1) _crops.Remove((op.Q, op.R, op.Level)); else _crops[(op.Q, op.R, op.Level)] = Math.Min((int)op.Data, MaxCrops);
                 break;
             case EditKind.KilnFuel:
                 if (op.Peer == 0) _kilns.Remove((op.Q, op.R, op.Level)); else _kilns[(op.Q, op.R, op.Level)] = KilnFuel.Unpack(op.Peer);
@@ -542,6 +564,7 @@ public sealed partial class WorldEdits
         WallStairOps(ops);
         foreach (var ((x, y, level), day) in _sprouts) ops.Add(new EditOp(EditKind.SproutGrass, x, y, day, Level: level));
         foreach (var ((x, y, level), day) in _grubs) ops.Add(new EditOp(EditKind.GrubSprout, x, y, day, Level: level));
+        foreach (var ((x, y, level), n) in _crops) ops.Add(new EditOp(EditKind.CropCount, x, y, Data: (byte)n, Level: level));
         foreach (var ((x, y, level), fuel) in _kilns) ops.Add(new EditOp(EditKind.KilnFuel, x, y, Peer: fuel.Pack(), Level: level));
         return ops;
     }

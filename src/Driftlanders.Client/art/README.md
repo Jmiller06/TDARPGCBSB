@@ -46,3 +46,38 @@ square canvas. Directions as for the player; a missing west is east mirrored.
 The Spork is `spork`. With no files a built-in placeholder is drawn.
 `icon_raw_spam.png` replaces the Raw Spam icon.
 `block_oak_platform.png` replaces the Oak Platform tile and `icon_oak_platform.png` its icon.
+
+## Worn equipment (0.3.3)
+
+`Outfits.cs` says which pieces each wearable item puts on. Gear can be its own
+sprite, apart from the body's frames: `gear/<piece>/<layer>_<direction>.png`
+is one picture on the standing body's 36x36 canvas, and
+`<layer>_walk_<direction>.png` / `<layer>_run_<direction>.png` are optional
+strips of the gear's own flutter, with as many frames as you like. The game
+pins the picture to the body's neck in every frame it draws (so it bobs, runs
+and swings along), and squashes it from the neck down when the body is shorter,
+as in a crouch. Layers work as for the doll (`back` behind the body, or over it
+facing north; `shoulders` over it).
+
+The Grablin Fur Cloak is `gear/grablin_cloak/` (`back_*` the cloak, `shoulders_*`
+the fur ruff), made by `tools/make_cloak_art.py <body folder> <out folder>`;
+redraw any of it by hand if you like. `icon_grablin_fur_cloak.png` is its icon.
+
+The Leather Tunic is `gear/leather_tunic/top_<direction>.png`, made by
+`tools/make_tunic_art.py`. Anything worn on the `top` layer has the body's bare
+arms drawn back over it (cut from the body's own frames), so arms swing in front
+of a tunic. `icon_spork_leather.png` and `icon_leather_tunic.png` are the icons.
+
+Leather Trousers have to move with the legs, so they are drawn frame for frame
+with the body instead: `player/bottoms/leather_trousers[_<move>]_<direction>.png`,
+made by `tools/make_trousers_art.py` (it recolours the body's shorts and legs).
+`icon_leather_trousers.png` is the icon.
+
+The Grablin Fur Hat is `gear/grablin_hat/head_<direction>.png` (a Phrygian cap,
+laid out by hand in `tools/make_hat_art.py`). Gear on the `hair` and `head`
+layers keeps its size when the body crouches.
+
+Survivor Boots move with the feet, so like the trousers they are drawn frame for
+frame: `player/shoes/survivor_boots[_<move>]_<direction>.png`, made by
+`tools/make_boots_art.py` (it recolours the bare feet and ankles as leather with a
+green fur cuff). `icon_survivor_boots.png` is the icon.
