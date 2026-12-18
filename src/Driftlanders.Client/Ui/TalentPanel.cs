@@ -18,6 +18,11 @@ public sealed class TalentPanel : UiPanel
     const int TabY = 30, TabH = 20, GlyphTop = TabY + TabH + 4;
 
     TalentTreeKind _tab = TalentTreeKind.Drifter;
+    /// <summary>How much the talent buttons show (Miller, 0.4.1): they fade out while the mouse is off the panel, leaving the tablet.</summary>
+    float _shown = 1f;
+    double _lastDraw;
+    /// <summary>Seconds a full fade takes.</summary>
+    const float FadeTime = 0.3f;
 
     public TalentPanel(UiState ui) : base(ui) { }
 
@@ -154,8 +159,14 @@ public sealed class TalentPanel : UiPanel
         else { sb.Draw(Art.Pixel, g, new Color(84, 88, 98)); Outline(sb, g, Line); }
 
         Talent? hover = TalentAt(Ui.Mouse);
+        float dt = (float)Math.Clamp(Ui.Now - _lastDraw, 0, 0.1);
+        _lastDraw = Ui.Now;
+        bool near = r.Contains(Ui.Mouse);
+        _shown = Math.Clamp(_shown + (near ? dt : -dt) / FadeTime, 0f, 1f);
+        float a = _shown * _shown * (3 - 2 * _shown);   // eased
         foreach (var def in TalentTree.Drifter)
         {
+            if (a <= 0.01f) break;
             var b = ButtonRect(def.Id);
             int rank = me.Talents[def.Id];
             bool can = TalentTree.Problem(me, def.Id) == null;
@@ -164,11 +175,11 @@ public sealed class TalentPanel : UiPanel
             // A worn stone roundel: gold when full, warm when a point can go in, dark and faint while out of reach.
             var fill = full ? new Color(150, 118, 46) : rank > 0 ? new Color(84, 74, 52) : reachable ? new Color(54, 60, 74) : new Color(30, 32, 40);
             var edge = hover == def.Id ? Color.White : can ? new Color(255, 214, 110) : full ? new Color(255, 230, 150) : reachable ? new Color(150, 160, 180) : new Color(70, 74, 86);
-            sb.Draw(Art.Pixel, b, fill * 0.6f);   // the carving shows through
-            Outline(sb, b, edge);
-            if (can && (int)(Ui.Now * 2) % 2 == 0) Outline(sb, new Rectangle(b.X - 1, b.Y - 1, b.Width + 2, b.Height + 2), new Color(255, 214, 110) * 0.5f);
+            sb.Draw(Art.Pixel, b, fill * (0.6f * a));   // the carving shows through
+            Outline(sb, b, edge * a);
+            if (can && (int)(Ui.Now * 2) % 2 == 0) Outline(sb, new Rectangle(b.X - 1, b.Y - 1, b.Width + 2, b.Height + 2), new Color(255, 214, 110) * (0.5f * a));
             string n = $"{rank}/{TalentTree.MaxRank}";
-            DrawSmall(sb, n, new Vector2(b.Center.X - SmallWidth(n) / 2f, b.Y + 7), reachable || rank > 0 ? Color.White : Color.White * 0.45f);
+            DrawSmall(sb, n, new Vector2(b.Center.X - SmallWidth(n) / 2f, b.Y + 7), (reachable || rank > 0 ? Color.White : Color.White * 0.45f) * a);
         }
         DrawFooter(sb, r, me, hover);
     }
