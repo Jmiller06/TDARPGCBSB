@@ -33,6 +33,36 @@ public sealed partial class Art : IDisposable
     public readonly Texture2D TreeShadow;
     /// <summary>16x16 item icons.</summary>
     public readonly System.Collections.Generic.Dictionary<ItemId, Texture2D> Icons = new();
+
+    readonly System.Collections.Generic.Dictionary<ItemId, (Vector2 Grip, float Top)> _grips = new();
+
+    /// <summary>
+    /// Where a hand holds an item's icon (0.4.1): the middle of its lowest row of pixels, the end of a handle,
+    /// in the icon's own pixels (unflipped); and the icon's top row (a torch's flame).
+    /// </summary>
+    public (Vector2 Grip, float Top) GripOf(ItemId item)
+    {
+        if (_grips.TryGetValue(item, out var g)) return g;
+        g = (new Vector2(8, 16), 0);
+        if (Icons.TryGetValue(item, out var tex))
+        {
+            var px = new Color[tex.Width * tex.Height];
+            tex.GetData(px);
+            int top = -1, bottom = -1;
+            for (int y = 0; y < tex.Height; y++)
+                for (int x = 0; x < tex.Width; x++)
+                    if (px[y * tex.Width + x].A > 40) { if (top < 0) top = y; bottom = y; }
+            if (bottom >= 0)
+            {
+                float sum = 0; int n = 0;
+                for (int x = 0; x < tex.Width; x++) if (px[bottom * tex.Width + x].A > 40) { sum += x; n++; }
+                g = (new Vector2(sum / n + 0.5f, bottom + 0.5f), top);
+            }
+            else g = (new Vector2(tex.Width / 2f, tex.Height), 0);
+        }
+        _grips[item] = g;
+        return g;
+    }
     /// <summary>Screen pixels per level (one block of height).</summary>
     public const int LevelPx = 12;
     /// <summary>

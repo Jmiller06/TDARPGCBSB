@@ -32,7 +32,7 @@ public sealed partial class DriftGame
                 // Test aid: every move of the player doll, holding a hatchet.
                 GraphicsDevice.Clear(new Color(70, 120, 60));
                 _sb.Begin(samplerState: SamplerState.PointClamp);
-                _renderer.DrawDollSheet(_sb, Vector2.Zero, Driftlanders.Core.Items.ItemId.SimpleAxe, Outfits.Pieces(_session?.MyInventory.Worn));
+                _renderer.DrawDollSheet(_sb, Vector2.Zero, Driftlanders.Core.Items.ItemId.SimpleAxe, Outfits.Pieces(_session?.MyInventory.Worn), Driftlanders.Core.Items.ItemId.Torch);
                 _sb.End();
             }
         }
