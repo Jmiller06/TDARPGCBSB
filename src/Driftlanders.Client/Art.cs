@@ -49,7 +49,7 @@ public sealed partial class Art : IDisposable
     /// <summary>An Oak Platform seen from above: a hex of planks, with its front edge under it. 32 x (16 + PlatformThick).</summary>
     public readonly Texture2D Platform;
     /// <summary>How thick a platform's front edge is drawn, in pixels.</summary>
-    public const int PlatformThick = 2;
+    public const int PlatformThick = 3;   // a quarter of a level (Miller, 0.4.1)
 
     readonly System.Collections.Generic.Dictionary<Texture2D, Texture2D> _shapes = new();
 

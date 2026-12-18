@@ -264,6 +264,16 @@ public sealed partial class WorldRenderer
         return (q, r, piece);
     }
 
+    /// <summary>With a platform in hand: the space a platform lies in under the mouse, as a whole block (0.4.1). See FacePicker.</summary>
+    public Pick? PickPlatformSpace(Vector2 viewPoint, IEnumerable<(int Q, int R)> columns, Func<Pick, bool> accept) =>
+        _picker.PlatformSpacePick(Vector2.Transform(viewPoint, Matrix.Invert(CameraMatrix())), columns, accept);
+
+    /// <summary>Is the mouse on the top half of the side the pick names (0.4.1)? See FacePicker.OnTopHalf.</summary>
+    public bool OnTopHalf(Vector2 viewPoint, Pick pick) => _picker.OnTopHalf(Vector2.Transform(viewPoint, Matrix.Invert(CameraMatrix())), pick);
+
+    /// <summary>A platform in hand: a platform under the mouse is outlined as the whole space it lies in (0.4.1).</summary>
+    public bool PlatformAsBlock;
+
     public Pick? PickFace(Vector2 viewPoint, IEnumerable<(int Q, int R)> columns, Func<Pick, bool> accept, bool pickGhosts = false) =>
         _picker.PickFace(Vector2.Transform(viewPoint, Matrix.Invert(CameraMatrix())), columns, accept, pickGhosts, PickWalls);
 
@@ -372,14 +382,16 @@ public sealed partial class WorldRenderer
                 }
                 if (Target is { Pick.IsWall: false } tg)
                 {
-                    var (gq, gr, gl) = GhostKind.IsPlatform() && ItemUse.PlatformCell(_world, tg.Pick) is { } floor ? floor : GhostKind.TorchFace() >= 0 ? (tg.Pick.Q, tg.Pick.R, tg.Pick.Level) : ItemUse.BlockCell(_world, tg.Pick);
+                    var deckAt = GhostKind.IsPlatform() ? ItemUse.PlatformCell(_world, tg.Pick) : null;
+                    var ghostKind = deckAt is { } dk ? GhostKind.AsPlatform(dk.High) : GhostKind;   // high or low (0.4.1)
+                    var (gq, gr, gl) = deckAt is { } floor ? (floor.Q, floor.R, floor.Level) : GhostKind.TorchFace() >= 0 ? (tg.Pick.Q, tg.Pick.R, tg.Pick.Level) : ItemUse.BlockCell(_world, tg.Pick);
                     if (GhostFill != TileKind.Sky)
                     {
                         // A ground block in hand: a see-through cell of that ground where it would go (Miller, 0.2.3).
                         var (fq, fr, fl) = tg.Pick.PlaceCell;
                         if (tg.Ghost && fq == tx && fr == ty) DrawGhostCell(_paint, Iso.HexCenter(tx, ty), fl, GhostFill, Color.White * 0.6f);   // in its own colours, so you see which ground it is
                     }
-                    else if (tg.Ghost && gq == tx && gr == ty) DrawLog(_paint, Iso.HexCenter(tx, ty), gl, tg.Color * 0.55f, GhostKind, 0.002f);
+                    else if (tg.Ghost && gq == tx && gr == ty) DrawLog(_paint, Iso.HexCenter(tx, ty), gl, tg.Color * 0.55f, ghostKind, 0.002f);
                 }
             }
         }

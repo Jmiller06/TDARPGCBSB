@@ -95,11 +95,17 @@ public sealed class CoreBlock : BlockType
     public override BlockForm Form => BlockForm.Solid;
 }
 
-/// <summary>A thin floor a whole hex wide across the bottom of its cell: you stand on it and walk under it.</summary>
+/// <summary>
+/// A floor a whole hex wide, a quarter level thick (0.4.1): you stand on it and walk under it. Two kinds: the first fills
+/// the top quarter of a cell and is kept in the cell above (its top is that cell's floor, as platforms always were);
+/// the low one lies on the bottom of its own cell.
+/// </summary>
 public sealed class PlatformBlock : BlockType
 {
-    public PlatformBlock(string name, ItemId item, BlockKind kind) : base(name, item, new[] { kind }) { }
+    public PlatformBlock(string name, ItemId item, BlockKind kind, BlockKind low) : base(name, item, new[] { kind, low }) { Low = low; }
     public override BlockForm Form => BlockForm.Platform;
+    /// <summary>The kind lying on the bottom of its own cell.</summary>
+    public BlockKind Low { get; }
 }
 
 /// <summary>

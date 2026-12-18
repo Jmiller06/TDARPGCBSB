@@ -127,28 +127,39 @@ public static partial class ItemUse
     /// <summary>The bits a PlaceFloor of this floor item carries besides its pieces.</summary>
     static byte FloorBits(ItemId item) => BuildMaterial.OfFloor(item) is { } made ? WorldEdits.FloorBitOf(made) : (byte)0;
 
-    /// <summary>Why one piece (0 to 5) of the floor of cell (q, r, level) can't be boarded, or null if it can. It costs one Oak (or Stone) Floor.</summary>
+    /// <summary>As a piece: every piece of the tile not yet boarded, at one floor each (Miller, 0.4.1: Shift + click).</summary>
+    public const int WholeTile = 6;
+
+    /// <summary>The pieces of cell (q, r, level) that <paramref name="piece"/> would board: that one, or with <see cref="WholeTile"/> all still bare.</summary>
+    public static byte FloorPieceMask(IslandWorld world, int q, int r, int level, int piece) =>
+        piece == WholeTile ? (byte)(WorldEdits.WholeFloor & ~world.Edits.BoardsAt(q, r, level)) : (byte)(1 << piece);
+
+    /// <summary>
+    /// Why one piece (0 to 5) of the floor of cell (q, r, level), or with <see cref="WholeTile"/> the rest of the tile,
+    /// can't be boarded, or null if it can. It costs one Oak (or Stone) Floor a piece.
+    /// </summary>
     public static string? FloorPieceProblem(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int piece, ItemId item = ItemId.OakFloor)
     {
         if (s.Mode != PlayerMode.Walking) return "You can't build right now.";
-        if (piece < 0 || piece > 5) return "Pick a part of a tile.";
+        if (piece < 0 || piece > WholeTile) return "Pick a part of a tile.";
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
         if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange || MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return "Out of reach.";
         if (!FloorReach(world, q, r, level)) return "A floor needs something to start from.";
-        byte had = world.Edits.BoardsAt(q, r, level);
-        if ((had & 1 << piece) != 0) return "Floor is already there.";
-        if (!IsFloorItem(item) || !inv.Has(item)) return $"Needs 1 {ItemCatalog.Get(IsFloorItem(item) ? item : ItemId.OakFloor).Name}.";
+        int need = System.Numerics.BitOperations.PopCount((uint)FloorPieceMask(world, q, r, level, piece));
+        if (need == 0 || piece < WholeTile && (world.Edits.BoardsAt(q, r, level) & 1 << piece) != 0) return "Floor is already there.";
+        if (!IsFloorItem(item) || inv.Count(item) < need) return $"Needs {need} {ItemCatalog.Get(IsFloorItem(item) ? item : ItemId.OakFloor).Name}.";
         return null;
     }
 
-    /// <summary>Host: boards one piece of a tile, if allowed.</summary>
+    /// <summary>Host: boards one piece of a tile, or the rest of it, if allowed.</summary>
     public static UseResult PlaceFloorPiece(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int piece, List<EditOp> edits, ItemId item = ItemId.OakFloor)
     {
         if (FloorPieceProblem(world, s, inv, q, r, level, piece, item) != null) return default;
-        var op = new EditOp(EditKind.PlaceFloor, q, r, Data: (byte)(1 << piece | FloorBits(item)), Level: level);
+        byte mask = FloorPieceMask(world, q, r, level, piece);
+        var op = new EditOp(EditKind.PlaceFloor, q, r, Data: (byte)(mask | FloorBits(item)), Level: level);
         world.Edits.Apply(op);
         edits.Add(op);
-        inv.Remove(item);
+        inv.Remove(item, System.Numerics.BitOperations.PopCount((uint)mask));
         return new UseResult(UseOutcome.Placed, q, r);
     }
 

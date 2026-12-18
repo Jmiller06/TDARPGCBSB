@@ -422,7 +422,7 @@ public sealed class HostSim
     {
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
         int before = inv.Version;
-        if (piece < 6) ItemUse.PlaceFloorPiece(World, s, inv, aq, ar, level, piece, _pendingEdits, item);
+        if (piece <= ItemUse.WholeTile) ItemUse.PlaceFloorPiece(World, s, inv, aq, ar, level, piece, _pendingEdits, item);
         else ItemUse.PlaceFloor(World, s, inv, aq, ar, level, bq, br, _pendingEdits, item);
         if (inv.Version != before) InventoryChanged?.Invoke(id);
     }

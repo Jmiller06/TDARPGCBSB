@@ -86,7 +86,9 @@ public sealed partial class WorldRenderer
         public override void Draw(Painter sb, in BlockSpot s)
         {
             var deck = Marble ? Art.MarblePlatform : Stone ? Art.StonePlatform : Art.Platform;
-            var deckAt = new Vector2(s.C.X - Iso.HexW / 2, s.C.Y - s.Level * Art.LevelPx - Iso.HexH / 2);
+            // A low one (0.4.1) lies on the bottom of its cell, its top a quarter up; the others fill the top quarter of the cell below.
+            float lift = s.Kind.IsLowPlatform() ? Art.PlatformThick : 0;
+            var deckAt = new Vector2(s.C.X - Iso.HexW / 2, s.C.Y - s.Level * Art.LevelPx - lift - Iso.HexH / 2);
             if (sb.Recording && deck.Width == Iso.HexW)
             {
                 sb.Floor(s.Level, s.Row);
@@ -100,10 +102,20 @@ public sealed partial class WorldRenderer
             R.Note(deck, deckAt, null, s.Color, s.Seen);
         }
 
-        /// <summary>The whole tile ringed, at the height it lies at.</summary>
+        /// <summary>
+        /// The whole tile ringed, at the height its top lies at. With a platform in hand (0.4.1), the whole space it
+        /// lies in, as a block a hex wide, and the face pointed at in it.
+        /// </summary>
         public override bool Outline(Painter sb, Pick p, Vector2 c, Color color)
         {
-            sb.Draw(Art.TileOutline, new Vector2(c.X - Iso.HexW / 2, c.Y + Art.LevelPx - Iso.HexH / 2), color);
+            bool low = R._world.Edits.PlatformAt(p.Q, p.R, p.Level).IsLowPlatform();
+            if (R.PlatformAsBlock)
+            {
+                var top = low ? c : c + new Vector2(0, Art.LevelPx);   // the top of its space
+                R.DrawSpaceOutline(sb, top, p.Side, color);
+                return true;
+            }
+            sb.Draw(Art.TileOutline, new Vector2(c.X - Iso.HexW / 2, c.Y + Art.LevelPx - (low ? Art.PlatformThick : 0) - Iso.HexH / 2), color);
             return true;
         }
     }

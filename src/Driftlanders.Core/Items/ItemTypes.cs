@@ -261,10 +261,10 @@ public sealed class PlatformItem : BlockItem
     public PlatformItem(ItemId id, string name, string description, PlatformBlock block) : base(id, name, description, block) { }
 
     public override bool WouldActAt(in UseTarget t) =>
-        ItemUse.PlatformCell(t.World, t.Pick) is { } at && ItemUse.CanPlacePlatformAt(t.World, t.Player, at.Q, at.R, at.Level, t.Players);
+        ItemUse.PlatformCell(t.World, t.Pick) is { } at && ItemUse.CanPlacePlatformAt(t.World, t.Player, at.Q, at.R, at.Level, t.Players, Places.AsPlatform(at.High));
 
     public override UseResult UseAt(in UseTarget t, in UseAction a) =>
-        ItemUse.PlatformCell(t.World, t.Pick) is { } at ? ItemUse.Place(t.World, Id, t.Player, a.Inventory, at.Q, at.R, at.Level, t.Players, a.Edits) : default;
+        ItemUse.PlatformCell(t.World, t.Pick) is { } at ? ItemUse.Place(t.World, Id, t.Player, a.Inventory, at.Q, at.R, at.Level, t.Players, a.Edits, Places.AsPlatform(at.High)) : default;
 }
 
 /// <summary>A loose thing (a torch, a rock): set on top of something, or for a torch hung on its side.</summary>

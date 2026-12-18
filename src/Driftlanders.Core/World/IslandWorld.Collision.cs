@@ -222,7 +222,7 @@ public sealed partial class IslandWorld
                 if (!kind.IsStairs()) continue;
                 int dir = kind.StairDir();
                 if (i >= 0 && dir < Hex.East || !OnFlight(px - cx, py - cy, dir)) continue;
-                float h = level + StairRise(px - cx, py - cy, dir);
+                float h = level + Edits.RiseAt(hq, hr, level) + StairRise(px - cx, py - cy, dir);
                 if (h <= z + stepUp + 0.001f && (best == null || h > best)) best = h;
             }
         }
@@ -246,6 +246,24 @@ public sealed partial class IslandWorld
                 if (h <= z + stepUp + 0.001f && (best == null || h > best)) best = h;
             }
         }
+        return best;
+    }
+
+    /// <summary>The bottom and top of the platform kept in cell <paramref name="level"/> (0.4.1: a quarter thick).</summary>
+    public static (float Bottom, float Top) PlatformSlab(int level, BlockKind kind) =>
+        kind.IsLowPlatform() ? (level, level + WorldEdits.PlatformThick) : (level - WorldEdits.PlatformThick, level);
+
+    /// <summary>
+    /// The top of a low platform under a point (0.4.1), a quarter up from the bottom of its cell, no more than
+    /// <paramref name="stepUp"/> above z; like <see cref="StairsBelowAtPixel"/>. (<see cref="FloorBelowAtPixel"/>
+    /// counts it as the bottom of its cell.)
+    /// </summary>
+    public float? PlatformTopBelowAtPixel(float px, float py, float z, float stepUp = 0f)
+    {
+        var (q, r) = Hex.FromPixel(px, py);
+        float? best = null;
+        foreach (var (level, kind) in Edits.BlocksIn(q, r))
+            if (kind.IsLowPlatform() && level + WorldEdits.PlatformThick is var h && h <= z + stepUp + 0.001f && (best == null || h > best)) best = h;
         return best;
     }
 
@@ -288,9 +306,10 @@ public sealed partial class IslandWorld
     {
         var (q, r) = Hex.FromPixel(px, py);
         if (GroundBetween(q, r, z + stepUp, z + height)) return true;
-        // A platform anywhere between a step above the feet and the top of the head is in the way.
+        // A platform anywhere between a step above the feet and the top of the head is in the way: a quarter thick, on the
+        // bottom of its cell if low, else the top quarter of the cell under the one it is kept in (0.4.1).
         foreach (var (level, kind) in Edits.BlocksIn(q, r))
-            if (kind.IsPlatform() && level > z + stepUp + 0.001f && level < z + height - 0.001f) return true;
+            if (kind.IsPlatform() && PlatformSlab(level, kind) is var (bottom, top) && top > z + stepUp + 0.001f && bottom < z + height - 0.001f) return true;
         for (int i = -1; i < 6; i++)
         {
             int bq = q, br = r;

@@ -86,13 +86,15 @@ public sealed partial class WorldRenderer
             else if (_under.LensHidesBlock(q, r, level)) return;
             var tint = Tint(level + 1);
             if (faint) tint *= TouchAlpha;
-            var area = new Rectangle((int)c.X - Art.LogW / 2, (int)(c.Y - (level + 1) * Art.LevelPx - Art.LogH / 2), Art.LogW, Art.LevelPx + Art.LogH);
+            // On a low platform (0.4.1) what stands in the cell stands a quarter up (a Core Block still fills the cell).
+            var bc = !blocks[i].Value.IsSolid() && _world.Edits.RiseAt(q, r, level) > 0 ? c - new Vector2(0, Art.PlatformThick) : c;
+            var area = new Rectangle((int)bc.X - Art.LogW / 2, (int)(bc.Y - (level + 1) * Art.LevelPx - Art.LogH / 2), Art.LogW, Art.LevelPx + Art.LogH);
             bool faded = Hides(area, level + 1, Iso.HalfRowOf(q, r));
             if (faded) tint *= SeeThrough;
-            DrawLog(sb, c, level, tint, blocks[i].Value);
+            DrawLog(sb, bc, level, tint, blocks[i].Value);
             // ...and a log hanging over another log shades that one's top.
             if (i + 1 < blocks.Count && blocks[i + 1].Key > level + 1)
-                DrawDropShadow(sb, c, level + 1, blocks[i + 1].Key, faded ? SeeThrough : 1f);
+                DrawDropShadow(sb, bc, level + 1, blocks[i + 1].Key, faded ? SeeThrough : 1f);
         }
 
         if (col.Any)
@@ -432,6 +434,15 @@ public sealed partial class WorldRenderer
             sb.Draw(_art.FaceOutlines[face], new Vector2(c.X - Iso.HexW / 2, c.Y), color);
         else
             sb.Draw(_art.TileOutline, new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2), color);
+    }
+
+    /// <summary>A whole hex-wide block's outline in yellow with the face <paramref name="side"/> on it in <paramref name="color"/>; <paramref name="c"/> is its top's centre.</summary>
+    void DrawSpaceOutline(Painter sb, Vector2 c, int side, Color color)
+    {
+        sb.Draw(_art.BlockOutlines[15], new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2), BlockYellow);
+        int face = side == Hex.SouthWest ? 0 : side == Hex.South ? 1 : side == Hex.SouthEast ? 2 : -1;
+        if (face >= 0) sb.Draw(_art.FaceOutlines[face], new Vector2(c.X - Iso.HexW / 2, c.Y), color);
+        else sb.Draw(_art.TileOutline, new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2), color);
     }
 
     /// <summary>Is the top of cell (q, r, level) the top of a wall that ends in that tile, with no block or ground there?</summary>

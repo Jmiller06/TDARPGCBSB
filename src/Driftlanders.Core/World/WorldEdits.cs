@@ -362,6 +362,15 @@ public sealed partial class WorldEdits
         return BlockKind.None;
     }
 
+    /// <summary>How thick a platform is, in levels (Miller, 0.4.1).</summary>
+    public const float PlatformThick = 0.25f;
+
+    /// <summary>
+    /// How far up from the bottom of cell (q, r, level) what stands in it stands: a quarter on a low platform
+    /// (0.4.1), else nothing.
+    /// </summary>
+    public float RiseAt(int q, int r, int level) => PlatformAt(q, r, level).IsLowPlatform() ? PlatformThick : 0f;
+
     /// <summary>Blocks in a hex column by level, lowest first; a platform comes before what stands on it in the same cell. Empty if none.</summary>
     public IReadOnlyList<KeyValuePair<int, BlockKind>> BlocksIn(int q, int r)
     {

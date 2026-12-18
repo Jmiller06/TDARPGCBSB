@@ -31,7 +31,7 @@ public static partial class ItemUse
         var (ax, ay) = IslandWorld.CotAxisVector(world.Edits.BlockAt(q, r, level).CotAxis());
         s.Mode = PlayerMode.Sleeping;
         s.X = cx; s.Y = cy;
-        s.Z = level + IslandWorld.CotTop;
+        s.Z = level + world.Edits.RiseAt(q, r, level) + IslandWorld.CotTop;
         s.VZ = 0;
         s.OnGround = true;
         s.Crouched = false;

@@ -215,7 +215,7 @@ public sealed partial class DriftGame
         {
             Color good = new(140, 255, 140), bad = new(255, 110, 110);
             string floorName = ItemCatalog.Get(floorItem).Name;
-            _wallNote = $"{floorName}: click a piece, or drag out an area.";
+            _wallNote = $"{floorName}: click a piece, Shift + click the whole tile, or drag out an area.";
             if (_floorStart is { } from && _floorEnd is { } to)
             {
                 string? problem = ItemUse.FloorProblem(world, fst, session.MyInventory, from.Q, from.R, from.Level, to.Q, to.R, floorItem);
@@ -230,7 +230,7 @@ public sealed partial class DriftGame
             {
                 string? problem = ItemUse.FloorPieceProblem(world, fst, session.MyInventory, at.Q, at.R, at.Level, at.Piece, floorItem);
                 if (ItemUse.FloorRoom(world, at.Q, at.R, at.Level) && problem != "Floor is already there.")   // nothing to show over boards that are down
-                    _renderer.GhostFloor = (at.Level, new Dictionary<(int Q, int R), byte> { [(at.Q, at.R)] = (byte)(1 << at.Piece) }, problem == null ? good : bad);
+                    _renderer.GhostFloor = (at.Level, new Dictionary<(int Q, int R), byte> { [(at.Q, at.R)] = ItemUse.FloorPieceMask(world, at.Q, at.R, at.Level, at.Piece) }, problem == null ? good : bad);
                 if (problem != null && problem != "Floor is already there.") _wallNote = problem;
             }
         }

@@ -53,7 +53,7 @@ public sealed partial class IslandWorld
             foreach (var (level, kind) in blocks)
             {
                 if (!kind.IsFurniture()) continue;
-                float h = level + FurnitureShape(kind).Top;
+                float h = level + Edits.RiseAt(bq, br, level) + FurnitureShape(kind).Top;
                 if (h <= z + stepUp + 0.001f && (best == null || h > best) && OverFurniture(px, py, cx, cy, kind)) best = h;
             }
         }

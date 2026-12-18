@@ -297,6 +297,7 @@ public readonly record struct UseAtMsg(ItemId Item, Pick Pick) : IMessage<UseAtM
         return Wire.Packet(Type, w =>
         {
             w.Write((byte)m.Item); w.Write(m.Pick.Q); w.Write(m.Pick.R); w.Write(m.Pick.Level); w.Write(m.Pick.Side);
+            if (m.Pick.High) w.Write((byte)1);   // the top half of a side (0.4.1); sent only then
         });
     }
 
@@ -306,7 +307,8 @@ public readonly record struct UseAtMsg(ItemId Item, Pick Pick) : IMessage<UseAtM
         int q = r.ReadInt32(), rr = r.ReadInt32(), level = r.ReadInt32();
         sbyte side = r.ReadSByte();
         if (side < Pick.Floor || side >= Pick.HungTorch + 6) return null;   // not a side of anything
-        return new UseAtMsg(item, new Pick(q, rr, level, side));
+        bool high = r.BaseStream.Position < r.BaseStream.Length && r.ReadByte() != 0;
+        return new UseAtMsg(item, new Pick(q, rr, level, side, high));
     });
 }
 

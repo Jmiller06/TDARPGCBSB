@@ -13,7 +13,8 @@ public readonly record struct UseResult(UseOutcome Outcome, int Q, int R, int Lo
 /// A face of a solid cell, picked with the mouse: the cell (Q, R, Level) and
 /// which face. Side -1 is its top; 0 to 5 is the side toward Hex.Neighbors[Side].
 /// </summary>
-public readonly record struct Pick(int Q, int R, int Level, sbyte Side = -1)
+/// <param name="High">On a side: the mouse was on its top half (0.4.1). A platform put against it goes in the top quarter of the space beside it.</param>
+public readonly record struct Pick(int Q, int R, int Level, sbyte Side = -1, bool High = false)
 {
     public bool IsTop => Side < 0;
 

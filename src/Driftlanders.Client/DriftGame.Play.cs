@@ -93,6 +93,19 @@ public sealed partial class DriftGame
         // straight behind the one under the mouse, on the same left, middle or right (Miller, 0.4.1).
         if (!pillaring && TorchFlip(item) && _placeTarget is { IsTop: false, IsWall: false, IsHung: false, IsFloor: false } front)
             _placeTarget = ItemUse.MirrorFace(front);
+        // A platform in hand (Miller, 0.4.1): a platform under the mouse is pointed at as the whole space it lies in, so
+        // platforms chain off each other, and on a side the top half puts the new one in the top quarter of the space beside.
+        bool platformInHand = ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsPlatform() && session.MyInventory.Has(item);
+        if (_renderer != null) _renderer.PlatformAsBlock = platformInHand;
+        if (platformInHand && !pillaring && !overUi && _renderer != null && session.World is { } deckW && session.MyState is { Mode: PlayerMode.Walking } deckS
+            && (_options.Bot == null && IsActive || _options.FakeMouse != null))
+        {
+            if (_renderer.PickPlatformSpace(m.ToVector2(), Nearby(deckS), p => ItemUse.InReach(deckW, deckS, p)) is { } space
+                && (_placeTarget is not { } cur || SpaceInFront(space, cur)))
+                _placeTarget = space;
+            if (_placeTarget is { IsTop: false, IsWall: false, IsHung: false, Side: >= 0 and < 6 } side)
+                _placeTarget = side with { High = _renderer.OnTopHalf(m.ToVector2(), side) };
+        }
 
         var input = ReadPlayInput(keys, mouse, overUi);
         bool wallStairs = item == ItemId.OakWallStairs && session.MyInventory.Has(item);
@@ -356,7 +369,10 @@ public sealed partial class DriftGame
                 if (!ItemUse.FloorHeld(session.World, air.Q, air.R, feet) && ItemUse.FloorReach(session.World, air.Q, air.R, feet))
                     _floorHover = (air.Q, air.R, feet, air.Piece);
             }
-            if (_floorHover == null) return;
+            if (_floorHover is not { } hov) return;
+            // Shift: the whole tile, every piece of it still bare, at one floor a piece (Miller, 0.4.1).
+            var held = Keyboard.GetState();
+            if (held.IsKeyDown(Keys.LeftShift) || held.IsKeyDown(Keys.RightShift) || _options.Sprint) _floorHover = hov with { Piece = ItemUse.WholeTile };
             if (input.ClickPressed) _floorStart = _floorHover;
             return;
         }
@@ -640,6 +656,14 @@ public sealed partial class DriftGame
         // Due east or west a section is a half step (0.3.1): two to the hex two columns over.
         if (best >= Hex.East) steps *= 2;
         return (best, Math.Clamp((int)MathF.Round(steps), 1, ItemUse.MaxWallLength));
+    }
+
+    /// <summary>Is a platform's space under the mouse in front of what the mouse would pick otherwise? Nearer the camera, or higher in the same row.</summary>
+    static bool SpaceInFront(Pick space, Pick other)
+    {
+        if (space.Q == other.Q && space.R == other.R) return true;
+        int hs = Iso.HalfRowOf(space.Q, space.R), ho = Iso.HalfRowOf(other.Q, other.R);
+        return hs > ho || hs == ho && space.Level >= other.Level;
     }
 
     /// <summary>Shift (or the --sprint test aid) held with a torch kind in hand: aim at the back face.</summary>
