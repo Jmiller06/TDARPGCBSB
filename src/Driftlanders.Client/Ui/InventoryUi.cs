@@ -42,6 +42,10 @@ public sealed class InventoryUi
     public bool Open { get => _ui.Open; set => _ui.Open = value; }
     /// <summary>Is the Character panel open (C, 0.3.3).</summary>
     public bool CharacterOpen { get => _ui.CharacterOpen; set => _ui.CharacterOpen = value; }
+    /// <summary>Does the inventory's search box have the keys (0.4.1)? Then typing goes to it and nothing else.</summary>
+    public bool SearchFocused { get => _ui.SearchFocused; set => _ui.SearchFocused = value; }
+    public void TypeSearch(char c) => _list.TypeSearch(c);
+    public void SetSearch(string text) => _list.SetSearch(text);
     public bool TalentsOpen { get => _ui.TalentsOpen; set => _ui.TalentsOpen = value; }
     public Action<Talent>? TalentRequested { get => _ui.TalentRequested; set => _ui.TalentRequested = value; }
     /// <summary>The player's own state, for the Character panel. Set by the game.</summary>
@@ -110,7 +114,7 @@ public sealed class InventoryUi
         if (pressed(Keys.I)) { Open = !Open; Sfx.Play("inventory_open", Open ? 0.5f : 0.35f, 0.05f); }
         if (pressed(Keys.C)) { CharacterOpen = !CharacterOpen; Sfx.Play("inventory_open", CharacterOpen ? 0.5f : 0.35f, 0.1f); }
         if (pressed(Keys.T)) { _ui.TalentsOpen = !_ui.TalentsOpen; Sfx.Play("inventory_open", _ui.TalentsOpen ? 0.5f : 0.35f, 0.15f); }
-        if (!Open) _ui.Inspected = ItemId.None;
+        if (!Open) { _ui.Inspected = ItemId.None; _ui.SearchFocused = false; _ui.Search = ""; }
         // Each time it opens (I, or E on a station): the Craftable tab beside a crafting station, All elsewhere (Miller, 0.3.1).
         if (Open && !_wasOpen) _list.OpenOn(NearAnyStation());
         _wasOpen = Open;
@@ -158,6 +162,7 @@ public sealed class InventoryUi
         if (down && !wasDown)
         {
             if (_character.Contains(m)) _characterPress = m;
+            _ui.SearchFocused = Open && _list.SearchRect.Contains(m);   // a click in the search box gives it the keys; anywhere else takes them away
             if (Open)
             {
                 _list.ClickTabs(m);

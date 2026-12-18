@@ -486,7 +486,7 @@ public sealed partial class DriftGame
         _font.Draw(_sb, help, new Vector2(WorldRenderer.ViewW - _font.Measure(help) - 4, 3), Color.White * 0.6f);
         if (_wallNote.Length == 0 && session.World is { } hw && session.MyState is { } hs)
         {
-            if (GravelFall.BuriedCell(hw, hs) != null) _wallNote = "Buried! Dig yourself out with a shovel.";
+            if (GravelFall.BuriedCell(hw, hs) != null) _wallNote = "Buried! Dig yourself out with a spade.";
             else if (_ghostUnderMouse && _placeTarget != null) _wallNote = "Hold Shift to pick the hidden block in front.";
         }
         if (_wallNote.Length > 0 && _ui is not { Open: true })

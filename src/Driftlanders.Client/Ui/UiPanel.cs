@@ -25,6 +25,9 @@ public sealed class UiState
     public bool CharacterOpen;
     /// <summary>Is the Talent panel open (0.4.1, T). Beside the Character panel when that is open.</summary>
     public bool TalentsOpen;
+    /// <summary>What is typed in the inventory's search box (Miller, 0.4.1), and whether the box has the keys.</summary>
+    public string Search = "";
+    public bool SearchFocused;
     /// <summary>Called to put a point in a talent (0.4.1).</summary>
     public Action<Talent>? TalentRequested;
     /// <summary>The player's own state, for the Character panel. Set by the game.</summary>

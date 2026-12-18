@@ -125,6 +125,7 @@ public sealed partial class DriftGame : Game
         _ui.EquipRequested = (item, slot) => _session?.Equip(item, slot);
         _ui.UnequipRequested = slot => _session?.Unequip(slot);
         _ui.TalentsOpen = _options.OpenTalents;
+        if (_options.Search is { } search) _ui.SetSearch(search);
         _ui.TalentRequested = t => _session?.LearnTalent(t);
         _ui.Me = () => _session?.MyState;
         _ui.MyName = () => _session?.MyName ?? "";
@@ -210,6 +211,14 @@ public sealed partial class DriftGame : Game
                 if (Pressed(keys, Keys.Enter)) { if (_chat.Submit(_elapsed) is { Length: > 0 } line) _session.Say(line); }
                 else if (Pressed(keys, Keys.Escape)) _chat.Close();
                 else if (ctrl && Pressed(keys, Keys.V)) _chat.Paste(Clipboard.GetText(), _elapsed);
+                UpdatePlay(dt, default, mouse, pad);
+            }
+            else if (ui.SearchFocused && ui.Open)
+            {
+                // Typing in the inventory's search box (Miller, 0.4.1): the keys go there. Enter keeps it, Escape clears it.
+                if (Pressed(keys, Keys.Enter)) ui.SearchFocused = false;
+                else if (Pressed(keys, Keys.Escape)) { ui.SetSearch(""); ui.SearchFocused = false; }
+                else if (ctrl && Pressed(keys, Keys.V)) ui.SetSearch(Clipboard.GetText());
                 UpdatePlay(dt, default, mouse, pad);
             }
             else if (Pressed(keys, Keys.Enter)) _chat.Show(_elapsed);

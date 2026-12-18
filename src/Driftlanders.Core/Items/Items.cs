@@ -110,10 +110,10 @@ public static class ItemCatalog
 
     static readonly Catalog<ItemId, Item> Defs = new(d => d.Id,
         new AxeItem(ItemId.SimpleAxe, "Worn Hatchet", "Chops down trees, and takes placed wood back. Swing it at a creature to fight.") { Damage = HatchetDamage },
-        new ShovelItem(ItemId.SimpleShovel, "Simple Shovel", "Digs up grass, dirt and gravel."),
+        new ShovelItem(ItemId.SimpleShovel, "Simple Spade", "A flat stone lashed to a stick with plant fibre. Digs up grass, dirt and gravel."),
         new PickaxeItem(ItemId.SimplePickaxe, "Simple Pickaxe", "Breaks stone, and the ore in it. The only thing that cracks a Doom Dropper.") { Damage = PickaxeDamage },
         new AxeItem(ItemId.FeroAxe, "Fero Hatchet", "A hatchet with a Fero head. Chops 20% faster and hits 20% harder.") { Speed = FeroSpeed, Damage = FeroHatchetDamage },
-        new ShovelItem(ItemId.FeroShovel, "Fero Shovel", "A shovel with a Fero blade. Digs 20% faster.") { Speed = FeroSpeed },
+        new ShovelItem(ItemId.FeroShovel, "Fero Spade", "A spade with a crude cast Fero blade. Digs 20% faster.") { Speed = FeroSpeed },
         new HoeItem(ItemId.StoneHoe, "Stone Hoe", "A stone blade lashed to a stick. Use it on grass or dirt to till it into soil, where Grub Root Seeds will grow.") { Cooldown = HoeCooldown },
         new HoeItem(ItemId.FeroHoe, "Fero Hoe", "A hoe with a Fero blade. Tills 20% faster.") { Cooldown = HoeCooldown * 0.8f },
         new PickaxeItem(ItemId.FeroPickaxe, "Fero Pickaxe", "A pickaxe with a Fero head. Breaks stone 20% faster and hits 25% harder.") { Speed = FeroSpeed, Damage = FeroPickaxeDamage },
