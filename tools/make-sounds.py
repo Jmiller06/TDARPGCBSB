@@ -164,7 +164,7 @@ def doom_scream(rng):
     # Pitch: wobbles, with a slow random drift.
     drift = lowpass(rng.normal(0, 1, n), 3) ; drift /= np.max(np.abs(drift)) + 1e-9
     # An octave below the first cut, and sliding down the whole way (Miller, 11:19 PM): about 255 Hz down to 140.
-    f = (190 + 65 * np.minimum(1, t / 0.4)) * (140 / 255) ** ((t / d) ** 1.2) + 9 * drift
+    f = (225 + 30 * np.minimum(1, t / 0.12)) * (140 / 255) ** ((t / d) ** 1.2) + 9 * drift
     f *= 1 + 0.035 * np.sin(2 * np.pi * 5.5 * t + 2 * np.sin(2 * np.pi * 0.7 * t))
     f *= 1 + 0.02 * lowpass(rng.normal(0, 1, n), 60) / 0.2     # jitter, rougher than a clean voice
     ph = 2 * np.pi * np.cumsum(f) / SR
@@ -181,10 +181,12 @@ def doom_scream(rng):
     rasp = noise(d, rng) * (0.5 + 0.4 * np.abs(np.sin(ph)))
     voice = (buzz + growl * 2.0) * rattle + rasp * 0.9 * rattle
     voice = _formants(voice, [(780, 150, 1.0), (1200, 170, 0.7), (2600, 280, 0.5), (3500, 320, 0.25), (250, 120, 0.5)])
-    voice = np.tanh(voice / (np.max(np.abs(voice)) + 1e-9) * 3.2)                # strained, distorted
+    # Attack (Miller, 11:20 PM): it bursts out at full force, harder driven for the first half second.
+    burst = 1 + 1.5 * np.exp(-t / 0.35)
+    voice = np.tanh(voice / (np.max(np.abs(voice)) + 1e-9) * 3.2 * burst)        # strained, distorted
     air = bandpass(noise(d, rng), 300, 2500) * (0.05 + 0.25 * (t / d) ** 2)
-    swell = 0.2 + 0.8 * (t / d) ** 1.3
-    e = np.minimum(1, t / 0.15) * np.minimum(1, (d - t) / 0.03)
+    swell = np.maximum(0.7 + 0.3 * (t / d) ** 1.3, 1.0 * np.exp(-t / 0.5))    # loud from the start, still growing a little
+    e = np.minimum(1, t / 0.012) * np.minimum(1, (d - t) / 0.03)
     return (voice * 0.8 + air) * swell * e
 
 def doom_land(rng):
