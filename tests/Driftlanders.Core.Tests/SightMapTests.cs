@@ -94,21 +94,16 @@ public class SightMapTests
     }
 
     [Fact]
-    public void WorkingItOutIsQuick()
+    public void TheWorkIsBounded()
     {
+        // Not timed: a clock on a shared build machine proves nothing. What keeps it quick is how little it looks at.
         var (world, q, r) = Room();
-        From(world, q, r, F);
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        for (int i = 0; i < 20; i++) From(world, q, r, F);
-        Console.WriteLine($"room: {clock.ElapsedMilliseconds / 20.0} ms");
-        Assert.True(clock.ElapsedMilliseconds / 20.0 < 20, $"{clock.ElapsedMilliseconds / 20.0} ms a time");
-        // Out in the open, where the whole surface is in sight: capped, and still quick enough.
+        var room = From(world, q, r, F);
+        Assert.InRange(room.Open.Count, 38, 60);   // the room's 19 columns, two high, and nothing beyond its walls
+        // Out in the open, with the whole surface in sight, it stops at its cap.
         var (x, y) = Hex.Center(q, r);
         var open = new SightMap();
-        open.Build(world, x, y, world.NaturalHeight(q, r) + 1.5f, 26, 12, (cq, cr, level) => level <= world.NaturalHeight(cq, cr) + 1);
-        clock.Restart();
-        open.Build(world, x, y, world.NaturalHeight(q, r) + 1.5f, 26, 12, (cq, cr, level) => level <= world.NaturalHeight(cq, cr) + 1);
-        Console.WriteLine($"open: {clock.ElapsedMilliseconds} ms, {open.Open.Count} cells, {open.FaceCount} faces");
-        Assert.True(clock.ElapsedMilliseconds < 400);
+        open.Build(world, x, y, world.NaturalHeight(q, r) + 1.5f, 26, 12, cap: 500);
+        Assert.InRange(open.Open.Count, 400, 700);
     }
 }
