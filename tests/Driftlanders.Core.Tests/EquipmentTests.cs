@@ -264,4 +264,20 @@ public class EquipmentTests
         inv.Remove(ItemId.Torch, 1);
         Assert.Equal(ItemId.None, inv.Worn[EquipSlot.OffHand]);            // used the last one
     }
+
+    [Fact]
+    public void ToolsAreEquipmentForEitherHand()
+    {
+        foreach (var tool in new[] { ItemId.SimpleShovel, ItemId.SimplePickaxe, ItemId.SimpleAxe })
+        {
+            Assert.True(ItemCatalog.Get(tool).IsHandEquipment);
+            Assert.True(Equipment.Fits(tool, EquipSlot.MainHand));
+            Assert.True(Equipment.Fits(tool, EquipSlot.OffHand));
+            Assert.False(Equipment.Fits(tool, EquipSlot.Belt));
+        }
+        Assert.False(ItemCatalog.Get(ItemId.GrablinFurCloak).IsHandEquipment);
+        var inv = new Inventory();
+        inv.Add(ItemId.SimpleShovel);
+        Assert.Equal(EquipSlot.OffHand, inv.Worn.SlotFor(ItemId.SimpleShovel));
+    }
 }

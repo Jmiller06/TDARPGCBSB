@@ -98,8 +98,8 @@ public sealed class Equipment
         if (def is WearableItem w) return w.Fits(slot);
         return slot switch
         {
-            EquipSlot.MainHand => def.Damage > 0 || def.HandEquipment,
-            EquipSlot.OffHand => def.IsPlaceable || def.Tool != ToolKind.None || def.Damage > 0 || def.HandEquipment,
+            EquipSlot.MainHand => def.Damage > 0 || def.IsHandEquipment,
+            EquipSlot.OffHand => def.IsPlaceable || def.Tool != ToolKind.None || def.Damage > 0 || def.IsHandEquipment,
             _ => false,
         };
     }
@@ -109,15 +109,15 @@ public sealed class Equipment
 
     /// <summary>
     /// Where an item goes: a wearable in its own slot, or for a ring the first free ring slot (the first one if both are
-    /// full); a weapon in the main hand; hand equipment in the off hand, or the main hand if the off hand is taken;
+    /// full); a weapon in the main hand (the off hand if the main is taken); hand equipment and tools in the off hand, or the main hand if the off hand is taken;
     /// anything else that a hand takes in the off hand.
     /// </summary>
     public EquipSlot? SlotFor(ItemId item)
     {
         if (ItemCatalog.Find(item) is { } def && def is not WearableItem)
         {
-            if (def.HandEquipment) return this[EquipSlot.OffHand] != ItemId.None && this[EquipSlot.MainHand] == ItemId.None ? EquipSlot.MainHand : EquipSlot.OffHand;
-            if (def.Damage > 0) return EquipSlot.MainHand;
+            if (def.Damage > 0) return this[EquipSlot.MainHand] != ItemId.None && this[EquipSlot.OffHand] == ItemId.None ? EquipSlot.OffHand : EquipSlot.MainHand;
+            if (def.IsHandEquipment) return this[EquipSlot.OffHand] != ItemId.None && this[EquipSlot.MainHand] == ItemId.None ? EquipSlot.MainHand : EquipSlot.OffHand;
             return Fits(item, EquipSlot.OffHand) ? EquipSlot.OffHand : null;
         }
         if (ItemCatalog.Find(item) is not WearableItem w) return null;

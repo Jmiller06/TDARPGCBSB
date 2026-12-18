@@ -61,6 +61,9 @@ public abstract class Item
     /// <summary>Equipment for a hand (Miller, 0.4.1: the Torch): it shows in the hand it is in, and a torch there gives light.</summary>
     public bool HandEquipment { get; init; }
 
+    /// <summary>Goes in a hand slot and shows there: tagged hand equipment, or any tool (Miller, 0.4.1: tools are equipment too).</summary>
+    public bool IsHandEquipment => HandEquipment || (Category == ItemCategory.Tool && this is not WearableItem);
+
     /// <summary>The class of material it belongs to (0.3.3), which recipes may ask for in its place; None for most.</summary>
     public MaterialClass Class { get; init; }
 

@@ -394,7 +394,7 @@ public sealed partial class WorldRenderer
         float side = fx == SpriteEffects.FlipHorizontally ? -1 : 1;
         var off = p.Hands.Off;
         var offAt = pos + new Vector2(-side * LanternOut, -7);
-        if (off != ItemId.None && (p.Hands.OffOut || ItemCatalog.Find(off) is { HandEquipment: true })) DrawInHand(sb, offAt, fx, off, alpha);
+        if (off != ItemId.None && (p.Hands.OffOut || ItemCatalog.Find(off) is { IsHandEquipment: true })) DrawInHand(sb, offAt, fx, off, alpha);
         // A torch in either hand lights the way, as the lantern did.
         if (darkness > 0.05f && alpha > 0.05f && !again)
         {
