@@ -144,8 +144,8 @@ public abstract class UiPanel
         return sb.ToString();
     }
 
-    /// <summary>What a recipe input's count reads: how many you have of it, over how many it takes (Miller, 0.3.3).</summary>
-    static string HaveText(Inventory inv, Recipe recipe, ItemStack input) => $"x{Crafting.Have(inv, recipe, input)}/{input.Count}";
+    /// <summary>What a recipe input's count reads: how many you have of it, over how many it takes: "5/1" (Miller, 0.3.3).</summary>
+    static string HaveText(Inventory inv, Recipe recipe, ItemStack input) => $"{Crafting.Have(inv, recipe, input)}/{input.Count}";
 
     /// <summary>How wide a recipe line is drawn, in the ordinary font or the small one.</summary>
     protected int RecipeLineWidth(Inventory inv, Recipe recipe, bool small = false)
