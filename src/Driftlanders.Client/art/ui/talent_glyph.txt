@@ -1,10 +1,10 @@
 # Where each talent's button sits on talent_glyph.png (176 x 176), centre x y. Read by Ui/TalentPanel.cs.
-# Fitted to PixelLab candidate 3 (docs/art-candidates/talent-glyph/candidate_3.png).
-Acclimation 90 40
-MightOfArms 60 75
-Conditioning 89 76
-Handiness 113 72
+# Fitted to PixelLab candidate 1 (docs/art-candidates/talent-glyph/candidate_1.png), Miller's pick.
+Acclimation 89 40
+MightOfArms 62 75
+Conditioning 89 75
+Handiness 115 74
 HatchetSpecialist 36 57
-Fortitude 89 100
-Craftiness 139 59
-FleetOfFoot 90 135
+Fortitude 89 97
+Craftiness 136 55
+FleetOfFoot 89 130
