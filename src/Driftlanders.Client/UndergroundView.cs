@@ -448,6 +448,11 @@ public sealed class UndergroundView
                     if (level >= hi || Above(level) && kind.IsSolid() && BlockInFront(q, r)) _lensBlocks.Add((q, r, level));
                 foreach (var (q, r, level) in inside.Floors)
                     if (level >= hi) _deck.Add((q, r, level));
+                // Fences and gates in it go like its walls (0.4.1).
+                foreach (var (q, r, dir, level) in inside.Fences)
+                    if (level >= hi || Above(level) && WallInFront(q, r, dir)) HideWall(q, r, dir, level);
+                foreach (var d in inside.Gates)
+                    if (d.Level >= hi || d.Level + d.Tall > z + 0.01f && WallInFront(d.Q, d.R, d.Dir)) HideWall(d.Q, d.R, d.Dir, d.Level);
             }
 
             // The rest: is any of it over the player on screen, from in front of them?
@@ -504,6 +509,9 @@ public sealed class UndergroundView
                 }
                 foreach (var (q, r, level) in t.Floors)
                     if (level > t.GroundFloor) _deck.Add((q, r, level));
+                // Fences and gates in it are no foundation: they go whole, like its furniture (Miller, 0.4.1).
+                foreach (var (q, r, dir, level) in t.Fences) HideWall(q, r, dir, level);
+                foreach (var d in t.Gates) HideWall(d.Q, d.R, d.Dir, d.Level);
             }
         }
         // Has what is left out really changed? Lights are repainted on it.
