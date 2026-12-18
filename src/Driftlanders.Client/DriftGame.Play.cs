@@ -20,20 +20,22 @@ namespace Driftlanders.Client;
 public sealed partial class DriftGame
 {
     /// <summary>This frame's buttons, as the play code sees them (real ones or a scripted run's).</summary>
-    readonly record struct PlayInput(bool UsePressed, bool UseHeld, bool ClickPressed, bool ClickHeld, bool RightPressed, bool RightHeld);
+    /// <param name="Fake">The click came from a test aid (--click), not the mouse.</param>
+    readonly record struct PlayInput(bool UsePressed, bool UseHeld, bool ClickPressed, bool ClickHeld, bool RightPressed, bool RightHeld, bool Fake = false);
 
     PlayInput ReadPlayInput(KeyboardState keys, MouseState mouse, bool overUi)
     {
         bool clickHeld = IsActive && mouse.LeftButton == ButtonState.Pressed && !overUi;
         bool clickPressed = clickHeld && _prevMouse.LeftButton == ButtonState.Released;
+        bool fake = false;
         // Test aid: click at the (fake) mouse every so often.
         if (_options.ClickEvery > 0 && _elapsed - _lastFakeClick >= _options.ClickEvery && _elapsed > 1.5)
-        { _lastFakeClick = _elapsed; clickPressed = clickHeld = true; _fakeClicks++; }
+        { _lastFakeClick = _elapsed; clickPressed = clickHeld = fake = true; _fakeClicks++; }
         bool rightHeld = IsActive && mouse.RightButton == ButtonState.Pressed;
         bool rightPressed = rightHeld && !overUi && _prevMouse.RightButton == ButtonState.Released;
         // Test aid: one right click at a set time.
         if (_options.TakeAt > 0 && _elapsed >= _options.TakeAt) { _options.TakeAt = 0; rightPressed = true; }
-        return new PlayInput(Pressed(keys, Keys.E), keys.IsKeyDown(Keys.E), clickPressed, clickHeld, rightPressed, rightHeld);
+        return new PlayInput(Pressed(keys, Keys.E), keys.IsKeyDown(Keys.E), clickPressed, clickHeld, rightPressed, rightHeld, fake);
     }
 
     /// <summary>Where the mouse is in the 640x360 view (or where a scripted run says it is).</summary>
@@ -117,7 +119,19 @@ public sealed partial class DriftGame
                 _placeTarget = side with { High = _renderer.OnTopHalf(m.ToVector2(), side) };
         }
 
-        var input = ReadPlayInput(keys, mouse, overUi);
+        var raw = ReadPlayInput(keys, mouse, overUi);
+        // Anything placeable goes down with a RIGHT click (Miller, 0.4.1): with one in hand the right button does what the
+        // left did (place, start and finish a wall, drag out a floor) and the left calls a wall or floor off, and swings
+        // the main hand's weapon if one is equipped (below). A test aid's click still places.
+        var input = placing
+            ? raw with
+            {
+                ClickPressed = raw.RightPressed || raw.Fake && raw.ClickPressed,
+                ClickHeld = raw.RightHeld && !overUi || raw.Fake && raw.ClickHeld,
+                RightPressed = raw.ClickPressed && !raw.Fake,
+                RightHeld = raw.ClickHeld && !raw.Fake,
+            }
+            : raw;
         bool wallStairs = item == ItemId.OakWallStairs && session.MyInventory.Has(item);
         if (_renderer != null) _renderer.PickWalls = ItemCatalog.ToolOf(item) is ToolKind.Axe or ToolKind.Pickaxe || wallStairs;   // (a pickaxe only ever picks Stone Walls: see HoveredFace)
         if (_renderer != null) _renderer.GroundRoundBlocks = ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsPlatform();
@@ -186,10 +200,13 @@ public sealed partial class DriftGame
 
         // Right click with torches in hand takes the torch under the mouse back.
         // A rock comes up with a right click whatever you hold.
-        if (input.RightPressed && _placeTarget is { } torch && session.World is { } tw && session.MyState is { } ts
+        if (raw.RightPressed && _placeTarget is { } torch && session.World is { } tw && session.MyState is { } ts
             && (item == ItemId.Torch || ItemUse.Picked(tw, torch) == BlockKind.Rock)
             && ItemUse.CanPickUpTorch(tw, ts, torch))
+        {
             session.TakeAt(torch);
+            input = input with { ClickPressed = false, ClickHeld = false };   // (taking it, not placing over it)
+        }
 
         // Use the selected item: left click on the world (not on the UI).
         // Blocks: one per press, so a held button doesn't build a tower by accident. Tools: keep going while held.
@@ -283,7 +300,7 @@ public sealed partial class DriftGame
                 else if (ItemCatalog.Get(item).Places.IsFurniture() && session.World is { } cw2) { var cell = ItemUse.BlockCell(cw2, pt); session.PlaceStairs(cell.Q, cell.R, cell.Level, _cotTurn, item); }
                 else session.UseItemAt(item, pt);
             }
-            else if (swingWith != ItemId.None && (weapon || !placing || input.ClickPressed))
+            else if (swingWith != ItemId.None && (weapon || !placing))
             {
                 // Nothing to chop or take under the mouse: the weapon swings through the air. A click
                 // swings toward the mouse, a scripted run the way you face. With nothing selected at
@@ -291,6 +308,14 @@ public sealed partial class DriftGame
                 session.Attack(swingWith, input.ClickHeld && !_botWantsUse ? AimFromMouse(session, m) : _botAim, tryUse: weapon && _placeTarget == null && _options.Bot != "fight");
             }
             else if (_placeTarget == null && !placing) session.UseItem(item);
+        }
+        // A left click with something placeable in hand (Miller, 0.4.1): the main hand's weapon swings, at a creature
+        // under the mouse or toward the mouse; with no weapon there, nothing happens.
+        if (placing && raw.ClickHeld && !raw.Fake && mainWeapon != ItemId.None && !doorUsed && session.MyState is { Mode: PlayerMode.Walking } swinger)
+        {
+            if (aimMob != 0 && session.World!.Mobs.All.FirstOrDefault(x => x.Id == aimMob) is { } aimedAt)
+                session.Attack(mainWeapon, new Vector2(aimedAt.X - swinger.X, aimedAt.Y - swinger.Y), tryUse: false, target: aimMob);
+            else session.Attack(mainWeapon, AimFromMouse(session, m), tryUse: false);
         }
 
         // Test aid: craft the first recipe in the book a few times.

@@ -86,7 +86,7 @@ public sealed class CharacterPanel : UiPanel
         if (name.Length > 0) Font.Draw(sb, name, new Vector2(r.X + 6, r.Y + 17), new Color(255, 230, 150));
         if (me is { } s)
         {
-            string stats = $"LV {s.Level}   HP {Math.Max(0, s.Health)}/{s.MaxHealth}";
+            string stats = $"LV {s.Level}   {PlayerClasses.Name(s.Class)}   HP {Math.Max(0, s.Health)}/{s.MaxHealth}";
             Font.Draw(sb, stats, new Vector2(r.X + 6, r.Y + 28), Color.White * 0.85f);
         }
 

@@ -295,6 +295,8 @@ public sealed partial class WorldRenderer
         Vector2 FromFeet(Vector2 at) => at + new Vector2(0.5f, 0.5f) - _art.Doll.Feet;
         // The main hand's tool leans out on its own side of the body (or ahead side on); the off hand's is its mirror.
         bool mainFlip = facing is DollFacing.South or DollFacing.West;
+        // ...except facing east, where the off hand's item is drawn the right way round (Miller, 0.4.1).
+        bool offFlip = facing != DollFacing.East && !mainFlip;
         // A swing plays its own arm animation where there is art for the right arm. Facing south the art swings
         // the arm on the viewer's right, the player's left, so it is drawn mirrored; facing west it swings the
         // near arm, the left, so there the right hand swings the tool behind the body on the standing picture.
@@ -321,10 +323,10 @@ public sealed partial class WorldRenderer
         bool mainFront = fist != null ? !fistBehind : spot.RightFront;
 
         // What is in a hand behind the body first, then the body, then what is in a hand in front of it.
-        if (!spot.LeftFront) DrawHandItem(sb, offHand, !mainFlip, off, -1f, alpha);
+        if (!spot.LeftFront) DrawHandItem(sb, offHand, offFlip, off, -1f, alpha);
         if (!mainFront) DrawHandItem(sb, mainHand, mainFlip, item, swing, alpha);
         _art.Doll.Draw(sb, pos, facing, worn, skin * alpha, swingArt ? DollMove.Swing : move, swingArt ? swing : phase, mirror: mirror);
-        if (spot.LeftFront) DrawHandItem(sb, offHand, !mainFlip, off, -1f, alpha);
+        if (spot.LeftFront) DrawHandItem(sb, offHand, offFlip, off, -1f, alpha);
         if (mainFront) DrawHandItem(sb, mainHand, mainFlip, item, swing, alpha);
         return facing == DollFacing.West ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
     }

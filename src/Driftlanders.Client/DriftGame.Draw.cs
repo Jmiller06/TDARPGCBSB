@@ -159,19 +159,19 @@ public sealed partial class DriftGame
                     _renderer.GhostWall2 = (more.Q, more.R, more.Level, more.Dir, more.Length, problem == null ? good : bad);
                 }
                 _renderer.GhostWall = (swap.Q, swap.R, swap.Level, swap.Dir, swap.Length, problem == null ? good : bad);
-                _wallNote = problem ?? (_swapStart != null ? $"Let go to replace: uses {n} {wallName}{(n == 1 ? "" : "s")}. Right click cancels."
-                    : $"Click to replace with {wallName}, or drag along the row.");
+                _wallNote = problem ?? (_swapStart != null ? $"Let go to replace: uses {n} {wallName}{(n == 1 ? "" : "s")}. Left click cancels."
+                    : $"Right click to replace with {wallName}, or drag along the row.");
             }
             else             if (_wallStart is { } from)
             {
                 _renderer.Marker = (from.Q, from.R, from.Level, Color.White);
-                _wallNote = "Pick a second tile in line with the first. Right click cancels.";
+                _wallNote = "Pick a second tile in line with the first. Left click cancels.";
                 if (_wallRun is { } run)
                 {
                     string? problem = ItemUse.WallProblem(world, ws, session.MyInventory, from.Q, from.R, from.Level, run.Dir, run.Length, wallKind);
                     int cost = ItemUse.WallCost(world, from.Q, from.R, from.Level, run.Dir, run.Length);
                     _renderer.GhostWall = (from.Q, from.R, from.Level, run.Dir, run.Length, problem == null ? good : bad);
-                    _wallNote = problem ?? $"Click to build: uses {cost} {wallName}{(cost == 1 ? "" : "s")}. Right click cancels.";
+                    _wallNote = problem ?? $"Right click to build: uses {cost} {wallName}{(cost == 1 ? "" : "s")}. Left click cancels.";
                 }
             }
             else
@@ -193,12 +193,12 @@ public sealed partial class DriftGame
             if (_wallStart is { } from)
             {
                 _renderer.Marker = (from.Q, from.R, from.Level, Color.White);
-                _wallNote = "Pick the next tile in line. Right click cancels.";
+                _wallNote = "Pick the next tile in line. Left click cancels.";
                 if (_wallRun is { } run)
                 {
                     string? problem = ItemUse.DoorProblem(world, ds, session.MyInventory, from.Q, from.R, from.Level, run.Dir, doorKind);
                     _renderer.GhostDoor = (from.Q, from.R, from.Level, run.Dir, problem == null ? good : bad);
-                    _wallNote = problem ?? (doorKind == DoorKind.OakFenceGate ? "Click to hang the gate. Right click cancels." : "Click to hang the door. Right click cancels.");
+                    _wallNote = problem ?? (doorKind == DoorKind.OakFenceGate ? "Right click to hang the gate. Left click cancels." : "Right click to hang the door. Left click cancels.");
                 }
             }
             else
@@ -215,7 +215,7 @@ public sealed partial class DriftGame
         {
             Color good = new(140, 255, 140), bad = new(255, 110, 110);
             string floorName = ItemCatalog.Get(floorItem).Name;
-            _wallNote = $"{floorName}: click a piece, Shift + click the whole tile, or drag out an area.";
+            _wallNote = $"{floorName}: right click a piece, Shift + right click the whole tile, or drag out an area.";
             if (_floorStart is { } from && _floorEnd is { } to)
             {
                 string? problem = ItemUse.FloorProblem(world, fst, session.MyInventory, from.Q, from.R, from.Level, to.Q, to.R, floorItem);
@@ -224,7 +224,7 @@ public sealed partial class DriftGame
                     if (ItemUse.FloorRoom(world, q, r, from.Level)) tiles[(q, r)] = mask;   // over open air too, when it has something to start from
                 if (tiles.Count > 0) _renderer.GhostFloor = (from.Level, tiles, problem == null ? good : bad);
                 int cost = ItemUse.FloorCost(world, from.Q, from.R, to.Q, to.R, from.Level);
-                _wallNote = problem ?? $"Let go to lay it: uses {cost} {floorName}. Right click cancels.";
+                _wallNote = problem ?? $"Let go to lay it: uses {cost} {floorName}. Left click cancels.";
             }
             else if (_floorHover is { } at)
             {
@@ -235,13 +235,13 @@ public sealed partial class DriftGame
             }
         }
         else if (_inHand is { } stairItem && stairItem != ItemId.None && ItemCatalog.Get(stairItem).Places.IsStairs() && session.MyInventory.Has(stairItem))
-            _wallNote = $"{ItemCatalog.Get(stairItem).Name}: R turns it. Click to put it down.";
+            _wallNote = $"{ItemCatalog.Get(stairItem).Name}: R turns it. Right click to put it down.";
         else if (_inHand is { } fi && fi != ItemId.None && ItemCatalog.Get(fi).Places.IsFurniture() && session.MyInventory.Has(fi) && _cotTarget == null)
-            _wallNote = ItemCatalog.Get(fi).Places.FurnitureTurns() > 1 ? $"{ItemCatalog.Get(fi).Name}: R turns it. Click to put it down on a floor." : $"{ItemCatalog.Get(fi).Name}: click to put it down on a floor.";
+            _wallNote = ItemCatalog.Get(fi).Places.FurnitureTurns() > 1 ? $"{ItemCatalog.Get(fi).Name}: R turns it. Right click to put it down on a floor." : $"{ItemCatalog.Get(fi).Name}: right click to put it down on a floor.";
         else if (_inHand == ItemId.OakWallStairs && session.MyInventory.Has(ItemId.OakWallStairs))
         {
             _wallNote = _placeTarget is { IsWall: true, WallDir: >= Hex.East } ? "Wall stairs don't fit an east-west wall yet."
-                : "Oak Wall Stairs: point at an Oak Wall. R turns them. Click to build.";
+                : "Oak Wall Stairs: point at an Oak Wall. R turns them. Right click to build.";
             if (_wallStairsAim is { } aim && session.MyState is { } wst)
             {
                 string? problem = ItemUse.WallStairsProblem(world, wst, session.MyInventory, aim.Q, aim.R, aim.Dir, aim.Level);
@@ -482,7 +482,7 @@ public sealed partial class DriftGame
             int w = _font.Measure(session.Status);
             _font.Draw(_sb, session.Status, new Vector2((WorldRenderer.ViewW - w) / 2, 170), Color.White);
         }
-        string help = session.IsHost ? "E interact  Click use  Space jump  I items  T talents  Z zoom  Esc" : "E interact  Click use  Space jump  I items  T talents  Z zoom  Esc";
+        string help = session.IsHost ? "E interact  Click use  Right click place  Space jump  I items  T talents  Z zoom  Esc" : "E interact  Click use  Right click place  Space jump  I items  T talents  Z zoom  Esc";
         _font.Draw(_sb, help, new Vector2(WorldRenderer.ViewW - _font.Measure(help) - 4, 3), Color.White * 0.6f);
         if (_wallNote.Length == 0 && session.World is { } hw && session.MyState is { } hs)
         {

@@ -27,6 +27,14 @@ public sealed record TalentDef(Talent Id, string Name, int Tier, GlyphSpot Spot,
 /// <summary>The trees a player has (Miller, 0.4.1): the Drifter now; a class at level 10 and a specialization at 20 later.</summary>
 public enum TalentTreeKind : byte { Drifter, Class, Specialization }
 
+/// <summary>A player's class (Miller, 0.4.1). Everyone starts a Drifter; the classes chosen at level 10 come later.</summary>
+public enum PlayerClass : byte { Drifter }
+
+public static class PlayerClasses
+{
+    public static string Name(PlayerClass c) => c switch { PlayerClass.Drifter => "Drifter", _ => c.ToString() };
+}
+
 /// <summary>
 /// The Drifter talent tree (Miller, 0.4.1). Every level above the first gives one point. A point buys a rank in a
 /// talent; each talent has five. Tier 0 is open from the start; tier N needs 5 x N points already spent in the tree,
