@@ -121,14 +121,15 @@ public sealed partial class IslandWorld
         return false;
     }
 
-    /// <summary>The island whose land covers a point (in units), if any.</summary>
+    /// <summary>The island whose land covers a point (in units), if any: the main island of the sky it is in, or one of the stepping stones round it.</summary>
     Island? IslandAtUnits(float u, float v)
     {
-        int cx = CellOf(u), cy = CellOf(v);
-        if (!InStartBlock(cx, cy)) return IslandInCell(cx, cy) is { } one && CoastMargin(one, u, v) > 0f ? one : null;
-        if (CoastMargin(StartIsland, u, v) > 0f) return StartIsland;
-        foreach (var n in StartNeighbours)
-            if (CoastMargin(n, u, v) > 0f) return n;
+        foreach (var island in Layout(OwnerOf(CellOf(u), CellOf(v))))
+        {
+            float reach = island.Radius * MaxReach;
+            if (MathF.Abs(u - island.CenterX) > reach || MathF.Abs(v - island.CenterY) > reach) continue;
+            if (CoastMargin(island, u, v) > 0f) return island;
+        }
         return null;
     }
 
@@ -152,22 +153,41 @@ public sealed partial class IslandWorld
             return StartIsland;
         // The rest of the starting island's block holds only it and its neighbours (see StartNeighbours).
         if (InStartBlock(cellX, cellY)) return null;
+        return Layout(OwnerOf(cellX, cellY))[0];
+    }
 
-        foreach (var (span, chance, lo, hi, salt) in BigIslands)
+    /// <summary>
+    /// The patch of sky a cell belongs to: the starting island's block, a block of cells a big island has to itself,
+    /// or the cell alone. Every patch outside the starting block has its main island (since 0.3.3 none is left empty,
+    /// Miller: every island in sight of another).
+    /// </summary>
+    internal readonly record struct SkyPatch(int Bx, int By, int Span, bool Start)
+    {
+        public bool Plain => Span == 1 && !Start;
+    }
+
+    internal SkyPatch OwnerOf(int cellX, int cellY)
+    {
+        if (InStartBlock(cellX, cellY)) return new SkyPatch(-StartBlock, -StartBlock, 2 * StartBlock + 1, true);
+        foreach (var (span, chance, _, _, salt) in BigIslands)
         {
             int bx = FloorDiv(cellX, span) * span, by = FloorDiv(cellY, span) * span;
             if (BlockTouchesStart(bx, by, span)) continue;
-            if (Hash.Unit(Seed, bx, by, salt: salt) >= chance) continue;
-            return PlaceIsland(bx, by, span, Lerp(lo, hi, Hash.Unit(Seed, bx, by, salt: salt + 1)));
+            if (Hash.Unit(Seed, bx, by, salt: salt) < chance) return new SkyPatch(bx, by, span, false);
         }
+        return new SkyPatch(cellX, cellY, 1, false);
+    }
 
-        if (Hash.Unit(Seed, cellX, cellY, salt: 1) > 0.6f)
-            return null;
-        float sizeT = Hash.Unit(Seed, cellX, cellY, salt: 3);
-        float radius = Hash.Unit(Seed, cellX, cellY, salt: 2) < 0.5f
+    /// <summary>The main island of a patch outside the starting block.</summary>
+    Island MainIsland(SkyPatch p)
+    {
+        foreach (var (span, _, lo, hi, salt) in BigIslands)
+            if (span == p.Span) return PlaceIsland(p.Bx, p.By, span, Lerp(lo, hi, Hash.Unit(Seed, p.Bx, p.By, salt: salt + 1)));
+        float sizeT = Hash.Unit(Seed, p.Bx, p.By, salt: 3);
+        float radius = Hash.Unit(Seed, p.Bx, p.By, salt: 2) < 0.5f
             ? Lerp(4f, 11f, sizeT)              // tiny, like the starting island's neighbours
             : Lerp(13f, MaxRadius, sizeT);      // small
-        return PlaceIsland(cellX, cellY, 1, radius);
+        return PlaceIsland(p.Bx, p.By, 1, radius);
     }
 
     /// <summary>Block side in cells, the chance a block has its island, the radius range in units, the hash salt: Huge, Large, Medium.</summary>

@@ -117,9 +117,56 @@ public class IslandWorldTests
                 if (island is null) empty++;
                 else { sizes.Add(island.Value.Size); biomes.Add(island.Value.Biome); }
             }
-        Assert.InRange(empty, 500, 5000);
+        Assert.Equal(24, empty);   // only the starting block's other cells: every patch of sky has an island since 0.3.3
         Assert.Equal(5, sizes.Count);   // Tiny, Small, Medium, Large and Huge (Miller, 0.3.3)
         Assert.Equal(2, biomes.Count);
+    }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(42)]
+    [InlineData(-9)]
+    [InlineData(1)]
+    [InlineData(777)]
+    [InlineData(2024)]
+    [InlineData(123456789)]
+    public void EveryIslandHasAnotherInSightOfItsCoast(int seed)
+    {
+        // Miller (0.3.3): "islands to all have at least one new island within view of its edges".
+        const float sight = 12f;   // units; half the default view is about 14
+        var world = new IslandWorld(seed);
+        var seen = new System.Collections.Generic.HashSet<Island>();
+        var lonely = new System.Collections.Generic.List<string>();
+        for (int cy = -7; cy <= 7; cy++)
+            for (int cx = -7; cx <= 7; cx++)
+                foreach (var island in world.IslandsAround(cx, cy))
+                {
+                    if (!seen.Add(island)) continue;
+                    if (!SeesAnother(world, island, sight)) lonely.Add($"{island.Size} r={island.Radius:0.0} at {island.CenterX:0},{island.CenterY:0}");
+                }
+        Assert.True(seen.Count > 100);
+        Assert.True(lonely.Count == 0, string.Join("; ", lonely));
+    }
+
+    static bool SeesAnother(IslandWorld world, Island island, float sight)
+    {
+        for (int a = 0; a < 72; a++)
+        {
+            float dx = MathF.Cos(a * MathF.PI / 36f), dy = MathF.Sin(a * MathF.PI / 36f);
+            // Out to its coast this way...
+            float coast = 0f;
+            for (float t = 0f; t <= island.Radius * 1.2f; t += 0.5f)
+                if (world.IslandAt(island.CenterX + dx * t, island.CenterY + dy * t) == island) coast = t;
+            float cu = island.CenterX + dx * coast, cv = island.CenterY + dy * coast;
+            // ...and look round from there.
+            for (float d = 1f; d <= sight; d += 1f)
+                for (int b = 0; b < 24; b++)
+                {
+                    var other = world.IslandAt(cu + MathF.Cos(b * MathF.PI / 12f) * d, cv + MathF.Sin(b * MathF.PI / 12f) * d);
+                    if (other is { } o && o != island) return true;
+                }
+        }
+        return false;
     }
 
     [Fact]
