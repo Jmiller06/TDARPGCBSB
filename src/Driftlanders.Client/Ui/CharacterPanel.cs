@@ -8,17 +8,18 @@ namespace Driftlanders.Client;
 
 /// <summary>
 /// The Character panel (Miller, 0.3.3): C opens it on the left of the screen, on its own or beside the inventory.
-/// It shows the player drawn three times its size with what they wear, their level, health and armour, and nine equipment slots:
-/// Head, Neck, Body, Hands and a Ring down the left; Back, Legs, Feet and a Ring down the right. Drag a wearable
+/// It shows the player drawn three times its size with what they wear, their level, health and armour, and twelve equipment slots:
+/// Head, Neck, Body, Back and Hands down the left; Belt, Legs, Feet and both Rings down the right; Main and Off Hand under the doll. Drag a wearable
 /// from the inventory or the bar onto its slot to put it on; click a filled slot to take it off.
 /// </summary>
 public sealed class CharacterPanel : UiPanel
 {
     const int X = 6, Y = PanelY, W = 156, H = 284, Slot = 20, RowStep = 31, SlotTop = Y + 48;
 
-    // Belt, Main Hand and Off Hand (Miller, 0.4.1): the hands go on the bottom row, main on the left.
-    static readonly EquipSlot[] Left = { EquipSlot.Head, EquipSlot.Neck, EquipSlot.Body, EquipSlot.Hands, EquipSlot.Ring1, EquipSlot.MainHand };
-    static readonly EquipSlot[] Right = { EquipSlot.Back, EquipSlot.Legs, EquipSlot.Feet, EquipSlot.Ring2, EquipSlot.Belt, EquipSlot.OffHand };
+    // Miller (0.4.1): Back between Body and Hands, both rings and the Belt (over Legs) on the right, and Main and
+    // Off Hand side by side under the doll.
+    static readonly EquipSlot[] Left = { EquipSlot.Head, EquipSlot.Neck, EquipSlot.Body, EquipSlot.Back, EquipSlot.Hands };
+    static readonly EquipSlot[] Right = { EquipSlot.Belt, EquipSlot.Legs, EquipSlot.Feet, EquipSlot.Ring1, EquipSlot.Ring2 };
 
     readonly Painter _paint = new();
     /// <summary>Which way the doll in the panel faces; a click on it turns it.</summary>
@@ -34,7 +35,9 @@ public sealed class CharacterPanel : UiPanel
         int i = Array.IndexOf(Left, slot);
         if (i >= 0) return new Rectangle(X + 8, SlotTop + i * RowStep, Slot, Slot);
         i = Array.IndexOf(Right, slot);
-        return new Rectangle(X + W - 8 - Slot, SlotTop + i * RowStep, Slot, Slot);
+        if (i >= 0) return new Rectangle(X + W - 8 - Slot, SlotTop + i * RowStep, Slot, Slot);
+        int bottom = SlotTop + 5 * RowStep;   // the hands, under the doll in the middle
+        return new Rectangle(slot == EquipSlot.MainHand ? X + W / 2 - Slot - 6 : X + W / 2 + 6, bottom, Slot, Slot);
     }
 
     /// <summary>The slot under a point while the panel is open, or null.</summary>
@@ -46,7 +49,7 @@ public sealed class CharacterPanel : UiPanel
         return null;
     }
 
-    Rectangle DollRect => new(X + 36, SlotTop - 4, W - 72, 5 * RowStep + Slot + 8);
+    Rectangle DollRect => new(X + 36, SlotTop - 4, W - 72, 4 * RowStep + Slot + 8);
 
     /// <summary>A click (press and release) on the panel: a filled slot takes that thing off; the doll turns round.</summary>
     public void Click(Inventory inv, Point m)

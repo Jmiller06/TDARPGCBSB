@@ -304,7 +304,7 @@ public sealed partial class WorldRenderer
         if (ItemCatalog.ToolOf(item) != ToolKind.None)
         {
             float angle = side * (swinging ? MathHelper.Lerp(-1.4f, 1.1f, swing) : -0.35f);
-            sb.Draw(icon, hand, null, Color.White * alpha, angle, new Vector2(side < 0 ? 14 : 2, 13), 0.8f, fx, 0);
+            sb.Draw(icon, hand, null, Color.White * alpha, angle, new Vector2(side < 0 ? 14 : 2, 13), 1f, fx, 0);   // full size (Miller, 0.4.1)
         }
         else
         {
@@ -394,7 +394,9 @@ public sealed partial class WorldRenderer
         float side = fx == SpriteEffects.FlipHorizontally ? -1 : 1;
         var off = p.Hands.Off;
         var offAt = pos + new Vector2(-side * LanternOut, -7);
-        if (off != ItemId.None && (p.Hands.OffOut || ItemCatalog.Find(off) is { IsHandEquipment: true })) DrawInHand(sb, offAt, fx, off, alpha);
+        // Mirrored, as it is held in the other hand (Miller, 0.4.1).
+        var offFx = fx == SpriteEffects.FlipHorizontally ? SpriteEffects.None : SpriteEffects.FlipHorizontally;
+        if (off != ItemId.None && (p.Hands.OffOut || ItemCatalog.Find(off) is { IsHandEquipment: true })) DrawInHand(sb, offAt, offFx, off, alpha);
         // A torch in either hand lights the way, as the lantern did.
         if (darkness > 0.05f && alpha > 0.05f && !again)
         {
@@ -407,7 +409,7 @@ public sealed partial class WorldRenderer
     void DrawInHand(Painter sb, Vector2 hand, SpriteEffects fx, ItemId item, float alpha)
     {
         if (!_art.Icons.TryGetValue(item, out var icon)) return;
-        float scale = item == ItemId.Torch ? 0.6f : ItemCatalog.ToolOf(item) != ToolKind.None ? 0.6f : 0.4f;
+        float scale = ItemCatalog.Find(item) is { IsHandEquipment: true } ? 1f : 0.4f;   // equipment at its sprite's full size (Miller, 0.4.1)
         sb.Draw(icon, hand, null, Color.White * alpha, 0f, new Vector2(icon.Width / 2f, icon.Height), scale, fx, 0);
     }
 
