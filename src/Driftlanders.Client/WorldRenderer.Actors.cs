@@ -100,16 +100,19 @@ public sealed partial class WorldRenderer
     /// The Spork drawn under a point of the view, if any passes <paramref name="ok"/>: the nearest whose body the
     /// point is on (a box about its picture).
     /// </summary>
-    public int SporkAt(Vector2 view, Func<Spork, bool> ok)
+    public int SporkAt(Vector2 view, Func<Spork, bool> ok) => MobAt(view, m => m is Spork s && ok(s));
+
+    /// <summary>The creature drawn under a point of the view, if any passes <paramref name="ok"/> (0.3.3: a swing goes at it).</summary>
+    public int MobAt(Vector2 view, Func<Mob, bool> ok)
     {
         int best = 0;
         float bestDist = float.MaxValue;
         foreach (var v in Mobs)
         {
-            if (v.Mob is not Spork spork || !ok(spork)) continue;
-            float scale = SporkScale(spork) * Zoom;
+            if (!ok(v.Mob)) continue;
+            float scale = (v.Mob is Spork spork ? SporkScale(spork) : 1f) * Zoom;
             var ground = Iso.ToScreen(v.WorldPos.X, v.WorldPos.Y);
-            var feet = WorldToView(new Vector2(ground.X, ground.Y - v.Z * Art.LevelPx));
+            var feet = WorldToView(new Vector2(ground.X, ground.Y - v.Z * Art.LevelPx - v.Air));
             float dx = view.X - feet.X, dy = view.Y - (feet.Y - 8f * scale);
             if (MathF.Abs(dx) > 14f * scale || MathF.Abs(dy) > 11f * scale) continue;
             float d = dx * dx + dy * dy;

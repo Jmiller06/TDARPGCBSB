@@ -218,7 +218,7 @@ public sealed class Mobs
 
     /// <param name="knockX">With <paramref name="knockY"/>: which way the blows that came back shove the player (unit vector, or zero).</param>
     /// <param name="tool">What is swung. Only a pickaxe hurts a Doom Dropper; anything else just sends it sliding.</param>
-    public int Attack(IslandWorld world, in PlayerState s, float dirX, float dirY, int damage, out int counter, out float knockX, out float knockY, ToolKind tool = ToolKind.Axe, int player = 0)
+    public int Attack(IslandWorld world, in PlayerState s, float dirX, float dirY, int damage, out int counter, out float knockX, out float knockY, ToolKind tool = ToolKind.Axe, int player = 0, int target = 0)
     {
         counter = 0; knockX = 0; knockY = 0;
         _kills.Clear(); KillExperience = 0;
@@ -231,6 +231,8 @@ public sealed class Mobs
             float dx = m.X - s.X, dy = m.Y - s.Y;
             float dist = MathF.Sqrt(dx * dx + dy * dy);
             if (dist > AttackReach + Spork.BodyRadius || MathF.Abs(m.Z - s.Z) > 1.5f) continue;
+            // A swing through the air passes over babies: only one aimed at the baby itself hits it (Miller, 0.3.3).
+            if (m is Spork { Baby: true } && m.Id != target) continue;
             if (dist > AttackPointBlank)
             {
                 float dot = (dx * dirX + dy * dirY) / dist;

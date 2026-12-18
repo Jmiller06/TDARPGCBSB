@@ -269,7 +269,8 @@ public sealed class HostSim
     /// face (a tree to chop); when that does nothing, or without it, the swing goes through the air
     /// the way it is aimed and hurts the creatures in its arc. The player turns to face the swing.
     /// </summary>
-    public void Attack(int id, ItemId item, float dirX, float dirY, bool tryUse)
+    /// <param name="target">The creature the mouse was on (0.3.3): the swing goes at it, and a baby is only hit this way.</param>
+    public void Attack(int id, ItemId item, float dirX, float dirY, bool tryUse, int target = 0)
     {
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
         if (s.Mode != PlayerMode.Walking || !ItemCatalog.Exists(item) || !inv.Has(item) || ItemCatalog.Get(item).Damage <= 0) return;
@@ -283,13 +284,16 @@ public sealed class HostSim
             if (inv.Version != before) InventoryChanged?.Invoke(id);
             if (_pendingEdits.Count != firstEdit || inv.Version != before) return;
         }
+        // At the creature the mouse was on, wherever it has got to (0.3.3).
+        if (target != 0 && World.Mobs.All.FirstOrDefault(m => m.Id == target) is { } aimed && (aimed.X - s.X) * (aimed.X - s.X) + (aimed.Y - s.Y) * (aimed.Y - s.Y) > 0.25f)
+        { dirX = aimed.X - s.X; dirY = aimed.Y - s.Y; }
         float len = MathF.Sqrt(dirX * dirX + dirY * dirY);
         if (float.IsNaN(len) || len < 0.01f) { dirX = s.FaceX; dirY = s.FaceY; len = MathF.Sqrt(dirX * dirX + dirY * dirY); }
         if (len < 0.01f) { dirX = 0; dirY = 1; len = 1; }
         dirX /= len; dirY /= len;
         s.FaceX = dirX; s.FaceY = dirY;
         _states[id] = s;
-        World.Mobs.Attack(World, s, dirX, dirY, ItemCatalog.Get(item).Damage, out int counter, out float knockX, out float knockY, ItemCatalog.Get(item).Tool, id);
+        World.Mobs.Attack(World, s, dirX, dirY, ItemCatalog.Get(item).Damage, out int counter, out float knockX, out float knockY, ItemCatalog.Get(item).Tool, id, target);
         ItemUse.Slash(World, s, dirX, dirY, _pendingEdits);   // and cuts what grows or lies in its arc
         // Experience for each creature this swing killed (0.3.2).
         int xp = 0;

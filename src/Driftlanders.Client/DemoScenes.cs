@@ -573,6 +573,9 @@ public sealed class DemoScenes
             Put(q, r, BlockKind.GrubSprout);
             _host.ApplyEdit(new EditOp(EditKind.GrubSprout, q, r, _host.Clock.TotalDays + SimConfig.GrubGrowDays, Level: lv));
         }
+        // Cells holding several plants (0.3.3: up to seven): 7, 4 and 2 sprouts, 5 and 3 roots.
+        foreach (var (q, r, n) in new[] { (cq - 1, cr, 7), (cq, cr + 1, 4), (cq, cr - 1, 2), (cq, cr, 5), (cq + 1, cr, 3) })
+            _host.ApplyEdit(new EditOp(EditKind.CropCount, q, r, Data: (byte)n, Level: lv));
         var inv = _host.InventoryOf(HostSim.HostId);
         foreach (var (item, n) in new[] { (ItemId.GrubRoot, 6), (ItemId.GrilledGrubRoot, 2), (ItemId.GrubRootSeeds, 8), (ItemId.SimpleShovel, 1), (ItemId.StoneHoe, 1), (ItemId.FeroHoe, 1) }) inv?.Add(item, n);
         var me = _host.States[HostSim.HostId];

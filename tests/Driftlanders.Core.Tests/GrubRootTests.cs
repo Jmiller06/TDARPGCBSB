@@ -167,9 +167,13 @@ public class GrubRootTests
         Use(host, ItemId.GrubRootSeeds, new Pick(q, r, lv - 1));
         Assert.Equal(2, inv.Count(ItemId.GrubRootSeeds));
         Assert.Equal(BlockKind.GrubSprout, host.World.Edits.BlockAt(q, r, lv));
-        // Not a second lot on top of the first.
+        // A second lot joins the first (0.3.3: up to seven to a cell), and the cell's timer starts again from it.
+        host.Now += 1;
+        Run(host, SimConfig.DayLengthSeconds * 0.3 / 60, clockScale: 60f);
         Use(host, ItemId.GrubRootSeeds, new Pick(q, r, lv - 1));
-        Assert.Equal(2, inv.Count(ItemId.GrubRootSeeds));
+        Assert.Equal(1, inv.Count(ItemId.GrubRootSeeds));
+        Assert.Equal(2, host.World.Edits.CropsAt(q, r, lv));
+        Assert.Equal(host.Clock.TotalDays + SimConfig.GrubGrowDays, host.World.Edits.GrubSprouts[(q, r, lv)], 3);
 
         // Most of a day: still a sprout, also after a save and load. Then the day is up.
         Run(host, SimConfig.DayLengthSeconds * 0.9 / 60, clockScale: 60f);
@@ -180,6 +184,7 @@ public class GrubRootTests
         Assert.Equal(BlockKind.GrubSprout, host2.World.Edits.BlockAt(q, r, lv));
         Run(host2, SimConfig.DayLengthSeconds * 0.2 / 60, clockScale: 60f);
         Assert.Equal(BlockKind.GrubRoot, host2.World.Edits.BlockAt(q, r, lv));
+        Assert.Equal(2, host2.World.Edits.CropsAt(q, r, lv));   // two roots, saved and ripened
         Assert.Empty(host2.World.Edits.GrubSprouts);
         Run(host, SimConfig.DayLengthSeconds * 0.2 / 60, clockScale: 60f);
         Assert.Equal(BlockKind.GrubRoot, host.World.Edits.BlockAt(q, r, lv));
@@ -264,7 +269,10 @@ public class GrubRootTests
         // It hits back half as hard, and leaves nothing.
         host.World.Mobs.Change<Spork>(a, m => { m.X = s.X + 500f; }); host.World.Mobs.Change<Spork>(b, m => { m.X = s.X + 500f; });
         host.World.Mobs.Change<Spork>(baby.Id, m => { m.X = s.X; m.Y = s.Y + 12f; m.FaceX = 0; m.FaceY = -1; m.Act = MobAct.Idle; m.ActTime = 5f; m.Male = false; });
-        host.World.Mobs.Attack(host.World, s, 0, 1, 10, out int counter);
+        host.World.Mobs.Attack(host.World, s, 0, 1, 10, out int missed);
+        Assert.Equal(0, missed);   // a swing through the air passes over a baby (0.3.3)
+        Assert.Equal(Spork.BabyHealth, host.World.Mobs.All.OfType<Spork>().Single(m => m.Id == baby.Id).Health);
+        host.World.Mobs.Attack(host.World, s, 0, 1, 10, out int counter, out _, out _, ToolKind.Axe, target: baby.Id);   // aimed at it, it is hit
         Assert.Equal(Spork.CounterDamage / 2, counter);
         // A day on, it is a grown Spork.
         var grown = NewHost();
@@ -280,7 +288,7 @@ public class GrubRootTests
         var doomed = NewHost();
         int d = doomed.World.Mobs.Add(MobKind.Spork, s.X, s.Y + 12f, s.Z);
         doomed.World.Mobs.MakeBaby(d, 99);
-        for (int i = 0; i < 3; i++) doomed.World.Mobs.Attack(doomed.World, doomed.States[1], 0, 1, 10);
+        for (int i = 0; i < 3; i++) doomed.World.Mobs.Attack(doomed.World, doomed.States[1], 0, 1, 10, out _, out _, out _, ToolKind.Axe, target: d);
         Assert.Empty(doomed.World.Mobs.All.OfType<Spork>().ToList());
         Assert.DoesNotContain(doomed.World.Drops.All, x => x.Item == ItemId.RawSpam);
     }

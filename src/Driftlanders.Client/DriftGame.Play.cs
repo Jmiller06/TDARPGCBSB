@@ -223,6 +223,9 @@ public sealed partial class DriftGame
             _renderer.RestTarget = item == ItemId.GrubRoot && feed == 0 && !overUi && (_options.Bot == null && IsActive || _options.FakeMouse != null)
                 ? _renderer.SporkAt(m.ToVector2(), mob => !mob.Baby && mob.RestDays > 0f) : 0;
         }
+        // A weapon in hand and a creature under the mouse (Miller, 0.3.3): it is the target, and a click swings at it.
+        int aimMob = weapon && _renderer != null && !overUi && session.World != null && (_options.Bot == null && IsActive || _options.FakeMouse != null)
+            ? _renderer.MobAt(m.ToVector2(), _ => true) : 0;
         if (ItemCatalog.Find(item) is WearableItem)
         {
             // Something to wear in hand (0.3.3): a click puts it on.
@@ -236,7 +239,10 @@ public sealed partial class DriftGame
         }
         else if (act && item != ItemId.None)
         {
-            if (_placeTarget is { } pt && WouldActHere(item, pt))
+            if (weapon && aimMob != 0 && input.ClickHeld && !_botWantsUse && session.MyState is { } me
+                && session.World!.Mobs.All.FirstOrDefault(x => x.Id == aimMob) is { } aimed)
+                session.Attack(item, new Vector2(aimed.X - me.X, aimed.Y - me.Y), tryUse: false, target: aimMob);
+            else if (_placeTarget is { } pt && WouldActHere(item, pt))
             {
                 // Stairs go down turned the way their preview shows.
                 if (ItemCatalog.Get(item).Places.IsStairs() && session.World is { } sw) { var cell = ItemUse.BlockCell(sw, pt); session.PlaceStairs(cell.Q, cell.R, cell.Level, _stairDir, item); }

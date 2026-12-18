@@ -301,14 +301,15 @@ public sealed partial class GameSession : IDisposable
     /// Swing a weapon. <paramref name="dir"/> is where it is aimed in world space (zero: the way you face).
     /// With <paramref name="tryUse"/> the host first tries the tool on what you face, and swings only if that does nothing.
     /// </summary>
-    public bool Attack(ItemId item, Vector2 dir, bool tryUse)
+    /// <param name="target">The creature the mouse is on (0.3.3): the swing goes at it, and only so does it hit a baby.</param>
+    public bool Attack(ItemId item, Vector2 dir, bool tryUse, int target = 0)
     {
         if (World == null || item == ItemId.None || _now - _myLastUse < HostSim.CooldownFor(item)) return false;
         if (MyState is not { Mode: PlayerMode.Walking }) return false;
         _myLastUse = _now;
         StartSwing(_myId, item);
-        if (_host != null) { _host.Now = _now; _host.Attack(HostId, item, dir.X, dir.Y, tryUse); }
-        else _net!.Send(new AttackMsg(item, dir.X, dir.Y, tryUse).Encode(), DeliveryMethod.ReliableOrdered);
+        if (_host != null) { _host.Now = _now; _host.Attack(HostId, item, dir.X, dir.Y, tryUse, target); }
+        else _net!.Send(new AttackMsg(item, dir.X, dir.Y, tryUse, (ushort)target).Encode(), DeliveryMethod.ReliableOrdered);
         return true;
     }
 
@@ -648,7 +649,7 @@ public sealed partial class GameSession : IDisposable
         .On<InputsMsg>((c, m) => { foreach (var frame in m.Frames) c.Host.EnqueueInput(c.From, frame); })
         .On<UseItemMsg>((c, m) => c.Host.Use(c.From, m.Item))
         .On<UseAtMsg>((c, m) => c.Host.UseAt(c.From, m.Item, m.Pick))
-        .On<AttackMsg>((c, m) => c.Host.Attack(c.From, m.Item, m.DirX, m.DirY, m.TryUse))
+        .On<AttackMsg>((c, m) => c.Host.Attack(c.From, m.Item, m.DirX, m.DirY, m.TryUse, m.Target))
         .On<FeedMobMsg>((c, m) => c.Host.FeedMob(c.From, m.Mob))
         .On<ConsumeMsg>((c, m) => c.Host.Consume(c.From, m.Item))
         .On<EquipMsg>((c, m) =>

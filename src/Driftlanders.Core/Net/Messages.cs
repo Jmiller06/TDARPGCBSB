@@ -246,17 +246,19 @@ public readonly record struct UseItemMsg(ItemId Item) : IMessage<UseItemMsg>
 
 /// <param name="DirX">Where the swing is aimed, in world space; zero for "the way I face".</param>
 /// <param name="TryUse">Nothing was picked with the mouse: first try the tool on what the player faces (a tree), and swing only if that does nothing.</param>
-public readonly record struct AttackMsg(ItemId Item, float DirX, float DirY, bool TryUse) : IMessage<AttackMsg>
+/// <param name="Target">The creature the mouse is on (0.3.3), or 0.</param>
+public readonly record struct AttackMsg(ItemId Item, float DirX, float DirY, bool TryUse, ushort Target = 0) : IMessage<AttackMsg>
 {
     public static Msg Type => Msg.Attack;
 
     public byte[] Encode()
     {
         var m = this;
-        return Wire.Packet(Type, w => { w.Write((byte)m.Item); w.Write(m.DirX); w.Write(m.DirY); w.Write(m.TryUse); });
+        return Wire.Packet(Type, w => { w.Write((byte)m.Item); w.Write(m.DirX); w.Write(m.DirY); w.Write(m.TryUse); w.Write(m.Target); });
     }
     public static AttackMsg? Decode(byte[] payload) =>
-        Wire.Read<AttackMsg>(payload, r => new AttackMsg((ItemId)r.ReadByte(), r.ReadSingle(), r.ReadSingle(), r.ReadBoolean()));
+        Wire.Read<AttackMsg>(payload, r => new AttackMsg((ItemId)r.ReadByte(), r.ReadSingle(), r.ReadSingle(), r.ReadBoolean(),
+            r.BaseStream.Position + 2 <= r.BaseStream.Length ? r.ReadUInt16() : (ushort)0));
 }
 
 public readonly record struct ConsumeMsg(ItemId Item) : IMessage<ConsumeMsg>

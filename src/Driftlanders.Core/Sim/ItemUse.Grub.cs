@@ -11,8 +11,28 @@ public static partial class ItemUse
     /// Can Grub Root Seeds go in at this pick? It must be the top of a cell of Tilled Soil (Miller, 0.3.1; dirt before),
     /// with the cell over it empty: no ground, block, platform, boards, tree or sapling there.
     /// </summary>
-    public static bool CanPlantGrub(IslandWorld world, Pick p) =>
-        p.IsTop && !p.IsWall && !p.IsHung && world.CellKind(p.Q, p.R, p.Level) == TileKind.TilledSoil && OpenTop(world, p);
+    public static bool CanPlantGrub(IslandWorld world, Pick p) => PlotFor(world, p) is not null;
+
+    /// <summary>
+    /// The cell over tilled soil that seeds at this pick go into (Miller, 0.3.3): the top of the soil, or the sprouts
+    /// already in it, which take up to <see cref="WorldEdits.MaxCrops"/> plants, filled from the middle out. Null when
+    /// they can't go in: not tilled soil, something else there, the sprouts full up, or the roots there ripe.
+    /// </summary>
+    public static (int Q, int R, int Level)? PlotFor(IslandWorld world, Pick p)
+    {
+        if (!p.IsTop || p.IsWall || p.IsHung) return null;
+        // Picked on the sprouts themselves: the soil is under them.
+        if (world.Edits.BlockAt(p.Q, p.R, p.Level) == BlockKind.GrubSprout) p = p with { Level = p.Level - 1 };
+        if (world.CellKind(p.Q, p.R, p.Level) != TileKind.TilledSoil) return null;
+        int level = p.Level + 1;
+        if (world.Edits.BlockAt(p.Q, p.R, level) == BlockKind.GrubSprout)
+            return world.Edits.CropsAt(p.Q, p.R, level) < WorldEdits.MaxCrops ? (p.Q, p.R, level) : null;
+        return OpenTop(world, p) ? (p.Q, p.R, level) : null;
+    }
+
+    /// <summary>A crop: a Grub Root or sprout someone planted in tilled soil (0.3.3), which a swing through the air leaves alone.</summary>
+    public static bool IsCrop(IslandWorld world, int q, int r, int level) =>
+        BlockCatalog.Find(world.Edits.BlockAt(q, r, level)) is PlantBlock && world.CellKind(q, r, level - 1) == TileKind.TilledSoil;
 
     /// <summary>Can a hoe till the picked top: grass or dirt, with nothing on it (Miller, 0.3.1)?</summary>
     public static bool CanTill(IslandWorld world, Pick p) =>
@@ -38,15 +58,26 @@ public static partial class ItemUse
         return level != world.NaturalHeight(p.Q, p.R) || (world.TreeAt(p.Q, p.R) == null && !world.Edits.HasSapling(p.Q, p.R));
     }
 
-    /// <summary>Host: plants one lot of seeds: a sprout goes in, due to be a full Grub Root a day from now.</summary>
+    /// <summary>
+    /// Host: plants one lot of seeds. In bare soil a sprout goes in; where sprouts are already growing, one more joins
+    /// them (up to seven). Either way the whole cell is due to be full Grub Roots a day from now: one timer for the
+    /// cell, put back to the newest seed (Miller, 0.3.3).
+    /// </summary>
     internal static UseResult PlantGrub(IslandWorld world, Inventory inv, Pick p, double nowDays, List<EditOp> edits)
     {
-        if (!CanPlantGrub(world, p) || !inv.Remove(ItemId.GrubRootSeeds)) return default;
-        var put = new EditOp(EditKind.PlaceBlock, p.Q, p.R, Data: (byte)BlockKind.GrubSprout, Level: p.Level + 1);
-        var due = new EditOp(EditKind.GrubSprout, p.Q, p.R, nowDays + SimConfig.GrubGrowDays, Level: p.Level + 1);
-        world.Edits.Apply(put); world.Edits.Apply(due);
-        edits.Add(put); edits.Add(due);
-        return new UseResult(UseOutcome.Planted, p.Q, p.R);
+        if (PlotFor(world, p) is not var (q, r, level) || !inv.Remove(ItemId.GrubRootSeeds)) return default;
+        bool joining = world.Edits.BlockAt(q, r, level) == BlockKind.GrubSprout;
+        int count = joining ? world.Edits.CropsAt(q, r, level) + 1 : 1;
+        if (!joining)
+        {
+            var put = new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)BlockKind.GrubSprout, Level: level);
+            world.Edits.Apply(put); edits.Add(put);
+        }
+        var due = new EditOp(EditKind.GrubSprout, q, r, nowDays + SimConfig.GrubGrowDays, Level: level);
+        var many = new EditOp(EditKind.CropCount, q, r, Data: (byte)count, Level: level);
+        world.Edits.Apply(due); world.Edits.Apply(many);
+        edits.Add(due); edits.Add(many);
+        return new UseResult(UseOutcome.Planted, q, r);
     }
 
     /// <summary>Host, each tick: sprouts that are a day old become full Grub Roots.</summary>
@@ -89,7 +120,7 @@ public static partial class ItemUse
                 for (int level = feet - 1; level <= feet + 1; level++)
                 {
                     var kind = world.Edits.BlockAt(q, r, level);
-                    if (!Slashable(kind)) continue;
+                    if (!Slashable(kind) || IsCrop(world, q, r, level)) continue;   // crops come up only when picked (0.3.3)
                     var op = new EditOp(EditKind.RemoveBlock, q, r, Level: level);
                     world.Edits.Apply(op);
                     edits.Add(op);
@@ -100,15 +131,26 @@ public static partial class ItemUse
         return cut;
     }
 
-    /// <summary>Host: the Grub Root or sprout in a cell comes out of the ground and lies there as an item. Returns the drop's id (0: there was none).</summary>
-    public static int UnearthGrub(IslandWorld world, int q, int r, int level, List<EditOp> edits)
+    /// <summary>
+    /// Host: the Grub Roots or sprouts in a cell come out of the ground and lie there as items. Returns the drop's id
+    /// (0: there were none). <paramref name="one"/>: only one comes out (a Spork rooting), the rest stay in the ground.
+    /// </summary>
+    public static int UnearthGrub(IslandWorld world, int q, int r, int level, List<EditOp> edits, bool one = false)
     {
         var kind = world.Edits.BlockAt(q, r, level);
         if (BlockCatalog.Find(kind) is not PlantBlock) return 0;
+        int count = world.Edits.CropsAt(q, r, level);
+        var (cx, cy) = Hex.Center(q, r);
+        if (one && count > 1)
+        {
+            var fewer = new EditOp(EditKind.CropCount, q, r, Data: (byte)(count - 1), Level: level);
+            world.Edits.Apply(fewer);
+            edits.Add(fewer);
+            return world.Drops.Spawn(ItemCatalog.ItemFor(kind), 1, cx, cy, level + 0.2f, 3f);
+        }
         var op = new EditOp(EditKind.RemoveBlock, q, r, Level: level);
         world.Edits.Apply(op);
         edits.Add(op);
-        var (cx, cy) = Hex.Center(q, r);
-        return world.Drops.Spawn(ItemCatalog.ItemFor(kind), 1, cx, cy, level + 0.2f, 3f);
+        return world.Drops.Spawn(ItemCatalog.ItemFor(kind), count, cx, cy, level + 0.2f, 3f);
     }
 }

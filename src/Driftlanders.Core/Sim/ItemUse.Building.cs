@@ -33,10 +33,11 @@ public static partial class ItemUse
             world.Edits.DigHits.Remove((q, r, level));
         }
         if (kind == BlockKind.StoneKiln) SpillKilnFuel(world, q, r, level);   // the fuel not yet lit comes out with it
+        int crops = BlockCatalog.Find(kind) is PlantBlock ? world.Edits.CropsAt(q, r, level) : 1;   // every plant in the cell (0.3.3)
         var op = new EditOp(EditKind.RemoveBlock, q, r, Data: (byte)which, Level: level);
         world.Edits.Apply(op);
         edits.Add(op);
-        SpillBlock(world, kind, q, r, level);
+        SpillBlock(world, kind, q, r, level, crops);
         return new UseResult(UseOutcome.TookBlock, q, r);
     }
 
@@ -48,7 +49,8 @@ public static partial class ItemUse
     }
 
     /// <summary>Drops what a block that just came away turns into: itself as an item, or for one that breaks (an ore node) its ore and rocks.</summary>
-    public static void SpillBlock(IslandWorld world, BlockKind kind, int q, int r, float level)
+    /// <param name="count">How many of it (a cell of tilled soil holding several plants, 0.3.3).</param>
+    public static void SpillBlock(IslandWorld world, BlockKind kind, int q, int r, float level, int count = 1)
     {
         var (cx, cy) = Hex.Center(q, r);
         if (BlockCatalog.Find(kind) is { BreaksInto: not ItemId.None } breaking)
@@ -62,7 +64,7 @@ public static partial class ItemUse
             }
         }
         else if (ItemCatalog.ItemFor(kind) is var item && item != ItemId.None)
-            world.Drops.Spawn(item, 1, cx, cy, level + 0.2f, 3f);
+            world.Drops.Spawn(item, count, cx, cy, level + 0.2f, 3f);
     }
 
     /// <summary>The axe takes one section of wall down; it drops as an Oak Wall.</summary>

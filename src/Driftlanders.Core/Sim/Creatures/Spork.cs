@@ -193,7 +193,7 @@ public sealed class Spork : Mob
                 {
                     Act = MobAct.Idle; ActTime = herd.Range(0.5f, 1.5f);
                     // Rooting near a Grub Root turns it up (Miller, 0.2.4): it lies there, and the Spork stands over it.
-                    if (GrubNear(world) is { } g && ItemUse.UnearthGrub(world, g.Q, g.R, g.Level, herd.EditsOut) is var drop && drop != 0)
+                    if (GrubNear(world) is { } g && ItemUse.UnearthGrub(world, g.Q, g.R, g.Level, herd.EditsOut, one: true) is var drop && drop != 0)
                     { Act = MobAct.Eye; ActTime = EatSeconds; Target = drop; }
                 }
                 break;

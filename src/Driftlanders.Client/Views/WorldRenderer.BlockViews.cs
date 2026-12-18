@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Driftlanders.Core;
 using Driftlanders.Core.Items;
 using Driftlanders.Core.Sim;
@@ -251,20 +252,43 @@ public sealed partial class WorldRenderer
             return (sprite, mask, foot - new Vector2(sprite.Width / 2, sprite.Height - _lift));
         }
 
+        /// <summary>
+        /// Where each plant of a cell of tilled soil stands (Miller, 0.3.3: up to seven): the middle first, then round it.
+        /// Listed back to front for drawing.
+        /// </summary>
+        static readonly Vector2[] Plots = { new(0, 0), new(-8, 0), new(8, 0), new(-4, -4), new(4, 4), new(4, -4), new(-4, 4) };
+
+        /// <summary>The plants standing in this cell, back to front: one, or for a crop the count in the cell.</summary>
+        IEnumerable<Vector2> PlantsAt(Vector2 c, int level)
+        {
+            if (Type is not PlantBlock) { yield return Vector2.Zero; yield break; }
+            int q = (int)MathF.Round(c.X / Iso.ColW), r = (int)MathF.Round((c.Y - Iso.HalfRow * q) / Iso.HexH);
+            int n = Math.Clamp(R._world.Edits.CropsAt(q, r, level), 1, Plots.Length);
+            if (n == 1) { yield return Vector2.Zero; yield break; }
+            var used = new List<Vector2>(Plots[..n]);
+            used.Sort((a, b) => a.Y.CompareTo(b.Y));
+            foreach (var v in used) yield return v;
+        }
+
         public override void Draw(Painter sb, in BlockSpot s)
         {
             var (sprite, _, at) = Pose(s.C, s.Level);
             if (sb.Recording) sb.Stand(s.Row, s.C.Y, s.Level);
-            sb.Draw(sprite, at, s.Color);
-            R.Note(sprite, at, null, s.Color, s.Seen);
+            foreach (var shift in PlantsAt(s.C, s.Level))
+            {
+                sb.Draw(sprite, at + shift, s.Color);
+                R.Note(sprite, at + shift, null, s.Color, s.Seen);
+            }
             if (Type.Light == BlockLight.Glow && s.Color.A > 200) R._glows.Add(R.WorldToView(at + new Vector2(sprite.Width / 2f, sprite.Height / 2f)));
         }
 
         public override bool Outline(Painter sb, Pick p, Vector2 c, Color color)
         {
-            var (sprite, mask, at) = Pose(Iso.HexCenter(p.Q, p.R), p.Level);
-            foreach (var step in OutlineSteps) sb.Draw(mask, at + step, color);
-            sb.Draw(sprite, at, Color.White);
+            var centre = Iso.HexCenter(p.Q, p.R);
+            var (sprite, mask, at) = Pose(centre, p.Level);
+            var plants = new List<Vector2>(PlantsAt(centre, p.Level));
+            foreach (var shift in plants) foreach (var step in OutlineSteps) sb.Draw(mask, at + shift + step, color);
+            foreach (var shift in plants) sb.Draw(sprite, at + shift, Color.White);
             return true;
         }
     }
