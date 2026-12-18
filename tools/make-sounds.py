@@ -158,19 +158,29 @@ def _formants(x, peaks):
     return _shape(x, g)
 
 def doom_scream(rng):
-    """The Doom Dropper coming down (Miller, 0.3.3): five seconds of a raw, wavering "AAAH" scream that swells as it nears."""
+    """The Doom Dropper coming down (Miller, 0.3.3): five seconds of a raw, wavering "AAAH" scream that swells as it nears.
+    Gravelly (Miller, 11:18 PM): a vocal-fry rattle of uneven pulses, growling undertones and grit in the throat."""
     d = 5.0; n = int(SR * d); t = t_of(d)
     # Pitch: climbs into the scream, wobbles, cracks up a little near the end; a slow random drift keeps it human.
     drift = lowpass(rng.normal(0, 1, n), 3) ; drift /= np.max(np.abs(drift)) + 1e-9
-    f = 430 + 140 * np.minimum(1, t / 0.6) + 60 * (t / d) ** 2 + 18 * drift
+    f = 380 + 130 * np.minimum(1, t / 0.6) + 50 * (t / d) ** 2 + 18 * drift
     f *= 1 + 0.035 * np.sin(2 * np.pi * 5.5 * t + 2 * np.sin(2 * np.pi * 0.7 * t))
-    f *= 1 + 0.01 * lowpass(rng.normal(0, 1, n), 60) / 0.2     # jitter
+    f *= 1 + 0.02 * lowpass(rng.normal(0, 1, n), 60) / 0.2     # jitter, rougher than a clean voice
     ph = 2 * np.pi * np.cumsum(f) / SR
-    buzz = sum(np.sin(k * ph) / k ** 0.9 for k in range(1, 22))
-    buzz += 0.35 * np.sin(0.5 * ph) * (0.6 + 0.4 * np.sin(2 * np.pi * 3 * t))   # a rough undertone: something not quite a person
-    rasp = noise(d, rng) * (0.4 + 0.3 * np.abs(np.sin(ph)))
-    voice = _formants(buzz + rasp * 0.6, [(850, 140, 1.0), (1250, 160, 0.7), (2700, 260, 0.45), (3500, 300, 0.2)])
-    voice = np.tanh(voice / (np.max(np.abs(voice)) + 1e-9) * 2.2)                # strained, distorted
+    buzz = sum(np.sin(k * ph) / k ** 0.8 for k in range(1, 26))
+    # Growl: subharmonics at a half and a third of the pitch, swelling in and out.
+    growl = (0.55 * np.sin(0.5 * ph) + 0.35 * np.sin(ph / 3)) * (0.6 + 0.4 * np.sin(2 * np.pi * 3 * t))
+    # Rattle: the voice comes in uneven pulses, 35-70 a second, like gravel in the throat.
+    rattle = np.ones(n); i = 0
+    while i < n:
+        step = int(SR / rng.uniform(35, 70)); depth = rng.uniform(0.45, 0.85)
+        seg = min(step, n - i); x = np.arange(seg) / step
+        rattle[i:i + seg] = 1 - depth * (1 - np.exp(-6 * x))     # a hard knock, then it sags until the next
+        i += step
+    rasp = noise(d, rng) * (0.5 + 0.4 * np.abs(np.sin(ph)))
+    voice = (buzz + growl * 2.0) * rattle + rasp * 0.9 * rattle
+    voice = _formants(voice, [(780, 150, 1.0), (1200, 170, 0.7), (2600, 280, 0.5), (3500, 320, 0.25), (250, 120, 0.5)])
+    voice = np.tanh(voice / (np.max(np.abs(voice)) + 1e-9) * 3.2)                # strained, distorted
     air = bandpass(noise(d, rng), 300, 2500) * (0.05 + 0.25 * (t / d) ** 2)
     swell = 0.2 + 0.8 * (t / d) ** 1.3
     e = np.minimum(1, t / 0.15) * np.minimum(1, (d - t) / 0.03)
