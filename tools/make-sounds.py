@@ -161,13 +161,14 @@ def doom_scream(rng):
     """The Doom Dropper coming down (Miller, 0.3.3): five seconds of a raw, wavering "AAAH" scream that swells as it nears.
     Gravelly (Miller, 11:18 PM): a vocal-fry rattle of uneven pulses, growling undertones and grit in the throat."""
     d = 5.0; n = int(SR * d); t = t_of(d)
-    # Pitch: climbs into the scream, wobbles, cracks up a little near the end; a slow random drift keeps it human.
+    # Pitch: wobbles, with a slow random drift.
     drift = lowpass(rng.normal(0, 1, n), 3) ; drift /= np.max(np.abs(drift)) + 1e-9
-    f = 380 + 130 * np.minimum(1, t / 0.6) + 50 * (t / d) ** 2 + 18 * drift
+    # An octave below the first cut, and sliding down the whole way (Miller, 11:19 PM): about 255 Hz down to 140.
+    f = (190 + 65 * np.minimum(1, t / 0.4)) * (140 / 255) ** ((t / d) ** 1.2) + 9 * drift
     f *= 1 + 0.035 * np.sin(2 * np.pi * 5.5 * t + 2 * np.sin(2 * np.pi * 0.7 * t))
     f *= 1 + 0.02 * lowpass(rng.normal(0, 1, n), 60) / 0.2     # jitter, rougher than a clean voice
     ph = 2 * np.pi * np.cumsum(f) / SR
-    buzz = sum(np.sin(k * ph) / k ** 0.8 for k in range(1, 26))
+    buzz = sum(np.sin(k * ph) / k ** 0.8 for k in range(1, 50))
     # Growl: subharmonics at a half and a third of the pitch, swelling in and out.
     growl = (0.55 * np.sin(0.5 * ph) + 0.35 * np.sin(ph / 3)) * (0.6 + 0.4 * np.sin(2 * np.pi * 3 * t))
     # Rattle: the voice comes in uneven pulses, 35-70 a second, like gravel in the throat.
