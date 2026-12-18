@@ -83,7 +83,8 @@ public sealed class WorldSave
         }
         // Spawn cots (0.2.4) come after the toolbar, so that goes in (maybe empty) whenever there are any.
         bool spawns = Players.Exists(p => p.State.HasSpawn);
-        bool xp = Players.Exists(p => p.State.Xp > 0);   // experience (0.3.2) comes after the Sporks
+        bool talents = Players.Exists(p => p.State.Talents.Any);   // talents (0.4.1) come after the experience
+        bool xp = talents || Players.Exists(p => p.State.Xp > 0);   // experience (0.3.2) comes after the Sporks
         if (Toolbar.Length > 0 || spawns || Sporks.Length > 0 || xp) Blob(w, Toolbar);   // only when needed: a save without any of these is byte for byte what it always was
         if (spawns || Sporks.Length > 0 || xp)
         {
@@ -109,6 +110,16 @@ public sealed class WorldSave
                 if (Players[i].State.Xp > 0) { xw.Write(i); xw.Write(Players[i].State.Xp); }
             xw.Flush();
             Blob(w, xm.ToArray());
+        }
+        // Each player's talent ranks (0.4.1): player index, ranks; only those who have bought any.
+        if (talents)
+        {
+            using var tm = new MemoryStream();
+            using var tw = new BinaryWriter(tm);
+            for (int i = 0; i < Players.Count; i++)
+                if (Players[i].State.Talents.Any) { tw.Write(i); tw.Write(Players[i].State.Talents.Bits); }
+            tw.Flush();
+            Blob(w, tm.ToArray());
         }
         w.Flush();
         return ms.ToArray();
@@ -187,6 +198,24 @@ public sealed class WorldSave
                         if (i < 0 || i >= players.Count || xp < 0) continue;
                         var s = players[i].State;
                         s.Xp = xp;
+                        players[i] = players[i] with { State = s };
+                    }
+                }
+                catch (Exception e) when (e is EndOfStreamException or FormatException) { }
+            }
+            // Then each player's talent ranks (0.4.1): player index, ranks.
+            if (r.BaseStream.Position < r.BaseStream.Length)
+            {
+                try
+                {
+                    using var tr = new BinaryReader(new MemoryStream(Blob(r)));
+                    while (tr.BaseStream.Length - tr.BaseStream.Position >= 12)
+                    {
+                        int i = tr.ReadInt32();
+                        ulong bits = tr.ReadUInt64();
+                        if (i < 0 || i >= players.Count) continue;
+                        var s = players[i].State;
+                        s.Talents = new TalentRanks(bits);
                         players[i] = players[i] with { State = s };
                     }
                 }

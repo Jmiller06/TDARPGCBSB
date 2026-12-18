@@ -40,6 +40,8 @@ public sealed class HostSim
     readonly Dictionary<int, HostInputQueue> _queues = new();
     readonly Dictionary<int, Inventory> _inventories = new();
     readonly Dictionary<int, double> _lastUse = new();
+    /// <summary>Chance rolls on the host (Craftiness doubles, 0.4.1).</summary>
+    readonly Random _rng = new();
     readonly Dictionary<int, string> _names = new();
     readonly Dictionary<int, ItemId> _held = new();
     readonly Dictionary<string, PlayerSave> _away = new(StringComparer.OrdinalIgnoreCase);
@@ -200,12 +202,12 @@ public sealed class HostSim
     // ---------------------------------------------------------------- requests
 
     /// <summary>Time between uses: quicker for putting blocks down, and for faster tools (Fero: 20% faster).</summary>
-    public static double CooldownFor(ItemId item)
+    public static double CooldownFor(ItemId item, TalentRanks talents = default)
     {
         if (!ItemCatalog.Exists(item)) return SimConfig.UseCooldown;
         var def = ItemCatalog.Get(item);
         if (def.Places != BlockKind.None || def.Fills != TileKind.Sky) return SimConfig.UseCooldown * 0.6;
-        return def.Cooldown ?? SimConfig.UseCooldown / def.Speed;
+        return (def.Cooldown ?? SimConfig.UseCooldown / def.Speed) / talents.UseSpeed(item);   // Handiness, Hatchet Specialist (0.4.1)
     }
 
     /// <summary>One player uses an item where they face. Validated here, whatever the client claims.</summary>
@@ -224,7 +226,7 @@ public sealed class HostSim
     public void UseAt(int id, ItemId item, Pick pick)
     {
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
-        if (Now - _lastUse.GetValueOrDefault(id, -10) < CooldownFor(item) * 0.8) return;
+        if (Now - _lastUse.GetValueOrDefault(id, -10) < CooldownFor(item, s.Talents) * 0.8) return;
         _lastUse[id] = Now;
         int before = inv.Version, firstEdit = _pendingEdits.Count;
         ItemUse.UseAt(World, item, s, inv, pick, Clock.TotalDays, id, _states.Values, _pendingEdits);
@@ -280,7 +282,7 @@ public sealed class HostSim
     {
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
         if (s.Mode != PlayerMode.Walking || !ItemCatalog.Exists(item) || !inv.Has(item) || ItemCatalog.Get(item).Damage <= 0) return;
-        if (Now - _lastUse.GetValueOrDefault(id, -10) < CooldownFor(item) * 0.8) return;
+        if (Now - _lastUse.GetValueOrDefault(id, -10) < CooldownFor(item, s.Talents) * 0.8) return;
         _lastUse[id] = Now;
         if (tryUse)
         {
@@ -299,7 +301,7 @@ public sealed class HostSim
         dirX /= len; dirY /= len;
         s.FaceX = dirX; s.FaceY = dirY;
         _states[id] = s;
-        World.Mobs.Attack(World, s, dirX, dirY, ItemCatalog.Get(item).Damage, out int counter, out float knockX, out float knockY, ItemCatalog.Get(item).Tool, id, target);
+        World.Mobs.Attack(World, s, dirX, dirY, s.Talents.Damage(item, ItemCatalog.Get(item).Damage), out int counter, out float knockX, out float knockY, ItemCatalog.Get(item).Tool, id, target);
         ItemUse.Slash(World, s, dirX, dirY, _pendingEdits);   // and cuts what grows or lies in its arc
         // Experience for each creature this swing killed (0.3.2).
         int xp = 0;
@@ -320,6 +322,13 @@ public sealed class HostSim
     /// <summary>A creature's blow on a player, less what they wear takes off it (0.3.3: a Grablin Fur Cloak takes 1).</summary>
     public int Blocked(int id, int damage) =>
         Math.Max(0, damage - (_inventories.TryGetValue(id, out var inv) ? inv.Worn.Armor : 0));
+
+    /// <summary>One player puts a talent point in a talent (0.4.1), if the tree's rules allow it.</summary>
+    public void LearnTalent(int id, Talent talent)
+    {
+        if (!TalentTree.Exists((byte)talent) || !_states.TryGetValue(id, out var s)) return;
+        if (TalentTree.Learn(ref s, talent)) _states[id] = s;
+    }
 
     /// <summary>One player puts on an item from their inventory, in this slot or (with none) wherever it goes (0.3.3).</summary>
     public void Equip(int id, ItemId item, EquipSlot? slot = null)
@@ -510,7 +519,8 @@ public sealed class HostSim
             kiln = at;
             times = Math.Min(times, World.Edits.KilnAt(at.Q, at.R, at.Level).CraftsLeft);
         }
-        int made = Crafting.Craft(inv, recipe, times);
+        float twice = _states.ContainsKey(id) ? s.Talents.DoubleCraftChance(recipe.Output.Id) : 0f;   // Craftiness (0.4.1)
+        int made = Crafting.Craft(inv, recipe, times, twice, _rng);
         if (made <= 0) return;
         if (kiln is { } burn) ItemUse.BurnKiln(World, burn.Q, burn.R, burn.Level, made, _pendingEdits);
         InventoryChanged?.Invoke(id);

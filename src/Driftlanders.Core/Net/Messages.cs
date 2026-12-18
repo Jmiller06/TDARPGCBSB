@@ -70,6 +70,8 @@ public enum Msg : byte
     FeedMob = 29,
     /// <summary>Player to host: put on this item, or take off what is in this slot (0.3.3).</summary>
     Equip = 30,
+    /// <summary>Player to host: put a talent point in this talent (0.4.1).</summary>
+    LearnTalent = 31,
 }
 
 /// <summary>
@@ -277,6 +279,14 @@ public readonly record struct EquipMsg(ItemId Item, byte Slot) : IMessage<EquipM
 
     public byte[] Encode() { var m = this; return Wire.Packet(Type, w => { w.Write((byte)m.Item); w.Write(m.Slot); }); }
     public static EquipMsg? Decode(byte[] payload) => Wire.Read<EquipMsg>(payload, r => new EquipMsg((ItemId)r.ReadByte(), r.ReadByte()));
+}
+
+public readonly record struct LearnTalentMsg(byte Talent) : IMessage<LearnTalentMsg>
+{
+    public static Msg Type => Msg.LearnTalent;
+
+    public byte[] Encode() { var m = this; return Wire.Packet(Type, w => w.Write(m.Talent)); }
+    public static LearnTalentMsg? Decode(byte[] payload) => Wire.Read<LearnTalentMsg>(payload, r => new LearnTalentMsg(r.ReadByte()));
 }
 
 public readonly record struct FeedMobMsg(int Mob) : IMessage<FeedMobMsg>

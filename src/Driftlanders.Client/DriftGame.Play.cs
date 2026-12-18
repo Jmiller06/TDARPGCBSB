@@ -65,7 +65,7 @@ public sealed partial class DriftGame
         // A double tap of Ctrl (or B) locks the crouch on until the next double tap (Miller, 0.3.3).
         bool crouch = _crouchToggle.Update(keys.IsKeyDown(Keys.LeftControl) || keys.IsKeyDown(Keys.RightControl) || pad.IsButtonDown(Buttons.B),
             _playClock += dt) || _options.Crouch;
-        session.Update(dt, move, jump, fastTime: keys.IsKeyDown(Keys.T), sprint, crouch);
+        session.Update(dt, move, jump, fastTime: keys.IsKeyDown(Keys.F6), sprint, crouch);
         UpdateSleepFade(session, (float)dt);
 
         // Test aid: with --logs, hold the logs (or the --select item) once there are some.

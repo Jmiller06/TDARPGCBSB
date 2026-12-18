@@ -17,6 +17,8 @@ public sealed partial class Art : IDisposable
     public const int TileVariants = 3;
 
     public readonly Texture2D Pixel;
+    /// <summary>The Talent panel's carved stone tablet (0.4.1, tools/make_talent_glyph.py); null without the file.</summary>
+    public readonly Texture2D? TalentGlyph;
     /// <summary>[kind, variant] hex tops, 32x16 (flat top and bottom, corners left and right).</summary>
     public readonly Texture2D[,] Tops;
     public readonly Texture2D Player;
@@ -123,6 +125,7 @@ public sealed partial class Art : IDisposable
     {
         _gd = gd;
         Pixel = Make(gd, 1, 1, (_, _) => Color.White);
+        TalentGlyph = TryLoad(System.IO.Path.Combine("ui", "talent_glyph.png"));
 
         int kinds = Enum.GetValues<TileKind>().Length;
         Tops = new Texture2D[kinds, TileVariants];

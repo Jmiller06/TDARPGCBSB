@@ -14,7 +14,7 @@ public readonly record struct PlayerSnapshot(int PeerId, int LastInputSeq, Playe
 /// </summary>
 public sealed class Snapshot
 {
-    public const byte FormatVersion = 5;   // 3 (0.2.2): crouch and sprint byte per player; 4 (0.3.2): experience; 5 (0.3.3): equipment
+    public const byte FormatVersion = 6;   // 6 (0.4.1): talents; 3 (0.2.2): crouch and sprint byte per player; 4 (0.3.2): experience; 5 (0.3.3): equipment
 
     public int Tick { get; init; }
     public float TimeOfDay { get; init; }
@@ -42,6 +42,7 @@ public sealed class Snapshot
             w.Write(s.Z); w.Write(s.VZ); w.Write(s.OnGround);
             w.Write((byte)((s.Crouched ? 1 : 0) | (s.Sprinting ? 2 : 0) | (s.HasSpawn ? 4 : 0)));
             w.Write(s.Xp);
+            w.Write(s.Talents.Bits);
             var worn = p.Worn ?? System.Array.Empty<byte>();
             w.Write((byte)worn.Length);
             w.Write(worn);
@@ -80,6 +81,7 @@ public sealed class Snapshot
                 s.Sprinting = (pose & 2) != 0;
                 s.HasSpawn = (pose & 4) != 0;   // whether you have a cot to respawn at (0.2.4); where is the host's business
                 s.Xp = r.ReadInt32();
+                s.Talents = new TalentRanks(r.ReadUInt64());
                 int wornCount = r.ReadByte();
                 var worn = r.ReadBytes(wornCount);
                 if (worn.Length != wornCount) return null;

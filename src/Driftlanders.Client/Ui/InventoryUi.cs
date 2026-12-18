@@ -22,6 +22,7 @@ public sealed class InventoryUi
     readonly ItemDetailPanel _detail;
     readonly KilnPanel _kiln;
     readonly CharacterPanel _character;
+    readonly TalentPanel _talents;
     /// <summary>Every panel, in the order they are drawn: later ones lie over earlier ones.</summary>
     readonly UiPanel[] _panels;
 
@@ -33,13 +34,16 @@ public sealed class InventoryUi
         _detail = new ItemDetailPanel(_ui);
         _kiln = new KilnPanel(_ui);
         _character = new CharacterPanel(_ui);
-        _panels = new UiPanel[] { _bar, _character, _detail, _list, _kiln };
+        _talents = new TalentPanel(_ui);
+        _panels = new UiPanel[] { _bar, _character, _talents, _detail, _list, _kiln };
     }
 
     public Toolbar Toolbar => _ui.Toolbar;
     public bool Open { get => _ui.Open; set => _ui.Open = value; }
     /// <summary>Is the Character panel open (C, 0.3.3).</summary>
     public bool CharacterOpen { get => _ui.CharacterOpen; set => _ui.CharacterOpen = value; }
+    public bool TalentsOpen { get => _ui.TalentsOpen; set => _ui.TalentsOpen = value; }
+    public Action<Talent>? TalentRequested { get => _ui.TalentRequested; set => _ui.TalentRequested = value; }
     /// <summary>The player's own state, for the Character panel. Set by the game.</summary>
     public Func<PlayerState?>? Me { get => _ui.Me; set => _ui.Me = value; }
     /// <summary>The player's display name, for the Character panel. Set by the game.</summary>
@@ -105,6 +109,7 @@ public sealed class InventoryUi
         _ui.Mouse = m;
         if (pressed(Keys.I)) { Open = !Open; Sfx.Play("inventory_open", Open ? 0.5f : 0.35f, 0.05f); }
         if (pressed(Keys.C)) { CharacterOpen = !CharacterOpen; Sfx.Play("inventory_open", CharacterOpen ? 0.5f : 0.35f, 0.1f); }
+        if (pressed(Keys.T)) { _ui.TalentsOpen = !_ui.TalentsOpen; Sfx.Play("inventory_open", _ui.TalentsOpen ? 0.5f : 0.35f, 0.15f); }
         if (!Open) _ui.Inspected = ItemId.None;
         // Each time it opens (I, or E on a station): the Craftable tab beside a crafting station, All elsewhere (Miller, 0.3.1).
         if (Open && !_wasOpen) _list.OpenOn(NearAnyStation());
@@ -146,6 +151,7 @@ public sealed class InventoryUi
         _ui.CraftMode = ForceCraftMode != 0 ? ForceCraftMode : shift && ctrl ? 2 : shift ? 1 : 0;
 
         if (down && !wasDown && _kiln.Contains(m)) _kiln.Click(m);
+        if (down && !wasDown && _talents.Contains(m)) _talents.Click(m);
         _detail.Update(inv, down, wasDown, m);
         _list.UpdateScrollbar(down, wasDown, m);
 

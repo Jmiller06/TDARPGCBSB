@@ -193,6 +193,14 @@ public sealed partial class GameSession : IDisposable
         foreach (var name in _options.Wear)
             if (Enum.TryParse<ItemId>(name, true, out var wear)) { host.InventoryOf(HostId)!.Add(wear); host.Equip(HostId, wear); }
         if (_options.StartXp > 0) { var me = host.States[HostId]; Progression.Award(ref me, _options.StartXp); me.Health = me.MaxHealth; host.SetState(HostId, me); }
+        // Test aid: talent ranks bought with those levels' points (0.4.1), in the order given.
+        foreach (var part in (_options.Learn ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var bits = part.Split(':');
+            if (!Enum.TryParse<Talent>(bits[0], true, out var t)) continue;
+            int n = bits.Length > 1 && int.TryParse(bits[1], out var k) ? k : 1;
+            for (int i = 0; i < n; i++) host.LearnTalent(HostId, t);
+        }
         // Test aid: Night Grablins in a ring round the spawn point; "N:joy" gives the first a prize, "N:stalk" sets them on you.
         if (_options.Grablins is { } grablins)
         {
@@ -292,7 +300,7 @@ public sealed partial class GameSession : IDisposable
     /// <summary>Use the selected item on the selected face: place a block against it, chop, or plant.</summary>
     public bool UseItemAt(ItemId item, Pick pick)
     {
-        if (World == null || item == ItemId.None || _now - _myLastUse < HostSim.CooldownFor(item)) return false;
+        if (World == null || item == ItemId.None || _now - _myLastUse < HostSim.CooldownFor(item, MyState?.Talents ?? default)) return false;
         if (MyState is not { Mode: PlayerMode.Walking }) return false;
         _myLastUse = _now;
         StartSwing(_myId, item);
@@ -308,7 +316,7 @@ public sealed partial class GameSession : IDisposable
     /// <param name="target">The creature the mouse is on (0.3.3): the swing goes at it, and only so does it hit a baby.</param>
     public bool Attack(ItemId item, Vector2 dir, bool tryUse, int target = 0)
     {
-        if (World == null || item == ItemId.None || _now - _myLastUse < HostSim.CooldownFor(item)) return false;
+        if (World == null || item == ItemId.None || _now - _myLastUse < HostSim.CooldownFor(item, MyState?.Talents ?? default)) return false;
         if (MyState is not { Mode: PlayerMode.Walking }) return false;
         _myLastUse = _now;
         StartSwing(_myId, item);
@@ -332,6 +340,14 @@ public sealed partial class GameSession : IDisposable
         if (World == null || MyState is not { } me || me.Mode == PlayerMode.Dead) return;
         if (_host != null) _host.Equip(HostId, item, slot);
         else _net!.Send(new EquipMsg(item, slot is { } at ? (byte)at : EquipMsg.AnySlot).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>Put a talent point in a talent (0.4.1). The host checks the rules; the new ranks come back in the snapshot.</summary>
+    public void LearnTalent(Talent talent)
+    {
+        if (World == null || MyState is not { } me || TalentTree.Problem(me, talent) != null) return;
+        if (_host != null) _host.LearnTalent(HostId, talent);
+        else _net!.Send(new LearnTalentMsg((byte)talent).Encode(), DeliveryMethod.ReliableOrdered);
     }
 
     /// <summary>Take off what is worn in a slot, back into the inventory (0.3.3).</summary>
@@ -658,6 +674,7 @@ public sealed partial class GameSession : IDisposable
         .On<UseAtMsg>((c, m) => c.Host.UseAt(c.From, m.Item, m.Pick))
         .On<AttackMsg>((c, m) => c.Host.Attack(c.From, m.Item, m.DirX, m.DirY, m.TryUse, m.Target))
         .On<FeedMobMsg>((c, m) => c.Host.FeedMob(c.From, m.Mob))
+        .On<LearnTalentMsg>((c, m) => { if (TalentTree.Exists(m.Talent)) c.Host.LearnTalent(c.From, (Talent)m.Talent); })
         .On<ConsumeMsg>((c, m) => c.Host.Consume(c.From, m.Item))
         .On<EquipMsg>((c, m) =>
         {

@@ -41,11 +41,13 @@ public struct PlayerState
     public int SpawnQ, SpawnR, SpawnLevel;
     /// <summary>All the experience this player has earned (0.3.2). Their level comes from it: see <see cref="Progression"/>.</summary>
     public int Xp;
+    /// <summary>The ranks bought in the talent tree with the points levels give (0.4.1).</summary>
+    public TalentRanks Talents;
 
     /// <summary>The level their experience makes.</summary>
     public readonly int Level => Progression.LevelOf(Xp);
     /// <summary>Their most health: the base, plus one for each level above the first.</summary>
-    public readonly int MaxHealth => Progression.MaxHealthAt(Level);
+    public readonly int MaxHealth => Progression.MaxHealthAt(Level) + Talents.Health;
 
     /// <summary>How tall the player is right now, in levels.</summary>
     public readonly float Height => Crouched ? SimConfig.CrouchHeight : SimConfig.BodyHeight;

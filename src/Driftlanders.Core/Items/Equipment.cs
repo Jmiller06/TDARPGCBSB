@@ -9,6 +9,9 @@ namespace Driftlanders.Core.Items;
 public enum EquipSlot : byte { Head = 0, Body = 1, Legs = 2, Feet = 3, Back = 4, Hands = 5, Ring1 = 6, Ring2 = 7, Neck = 8, Belt = 9, MainHand = 10, OffHand = 11 }
 
 /// <summary>Where on the body a wearable item goes. A ring fits either ring slot; everything else has a slot of its own.</summary>
+/// <summary>How heavy a piece of armour is (Miller, 0.4.1). All armour so far is light; medium and heavy come later and need talents to wear without penalty.</summary>
+public enum ArmorClass : byte { Light, Medium, Heavy }
+
 public enum WearSpot : byte { Head, Body, Legs, Feet, Back, Hands, Ring, Neck, Belt, Held }   // Held: the two hand slots, which no wearable goes in
 
 /// <summary>Something worn in an equipment slot: a cloak, a hat, boots, a ring. Hold it and click to put it on, or drag it to the Character panel.</summary>
@@ -24,6 +27,9 @@ public sealed class WearableItem : Item
 
     /// <summary>Extra walking speed as a share of the usual (Miller, 0.3.3: Survivor Boots give 0.05, +5%).</summary>
     public float SpeedBonus { get; init; }
+
+    /// <summary>Its weight class (0.4.1): everything made so far is light.</summary>
+    public ArmorClass Weight { get; init; } = ArmorClass.Light;
 
     /// <summary>Listed with the tools: the inventory has no room for another tab.</summary>
     public override ItemCategory Category => ItemCategory.Tool;

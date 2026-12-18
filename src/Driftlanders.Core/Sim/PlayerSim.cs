@@ -62,7 +62,7 @@ public static class PlayerSim
         // Sprint is decided on your feet and carried through a jump, so a running jump goes further.
         if (s.OnGround) s.Sprinting = input.Sprint && !s.Crouched && len > 0.01f;
         else if (s.Crouched) s.Sprinting = false;
-        float speed = SimConfig.WalkSpeed * (s.Sprinting ? SimConfig.SprintFactor : s.Crouched ? SimConfig.CrouchFactor : 1f) * speedFactor;
+        float speed = SimConfig.WalkSpeed * (s.Sprinting ? SimConfig.SprintFactor : s.Crouched ? SimConfig.CrouchFactor : 1f) * speedFactor * s.Talents.SpeedFactor;
         float height = s.Height;
 
         if (len > 0.01f)
@@ -260,7 +260,7 @@ public static class PlayerSim
         s.Z = keep.SpawnLevel + world.Edits.RiseAt(keep.SpawnQ, keep.SpawnR, keep.SpawnLevel) + IslandWorld.CotTop;
         s.OnGround = true;
         s.HasSpawn = true; s.SpawnQ = keep.SpawnQ; s.SpawnR = keep.SpawnR; s.SpawnLevel = keep.SpawnLevel;
-        s.Xp = keep.Xp; s.Health = s.MaxHealth;
+        s.Xp = keep.Xp; s.Talents = keep.Talents; s.Health = s.MaxHealth;
         return true;
     }
 
@@ -294,7 +294,7 @@ public static class PlayerSim
         int top = world.ColumnTop(tx, ty);
         if (top != IslandWorld.NoGround) s.Z = top;
         s.HasSpawn = keep.HasSpawn; s.SpawnQ = keep.SpawnQ; s.SpawnR = keep.SpawnR; s.SpawnLevel = keep.SpawnLevel;   // your cot is still yours
-        s.Xp = keep.Xp; s.Health = s.MaxHealth;   // and your experience
+        s.Xp = keep.Xp; s.Talents = keep.Talents; s.Health = s.MaxHealth;   // and your experience
     }
 
     public static bool IsSafeSpot(IslandWorld world, float x, float y)
