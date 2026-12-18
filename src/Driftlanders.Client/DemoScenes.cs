@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Driftlanders.Core.Items;
 using Driftlanders.Core.Sim;
 using Driftlanders.Core.World;
@@ -33,6 +34,7 @@ public sealed class DemoScenes
         if (options.DemoStairs && options.DemoStairsMode is { } wm && wm.StartsWith("wall")) demo.WallStairs(wm == "wall-on", wm == "wall-roof", wm == "wall-kinds");
         else if (options.DemoStairs) demo.Stairs(options.DemoStairsMode is "on" or "railed-on", options.DemoStairsMode?.StartsWith("railed") == true);
         if (options.DemoDoors != null) { demo.FarHinges = options.DemoDoors.Contains("-far"); demo.DoorsRoofed = options.DemoDoors.Contains("-roof"); demo.EastDoors = options.DemoDoors.Contains("east"); string dm = options.DemoDoors.Replace("-far", "").Replace("-roof", "").Replace("east-", "").Replace("east", ""); demo.Doors(dm is "open" or "back", dm == "back"); }
+        if (options.DemoHouse != null) demo.House(options.DemoHouse);
         if (options.DemoPlatforms && options.DemoRoom) demo.Room();
         else if (options.DemoPlatforms) demo.Platforms(options.DemoUnderDeck, options.DemoRoof);
         if (options.DemoCot != null) demo.Cots(options.DemoCot == "asleep");
@@ -158,6 +160,29 @@ public sealed class DemoScenes
             _host.SetState(HostSim.HostId, spawn);
             return;
         }
+        if (kind.StartsWith("room"))
+        {
+            // A cave room for the 0.4 sight view: three hexes across and three high, a tunnel out of it to the
+            // north and one to the south, a pillar in the room, a step up at its south side and a ledge at its north.
+            const int f = -6;
+            for (int q = sq - 4; q <= sq + 4; q++)
+                for (int r = sr - 4; r <= sr + 4; r++)
+                {
+                    int d = Hex.Distance(q, r, sq, sr);
+                    if (d > 3) continue;
+                    for (int up = 0; up < (d <= 2 ? 3 : 2); up++) Cell(q, r, f + up);
+                }
+            for (int i = 4; i <= 7; i++) for (int up = 0; up < 2; up++) { Cell(sq, sr - i, f + up); Cell(sq, sr + i, f + up); }
+            Cell(sq + 5, sr + 6, f); Cell(sq + 5, sr + 6, f + 1);   // nothing leads to this one: it must stay unseen
+            for (int up = 0; up < 3; up++) Cell(sq + 1, sr + 1, f + up, TileKind.Stone);     // the pillar, in front
+            Cell(sq - 1, sr + 2, f, TileKind.Stone); Cell(sq, sr + 2, f, TileKind.Stone);   // the step, in front
+            Cell(sq - 1, sr - 2, f, TileKind.Stone); Cell(sq, sr - 3, f, TileKind.Stone); Cell(sq - 1, sr - 2, f + 1, TileKind.Stone);   // the ledge, behind
+            spawn.Z = f;
+            if (kind == "room-south") (spawn.X, spawn.Y) = (Hex.Center(sq - 2, sr + 3).X, Hex.Center(sq - 2, sr + 3).Y + 6f);   // pressed against the south wall
+            if (kind == "room-tunnel") (spawn.X, spawn.Y) = Hex.Center(sq, sr - 6);
+            _host.SetState(HostSim.HostId, spawn);
+            return;
+        }
         const int floor = -5;
         for (int level = -1; level >= floor; level--) Cell(sq, sr, level);
         if (kind == "tunnel")
@@ -230,6 +255,95 @@ public sealed class DemoScenes
     }
 
     /// <summary>Oak Platforms: two laid on the ground, a raised deck on a post, and some in the pack to place.</summary>
+    /// <summary>
+    /// A two-storey house for the interior view (0.4): a ring of walls two levels high round a boarded floor, a second
+    /// storey the same on a floor of platforms, a platform roof, a door to the south, a cot and a torch downstairs and
+    /// a workbench upstairs. The ground under it is levelled first.
+    /// </summary>
+    void House(string where)
+    {
+        bool tower = where.StartsWith("tower");   // taller storeys, with wall stairs up the back wall to a second floor
+        var (sq, sr) = World.SpawnTile;
+        int lv = World.NaturalHeight(sq, sr);
+        for (int q = sq - 6; q <= sq + 6; q++)
+            for (int r = sr - 6; r <= sr + 6; r++)
+            {
+                if (Hex.Distance(q, r, sq, sr) > 5) continue;
+                int h = World.NaturalHeight(q, r);
+                for (int level = h - 1; level >= lv; level--) _host.ApplyEdit(new EditOp(EditKind.DigGround, q, r, Level: level));
+                for (int level = h; level < lv; level++) _host.ApplyEdit(new EditOp(EditKind.FillGround, q, r, Data: (byte)TileKind.Dirt, Level: level));
+            }
+        void Put(int q, int r, BlockKind kind, int up = 0) => _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)kind, Level: lv + up));
+        var ring = new List<(int Q, int R)>();
+        {
+            int q = sq + Hex.Neighbors[4].Dq * 2, r = sr + Hex.Neighbors[4].Dr * 2;
+            for (int side = 0; side < 6; side++)
+                for (int step = 0; step < 2; step++) { ring.Add((q, r)); q += Hex.Neighbors[side].Dq; r += Hex.Neighbors[side].Dr; }
+        }
+        for (int i = 0; i < ring.Count; i++)
+        {
+            var (q, r) = ring[i];
+            var (nq, nr) = ring[(i + 1) % ring.Count];
+            int dir = Array.IndexOf(Hex.Neighbors, (nq - q, nr - r));
+            var (hq, hr, hd) = WorldEdits.WallHome(q, r, dir);
+            bool door = (q, r) == (sq, sr + 2) || (nq, nr) == (sq, sr + 2);   // the two sections that meet at the south corner: one is the door
+            for (int up = 0; up < (tower ? 6 : 4); up++)
+            {
+                if (door && dir == Array.IndexOf(Hex.Neighbors, (sq - q, sr + 2 - r)) && up < 2) { if (up == 0) _host.ApplyEdit(new EditOp(EditKind.PlaceDoor, hq, hr, Data: (byte)hd, Level: lv)); continue; }
+                _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)hd, Level: lv + up));
+            }
+        }
+        for (int q = sq - 2; q <= sq + 2; q++)
+            for (int r = sr - 2; r <= sr + 2; r++)
+            {
+                if (Hex.Distance(q, r, sq, sr) > 2) continue;
+                _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, q, r, Data: WorldEdits.WholeFloor, Level: lv));
+                if (tower) { if (Hex.Distance(q, r, ring[9].Q, ring[9].R) > 1) Put(q, r, BlockKind.OakPlatform, 4); if (where == "tower-landing" && (q, r) == ring[10]) Put(q, r, BlockKind.OakPlatform, 2); continue; }
+                Put(q, r, BlockKind.OakPlatform, 2);
+                Put(q, r, BlockKind.OakPlatform, 4);
+            }
+        if (tower)
+            for (int i = 9; i >= 8; i--)
+            {
+                // Two flights up the inside of the back left wall, from the west corner to the north one.
+                var (q, r) = ring[i];
+                var (nq, nr) = ring[i + 1];
+                var (hq, hr, hd) = WorldEdits.WallHome(q, r, Array.IndexOf(Hex.Neighbors, (nq - q, nr - r)));
+                var (ax, ay) = Hex.Center(hq, hr);
+                var (bx, by) = Hex.Center(hq + Hex.Neighbors[hd].Dq, hr + Hex.Neighbors[hd].Dr);
+                var (cx, cy) = Hex.Center(sq, sr);
+                bool left = (cx - ax) * (by - ay) - (cy - ay) * (bx - ax) > 0;
+                bool up = (hq, hr) != (q, r);   // climbing toward ring[i]
+                _host.ApplyEdit(new EditOp(EditKind.PlaceWallStairs, hq, hr, Data: (byte)(hd | (up ? 4 : 0) | (left ? 8 : 0)), Level: lv + (i == 9 ? 0 : 1) + (where == "tower-landing" ? 2 : 0)));
+            }
+        Put(sq - 1, sr, BlockKind.SimpleCot0);
+        Put(sq + 1, sr - 1, BlockKind.Torch);
+        Put(sq + 1, sr + 1, BlockKind.OakBeam); Put(sq + 1, sr + 1, BlockKind.OakBeam, 1);   // a post holding the upper floor, in front of where you stand
+        Put(sq - 1, sr, BlockKind.Workbench0, 2);
+        Put(sq + 1, sr - 1, BlockKind.Torch, 2);
+        // A shed off to the east, apart from the house: its own structure.
+        Put(sq + 5, sr - 1, BlockKind.OakLog); Put(sq + 5, sr - 1, BlockKind.OakLog, 1); Put(sq + 5, sr - 1, BlockKind.OakPlatform, 2);
+        var spawn = _host.States[HostSim.HostId];
+        var (dq, dr, up2) = where switch
+        {
+            "upstairs" => (0, 0, 2), "roof" => (0, 0, 4), "behind" => (0, -3, 0), "front" => (0, 4, 0), "beside" => (4, -2, 0), "door" => (0, 2, 0), _ => (0, 0, 0),
+        };
+        (spawn.X, spawn.Y) = Hex.Center(sq + dq, sr + dr);
+        spawn.Z = lv + up2;
+        if (tower)
+        {
+            var (ax, ay) = Hex.Center(ring[9].Q, ring[9].R);
+            var (bx, by) = Hex.Center(ring[8].Q, ring[8].R);
+            var (cx, cy) = Hex.Center(sq, sr);
+            float t = 0.8f;
+            spawn.X = ax + (bx - ax) * t; spawn.Y = ay + (by - ay) * t;
+            float len = MathF.Sqrt((cx - spawn.X) * (cx - spawn.X) + (cy - spawn.Y) * (cy - spawn.Y));
+            spawn.X += (cx - spawn.X) / len * 4f; spawn.Y += (cy - spawn.Y) / len * 4f;
+            spawn.Z = lv + 1 + t + (where == "tower-landing" ? 2 : 0);
+        }
+        _host.SetState(HostSim.HostId, spawn);
+    }
+
     void Platforms(bool under, bool roof)
     {
         var (sq, sr) = World.SpawnTile;

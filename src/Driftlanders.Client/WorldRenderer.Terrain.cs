@@ -81,8 +81,9 @@ public sealed partial class WorldRenderer
             }
             // Indoors, beams and logs in front of you inside the lens are left out.
             bool faint = false;
-            if (blocks[i].Value.IsSolid() && _under.LensHidesBlock(q, r, level) && _under.Touched((q, r, level))) faint = true;   // pushed up against it: it shows faintly
-            else if (blocks[i].Value.IsSolid() && _under.LensHidesBlock(q, r, level)) return;
+            // (0.4: anything that stands in a cell, furniture and torches too, goes with its storey or its building.)
+            if (_under.LensHidesBlock(q, r, level) && _under.Touched((q, r, level))) faint = true;   // pushed up against it, or the foot of a building you are behind: it shows faintly
+            else if (_under.LensHidesBlock(q, r, level)) return;
             var tint = Tint(level + 1);
             if (faint) tint *= TouchAlpha;
             var area = new Rectangle((int)c.X - Art.LogW / 2, (int)(c.Y - (level + 1) * Art.LevelPx - Art.LogH / 2), Art.LogW, Art.LevelPx + Art.LogH);
@@ -114,26 +115,36 @@ public sealed partial class WorldRenderer
                 while (bi < blocks.Count && blocks[bi].Key < level) { BoardsUpTo(blocks[bi].Key); Block(bi++); }
                 BoardsUpTo(level);
                 if (!_tiles.GroundAt(col, q, r, level)) continue;
-                if (!_under.Shows((q, r, level))) continue;   // underground, only the space you are in and what bounds it
+                // Underground (0.4) only the faces you can see from where you stand are drawn. A block you are pressed up
+                // against, or one out of sight that Shift has the mouse on, shows whole at half strength.
+                bool sight = _under.IsUnderground;
+                bool pressed = false;
+                if (sight)
+                {
+                    bool mine = _under.Touched((q, r, level));
+                    bool any = _under.SeesFace(q, r, level, SightMap.Top) || _under.SeesFace(q, r, level, Hex.SouthWest) || _under.SeesFace(q, r, level, Hex.South) || _under.SeesFace(q, r, level, Hex.SouthEast);
+                    pressed = mine || level == hotLevel && !any;
+                    if (!any && !pressed) continue;
+                }
                 sb.Cell(level, row);
-                if (_under.Ceiling((q, r, level)) && level != hotLevel) continue;   // ...and of that, not the ceiling
                 bool ghost = ghosts && _under.Ghost.Contains((q, r, level));
                 bool blocker = _under.Blocker((q, r, level));   // in the way of a step you could take: shown, faintly if it stands in front of you
-                bool raised = blocker || _under.RaisedWall((q, r, level));
+                bool raised = blocker;
                 bool shell = ghost && _under.Shell.Contains((q, r, level));
                 bool touched = ghost && _under.Touched((q, r, level));   // pushed up against it: it shows faintly
                 bool hot = ghost && (level == hotLevel || touched || blocker);
                 // What shows of each face: 0 nothing, 1 the face itself, 2 a black cut where a see-through cell was against it.
                 // A cell against the player's space shows its faces even where fainter see-through cells are in front of it.
-                int Face(TerrainCache.ColInfo n, int nq, int nr, int nl)
+                int Face(TerrainCache.ColInfo n, int nq, int nr, int nl, int side)
                 {
+                    if (sight) return _under.SeesFace(q, r, level, side) ? 1 : pressed ? 3 : 0;
                     if (!_tiles.GroundAt(n, nq, nr, nl)) return _under.InSpace((nq, nr, nl)) ? 1 : 0;   // underground a face shows only into that space
                     // The back wall carried on up above the cave: its front shows where the rock before it is not drawn. It gets no top.
-                    if (raised && nl == level && (!_under.Shows((nq, nr, nl)) || _under.Ceiling((nq, nr, nl)))) return 1;
+                    if (raised && nl == level && !_under.Shows((nq, nr, nl))) return 1;
                     if (!ghosts || !_under.Ghost.Contains((nq, nr, nl))) return 0;
                     return !ghost ? 2 : hot || shell && !_under.Shell.Contains((nq, nr, nl)) ? 1 : 0;
                 }
-                int fl = Face(left, lq, lr, level), fm = Face(mid, mq, mr, level), fr = Face(right, rq, rr, level), ft = Face(col, q, r, level + 1);
+                int fl = Face(left, lq, lr, level, Hex.SouthWest), fm = Face(mid, mq, mr, level, Hex.South), fr = Face(right, rq, rr, level, Hex.SouthEast), ft = Face(col, q, r, level + 1, SightMap.Top);
                 if (north)
                 {
                     // North of the player: the sides facing them show for what they are.
@@ -151,6 +162,7 @@ public sealed partial class WorldRenderer
                 tint *= fade;
                 // Where ground left out stood against this cell. Round an open hole it is the cell's own stuff in deep shade,
                 // so it reads as solid ground cut through and not as a black pit or a lit step.
+                var half = tint * PressedAlpha;
                 var cut = _under.InHole ? new Color((byte)(tint.R * HoleCutShade), (byte)(tint.G * HoleCutShade), (byte)(tint.B * HoleCutShade), tint.A) : CutColor;
                 // A tool just hit it: it jolts down a pixel.
                 float jolt = GroundHitUntil != null && GroundHitUntil.TryGetValue((q, r, level), out var until) && Now < until ? 1f : 0f;
@@ -161,7 +173,7 @@ public sealed partial class WorldRenderer
                     int show = f == 0 ? fl : f == 1 ? fm : fr;
                     if (show == 0) continue;
                     var part = Art.FaceRect(f, W, WallH);
-                    sb.Draw(walls, wallAt + new Vector2(part.X, 0), part, show == 2 ? cut : tint);
+                    sb.Draw(walls, wallAt + new Vector2(part.X, 0), part, show == 2 ? cut : show == 3 ? half : tint);
                     Note(walls, wallAt + new Vector2(part.X, 0), part, tint, new SeenTag(Seen.GroundSide, q, r, level, f == 0 ? Hex.SouthWest : f == 1 ? Hex.South : Hex.SouthEast));
                 }
                 // Root tips hang under the island's lowest cell where it faces open sky.
@@ -179,10 +191,13 @@ public sealed partial class WorldRenderer
                 if (ft != 0)
                 {
                     var topAt = new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - (level + 1) * Art.LevelPx + jolt);
-                    sb.Draw(_art.Tops[(int)kind, variant], topAt, ft == 2 ? cut : tint);
+                    sb.Draw(_art.Tops[(int)kind, variant], topAt, ft == 2 ? cut : ft == 3 ? half : tint);
                     Note(_art.Tops[(int)kind, variant], topAt, null, tint, new SeenTag(Seen.GroundTop, q, r, level));
                     // A thin black rim wherever the surface stops: next door there's no ground at this
                     // level, or more ground on top of it. A level patch of hexes ends up with one outline.
+                    // A block shown at half strength gets its whole top edged, so it reads as a block and not as a haze.
+                    if (ft == 3)
+                        for (int side = 0; side < 6; side++) sb.Draw(_art.TopEdges[side], topAt, Color.Black * PressedAlpha);
                     if (ft == 1 && !ghost)   // not on see-through blocks: their rims only add clutter
                         for (int side = 0; side < 6; side++)
                         {
@@ -238,6 +253,9 @@ public sealed partial class WorldRenderer
         sb.Cell(surface - 1, c.Y / Iso.HalfRow);   // it lies on the top of what is under it
         sb.Draw(_art.LogShadow, new Vector2(c.X - Art.LogW / 2, c.Y - Art.LogH / 2 - surface * Art.LevelPx), Color.White * strength);
     }
+
+    /// <summary>Underground, how solid a block out of sight is drawn when you are pressed up against it or have Shift and the mouse on it (Miller, 0.4: half).</summary>
+    const float PressedAlpha = 0.5f;
 
     /// <summary>How see-through ground and logs get when they hide a player.</summary>
     const float SeeThrough = 0.4f;

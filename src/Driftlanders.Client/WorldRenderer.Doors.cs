@@ -77,6 +77,12 @@ public sealed partial class WorldRenderer
             if (d.Dir >= Hex.East) { var (n, so) = Hex.Between(d.Q, d.R, d.Dir); shows |= _under.Shows((n.Q, n.R, lv)) || _under.Shows((so.Q, so.R, lv)); }
         }
         if (!shows) return;
+        // A door goes with its wall (0.4): left out with the front of your storey, a storey over you, or a building you are behind.
+        if (real && _under.LensHidesWall(d.Q, d.R, d.Dir, d.Level))
+        {
+            if (!_under.TouchedWall(d.Q, d.R, d.Dir, d.Level)) return;
+            color *= TouchAlpha;
+        }
         float sw = swing ?? ShownSwing(d);
         if (!d.IsOpen && swing == null && !d.IsGate)
         {
@@ -184,6 +190,7 @@ public sealed partial class WorldRenderer
         foreach (var d in _world.Edits.Doors)
             foreach (var leaf in LeavesOnScreen(d, ShownSwing(d)))
             {
+                if (_under.LensHidesWall(d.Q, d.R, d.Dir, d.Level)) continue;   // left out of the picture
                 float x0 = MathF.Min(leaf.Hinge.X, leaf.Free.X), x1 = MathF.Max(leaf.Hinge.X, leaf.Free.X);
                 if (x1 - x0 < 6) { float mid = (x0 + x1) / 2; x0 = mid - 3; x1 = mid + 3; }
                 if (p.X < x0 || p.X > x1) continue;

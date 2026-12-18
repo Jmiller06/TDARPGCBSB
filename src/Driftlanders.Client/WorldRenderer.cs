@@ -158,7 +158,10 @@ public sealed partial class WorldRenderer
     const float FootShade = 0.92f;
 
     /// <summary>Is this cell of ground drawn see-through this frame?</summary>
-    public bool IsRaisedWall(int q, int r, int level) => _under.RaisedWall((q, r, level)) || _under.Blocker((q, r, level));
+    public bool IsRaisedWall(int q, int r, int level) => _under.Blocker((q, r, level));
+
+    /// <summary>Underground: is this cell of ground one the local player can see some face of, or is pressed up against?</summary>
+    public bool InSight(int q, int r, int level) => _under.SeenCell((q, r, level)) || _under.Touched((q, r, level));
     /// <summary>How solid a hidden block is drawn when it is in the way of a step the player could take.</summary>
     const float BlockerAlpha = 0.45f;
     public bool IsGhost(int q, int r, int level) => _under.Ghost.Contains((q, r, level));

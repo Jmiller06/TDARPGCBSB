@@ -644,13 +644,14 @@ public sealed partial class DriftGame
         if (_renderer == null || _session?.World is not { } world || _session.MyState is not { Mode: PlayerMode.Walking } s) return null;
         // Ground between you and the camera is see-through and the mouse goes past it; Shift picks it instead.
         var keys = Keyboard.GetState();
-        bool shift = keys.IsKeyDown(Keys.LeftShift) || keys.IsKeyDown(Keys.RightShift);
+        bool shift = keys.IsKeyDown(Keys.LeftShift) || keys.IsKeyDown(Keys.RightShift) || _options.Sprint;
         // Underground you can only pick what you could see from where you stand: nothing through solid rock.
         bool sightOnly = _renderer.Underground;
-        const float Eye = 1.2f;
+        const float Eye = UndergroundView.EyeHeight;
         // A pickaxe takes Stone Walls back and nothing else that stands as a wall: the rest it looks straight past.
         bool pickaxe = _ui != null && ItemCatalog.ToolOf(_ui.Toolbar.SelectedItem) == ToolKind.Pickaxe;
-        bool Ok(Pick p) => ItemUse.InReach(world, s, p) && !(pickaxe && p.IsWall && !world.Edits.WallKindAt(p.Q, p.R, p.WallDir, p.Level).IsStone()) && (!sightOnly || p.IsWall || _renderer.IsRaisedWall(p.Q, p.R, p.Level) || world.CanSeeCell(s.X, s.Y, s.Z + Eye, p.Q, p.R, p.Level));
+        bool Ok(Pick p) => ItemUse.InReach(world, s, p) && !(pickaxe && p.IsWall && !world.Edits.WallKindAt(p.Q, p.R, p.WallDir, p.Level).IsStone()) && (!sightOnly || p.IsWall
+            || (world.GroundAt(p.Q, p.R, p.Level) ? _renderer.InSight(p.Q, p.R, p.Level) : world.CanSeeCell(s.X, s.Y, s.Z + Eye, p.Q, p.R, p.Level)));
         _treeTarget = null;
         bool axe = _ui != null && ItemCatalog.ToolOf(_ui.Toolbar.SelectedItem) == ToolKind.Axe;
         _ghostUnderMouse = !shift && _renderer.PickFace(mouseView.ToVector2(), Nearby(s), Ok, true) is { IsWall: false } g
@@ -660,6 +661,9 @@ public sealed partial class DriftGame
         _frontKnown = false;
         _frontDoor = null;
         _frontStairs = null;
+        // Underground (0.4) Shift picks among every block in sight, the ones cut away between you and the camera too:
+        // the front-most under the mouse. It then shows at half strength (WorldRenderer.DrawTile).
+        if (sightOnly && shift) return _renderer.PickFace(mouseView.ToVector2(), Nearby(s), Ok, true);
         if (FrontPick(world, s, mouseView, Ok, _renderer.PickWalls, axe, shift) is { } front)
         {
             _frontKnown = true;
@@ -668,6 +672,7 @@ public sealed partial class DriftGame
             if (front.Tree is { } aimedTree) { _treeTarget = aimedTree; _ghostUnderMouse = false; }
             return front.Pick;
         }
+        if (sightOnly) return null;   // nothing drawn there: what is out of sight takes Shift
         var pick = _renderer.PickFace(mouseView.ToVector2(), Nearby(s), Ok, shift);
         // With an axe out, a tree under the mouse is what's selected (unless a block or wall the axe takes is).
         bool onBlock = pick is { } pk && (pk.IsWall || world.Edits.BlockAt(pk.Q, pk.R, pk.Level) != BlockKind.None);
