@@ -1,5 +1,5 @@
 # Where each talent's button sits on talent_glyph.png (176 x 176), centre x y. Read by Ui/TalentPanel.cs.
-# Fitted to PixelLab candidate 1 (docs/art-candidates/talent-glyph/candidate_1.png), Miller's pick.
+# Fitted to PixelLab candidate 1 (docs/art-candidates/talent-glyph/candidate_1.png); the hexagonal versions hex_1-3 keep its figure in place.
 Acclimation 89 40
 MightOfArms 62 75
 Conditioning 89 75
