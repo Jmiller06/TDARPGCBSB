@@ -118,6 +118,7 @@ public sealed partial class DriftGame : Game
     {
         if (session == null) { _menuStatus = error ?? "Something went wrong."; Console.WriteLine($"[drift] {_menuStatus}"); return; }
         _session = session;
+        _crouchToggle.Reset();
         _ui = new InventoryUi(_art, _font) { Open = _options.OpenInventory };
         _ui.CraftRequested = (recipe, times) => _session?.Craft(recipe, times);
         _ui.CharacterOpen = _options.OpenCharacter;

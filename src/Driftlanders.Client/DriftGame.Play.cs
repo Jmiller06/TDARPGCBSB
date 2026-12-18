@@ -41,6 +41,9 @@ public sealed partial class DriftGame
         ? new Point(fm[Math.Min(_fakeClicks, fm.Count - 1)].X, fm[Math.Min(_fakeClicks, fm.Count - 1)].Y)
         : WindowToView(mouse.Position);
 
+    readonly CrouchToggle _crouchToggle = new();
+    double _playClock;
+
     /// <summary>One frame of play, with no menu up.</summary>
     void UpdatePlay(double dt, KeyboardState keys, MouseState mouse, GamePadState pad)
     {
@@ -59,7 +62,9 @@ public sealed partial class DriftGame
         bool jump = keys.IsKeyDown(Keys.Space) || pad.IsButtonDown(Buttons.A) || _botJump;
         // Shift sprints, Ctrl crouches (Miller, 0.2.2). Shift also picks see-through ground, which matters only standing still.
         bool sprint = keys.IsKeyDown(Keys.LeftShift) || keys.IsKeyDown(Keys.RightShift) || pad.IsButtonDown(Buttons.LeftStick) || _options.Sprint;
-        bool crouch = keys.IsKeyDown(Keys.LeftControl) || keys.IsKeyDown(Keys.RightControl) || pad.IsButtonDown(Buttons.B) || _options.Crouch;
+        // A double tap of Ctrl (or B) locks the crouch on until the next double tap (Miller, 0.3.3).
+        bool crouch = _crouchToggle.Update(keys.IsKeyDown(Keys.LeftControl) || keys.IsKeyDown(Keys.RightControl) || pad.IsButtonDown(Buttons.B),
+            _playClock += dt) || _options.Crouch;
         session.Update(dt, move, jump, fastTime: keys.IsKeyDown(Keys.T), sprint, crouch);
         UpdateSleepFade(session, (float)dt);
 
