@@ -79,10 +79,6 @@ public sealed class UndergroundView
     /// <summary>Underground: can the local player see this face of this cell of ground (a side as Hex.Neighbors, or SightMap.Top)?</summary>
     public bool SeesFace(int q, int r, int level, int side) => _sight.Sees(q, r, level, side);
 
-    /// <summary>Underground: is this cell of ground drawn, because the local player can see its top or one of its three sides that face the camera?</summary>
-    public bool DrawnCell(int q, int r, int level) =>
-        _sight.Sees(q, r, level, SightMap.Top) || _sight.Sees(q, r, level, Hex.SouthWest) || _sight.Sees(q, r, level, Hex.South) || _sight.Sees(q, r, level, Hex.SouthEast);
-
     /// <summary>
     /// Underground: is any face of this cell of ground in the local player's sight, the faces turned away
     /// from the camera too? Such a cell may be drawn or cut away; either way it is one they know is there.

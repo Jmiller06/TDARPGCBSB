@@ -117,14 +117,13 @@ public sealed partial class WorldRenderer
                 // Underground (0.4) only the faces you can see from where you stand are drawn. A block you are pressed up
                 // against, or one out of sight that Shift has the mouse on, shows whole at half strength.
                 bool sight = _under.IsUnderground;
-                bool pressed = false, whole = false;
+                bool pressed = false;
                 if (sight)
                 {
-                    // A block with any such face in sight is drawn whole (Miller, 0.4: one face alone left slivers along the
-                    // tops and corners of walls): its other faces too, wherever no drawn block stands against them.
-                    whole = _under.DrawnCell(q, r, level);
-                    pressed = !whole && (level == hotLevel || _under.Touched((q, r, level)));
-                    if (!whole && !pressed) continue;
+                    bool mine = _under.Touched((q, r, level));
+                    bool any = _under.SeesFace(q, r, level, SightMap.Top) || _under.SeesFace(q, r, level, Hex.SouthWest) || _under.SeesFace(q, r, level, Hex.South) || _under.SeesFace(q, r, level, Hex.SouthEast);
+                    pressed = mine || level == hotLevel && !any;
+                    if (!any && !pressed) continue;
                 }
                 sb.Cell(level, row);
                 bool ghost = ghosts && _under.Ghost.Contains((q, r, level));
@@ -137,7 +136,7 @@ public sealed partial class WorldRenderer
                 // A cell against the player's space shows its faces even where fainter see-through cells are in front of it.
                 int Face(TerrainCache.ColInfo n, int nq, int nr, int nl, int side)
                 {
-                    if (sight) return pressed ? 3 : _under.SeesFace(q, r, level, side) || !(_tiles.GroundAt(n, nq, nr, nl) && _under.DrawnCell(nq, nr, nl)) ? 1 : 0;
+                    if (sight) return _under.SeesFace(q, r, level, side) ? 1 : pressed ? 3 : 0;
                     if (!_tiles.GroundAt(n, nq, nr, nl)) return _under.InSpace((nq, nr, nl)) ? 1 : 0;   // underground a face shows only into that space
                     // The back wall carried on up above the cave: its front shows where the rock before it is not drawn. It gets no top.
                     if (raised && nl == level && !_under.Shows((nq, nr, nl))) return 1;
