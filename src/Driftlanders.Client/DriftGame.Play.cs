@@ -89,6 +89,10 @@ public sealed partial class DriftGame
         if (placing && crouch && !overUi && _options.Bot == null && session.MyInventory.Has(item) && session.World is { } pw
             && session.MyState is { Mode: PlayerMode.Walking, OnGround: false } ps && ItemUse.UnderFeet(pw, ps) is { } under)
         { _placeTarget = under; pillaring = true; }
+        // Shift with a torch (or anything hung like one) in hand puts it on the mirrored back face of the block: the face
+        // straight behind the one under the mouse, on the same left, middle or right (Miller, 0.4.1).
+        if (!pillaring && TorchFlip(item) && _placeTarget is { IsTop: false, IsWall: false, IsHung: false, IsFloor: false } front)
+            _placeTarget = ItemUse.MirrorFace(front);
 
         var input = ReadPlayInput(keys, mouse, overUi);
         bool wallStairs = item == ItemId.OakWallStairs && session.MyInventory.Has(item);
@@ -636,6 +640,14 @@ public sealed partial class DriftGame
         // Due east or west a section is a half step (0.3.1): two to the hex two columns over.
         if (best >= Hex.East) steps *= 2;
         return (best, Math.Clamp((int)MathF.Round(steps), 1, ItemUse.MaxWallLength));
+    }
+
+    /// <summary>Shift (or the --sprint test aid) held with a torch kind in hand: aim at the back face.</summary>
+    bool TorchFlip(ItemId item)
+    {
+        if (_options.Bot != null && _options.FakeMouse == null || !ItemCatalog.Exists(item) || !ItemCatalog.Get(item).Places.IsTorch()) return false;
+        var keys = Keyboard.GetState();
+        return keys.IsKeyDown(Keys.LeftShift) || keys.IsKeyDown(Keys.RightShift) || _options.Sprint;
     }
 
     /// <summary>The face under the mouse, among those within reach.</summary>

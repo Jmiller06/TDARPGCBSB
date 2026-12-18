@@ -27,6 +27,14 @@ public static partial class ItemUse
         return (q, r, level, p.IsTop ? BlockKind.Torch : BlockKindExtensions.SideTorch((p.Side + 3) % 6));
     }
 
+    /// <summary>
+    /// The side face mirrored front to back (Miller, 0.4.1: Shift with a torch in hand): front left (south-west) is back
+    /// left (north-west), front middle (south) is back middle (north), front right (south-east) is back right (north-east),
+    /// and the other way round. Tops, walls and hung torches are left as they are.
+    /// </summary>
+    public static Pick MirrorFace(Pick p) =>
+        p.Side is >= 0 and < 6 ? p with { Side = (sbyte)((7 - p.Side) % 6) } : p;
+
     /// <summary>Whether a torch fits in cell (q, r, level): empty, in reach, and clear of trees. It may share a cell with a player.</summary>
     public static bool CanPlaceTorch(IslandWorld world, in PlayerState s, int q, int r, int level, BlockKind kind = BlockKind.Torch)
     {
