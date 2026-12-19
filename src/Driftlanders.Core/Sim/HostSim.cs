@@ -94,7 +94,7 @@ public sealed class HostSim
     /// <summary>Puts a new player by the spawn point with the starting items.</summary>
     public void AddPlayer(int id)
     {
-        var (sq, sr) = World.SpawnTile;
+        var (sq, sr) = World.ArrivalTile;
         // Spread arrivals in a small ring around the spawn point.
         float angle = _joinCount++ * 2.4f;
         float ring = _joinCount == 1 ? 0 : 20f;

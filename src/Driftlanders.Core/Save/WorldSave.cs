@@ -46,11 +46,32 @@ public sealed class WorldSave
         Sporks = world.Mobs.EncodeSave(),
     };
 
-    /// <summary>Builds the world this save describes and sets the clock to match.</summary>
-    public IslandWorld Restore(DayNightClock clock)
+    /// <summary>
+    /// Builds the world this save describes and sets the clock to match. With <paramref name="landmarks"/> (the game
+    /// does; tests of the format don't), the structures every world has are put in it if they aren't there yet
+    /// (<see cref="Canvas.Landmarks"/>), and players saved where one now stands are moved off it.
+    /// </summary>
+    public IslandWorld Restore(DayNightClock clock, bool landmarks = false)
     {
         var world = new IslandWorld(Seed);
-        foreach (var op in Edits) world.Edits.Apply(op);
+        if (landmarks)
+        {
+            Canvas.Landmarks.Raise(world, Edits);
+            var hexes = Canvas.Landmarks.AltarHexes(world);
+            var (aq, ar) = world.ArrivalTile;
+            var (ax, ay) = Hex.Center(aq, ar);
+            for (int i = 0; i < Players.Count; i++)
+            {
+                var p = Players[i];
+                if (!hexes.Contains(Hex.FromPixel(p.State.X, p.State.Y))) continue;
+                var s = p.State;
+                s.X = ax; s.Y = ay; s.SafeX = ax; s.SafeY = ay;
+                int top = world.ColumnTop(aq, ar);
+                if (top != IslandWorld.NoGround) s.Z = top;
+                Players[i] = p with { State = s };
+            }
+        }
+        else foreach (var op in Edits) world.Edits.Apply(op);
         world.Drops.Decode(Drops);
         world.Mobs.DecodeSave(Sporks);
         clock.TimeOfDay = TimeOfDay;

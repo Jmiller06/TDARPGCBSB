@@ -8,4 +8,8 @@
     <RootNamespace>Driftlanders.Core</RootNamespace>
     <ImplicitUsings>disable</ImplicitUsings>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- Structures built into every world (0.4.2: the Altar of Serenity at the origin), made on the Creator Canvas. -->
+    <EmbeddedResource Include="Structures\*.dstruct.json" LogicalName="Structures.%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>
