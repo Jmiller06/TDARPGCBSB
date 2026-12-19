@@ -87,4 +87,4 @@ green fur cuff). `icon_survivor_boots.png` is the icon.
 ## Herald of Serenity (0.4.3)
 - `mobs/herald_{south,east,north}.png`: 72x72 standing frames (west is east mirrored). PixelLab character c1673614-3d47-4a36-915c-a137b18c09e7.
 - `mobs/herald_idle_{south,east,north}.png`: 8-frame float strips, 72x72 frames, same registration as the standing frames; played at 5 frames a second.
-- `portraits/herald.png`: 64x64 speech-box portrait (candidate 1 of 3; the others are kept outside the repo).
+- `portraits/herald.png`: 64x64 speech-box portrait (Miller picked candidate 2). `portraits/herald_smile.png`: candidate 1, kept as a second expression.
