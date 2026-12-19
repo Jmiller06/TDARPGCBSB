@@ -82,6 +82,7 @@ public sealed class HostSim
         World = world;
         Clock = clock;
         _dropsSeen = world.Drops.Version;
+        Herald.Summon(world);   // the Herald of Serenity floats over the altar (0.4.3)
     }
 
     public Inventory? InventoryOf(int id) => _inventories.GetValueOrDefault(id);

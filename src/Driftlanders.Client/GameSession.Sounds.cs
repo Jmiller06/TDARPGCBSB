@@ -208,6 +208,7 @@ public sealed partial class GameSession
     {
         if (m.Kind == MobKind.DoomDropper) { DoomSounds(m, at); return; }
         if (m.Kind == MobKind.Grablin) { GrablinSounds(m, at); return; }
+        if (m.Kind == MobKind.Herald) return;   // the Herald is silent (0.4.3)
         if (!_mobHeard.TryGetValue(m.Id, out var was))
         {
             _mobHeard[m.Id] = (m.Health, m.Act, 0, _now + 2 + Random.Shared.NextDouble() * 8);

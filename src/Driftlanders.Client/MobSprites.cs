@@ -5,7 +5,7 @@ using Microsoft.Xna.Framework.Graphics;
 
 namespace Driftlanders.Client;
 
-public enum MobPose { Stand, Walk, Root }
+public enum MobPose { Stand, Walk, Root, Idle }
 
 /// <summary>
 /// One kind of creature's pictures: standing, walking and rooting, facing
@@ -20,7 +20,7 @@ public sealed class MobSprites : IDisposable
     public const float Stride = 14f;
     static readonly string[] DirNames = { "south", "east", "north", "west" };
 
-    readonly Texture2D?[] _stand = new Texture2D?[4], _walk = new Texture2D?[4], _root = new Texture2D?[4], _mask = new Texture2D?[4];
+    readonly Texture2D?[] _stand = new Texture2D?[4], _walk = new Texture2D?[4], _root = new Texture2D?[4], _idle = new Texture2D?[4], _mask = new Texture2D?[4];
     readonly bool[] _mirror = new bool[4];
     readonly Texture2D _fallback, _fallbackMask;
     Vector2 _feet;
@@ -34,13 +34,20 @@ public sealed class MobSprites : IDisposable
             _stand[d] = load(Path.Combine("mobs", $"{name}_{DirNames[d]}.png"));
             _walk[d] = load(Path.Combine("mobs", $"{name}_walk_{DirNames[d]}.png"));
             _root[d] = load(Path.Combine("mobs", $"{name}_root_{DirNames[d]}.png"));
+            _idle[d] = load(Path.Combine("mobs", $"{name}_idle_{DirNames[d]}.png"));
         }
         // No west of its own: east turned round.
-        if (_stand[3] == null && _stand[1] != null) { _stand[3] = _stand[1]; _walk[3] = _walk[1]; _root[3] = _root[1]; _mirror[3] = true; }
+        if (_stand[3] == null && _stand[1] != null) { _stand[3] = _stand[1]; _walk[3] = _walk[1]; _root[3] = _root[1]; _idle[3] = _idle[1]; _mirror[3] = true; }
         for (int d = 0; d < 4; d++)
             if (_stand[d] is { } t) _mask[d] = MakeMask(gd, t, t.Height, t.Height);
         if (_stand[0] is { } south) _feet = new Vector2(south.Height / 2f, LowestRow(south) + 1);
     }
+
+    /// <summary>Has it an idle strip of its own facing that way (0.4.3: the Herald's float)?</summary>
+    public bool HasIdle(DollFacing facing) => _idle[(int)facing] != null;
+
+    /// <summary>Has it real art at all, rather than the built-in placeholder?</summary>
+    public bool HasArt => _stand[0] != null;
 
     public void Draw(Painter sb, Vector2 feet, DollFacing facing, MobPose pose, float phase, Color color, float scale = 1f)
     {
@@ -54,7 +61,7 @@ public sealed class MobSprites : IDisposable
             return;
         }
         var flip = _mirror[d] ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
-        var strip = pose == MobPose.Walk ? _walk[d] : pose == MobPose.Root ? _root[d] : null;
+        var strip = pose switch { MobPose.Walk => _walk[d], MobPose.Root => _root[d], MobPose.Idle => _idle[d], _ => null };
         int size = stand.Height;
         if (strip != null)
         {
@@ -104,7 +111,7 @@ public sealed class MobSprites : IDisposable
         for (int d = 0; d < 4; d++)
         {
             if (_mirror[d]) continue;
-            _stand[d]?.Dispose(); _walk[d]?.Dispose(); _root[d]?.Dispose();
+            _stand[d]?.Dispose(); _walk[d]?.Dispose(); _root[d]?.Dispose(); _idle[d]?.Dispose();
         }
     }
 }

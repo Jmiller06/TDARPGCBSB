@@ -7,7 +7,7 @@ using Driftlanders.Core.World;
 namespace Driftlanders.Core.Sim;
 
 /// <summary>Every kind of creature. Values go over the network: only append.</summary>
-public enum MobKind : byte { Spork = 1, DoomDropper = 2, Grablin = 3 }
+public enum MobKind : byte { Spork = 1, DoomDropper = 2, Grablin = 3, Herald = 4 }
 
 /// <summary>What a creature is doing right now. Values go over the network: only append.</summary>
 public enum MobAct : byte
@@ -162,6 +162,7 @@ public static class MobFactory
         [MobKind.Spork] = () => new Spork(),
         [MobKind.DoomDropper] = () => new DoomDropper(),
         [MobKind.Grablin] = () => new Grablin(),
+        [MobKind.Herald] = () => new Herald(),
     };
 
     /// <summary>Is this a kind of creature this version knows?</summary>

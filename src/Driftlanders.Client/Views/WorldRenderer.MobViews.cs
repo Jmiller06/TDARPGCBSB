@@ -20,7 +20,8 @@ public sealed partial class WorldRenderer
     ViewFactory<Mob, MobView> _mobViews => _mobViewFactory ??= new ViewFactory<Mob, MobView>(mob => mob.GetType())
         .For<Spork>(_ => new SporkView(this))
         .For<DoomDropper>(_ => new DoomDropperView(this))
-        .For<Grablin>(_ => new GrablinView(this));
+        .For<Grablin>(_ => new GrablinView(this))
+        .For<Herald>(_ => new HeraldView(this));
 
     /// <summary>The picture side of one kind of creature. One view draws every creature of its kind.</summary>
     abstract class MobView
@@ -115,6 +116,33 @@ public sealed partial class WorldRenderer
     /// A Night Grablin (0.3.2): a small shadow, the hunched little body, and whatever it has snatched held up over
     /// its head. Squealing over a fresh prize it hops on the spot; at dawn it goes up in a puff of dust.
     /// </summary>
+    /// <summary>
+    /// The Herald of Serenity (0.4.3): floating a little above its platform, gently rising and sinking, over a soft
+    /// shadow that tightens as it comes down. With its own idle strip the frames carry the float; without one the
+    /// whole picture bobs.
+    /// </summary>
+    sealed class HeraldView : MobView
+    {
+        /// <summary>How high the point of its legs hangs over the platform, and how far it rises and sinks (screen px).</summary>
+        public const float Hover = 7f, Bob = 2f;
+        /// <summary>Seconds for one rise and fall.</summary>
+        public const float BobSeconds = 3.2f;
+
+        public HeraldView(WorldRenderer r) : base(r) { }
+
+        public override void Draw(Painter sb, MobVisual v, Vector2 feet)
+        {
+            var m = v.Mob;
+            var facing = FacingOf(m);
+            float phase = (float)(Now / BobSeconds % 1.0);
+            bool idle = Art.Herald.HasIdle(facing);
+            float lift = idle ? 0f : MathF.Round((1f - MathF.Cos(phase * MathF.PI * 2f)) * 0.5f * Bob);
+            sb.Draw(Art.Shadow, feet, null, Color.White * (0.55f - lift * 0.08f), 0, new Vector2(7, 3), 1f - lift * 0.05f, SpriteEffects.None, 0);
+            var at = feet - new Vector2(0, Hover + lift);
+            Art.Herald.Draw(sb, at, facing, idle ? MobPose.Idle : MobPose.Stand, phase, Color.White);
+        }
+    }
+
     sealed class GrablinView : MobView
     {
         public GrablinView(WorldRenderer r) : base(r) { }
