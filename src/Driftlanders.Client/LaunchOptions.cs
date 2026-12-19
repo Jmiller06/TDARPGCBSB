@@ -56,6 +56,8 @@ public sealed class LaunchOptions
     public bool NoUpdate;
     /// <summary>Test aid: clouds stand still, so screenshots of the same scene always match.</summary>
     public bool Still;
+    /// <summary>Test aid (0.4.2): a new world without the Altar of Serenity at its origin, so the demo scenes built there show.</summary>
+    public bool NoAltar;
     /// <summary>Test aids, --sprint and --crouch: hold Shift or Ctrl the whole time.</summary>
     public bool Sprint, Crouch;
     /// <summary>Test aid, --offhand: hold left Alt the whole time (0.4.1).</summary>
@@ -292,6 +294,7 @@ public sealed class LaunchOptions
                 case "demo-gravel": int.TryParse(val, out o.DemoGravel); break;
                 case "no-update": o.NoUpdate = true; break;
                 case "still": o.Still = true; break;
+                case "no-altar": o.NoAltar = true; break;
                 case "sprint": o.Sprint = true; break;
                 case "crouch": o.Crouch = true; break;
                 case "offhand": o.OffHand = true; break;

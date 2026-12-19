@@ -5,7 +5,7 @@ namespace Driftlanders.Core.World;
 /// <summary>
 /// Oak Floor (Miller, 0.2.3): boards laid on a surface. Like walls, a floor's edges run through
 /// hex centres, so a tile along an edge is only part covered. Each tile is cut into six pieces by
-/// the lines from its centre to its neighbours' centres; piece k lies between neighbours k and k + 1.
+/// the lines from its centre to its corners (0.4.2; before, kites cut toward the neighbours' centres); piece k is the triangle on the edge toward neighbour k.
 /// </summary>
 public sealed partial class WorldEdits
 {
@@ -85,19 +85,42 @@ public sealed partial class WorldEdits
 
     /// <summary>
     /// Which of a tile's six pieces a point is in, from its offset from the tile's centre in world pixels:
-    /// piece k lies between neighbours k and k + 1.
+    /// piece k is the triangle from the centre to the whole edge the tile shares with neighbour k (0.4.2).
     /// </summary>
-    public static int PieceAt(float dx, float dy)
+    public static int PieceAt(float dx, float dy) => PieceIn(dx, dy, k => Hex.Center(Hex.Neighbors[k].Dq, Hex.Neighbors[k].Dr));
+
+    /// <summary>
+    /// Which piece a point is in, from its offset from the tile's centre, given the neighbours' centres in the same
+    /// units (world or screen pixels). Piece k (Miller, 0.4.2: "triangles with the outside edge along an entire side
+    /// of the hex") runs from the centre out to the two corners of the edge toward neighbour k; those corners lie
+    /// toward neighbours k - 1 and k, and k and k + 1, together.
+    /// </summary>
+    public static int PieceIn(float dx, float dy, System.Func<int, (float X, float Y)> neighbour)
     {
         for (int k = 0; k < 6; k++)
         {
-            var (ax, ay) = Hex.Center(Hex.Neighbors[k].Dq, Hex.Neighbors[k].Dr);
-            var (bx, by) = Hex.Center(Hex.Neighbors[(k + 1) % 6].Dq, Hex.Neighbors[(k + 1) % 6].Dr);
+            var (ax, ay) = PieceCorner(k, 0, neighbour);
+            var (bx, by) = PieceCorner(k, 1, neighbour);
             float det = ax * by - ay * bx;
             float s = (dx * by - dy * bx) / det, t = (ax * dy - ay * dx) / det;
             if (s >= 0 && t >= 0) return k;
         }
         return 0;
+    }
+
+    /// <summary>A corner of piece k's outer edge (<paramref name="end"/> 0 or 1), from the tile's centre, in the neighbours' units.</summary>
+    public static (float X, float Y) PieceCorner(int k, int end, System.Func<int, (float X, float Y)> neighbour)
+    {
+        var mid = neighbour(k);
+        var side = neighbour(end == 0 ? (k + 5) % 6 : (k + 1) % 6);
+        return ((mid.X + side.X) / 3f, (mid.Y + side.Y) / 3f);
+    }
+
+    /// <summary>The middle of piece k, from the tile's centre, in world pixels: a third of the way toward neighbour k.</summary>
+    public static (float X, float Y) PieceMiddle(int k)
+    {
+        var (x, y) = Hex.Center(Hex.Neighbors[k].Dq, Hex.Neighbors[k].Dr);
+        return (x / 3f, y / 3f);
     }
 
     bool ApplyFloor(EditOp op)

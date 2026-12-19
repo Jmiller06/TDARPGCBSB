@@ -13,38 +13,35 @@ namespace Driftlanders.Core.Sim;
 public static partial class ItemUse
 {
     /// <summary>
-    /// The tiles a floor from tile a to tile b lies on, each with the pieces of it covered
-    /// (see <see cref="WorldEdits.BoardsAt"/>). Empty when b is a itself or in line with it: that has no area.
+    /// The tiles a floor from tile a to tile b lies on, each with the pieces of it covered (see <see cref="WorldEdits.BoardsAt"/>).
+    /// Since the pieces became triangles (0.4.2) the area is a rectangle on the ground: from the top edge of the higher
+    /// of the two tiles to the bottom edge of the lower, and across from one tile to the other, both wholly in. A piece
+    /// is in when its middle is. The top and bottom come out straight (tile edges run east-west); the ends are zigzags.
     /// </summary>
     public static List<(int Q, int R, byte Mask)> FloorArea(int aq, int ar, int bq, int br)
     {
         var area = new List<(int, int, byte)>();
-        int dq = bq - aq, dr = br - ar;
-        for (int i = 0; i < 6; i++)
-        {
-            // b = a + m steps one way + n steps the next way round: true for just one pair of neighbouring directions.
-            var (uq, ur) = Hex.Neighbors[i];
-            var (vq, vr) = Hex.Neighbors[(i + 1) % 6];
-            int det = uq * vr - ur * vq;
-            int m = (dq * vr - dr * vq) / det, n = (uq * dr - ur * dq) / det;
-            if (m < 1 || n < 1) continue;
-            for (int a = 0; a <= m; a++)
-                for (int b = 0; b <= n; b++)
+        var (ax, ay) = Hex.Center(aq, ar);
+        var (bx, by) = Hex.Center(bq, br);
+        // Half a tile's height takes in a tile's own north and south pieces and none of the next tile's; a third of its
+        // width does the same east and west.
+        float padY = Hex.Width / 2f, padX = Hex.Width / 2.5f;
+        float x0 = MathF.Min(ax, bx) - padX, x1 = MathF.Max(ax, bx) + padX, y0 = MathF.Min(ay, by) - padY, y1 = MathF.Max(ay, by) + padY;
+        int reach = Hex.Distance(aq, ar, bq, br) + 1;
+        for (int q = Math.Min(aq, bq) - 1; q <= Math.Max(aq, bq) + 1; q++)
+            for (int r = Math.Min(ar, br) - reach; r <= Math.Max(ar, br) + reach; r++)
+            {
+                var (cx, cy) = Hex.Center(q, r);
+                if (cx < x0 - Hex.Width || cx > x1 + Hex.Width || cy < y0 - Hex.Width || cy > y1 + Hex.Width) continue;
+                byte mask = 0;
+                for (int k = 0; k < 6; k++)
                 {
-                    byte mask = 0;
-                    for (int k = 0; k < 6; k++)
-                    {
-                        // The middle of piece k, a quarter of the way toward each of the two neighbours it lies between.
-                        var (kq, kr) = Hex.Neighbors[k];
-                        var (lq, lr) = Hex.Neighbors[(k + 1) % 6];
-                        float pq = a * uq + b * vq + 0.25f * (kq + lq), pr = a * ur + b * vr + 0.25f * (kr + lr);
-                        float s = (pq * vr - pr * vq) / det, t = (uq * pr - ur * pq) / det;
-                        if (s > 0 && s < m && t > 0 && t < n) mask |= (byte)(1 << k);
-                    }
-                    if (mask != 0) area.Add((aq + a * uq + b * vq, ar + a * ur + b * vr, mask));
+                    var (mx, my) = WorldEdits.PieceMiddle(k);
+                    float px = cx + mx, py = cy + my;
+                    if (px > x0 && px < x1 && py > y0 && py < y1) mask |= (byte)(1 << k);
                 }
-            break;
-        }
+                if (mask != 0) area.Add((q, r, mask));
+            }
         return area;
     }
 
@@ -106,20 +103,9 @@ public static partial class ItemUse
 
     /// <summary>
     /// Which of a tile's six pieces a point is in, from its offset from the tile's centre (in world or screen
-    /// pixels alike, given the neighbours' offsets in the same units): piece k lies between neighbours k and k + 1.
+    /// pixels alike, given the neighbours' offsets in the same units): see <see cref="WorldEdits.PieceIn"/>.
     /// </summary>
-    public static int FloorPiece(float dx, float dy, Func<int, (float X, float Y)> neighbour)
-    {
-        for (int k = 0; k < 6; k++)
-        {
-            var a = neighbour(k);
-            var b = neighbour((k + 1) % 6);
-            float det = a.X * b.Y - a.Y * b.X;
-            float s = (dx * b.Y - dy * b.X) / det, t = (a.X * dy - a.Y * dx) / det;
-            if (s >= 0 && t >= 0) return k;
-        }
-        return 0;
-    }
+    public static int FloorPiece(float dx, float dy, Func<int, (float X, float Y)> neighbour) => WorldEdits.PieceIn(dx, dy, neighbour);
 
     /// <summary>Is this item a floor (Oak Floor or, since 0.2.4, Stone Floor)?</summary>
     public static bool IsFloorItem(ItemId item) => ItemCatalog.Find(item) is FloorItem;
@@ -227,9 +213,8 @@ public static partial class ItemUse
         var made = world.Edits.BoardMaterial(q, r, level, piece);
         Relay(world, q, r, level, (byte)(world.Edits.BoardsAt(q, r, level) & ~(1 << piece)), edits);
         var (x, y) = Hex.Center(q, r);
-        var (ax, ay) = Hex.Center(Hex.Neighbors[piece].Dq, Hex.Neighbors[piece].Dr);
-        var (bx, by) = Hex.Center(Hex.Neighbors[(piece + 1) % 6].Dq, Hex.Neighbors[(piece + 1) % 6].Dr);
-        world.Drops.Spawn(made.Floor, 1, x + (ax + bx) * 0.2f, y + (ay + by) * 0.2f, level + 0.3f, 3f);
+        var (mx, my) = WorldEdits.PieceMiddle(piece);
+        world.Drops.Spawn(made.Floor, 1, x + mx, y + my, level + 0.3f, 3f);
         return new UseResult(UseOutcome.TookBlock, q, r);
     }
 

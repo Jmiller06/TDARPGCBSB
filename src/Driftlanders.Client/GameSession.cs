@@ -181,7 +181,7 @@ public sealed partial class GameSession : IDisposable
         {
             if (_options.StartTime is { } tod) Clock.TimeOfDay = tod;
             World = new IslandWorld(seed);
-            Driftlanders.Core.Canvas.Landmarks.Raise(World, System.Array.Empty<EditOp>());
+            if (!_options.NoAltar) Driftlanders.Core.Canvas.Landmarks.Raise(World, System.Array.Empty<EditOp>());
         }
         else World = save.Restore(Clock, landmarks: true);
 

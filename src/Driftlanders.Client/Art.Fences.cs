@@ -107,13 +107,16 @@ public sealed partial class Art
         });
         for (int k = 0; k < 6; k++)
         {
-            var a = Iso.HexCenter(Hex.Neighbors[k].Dq, Hex.Neighbors[k].Dr);
-            var b = Iso.HexCenter(Hex.Neighbors[(k + 1) % 6].Dq, Hex.Neighbors[(k + 1) % 6].Dr);
+            // Piece k is the triangle on the edge toward neighbour k (0.4.2), from the middle out to that edge's two corners.
+            var ac = WorldEdits.PieceCorner(k, 0, ScreenNeighbour);
+            var bc = WorldEdits.PieceCorner(k, 1, ScreenNeighbour);
+            var a = new Vector2(ac.X, ac.Y);
+            var b = new Vector2(bc.X, bc.Y);
             float det = a.X * b.Y - a.Y * b.X;
             FloorPieces[k] = Make(gd, Iso.HexW, Iso.HexH, (x, y) =>
             {
                 if (!InHex(x, y)) return Color.Transparent;
-                // In piece k: between the two neighbours' directions, seen from the middle of the top.
+                // In piece k: between its two corners' directions, seen from the middle of the top.
                 float px = x + 0.5f - Iso.HexW / 2f, py = y + 0.5f - Iso.HexH / 2f;
                 float s = (px * b.Y - py * b.X) / det, t = (a.X * py - a.Y * px) / det;
                 if (s < 0 || t < 0) return Color.Transparent;
@@ -122,12 +125,12 @@ public sealed partial class Art
         }
         Icons[ItemId.OakFloor] = TryLoad("icon_oak_floor.png") ?? Make(gd, 16, 16, (x, y) =>
         {
-            // One piece of a tile, the kite at its right-hand corner, as it lies on the ground: from the tile's
-            // middle (left) out to the middles of two edges and the corner between them (right). A dark edge under it.
+            // One piece of a tile (0.4.2: a triangle), as it lies on the ground: the point at the tile's middle (top),
+            // its outer side a whole edge of the tile (bottom). A dark edge under it.
             bool In(int px, int py)
             {
-                float fx = px + 0.5f, fy = py + 0.5f - 7f;
-                return px >= 0 && fx <= 16f - MathF.Abs(fy) && MathF.Abs(fy) <= fx / 3f + 0.5f;
+                float fx = px + 0.5f - 8f, fy = py + 0.5f;
+                return fy >= 3f && fy <= 12f && MathF.Abs(fx) <= (fy - 3f) * 0.8f + 0.5f;
             }
             if (In(x, y)) return !In(x - 1, y) || !In(x + 1, y) || !In(x, y - 1) || !In(x, y + 1) ? Ink : FloorPixel(x + 3, y + 1);
             return In(x, y - 1) || In(x, y - 2) ? new Color(96, 68, 42) : Color.Transparent;
@@ -385,6 +388,13 @@ public sealed partial class Art
             }
             return Color.Transparent;
         });
+    }
+
+    /// <summary>A neighbour's centre from a tile's centre, in screen pixels.</summary>
+    static (float X, float Y) ScreenNeighbour(int k)
+    {
+        var n = Iso.HexCenter(Hex.Neighbors[k].Dq, Hex.Neighbors[k].Dr);
+        return (n.X, n.Y);
     }
 
     /// <summary>One pixel of floorboards on a hex top: boards four pixels deep running across the screen, their ends staggered.</summary>
