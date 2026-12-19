@@ -59,15 +59,44 @@ public sealed partial class Art
     /// <summary>Aetherite (0.4.2): marble a shade cooler, with pale blue veins and finer gold ones.</summary>
     static readonly Color AetheriteWhite = new(228, 232, 236), AetheriteBlue = new(150, 196, 236), AetheriteGold = new(222, 182, 72);
 
-    /// <summary>Aetherite's veins at a pixel: a blue one like marble's, and a gold one running the other slant (0 none, 1 blue, 2 gold).</summary>
-    static int AetheriteVein(int x, int y)
+    /// <summary>
+    /// Aetherite's veins (Miller, 0.4.2: "less straight and more veiny") for a picture <paramref name="w"/> by
+    /// <paramref name="h"/>: 0 none, 1 blue, 2 gold at each pixel. Each vein is walked across the picture a column at a
+    /// time, drifting up or down as smooth noise pushes it, so it wanders and kinks like a crack in marble, never a
+    /// straight rule; now and then a short branch splits off it. The blue veins are the main ones, the gold fewer and shorter.
+    /// </summary>
+    static byte[,] AetheriteVeins(int w, int h, int seed)
     {
-        if (MarbleVein(x, y)) return 1;
-        int wobble = (int)(Hash.Unit(97, (x - y) / 4, 0, 5) * 3f);
-        return (x * 2 - y + wobble + 400) % 23 == 0 ? 2 : 0;
+        var mask = new byte[w, h];
+        void Walk(int x0, int len, float y, float slope, byte color, int salt, bool branches)
+        {
+            int prev = (int)MathF.Round(y);
+            for (int x = x0; x < Math.Min(w, x0 + len); x++)
+            {
+                float push = (Driftlanders.Core.World.ValueNoise.Fbm(seed * 31 + salt, x / 5f, salt * 0.37f, 2) - 0.5f) * 2.2f;
+                y += slope + push;
+                int row = (int)MathF.Round(y);
+                // Join a jump of more than a pixel with a short run down the column, so the line never breaks.
+                for (int r = Math.Min(prev, row); r <= Math.Max(prev, row); r++)
+                    if (r >= 0 && r < h && (r == row || r != prev)) mask[x, r] = color;
+                prev = row;
+                if (branches && Hash.Unit(seed, x, salt, 71) < 0.07f)
+                    Walk(x + 1, 4 + (int)(Hash.Unit(seed, x, salt, 72) * 6f), y, -slope * 0.8f + (Hash.Unit(seed, x, salt, 73) - 0.5f), color, salt + 50 + x, false);
+            }
+        }
+        int blues = 2, golds = 1 + (int)(Hash.Unit(seed, 0, 0, 74) * 2f);
+        for (int i = 0; i < blues; i++)
+            Walk(0, w, Hash.Unit(seed, i, 1, 75) * h * 1.2f - h * 0.1f, (Hash.Unit(seed, i, 2, 76) - 0.5f) * 0.9f, 1, i * 7 + 1, true);
+        for (int i = 0; i < golds; i++)
+        {
+            int start = (int)(Hash.Unit(seed, i, 3, 77) * w * 0.5f);
+            Walk(start, w / 3 + (int)(Hash.Unit(seed, i, 4, 78) * w * 0.6f), Hash.Unit(seed, i, 5, 79) * h, (Hash.Unit(seed, i, 6, 80) - 0.5f) * 1.1f, 2, i * 7 + 100, false);
+        }
+        return mask;
     }
 
-    static Color AetheriteAt(int x, int y, Color plain) => AetheriteVein(x, y) switch { 1 => AetheriteBlue, 2 => AetheriteGold, _ => plain };
+    static Color AetheriteAt(byte[,] veins, int x, int y, Color plain) =>
+        x < 0 || y < 0 || x >= veins.GetLength(0) || y >= veins.GetLength(1) ? plain : veins[x, y] switch { 1 => AetheriteBlue, 2 => AetheriteGold, _ => plain };
 
     /// <summary>A thin grey vein wandering across the marble at a slant.</summary>
     static bool MarbleVein(int x, int y)
