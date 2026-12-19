@@ -5,9 +5,10 @@
   "materials": {
     "Aetherite": 37,
     "AetheritePillar": 21,
+    "CosmiumFloorA": 16,
     "AetherCrystal": 7,
     "CosmiumPlatform": 6,
-    "AetheriumBrazier": 4
+    "AetheriumBrazier": 2
   },
   "edits": [
     {
@@ -509,31 +510,65 @@
     },
     {
       "kind": "PlaceBlock",
-      "q": 2,
-      "r": -2,
-      "level": 1,
-      "data": 95
-    },
-    {
-      "kind": "PlaceBlock",
       "q": -2,
-      "r": 0,
+      "r": 3,
       "level": 1,
       "data": 95
     },
     {
       "kind": "PlaceBlock",
+      "q": 2,
+      "r": 1,
+      "level": 1,
+      "data": 95
+    },
+    {
+      "kind": "PlaceFloor",
+      "q": 1,
+      "r": 2,
+      "level": 1,
+      "data": 204,
+      "extra": 1
+    },
+    {
+      "kind": "PlaceFloor",
+      "q": -1,
+      "r": 3,
+      "level": 1,
+      "data": 198,
+      "extra": 1
+    },
+    {
+      "kind": "PlaceFloor",
       "q": -2,
       "r": 2,
       "level": 1,
-      "data": 95
+      "data": 199,
+      "extra": 1
     },
     {
-      "kind": "PlaceBlock",
+      "kind": "PlaceFloor",
+      "q": -2,
+      "r": 1,
+      "level": 1,
+      "data": 227,
+      "extra": 1
+    },
+    {
+      "kind": "PlaceFloor",
       "q": 2,
       "r": 0,
       "level": 1,
-      "data": 95
+      "data": 220,
+      "extra": 1
+    },
+    {
+      "kind": "PlaceFloor",
+      "q": 2,
+      "r": -1,
+      "level": 1,
+      "data": 248,
+      "extra": 1
     }
   ]
 }
