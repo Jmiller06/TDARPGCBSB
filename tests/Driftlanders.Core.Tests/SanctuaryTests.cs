@@ -86,9 +86,13 @@ public class SanctuaryTests
     {
         var host = NewHost();
         var s = OnAltar(host);
-        // Just off the altar's south-west corner, stalking the player.
-        var (q, r) = host.World.SpawnTile;
-        var (gx, gy) = Hex.Center(q - 3, r + 3 + 1);
+        // Just off the altar, as near the player as can be, stalking them.
+        var hexes = Landmarks.AltarHexes(host.World);
+        var (pq, pr) = Hex.FromPixel(s.X, s.Y);
+        var (gq, gr) = Enumerable.Range(-8, 17).SelectMany(dq => Enumerable.Range(-8, 17).Select(dr => (Q: pq + dq, R: pr + dr)))
+            .Where(h => !hexes.Contains(h) && host.World.IsGround(h.Q, h.R) && host.World.Edits.BlocksIn(h.Q, h.R).Count == 0)
+            .OrderBy(h => Hex.Distance(pq, pr, h.Q, h.R)).First();
+        var (gx, gy) = Hex.Center(gq, gr);
         int id = host.World.Mobs.AddGrablin(gx, gy, host.World.FloorBelowAtPixel(gx, gy, 10f), HostSim.HostId);
         Assert.NotEqual(0, id);
         for (int i = 0; i < 300; i++)
