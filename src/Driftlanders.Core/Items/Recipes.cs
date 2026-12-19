@@ -104,9 +104,16 @@ public static class RecipeCatalog
         new(53, new[] { new ItemStack(ItemId.MarblePillar, 2) }, new ItemStack(ItemId.MarbleStairs, 1), M),
         new(54, new[] { new ItemStack(ItemId.MarbleBrick, 8) }, new ItemStack(ItemId.MarbleStairs, 1), M),
         new(55, new[] { new ItemStack(ItemId.MarbleStairs, 1), new ItemStack(ItemId.OakFence, 2) }, new ItemStack(ItemId.MarbleRailStairs, 1)),
-        // Spork Droppings (Miller, 0.3.3): one makes a seed, ten make Fertilizer.
+        // Spork Droppings (Miller, 0.3.3): one makes a seed, seven make Fertilizer (0.4.2; was ten).
         new(56, new[] { new ItemStack(ItemId.SporkDroppings, 1) }, new ItemStack(ItemId.GrubRootSeeds, 1)),
-        new(57, new[] { new ItemStack(ItemId.SporkDroppings, 10) }, new ItemStack(ItemId.Fertilizer, 1)));
+        new(57, new[] { new ItemStack(ItemId.SporkDroppings, 7) }, new ItemStack(ItemId.Fertilizer, 1)),
+        // Floor A and Floor B (Miller, 0.4.2): the same slices cut the other way, one for one, either way.
+        new(58, new[] { new ItemStack(ItemId.OakFloor, 1) }, new ItemStack(ItemId.OakFloorA, 1)),
+        new(59, new[] { new ItemStack(ItemId.OakFloorA, 1) }, new ItemStack(ItemId.OakFloor, 1)),
+        new(60, new[] { new ItemStack(ItemId.StoneFloor, 1) }, new ItemStack(ItemId.StoneFloorA, 1)),
+        new(61, new[] { new ItemStack(ItemId.StoneFloorA, 1) }, new ItemStack(ItemId.StoneFloor, 1)),
+        new(62, new[] { new ItemStack(ItemId.MarbleFloor, 1) }, new ItemStack(ItemId.MarbleFloorA, 1)),
+        new(63, new[] { new ItemStack(ItemId.MarbleFloorA, 1) }, new ItemStack(ItemId.MarbleFloor, 1)));
 
     public static IReadOnlyList<Recipe> All => Recipes.All;
 

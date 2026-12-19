@@ -144,7 +144,8 @@ public static partial class ItemUse
     /// <summary>
     /// Host: a Spork leaves Spork Droppings where it stands (Miller, 0.3.3). Over tilled soil with room in its plot they
     /// plant themselves there like a seed; otherwise they lie on the flat ground, and in a day they are a Grub Root.
-    /// Its own hex first, then the ones round it. False when there was nowhere to put them.
+    /// Its own hex first, then the ones round it; never a tile a fence or wall runs through (0.4.2). False when there was
+    /// nowhere to put them: then they drop at its feet as an item (0.4.2).
     /// </summary>
     public static bool LeaveDroppings(IslandWorld world, float x, float y, float z, double nowDays, List<EditOp> edits)
     {
@@ -154,6 +155,8 @@ public static partial class ItemUse
         {
             int q = i < 0 ? cq : cq + Hex.Neighbors[i].Dq, r = i < 0 ? cr : cr + Hex.Neighbors[i].Dr;
             var ground = new Pick(q, r, feet - 1);
+            // Never in a tile a fence, wall or window frame runs through (Miller, 0.4.2): only open tiles.
+            if (world.Edits.WallTouches(q, r, feet) || world.Edits.DoorEndAt(q, r, feet)) continue;
             if (PlotFor(world, ground) is var (pq, pr, pl))
             {
                 Sow(world, pq, pr, pl, nowDays, edits);
@@ -166,6 +169,8 @@ public static partial class ItemUse
             edits.Add(put); edits.Add(due);
             return true;
         }
+        // Nowhere it may lie within a step (Miller, 0.4.2): it drops at the Spork's feet as an item to pick up.
+        world.Drops.Spawn(ItemId.SporkDroppings, 1, x, y, z + 0.3f, 3f);
         return false;
     }
 

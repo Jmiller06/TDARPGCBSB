@@ -50,7 +50,14 @@ public sealed partial class Art
     /// Oak Floor boards on a hex top, one picture for each of the six pieces a floor can cover of a tile
     /// (piece k lies between the lines from the centre to neighbours k and k + 1). Each is a whole top in size.
     /// </summary>
-    public Texture2D[] FloorPieces = new Texture2D[6];
+    /// <summary>
+    /// The six pieces of a tile's floor, as kites (0 to 5, Floor B) and then as triangles (6 to 11, Floor A, 0.4.2):
+    /// piece k of a shape is at k + <see cref="FloorPieceBase"/>.
+    /// </summary>
+    public Texture2D[] FloorPieces = new Texture2D[12];
+
+    /// <summary>Where a shape's six pieces start in the floor piece pictures.</summary>
+    public static int FloorPieceBase(FloorShape shape) => shape == FloorShape.Triangle ? 6 : 0;
     public const int GateTexW = 12;
 
     /// <summary>The post's width on screen (a log is LogW).</summary>
@@ -105,18 +112,20 @@ public sealed partial class Art
             if (px < 0 || px >= PostW || py < 0 || py >= PostW / 2 || !InFlatHex(px, py, PostW)) return Color.Transparent;
             return (px + py) % 3 == 0 ? new Color(150, 104, 62) : new Color(206, 164, 104);
         });
-        for (int k = 0; k < 6; k++)
+        for (int i = 0; i < 12; i++)
         {
-            // Piece k is the triangle on the edge toward neighbour k (0.4.2), from the middle out to that edge's two corners.
-            var ac = WorldEdits.PieceCorner(k, 0, ScreenNeighbour);
-            var bc = WorldEdits.PieceCorner(k, 1, ScreenNeighbour);
+            // Piece k is the wedge between two rays from the middle: kites toward two neighbours' centres (Floor B),
+            // triangles toward the two corners of the edge toward neighbour k (Floor A, 0.4.2).
+            int k = i % 6;
+            var shape = i < 6 ? FloorShape.Kite : FloorShape.Triangle;
+            var ac = WorldEdits.PieceRay(k, 0, ScreenNeighbour, shape);
+            var bc = WorldEdits.PieceRay(k, 1, ScreenNeighbour, shape);
             var a = new Vector2(ac.X, ac.Y);
             var b = new Vector2(bc.X, bc.Y);
             float det = a.X * b.Y - a.Y * b.X;
-            FloorPieces[k] = Make(gd, Iso.HexW, Iso.HexH, (x, y) =>
+            FloorPieces[i] = Make(gd, Iso.HexW, Iso.HexH, (x, y) =>
             {
                 if (!InHex(x, y)) return Color.Transparent;
-                // In piece k: between its two corners' directions, seen from the middle of the top.
                 float px = x + 0.5f - Iso.HexW / 2f, py = y + 0.5f - Iso.HexH / 2f;
                 float s = (px * b.Y - py * b.X) / det, t = (a.X * py - a.Y * px) / det;
                 if (s < 0 || t < 0) return Color.Transparent;
@@ -125,8 +134,20 @@ public sealed partial class Art
         }
         Icons[ItemId.OakFloor] = TryLoad("icon_oak_floor.png") ?? Make(gd, 16, 16, (x, y) =>
         {
-            // One piece of a tile (0.4.2: a triangle), as it lies on the ground: the point at the tile's middle (top),
-            // its outer side a whole edge of the tile (bottom). A dark edge under it.
+            // Floor B: one piece of a tile, the kite at its right-hand corner, as it lies on the ground: from the tile's
+            // middle (left) out to the middles of two edges and the corner between them (right). A dark edge under it.
+            bool In(int px, int py)
+            {
+                float fx = px + 0.5f, fy = py + 0.5f - 7f;
+                return px >= 0 && fx <= 16f - MathF.Abs(fy) && MathF.Abs(fy) <= fx / 3f + 0.5f;
+            }
+            if (In(x, y)) return !In(x - 1, y) || !In(x + 1, y) || !In(x, y - 1) || !In(x, y + 1) ? Ink : FloorPixel(x + 3, y + 1);
+            return In(x, y - 1) || In(x, y - 2) ? new Color(96, 68, 42) : Color.Transparent;
+        });
+        Icons[ItemId.OakFloorA] = TryLoad("icon_oak_floor_a.png") ?? Make(gd, 16, 16, (x, y) =>
+        {
+            // Floor A (0.4.2): one piece of a tile, a triangle, as it lies on the ground: the point at the tile's middle
+            // (top), its outer side a whole edge of the tile (bottom). A dark edge under it.
             bool In(int px, int py)
             {
                 float fx = px + 0.5f - 8f, fy = py + 0.5f;

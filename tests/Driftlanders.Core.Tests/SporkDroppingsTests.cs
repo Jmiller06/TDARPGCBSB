@@ -49,7 +49,7 @@ public class SporkDroppingsTests
         Assert.Equal(88, (int)BlockKind.SporkDroppings);
         Assert.Equal(12, (int)TileKind.FertileTilledSoil);
         var inv = new Inventory();
-        inv.Add(ItemId.SporkDroppings, 11);
+        inv.Add(ItemId.SporkDroppings, 8);   // one for a seed, seven for Fertilizer (0.4.2; was ten)
         Assert.True(Crafting.Craft(inv, RecipeCatalog.Get(56)!));
         Assert.Equal(1, inv.Count(ItemId.GrubRootSeeds));
         Assert.True(Crafting.Craft(inv, RecipeCatalog.Get(57)!));
@@ -115,6 +115,32 @@ public class SporkDroppingsTests
         Assert.Equal(BlockKind.None, host.World.Edits.BlockAt(q, r, lv));
         Assert.DoesNotContain(host.World.Edits.GrubSprouts.Keys, k => k == (q, r, lv));
         Assert.Equal(1, host.World.Drops.All.Where(d => d.Item == ItemId.SporkDroppings).Sum(d => d.Count) + host.InventoryOf(1)!.Count(ItemId.SporkDroppings));
+    }
+
+    [Fact]
+    public void DroppingsNeverGoWhereAFenceRunsAndOtherwiseDropAsAnItem()
+    {
+        var host = NewHost();
+        var w = host.World;
+        var (q, r, lv) = Ground(host, TileKind.Dirt, 4);
+        var (cx, cy) = Hex.Center(q, r);
+        // Fences from its hex to every neighbour (Miller, 0.4.2): not there, so the next open tile round it.
+        for (int d = 0; d < 3; d++) host.ApplyEdit(new EditOp(EditKind.PlaceWall, q, r, Data: (byte)(d | (int)WallKind.OakFence << 2), Level: lv));
+        Assert.True(ItemUse.LeaveDroppings(w, cx, cy, lv, 0, new List<EditOp>()));
+        var (dq, dr, _) = Find(host, BlockKind.SporkDroppings);
+        Assert.NotEqual((q, r), (dq, dr));
+        Assert.False(w.Edits.WallTouches(dq, dr, lv));
+        // Nowhere open within a step: it drops at the Spork's feet as an item.
+        var host2 = NewHost();
+        var (q2, r2, lv2) = Ground(host2, TileKind.Dirt, 4);
+        for (int i = 0; i < 6; i++)
+            host2.ApplyEdit(new EditOp(EditKind.PlaceBlock, q2 + Hex.Neighbors[i].Dq, r2 + Hex.Neighbors[i].Dr, Data: (byte)BlockKind.OakLog,
+                Level: host2.World.ColumnTop(q2 + Hex.Neighbors[i].Dq, r2 + Hex.Neighbors[i].Dr)));
+        host2.ApplyEdit(new EditOp(EditKind.PlaceBlock, q2, r2, Data: (byte)BlockKind.OakLog, Level: lv2));
+        var (x2, y2) = Hex.Center(q2, r2);
+        Assert.False(ItemUse.LeaveDroppings(host2.World, x2, y2, lv2, 0, new List<EditOp>()));
+        var drop = Assert.Single(host2.World.Drops.All, d => d.Item == ItemId.SporkDroppings);
+        Assert.Equal((q2, r2), Hex.FromPixel(drop.X, drop.Y));
     }
 
     [Fact]

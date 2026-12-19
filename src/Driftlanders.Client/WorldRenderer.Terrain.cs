@@ -300,6 +300,8 @@ public sealed partial class WorldRenderer
     public bool GhostFloorMarble;
     /// <summary>The preview is of Cosmium Floor (0.4.2).</summary>
     public bool GhostFloorCosmium;
+    /// <summary>How the floor in hand cuts a tile, for its preview (0.4.2).</summary>
+    public FloorShape GhostFloorShape;
 
     /// <summary>Cosmium's twinkling stars (0.4.2) over a piece drawn at <paramref name="at"/>: a bright pixel, a little cross at its peak.</summary>
     internal void DrawTwinkles(Painter sb, Vector2 at, Point[] spots, int count, int seed, Color tint)
@@ -370,13 +372,14 @@ public sealed partial class WorldRenderer
         byte stone = cell is { } sc ? _world.Edits.StoneBoardsAt(sc.Q, sc.R, level) : GhostFloorStone ? mask : (byte)0;
         byte marble = cell is { } mc ? _world.Edits.MarbleBoardsAt(mc.Q, mc.R, level) : GhostFloorMarble ? mask : (byte)0;
         byte cosmium = cell is { } cc ? _world.Edits.CosmiumBoardsAt(cc.Q, cc.R, level) : GhostFloorCosmium ? mask : (byte)0;
-        Texture2D Piece(int k) => (cosmium & 1 << k) != 0 ? _art.CosmiumFloorPieces[k] : (marble & 1 << k) != 0 ? _art.MarbleFloorPieces[k] : (stone & 1 << k) != 0 ? _art.StoneFloorPieces[k] : _art.FloorPieces[k];
+        int at6 = Art.FloorPieceBase(cell is { } shc ? _world.Edits.ShapeAt(shc.Q, shc.R, level) : GhostFloorShape);   // kites or triangles (0.4.2)
+        Texture2D Piece(int k) => (cosmium & 1 << k) != 0 ? _art.CosmiumFloorPieces[k + at6] : (marble & 1 << k) != 0 ? _art.MarbleFloorPieces[k + at6] : (stone & 1 << k) != 0 ? _art.StoneFloorPieces[k + at6] : _art.FloorPieces[k + at6];
         var at = new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - level * Art.LevelPx);
         for (int k = 0; k < 6; k++)
             if ((mask & 1 << k) != 0)
             {
                 sb.Draw(Piece(k), at, color);
-                if ((cosmium & 1 << k) != 0) DrawTwinkles(sb, at, _art.CosmiumPieceSpots[k], Art.CosmiumPieceStars, (int)(c.X * 7 + c.Y * 13) + level * 101 + k * 17, color);                if (cell is { } bc) Note(Piece(k), at, null, color, new SeenTag(Seen.Boards, bc.Q, bc.R, level, k));
+                if ((cosmium & 1 << k) != 0) DrawTwinkles(sb, at, _art.CosmiumPieceSpots[k + at6], Art.CosmiumPieceStars, (int)(c.X * 7 + c.Y * 13) + level * 101 + k * 17, color);                if (cell is { } bc) Note(Piece(k), at, null, color, new SeenTag(Seen.Boards, bc.Q, bc.R, level, k));
             }
         // The slice a hatchet is on (Miller, 0.2.3): a bright line round it and a wash over it.
         if (cell is { } fc && FloorPieceTarget is { } ft && ft.Q == fc.Q && ft.R == fc.R && ft.Level == level && (mask & 1 << ft.Piece) != 0)

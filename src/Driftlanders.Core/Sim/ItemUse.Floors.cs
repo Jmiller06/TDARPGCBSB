@@ -6,19 +6,59 @@ using Driftlanders.Core.World;
 namespace Driftlanders.Core.Sim;
 
 /// <summary>
-/// Oak Floor (Miller, 0.2.3): boards laid over the area between two picked tiles. The area is the
-/// four-sided shape with those tiles' centres at opposite corners and its sides along two hex
-/// directions, so it lines up with walls and only half covers the tiles along its edges.
+/// Oak Floor (Miller, 0.2.3): boards laid a piece at a time or over the area between two picked tiles, cut in kites
+/// (Floor B) or, since 0.4.2, triangles (Floor A). See <see cref="FloorArea"/>.
 /// </summary>
 public static partial class ItemUse
 {
     /// <summary>
     /// The tiles a floor from tile a to tile b lies on, each with the pieces of it covered (see <see cref="WorldEdits.BoardsAt"/>).
-    /// Since the pieces became triangles (0.4.2) the area is a rectangle on the ground: from the top edge of the higher
+    /// Floor B (kites): the four-sided shape with the two tiles' centres at opposite corners and its sides along two hex
+    /// directions, so it lines up with walls and only half covers the tiles along its edges; empty when b is a itself or
+    /// in line with it. Floor A (triangles, 0.4.2): a rectangle with both end tiles whole.
+    /// </summary>
+    public static List<(int Q, int R, byte Mask)> FloorArea(int aq, int ar, int bq, int br, FloorShape shape = FloorShape.Kite) =>
+        shape == FloorShape.Triangle ? TriangleArea(aq, ar, bq, br) : KiteArea(aq, ar, bq, br);
+
+    /// <summary>Floor B (kites): see <see cref="FloorArea"/>.</summary>
+    static List<(int Q, int R, byte Mask)> KiteArea(int aq, int ar, int bq, int br)
+    {
+        var area = new List<(int, int, byte)>();
+        int dq = bq - aq, dr = br - ar;
+        for (int i = 0; i < 6; i++)
+        {
+            // b = a + m steps one way + n steps the next way round: true for just one pair of neighbouring directions.
+            var (uq, ur) = Hex.Neighbors[i];
+            var (vq, vr) = Hex.Neighbors[(i + 1) % 6];
+            int det = uq * vr - ur * vq;
+            int m = (dq * vr - dr * vq) / det, n = (uq * dr - ur * dq) / det;
+            if (m < 1 || n < 1) continue;
+            for (int a = 0; a <= m; a++)
+                for (int b = 0; b <= n; b++)
+                {
+                    byte mask = 0;
+                    for (int k = 0; k < 6; k++)
+                    {
+                        // The middle of piece k, a quarter of the way toward each of the two neighbours it lies between.
+                        var (kq, kr) = Hex.Neighbors[k];
+                        var (lq, lr) = Hex.Neighbors[(k + 1) % 6];
+                        float pq = a * uq + b * vq + 0.25f * (kq + lq), pr = a * ur + b * vr + 0.25f * (kr + lr);
+                        float s = (pq * vr - pr * vq) / det, t = (uq * pr - ur * pq) / det;
+                        if (s > 0 && s < m && t > 0 && t < n) mask |= (byte)(1 << k);
+                    }
+                    if (mask != 0) area.Add((aq + a * uq + b * vq, ar + a * ur + b * vr, mask));
+                }
+            break;
+        }
+        return area;
+    }
+
+    /// <summary>
+    /// Floor A (triangles, 0.4.2): the area is a rectangle on the ground: from the top edge of the higher
     /// of the two tiles to the bottom edge of the lower, and across from one tile to the other, both wholly in. A piece
     /// is in when its middle is. The top and bottom come out straight (tile edges run east-west); the ends are zigzags.
     /// </summary>
-    public static List<(int Q, int R, byte Mask)> FloorArea(int aq, int ar, int bq, int br)
+    static List<(int Q, int R, byte Mask)> TriangleArea(int aq, int ar, int bq, int br)
     {
         var area = new List<(int, int, byte)>();
         var (ax, ay) = Hex.Center(aq, ar);
@@ -36,7 +76,7 @@ public static partial class ItemUse
                 byte mask = 0;
                 for (int k = 0; k < 6; k++)
                 {
-                    var (mx, my) = WorldEdits.PieceMiddle(k);
+                    var (mx, my) = WorldEdits.PieceMiddle(k, FloorShape.Triangle);
                     float px = cx + mx, py = cy + my;
                     if (px > x0 && px < x1 && py > y0 && py < y1) mask |= (byte)(1 << k);
                 }
@@ -78,13 +118,16 @@ public static partial class ItemUse
     /// The tiles a floor from a to b at this level would newly cover, with the new pieces of each. If either corner
     /// has something to start from, the floor runs over open air too; if not, only the tiles with a surface are boarded.
     /// </summary>
-    public static List<(int Q, int R, byte Mask)> NewFloor(IslandWorld world, int aq, int ar, int bq, int br, int level)
+    public static List<(int Q, int R, byte Mask)> NewFloor(IslandWorld world, int aq, int ar, int bq, int br, int level, FloorShape shape = FloorShape.Kite)
     {
         var fresh = new List<(int, int, byte)>();
         bool anchored = FloorStart(world, aq, ar, level) || FloorStart(world, bq, br, level);
-        foreach (var (q, r, mask) in FloorArea(aq, ar, bq, br))
+        foreach (var (q, r, mask) in FloorArea(aq, ar, bq, br, shape))
         {
-            byte add = (byte)(mask & ~world.Edits.BoardsAt(q, r, level));
+            // Tiles already floored the other way are left as they are (0.4.2: a tile is all one shape).
+            byte there = world.Edits.BoardsAt(q, r, level);
+            if (there != 0 && world.Edits.ShapeAt(q, r, level) != shape) continue;
+            byte add = (byte)(mask & ~there);
             if (add != 0 && (FloorHeld(world, q, r, level) || anchored && FloorRoom(world, q, r, level))) fresh.Add((q, r, add));
         }
         return fresh;
@@ -94,10 +137,10 @@ public static partial class ItemUse
     /// What laying a floor from a to b costs: one Oak Floor for each new piece of a tile, so six for a whole tile
     /// (Miller, 0.2.3: an Oak Floor is one piece, and a platform makes six).
     /// </summary>
-    public static int FloorCost(IslandWorld world, int aq, int ar, int bq, int br, int level)
+    public static int FloorCost(IslandWorld world, int aq, int ar, int bq, int br, int level, FloorShape shape = FloorShape.Kite)
     {
         int cost = 0;
-        foreach (var (_, _, mask) in NewFloor(world, aq, ar, bq, br, level)) cost += System.Numerics.BitOperations.PopCount(mask);
+        foreach (var (_, _, mask) in NewFloor(world, aq, ar, bq, br, level, shape)) cost += System.Numerics.BitOperations.PopCount(mask);
         return cost;
     }
 
@@ -105,7 +148,11 @@ public static partial class ItemUse
     /// Which of a tile's six pieces a point is in, from its offset from the tile's centre (in world or screen
     /// pixels alike, given the neighbours' offsets in the same units): see <see cref="WorldEdits.PieceIn"/>.
     /// </summary>
-    public static int FloorPiece(float dx, float dy, Func<int, (float X, float Y)> neighbour) => WorldEdits.PieceIn(dx, dy, neighbour);
+    public static int FloorPiece(float dx, float dy, Func<int, (float X, float Y)> neighbour, FloorShape shape = FloorShape.Kite) =>
+        WorldEdits.PieceIn(dx, dy, neighbour, shape);
+
+    /// <summary>How a floor item cuts a tile: kites (Floor B, and anything that is not a floor) or triangles (Floor A).</summary>
+    public static FloorShape ShapeOf(ItemId item) => ItemCatalog.Find(item) is FloorItem f ? f.Shape : FloorShape.Kite;
 
     /// <summary>Is this item a floor (Oak Floor or, since 0.2.4, Stone Floor)?</summary>
     public static bool IsFloorItem(ItemId item) => ItemCatalog.Find(item) is FloorItem;
@@ -133,6 +180,8 @@ public static partial class ItemUse
         if (!FloorReach(world, q, r, level)) return "A floor needs something to start from.";
         int need = System.Numerics.BitOperations.PopCount((uint)FloorPieceMask(world, q, r, level, piece));
         if (need == 0 || piece < WholeTile && (world.Edits.BoardsAt(q, r, level) & 1 << piece) != 0) return "Floor is already there.";
+        if (world.Edits.BoardsAt(q, r, level) != 0 && world.Edits.ShapeAt(q, r, level) != ShapeOf(item))
+            return world.Edits.ShapeAt(q, r, level) == FloorShape.Triangle ? "That tile is laid with Floor A." : "That tile is laid with Floor B.";
         if (!IsFloorItem(item) || inv.Count(item) < need) return $"Needs {need} {ItemCatalog.Get(IsFloorItem(item) ? item : ItemId.OakFloor).Name}.";
         return null;
     }
@@ -142,7 +191,7 @@ public static partial class ItemUse
     {
         if (FloorPieceProblem(world, s, inv, q, r, level, piece, item) != null) return default;
         byte mask = FloorPieceMask(world, q, r, level, piece);
-        var op = new EditOp(EditKind.PlaceFloor, q, r, Data: (byte)(mask | FloorBits(item)), Level: level);
+        var op = new EditOp(EditKind.PlaceFloor, q, r, Peer: (int)ShapeOf(item), Data: (byte)(mask | FloorBits(item)), Level: level);
         world.Edits.Apply(op);
         edits.Add(op);
         inv.Remove(item, System.Numerics.BitOperations.PopCount((uint)mask));
@@ -157,10 +206,11 @@ public static partial class ItemUse
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
         if (Hex.Distance(pq, pr, aq, ar) > world.PlaceRange || Hex.Distance(pq, pr, bq, br) > world.PlaceRange
             || MathF.Abs(level - s.Z) > world.PlaceRange) return "Out of reach.";
-        var area = FloorArea(aq, ar, bq, br);
+        var shape = ShapeOf(item);
+        var area = FloorArea(aq, ar, bq, br, shape);
         if (area.Count == 0) return "Pick a corner that is not in line with the first.";
-        int cost = FloorCost(world, aq, ar, bq, br, level);
-        if (NewFloor(world, aq, ar, bq, br, level).Count == 0)
+        int cost = FloorCost(world, aq, ar, bq, br, level, shape);
+        if (NewFloor(world, aq, ar, bq, br, level, shape).Count == 0)
         {
             foreach (var (q, r, _) in area) if (world.Edits.BoardsAt(q, r, level) != 0) return "Floor is already there.";
             return "A floor needs something to start from.";
@@ -173,11 +223,12 @@ public static partial class ItemUse
     public static UseResult PlaceFloor(IslandWorld world, in PlayerState s, Inventory inv, int aq, int ar, int level, int bq, int br, List<EditOp> edits, ItemId item = ItemId.OakFloor)
     {
         if (FloorProblem(world, s, inv, aq, ar, level, bq, br, item) != null) return default;
-        var fresh = NewFloor(world, aq, ar, bq, br, level);
-        int cost = FloorCost(world, aq, ar, bq, br, level);
+        var shape = ShapeOf(item);
+        var fresh = NewFloor(world, aq, ar, bq, br, level, shape);
+        int cost = FloorCost(world, aq, ar, bq, br, level, shape);
         foreach (var (q, r, mask) in fresh)
         {
-            var op = new EditOp(EditKind.PlaceFloor, q, r, Data: (byte)(mask | FloorBits(item)), Level: level);
+            var op = new EditOp(EditKind.PlaceFloor, q, r, Peer: (int)shape, Data: (byte)(mask | FloorBits(item)), Level: level);
             world.Edits.Apply(op);
             edits.Add(op);
         }
@@ -211,10 +262,11 @@ public static partial class ItemUse
     {
         if (TakeFloorPieceProblem(world, s, inv, tool, q, r, level, piece) != null) return default;
         var made = world.Edits.BoardMaterial(q, r, level, piece);
+        var shape = world.Edits.ShapeAt(q, r, level);
         Relay(world, q, r, level, (byte)(world.Edits.BoardsAt(q, r, level) & ~(1 << piece)), edits);
         var (x, y) = Hex.Center(q, r);
-        var (mx, my) = WorldEdits.PieceMiddle(piece);
-        world.Drops.Spawn(made.Floor, 1, x + mx, y + my, level + 0.3f, 3f);
+        var (mx, my) = WorldEdits.PieceMiddle(piece, shape);
+        world.Drops.Spawn(made.FloorOf(shape), 1, x + mx, y + my, level + 0.3f, 3f);
         return new UseResult(UseOutcome.TookBlock, q, r);
     }
 
@@ -223,10 +275,11 @@ public static partial class ItemUse
     {
         var masks = new System.Collections.Generic.List<(byte Mask, byte Bit)>();
         foreach (var made in BuildMaterial.All) masks.Add(((byte)(world.Edits.BoardsOf(q, r, level, made) & keep), WorldEdits.FloorBitOf(made)));
+        int shape = (int)world.Edits.ShapeAt(q, r, level);
         var off = new EditOp(EditKind.RemoveFloor, q, r, Level: level);
         world.Edits.Apply(off); edits.Add(off);
         foreach (var (mask, bit) in masks)
-            if (mask != 0) { var on = new EditOp(EditKind.PlaceFloor, q, r, Data: (byte)(mask | bit), Level: level); world.Edits.Apply(on); edits.Add(on); }
+            if (mask != 0) { var on = new EditOp(EditKind.PlaceFloor, q, r, Peer: shape, Data: (byte)(mask | bit), Level: level); world.Edits.Apply(on); edits.Add(on); }
     }
 
     /// <summary>
@@ -239,8 +292,9 @@ public static partial class ItemUse
         byte take = only == null ? all : world.Edits.BoardsTakenWith(q, r, level, only.TakenWith);
         if (take == 0) return default;
         var drops = new System.Collections.Generic.List<(ItemId Item, int Count)>();
+        var shape = world.Edits.ShapeAt(q, r, level);
         foreach (var made in BuildMaterial.All)
-            drops.Add((made.Floor, System.Numerics.BitOperations.PopCount((uint)(take & world.Edits.BoardsOf(q, r, level, made)))));
+            drops.Add((made.FloorOf(shape), System.Numerics.BitOperations.PopCount((uint)(take & world.Edits.BoardsOf(q, r, level, made)))));
         if (take == all)
         {
             var op = new EditOp(EditKind.RemoveFloor, q, r, Level: level);

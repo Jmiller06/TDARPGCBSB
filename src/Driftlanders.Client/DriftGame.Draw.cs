@@ -137,9 +137,11 @@ public sealed partial class DriftGame
         _renderer.GhostWallStairs = null;
         _renderer.GhostDoor = null;
         _renderer.GhostFloor = null;
-        _renderer.GhostFloorStone = _floorItem == ItemId.StoneFloor;
-        _renderer.GhostFloorMarble = _floorItem == ItemId.MarbleFloor;
-        _renderer.GhostFloorCosmium = _floorItem == ItemId.CosmiumFloor;
+        var ghostMade = BuildMaterial.OfFloor(_floorItem);
+        _renderer.GhostFloorStone = ghostMade == BuildMaterial.Stone;
+        _renderer.GhostFloorMarble = ghostMade == BuildMaterial.Marble;
+        _renderer.GhostFloorCosmium = ghostMade == BuildMaterial.Cosmium;
+        _renderer.GhostFloorShape = ItemUse.ShapeOf(_floorItem);
         _renderer.Puffs = session.KilnPuffs;
         _renderer.Shimmers = session.Shimmers;
         _renderer.DoorTarget = _doorTarget is { } aimDoor ? (aimDoor, new Color(255, 230, 120)) : null;
@@ -230,10 +232,10 @@ public sealed partial class DriftGame
             {
                 string? problem = ItemUse.FloorProblem(world, fst, session.MyInventory, from.Q, from.R, from.Level, to.Q, to.R, floorItem);
                 var tiles = new Dictionary<(int Q, int R), byte>();
-                foreach (var (q, r, mask) in ItemUse.FloorArea(from.Q, from.R, to.Q, to.R))
+                foreach (var (q, r, mask) in ItemUse.FloorArea(from.Q, from.R, to.Q, to.R, ItemUse.ShapeOf(floorItem)))
                     if (ItemUse.FloorRoom(world, q, r, from.Level)) tiles[(q, r)] = mask;   // over open air too, when it has something to start from
                 if (tiles.Count > 0) _renderer.GhostFloor = (from.Level, tiles, problem == null ? good : bad);
-                int cost = ItemUse.FloorCost(world, from.Q, from.R, to.Q, to.R, from.Level);
+                int cost = ItemUse.FloorCost(world, from.Q, from.R, to.Q, to.R, from.Level, ItemUse.ShapeOf(floorItem));
                 _wallNote = problem ?? $"Let go to lay it: uses {cost} {floorName}. Left click cancels.";
             }
             else if (_floorHover is { } at)

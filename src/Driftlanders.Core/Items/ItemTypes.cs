@@ -334,10 +334,17 @@ public sealed class DoorItem : PlaceableItem
 /// <summary>Floor pieces, laid a part of a tile at a time or dragged out over an area (see ItemUse.PlaceFloor).</summary>
 public sealed class FloorItem : PlaceableItem
 {
-    public FloorItem(ItemId id, string name, string description, BuildMaterial material) : base(id, name, description) => Material = material;
+    public FloorItem(ItemId id, string name, string description, BuildMaterial material, FloorShape shape = FloorShape.Kite) : base(id, name, description)
+    {
+        Material = material;
+        Shape = shape;
+    }
 
     /// <summary>What the floor is made of.</summary>
     public BuildMaterial Material { get; }
+
+    /// <summary>How it cuts a tile (0.4.2): kites (Floor B) or triangles (Floor A).</summary>
+    public FloorShape Shape { get; }
 }
 
 /// <summary>Steps built into the side of a wall (see ItemUse.PlaceWallStairs).</summary>

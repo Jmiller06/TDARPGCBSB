@@ -78,7 +78,7 @@ public sealed class Blueprint
                 case EditKind.PlaceDoor: Add(ItemUse.DoorItem((DoorKind)((op.Data >> 5) & 1))); break;
                 case EditKind.PlaceWallStairs: Add(ItemId.OakWallStairs); break;
                 case EditKind.PlaceFloor:
-                    var floor = WorldEdits.FloorMaterialOf(op.Data).Floor;
+                    var floor = WorldEdits.FloorMaterialOf(op.Data).FloorOf(WorldEdits.ShapeOf(op));
                     Add(floor, System.Numerics.BitOperations.PopCount((uint)(op.Data & WorldEdits.WholeFloor)));
                     break;
             }

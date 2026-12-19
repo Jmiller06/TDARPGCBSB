@@ -405,7 +405,7 @@ public sealed partial class DriftGame
             if (_placeTarget is { } hp)
             {
                 int level = ItemUse.BlockCell(session.World, hp).Level;
-                _floorHover = (_renderer.FloorPieceAtLevel(mouseView.ToVector2(), level) is var at ? (at.Q, at.R, level, at.Piece) : default);
+                _floorHover = (_renderer.FloorPieceAtLevel(mouseView.ToVector2(), level, ItemUse.ShapeOf(_floorItem)) is var at ? (at.Q, at.R, level, at.Piece) : default);
             }
             // Out over a void (Miller, 0.2.3): where the mouse points at no surface a floor could lie on, it is the piece
             // at the height of your feet, if that is next to something a floor can start from.
@@ -413,7 +413,7 @@ public sealed partial class DriftGame
             int feet = (int)MathF.Round(session.MyState.Value.Z);
             if (_floorHover is not { } on || on.Level <= feet - 2 || !ItemUse.FloorStart(session.World, on.Q, on.R, on.Level))
             {
-                var air = _renderer.FloorPieceAtLevel(mouseView.ToVector2(), feet);
+                var air = _renderer.FloorPieceAtLevel(mouseView.ToVector2(), feet, ItemUse.ShapeOf(_floorItem));
                 if (!ItemUse.FloorHeld(session.World, air.Q, air.R, feet) && ItemUse.FloorReach(session.World, air.Q, air.R, feet))
                     _floorHover = (air.Q, air.R, feet, air.Piece);
             }

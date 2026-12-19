@@ -16,11 +16,11 @@ namespace Driftlanders.Client;
 public sealed partial class Art
 {
     public Texture2D CosmiumPlatform = null!, CosmiumPlatformTop = null!, CosmiumPlatformEdge = null!;
-    public Texture2D[] CosmiumFloorPieces = new Texture2D[6];
+    public Texture2D[] CosmiumFloorPieces = new Texture2D[12];
 
     /// <summary>Where twinkling stars may show on a Cosmium Platform's top, and on each floor slice: pixels of the picture.</summary>
     public Point[] CosmiumTopSpots = Array.Empty<Point>();
-    public Point[][] CosmiumPieceSpots = new Point[6][];
+    public Point[][] CosmiumPieceSpots = new Point[12][];
 
     Color[,]? _cosmiumStone;
     static readonly Color CosmiumDeep = new(38, 22, 66), CosmiumSheen = new(104, 74, 158), CosmiumStar = new(236, 228, 255);
@@ -30,7 +30,7 @@ public sealed partial class Art
         _cosmiumStone = LoadPixels(System.IO.Path.Combine("terrain", "cosmium.png"));
         CosmiumPlatform = TryLoad("block_cosmium_platform.png") ?? Recosmium(gd, StonePlatform);
         (CosmiumPlatformTop, CosmiumPlatformEdge) = SplitDeck(gd, CosmiumPlatform);
-        for (int k = 0; k < 6; k++)
+        for (int k = 0; k < 12; k++)
         {
             CosmiumFloorPieces[k] = Recosmium(gd, StoneFloorPieces[k]);
             CosmiumPieceSpots[k] = StarSpots(CosmiumFloorPieces[k]);
@@ -38,6 +38,7 @@ public sealed partial class Art
         CosmiumTopSpots = StarSpots(CosmiumPlatformTop);
         Icons[ItemId.CosmiumPlatform] = TryLoad("icon_cosmium_platform.png") ?? Recosmium(gd, Icons[ItemId.StonePlatform], icon: true);
         Icons[ItemId.CosmiumFloor] = TryLoad("icon_cosmium_floor.png") ?? Recosmium(gd, Icons[ItemId.StoneFloor], icon: true);
+        Icons[ItemId.CosmiumFloorA] = TryLoad("icon_cosmium_floor_a.png") ?? Recosmium(gd, Icons[ItemId.StoneFloorA], icon: true);
     }
 
     void DisposeCosmiumArt()

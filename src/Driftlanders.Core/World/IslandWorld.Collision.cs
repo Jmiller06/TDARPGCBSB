@@ -279,9 +279,9 @@ public sealed partial class IslandWorld
         if (boarded.Count > 0)
         {
             var (cx, cy) = Hex.Center(q, r);
-            int bit = 1 << WorldEdits.PieceAt(px - cx, py - cy);
             foreach (int level in boarded)
-                if (level <= z + stepUp + 0.001f && level > best && (Edits.BoardsAt(q, r, level) & bit) != 0) best = level;
+                if (level <= z + stepUp + 0.001f && level > best
+                    && (Edits.BoardsAt(q, r, level) & 1 << WorldEdits.PieceAt(px - cx, py - cy, Edits.ShapeAt(q, r, level))) != 0) best = level;
         }
         for (int i = -1; i < 6; i++)
         {

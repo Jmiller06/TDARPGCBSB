@@ -39,7 +39,7 @@ public sealed partial class Art
     }
 
     (Texture2D Top, Texture2D Edge) SplitDeck(GraphicsDevice gd, Texture2D deck) { var p = SplitDeckParts(gd, deck); return (p[0], p[1]); }
-    public Texture2D[] StoneStairs = new Texture2D[8], StoneFloorPieces = new Texture2D[6];
+    public Texture2D[] StoneStairs = new Texture2D[8], StoneFloorPieces = new Texture2D[12];
     /// <summary>A Stone Wall, laid out like an Oak Wall's three pictures.</summary>
     public Texture2D StoneWallSouthEast = null!, StoneWallNorthEast = null!, StoneWallNorth = null!;
     /// <summary>A Masonry Slab for each axis, laid out like the cots.</summary>
@@ -51,7 +51,7 @@ public sealed partial class Art
 
     // ---- Marble (Miller, 0.3.3): the stone pieces again, white with grey veins.
     public Texture2D MarblePillarTop = null!, MarblePillarWalls = null!, MarblePlatform = null!, MarblePlatformTop = null!, MarblePlatformEdge = null!;
-    public Texture2D[] MarbleStairs = new Texture2D[8], MarbleFloorPieces = new Texture2D[6];
+    public Texture2D[] MarbleStairs = new Texture2D[8], MarbleFloorPieces = new Texture2D[12];
     public Texture2D MarbleWallSouthEast = null!, MarbleWallNorthEast = null!, MarbleWallNorth = null!, MarbleWallEast = null!;
 
     static readonly Color MarbleWhite = new(232, 230, 224), MarbleVeinColor = new(168, 170, 182);
@@ -196,7 +196,7 @@ public sealed partial class Art
         MarblePlatform = TryLoad("block_marble_platform.png") ?? Remarble(gd, StonePlatform);
         (MarblePlatformTop, MarblePlatformEdge) = SplitDeck(gd, MarblePlatform);
         for (int k = 0; k < 8; k++) MarbleStairs[k] = Remarble(gd, StoneStairs[k]);
-        for (int k = 0; k < 6; k++) MarbleFloorPieces[k] = Remarble(gd, StoneFloorPieces[k]);
+        for (int k = 0; k < 12; k++) MarbleFloorPieces[k] = Remarble(gd, StoneFloorPieces[k]);
         MarbleWallSouthEast = Remarble(gd, StoneWallSouthEast);
         MarbleWallNorthEast = Remarble(gd, StoneWallNorthEast);
         MarbleWallNorth = Remarble(gd, StoneWallNorth);
@@ -204,7 +204,7 @@ public sealed partial class Art
         foreach (var (stone, marble, file) in new[]
         {
             (ItemId.StonePillar, ItemId.MarblePillar, "icon_marble_pillar.png"), (ItemId.StoneBrick, ItemId.MarbleBrick, "icon_marble_brick.png"),
-            (ItemId.StonePlatform, ItemId.MarblePlatform, "icon_marble_platform.png"), (ItemId.StoneFloor, ItemId.MarbleFloor, "icon_marble_floor.png"),
+            (ItemId.StonePlatform, ItemId.MarblePlatform, "icon_marble_platform.png"), (ItemId.StoneFloor, ItemId.MarbleFloor, "icon_marble_floor.png"), (ItemId.StoneFloorA, ItemId.MarbleFloorA, "icon_marble_floor_a.png"),
             (ItemId.StoneWall, ItemId.MarbleWall, "icon_marble_wall.png"), (ItemId.StoneStairs, ItemId.MarbleStairs, "icon_marble_stairs.png"),
         })
             Icons[marble] = TryLoad(file) ?? Remarble(gd, Icons[stone]);
@@ -275,10 +275,7 @@ public sealed partial class Art
         (PlatformTop, PlatformEdge) = SplitDeck(gd, Platform);
         (StonePlatformTop, StonePlatformEdge) = SplitDeck(gd, StonePlatform);
         for (int k = 0; k < 8; k++) StoneStairs[k] = Restone(gd, Stairs[k], 0.8f);
-        for (int k = 0; k < 6; k++)
-        {
-            StoneFloorPieces[k] = Restone(gd, FloorPieces[k], 0.8f);
-        }
+        for (int k = 0; k < 12; k++) StoneFloorPieces[k] = Restone(gd, FloorPieces[k], 0.8f);
         StoneWallSouthEast = Make(gd, WallRun, WallRise + WallTexH, (x, y) => StoneWallPixel(x * 32 / WallRun, y - (int)MathF.Round(WallRise * ((x + 0.5f) / WallRun) - 0.5f), 0.92f));
         StoneWallNorthEast = Make(gd, WallRun, WallRise + WallTexH, (x, y) => StoneWallPixel(x * 32 / WallRun, y - (int)MathF.Round(WallRise * (1f - (x + 0.5f) / WallRun) - 0.5f), 0.68f));
         StoneWallNorth = Make(gd, WallNorthW, WallNorthStep + WallTexH, (x, y) =>
@@ -296,6 +293,7 @@ public sealed partial class Art
         Icons[ItemId.StonePillar] = TryLoad("icon_stone_pillar.png") ?? Restone(gd, Icons[ItemId.OakBeam], 0.45f);
         Icons[ItemId.StonePlatform] = TryLoad("icon_stone_platform.png") ?? Restone(gd, Icons[ItemId.OakPlatform], 0.8f);
         Icons[ItemId.StoneFloor] = TryLoad("icon_stone_floor.png") ?? Restone(gd, Icons[ItemId.OakFloor], 0.8f);
+        Icons[ItemId.StoneFloorA] = TryLoad("icon_stone_floor_a.png") ?? Restone(gd, Icons[ItemId.OakFloorA], 0.8f);
         Icons[ItemId.StoneStairs] = TryLoad("icon_stone_stairs.png") ?? Restone(gd, Icons[ItemId.OakStairs], 0.8f);
         if (TryLoad("icon_stone_rail_stairs.png") is { } stoneRailIcon) Icons[ItemId.StoneRailStairs] = stoneRailIcon;
         else

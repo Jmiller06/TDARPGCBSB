@@ -328,13 +328,15 @@ public sealed partial class WorldRenderer
     }
 
     /// <summary>The hex under a point of the view at the bottom of cells at this level, and which of its six floor pieces the point is in.</summary>
-    public (int Q, int R, int Piece) FloorPieceAtLevel(Vector2 viewPoint, int level)
+    /// <remarks>Pieces are cut as <paramref name="shape"/> says, or with none given as the floor there is (0.4.2: kites or triangles).</remarks>
+    public (int Q, int R, int Piece) FloorPieceAtLevel(Vector2 viewPoint, int level, FloorShape? shape = null)
     {
         var p = Vector2.Transform(viewPoint, Matrix.Invert(CameraMatrix())) + new Vector2(0, level * Art.LevelPx);
         var w = Iso.ToWorld(p.X, p.Y);
         var (q, r) = Hex.FromPixel(w.X, w.Y);
         var c = Iso.HexCenter(q, r);
-        int piece = ItemUse.FloorPiece(p.X - c.X, p.Y - c.Y, k => { var n = Iso.HexCenter(Hex.Neighbors[k].Dq, Hex.Neighbors[k].Dr); return (n.X, n.Y); });
+        int piece = ItemUse.FloorPiece(p.X - c.X, p.Y - c.Y, k => { var n = Iso.HexCenter(Hex.Neighbors[k].Dq, Hex.Neighbors[k].Dr); return (n.X, n.Y); },
+            shape ?? _world.Edits.ShapeAt(q, r, level));
         return (q, r, piece);
     }
 

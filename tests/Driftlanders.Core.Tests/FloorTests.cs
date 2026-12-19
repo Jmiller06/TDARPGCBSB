@@ -36,48 +36,32 @@ public class FloorTests
     }
 
     [Fact]
-    public void TheAreaIsARectangleWithBothEndTilesWhole()
+    public void TheAreaRunsBetweenTileCentresSoEdgeTilesAreHalfCovered()
     {
-        // Straight across, four columns east (0.4.2: triangle pieces, rectangular areas): the end tiles and the one
-        // between them in their row are whole; the tiles of the columns between, half up and half down, give the
-        // three pieces of their half inside the band.
-        var area = ItemUse.FloorArea(0, 0, 4, -2).ToDictionary(t => (t.Q, t.R), t => t.Mask);
-        Assert.Equal(Hex.Center(0, 0).Y, Hex.Center(4, -2).Y);
-        foreach (var whole in new[] { (0, 0), (2, -1), (4, -2) }) Assert.Equal(WorldEdits.WholeFloor, area[whole]);
-        byte south = (byte)(1 << 0 | 1 << 4 | 1 << 5), north = (byte)(1 << 1 | 1 << 2 | 1 << 3);
-        Assert.Equal(south, area[(1, -1)]);
-        Assert.Equal(north, area[(1, 0)]);
-        Assert.Equal(south, area[(3, -2)]);
-        Assert.Equal(north, area[(3, -1)]);
-        Assert.Equal(7, area.Count);
+        // Three steps one way and two the next way round: corners at tile centres.
+        var area = ItemUse.FloorArea(0, 0, 3 * 1 + 2 * 1, 3 * 0 + 2 * -1).ToDictionary(t => (t.Q, t.R), t => t.Mask);
+        // Inside: whole tiles.
+        Assert.Equal(WorldEdits.WholeFloor, area[(2, -1)]);
+        Assert.Equal(WorldEdits.WholeFloor, area[(3, -1)]);
+        // Along an edge: half a tile (three of its six pieces).
+        Assert.Equal(3, Bits(area[(1, 0)]));
+        Assert.Equal(3, Bits(area[(2, 0)]));
+        Assert.Equal(3, Bits(area[(1, -1)]));
+        Assert.Equal(3, Bits(area[(4, -1)]));
+        // At the corners: one piece at the sharp ones, two at the blunt ones.
+        Assert.Equal(1, Bits(area[(0, 0)]));
+        Assert.Equal(1, Bits(area[(5, -2)]));
+        Assert.Equal(2, Bits(area[(3, 0)]));
+        Assert.Equal(2, Bits(area[(2, -2)]));
+        Assert.Equal(12, area.Count);
+        // In all: 3 x 2 cells of the centre grid, each the size of one tile, so six tiles' worth of pieces.
+        Assert.Equal(6 * 6, area.Values.Sum(Bits));
         // The same floor whichever corner is picked first.
-        var back = ItemUse.FloorArea(4, -2, 0, 0).ToDictionary(t => (t.Q, t.R), t => t.Mask);
+        var back = ItemUse.FloorArea(5, -2, 0, 0).ToDictionary(t => (t.Q, t.R), t => t.Mask);
         Assert.Equal(area.OrderBy(k => k.Key), back.OrderBy(k => k.Key));
-        // Straight down a column: just that column's tiles, whole.
-        var column = ItemUse.FloorArea(0, 0, 0, 2);
-        Assert.Equal(new[] { (0, 0), (0, 1), (0, 2) }, column.Select(t => (t.Q, t.R)).OrderBy(t => t).ToArray());
-        Assert.All(column, t => Assert.Equal(WorldEdits.WholeFloor, t.Mask));
-        // One tile: all of it.
-        Assert.Equal(new[] { (0, 0, WorldEdits.WholeFloor) }, ItemUse.FloorArea(0, 0, 0, 0).ToArray());
-    }
-
-    [Fact]
-    public void PiecesAreTrianglesOnTheEdgesOfTheTile()
-    {
-        for (int k = 0; k < 6; k++)
-        {
-            // The middle of piece k, and the middle of the edge toward neighbour k, are in piece k.
-            var (mx, my) = WorldEdits.PieceMiddle(k);
-            Assert.Equal(k, WorldEdits.PieceAt(mx, my));
-            var (nx, ny) = Hex.Center(Hex.Neighbors[k].Dq, Hex.Neighbors[k].Dr);
-            Assert.Equal(k, WorldEdits.PieceAt(nx * 0.49f, ny * 0.49f));
-            // Its outer corners are the tile's corners: as far from the centre as a tile's side is long.
-            var (cx, cy) = WorldEdits.PieceCorner(k, 0, i => Hex.Center(Hex.Neighbors[i].Dq, Hex.Neighbors[i].Dr));
-            var (dx, dy) = WorldEdits.PieceCorner(k, 1, i => Hex.Center(Hex.Neighbors[i].Dq, Hex.Neighbors[i].Dr));
-            float side = Hex.Width / System.MathF.Sqrt(3f);
-            Assert.Equal(side, System.MathF.Sqrt(cx * cx + cy * cy), 2);
-            Assert.Equal(side, System.MathF.Sqrt((cx - dx) * (cx - dx) + (cy - dy) * (cy - dy)), 2);
-        }
+        // In line or the same tile: no area.
+        Assert.Empty(ItemUse.FloorArea(0, 0, 3, 0));
+        Assert.Empty(ItemUse.FloorArea(0, 0, 0, 0));
     }
 
     [Fact]
@@ -85,9 +69,10 @@ public class FloorTests
     {
         var (world, s, inv, q, r, top) = Start();
         var edits = new List<EditOp>();
-        Assert.Equal(4, ItemUse.NewFloor(world, q, r, q + 2, r - 1, top).Count);   // two whole tiles, and half of each of the two between
+        Assert.Equal("Pick a corner that is not in line with the first.", ItemUse.FloorProblem(world, s, inv, q, r, top, q + 2, r));
+        Assert.Equal(4, ItemUse.NewFloor(world, q, r, q + 2, r - 1, top).Count);   // a one by one patch touches four tiles, a corner of each
         int tiles = ItemUse.FloorCost(world, q, r, q + 2, r - 1, top);
-        Assert.Equal(18, tiles);   // eighteen pieces in all: one Oak Floor a piece
+        Assert.Equal(6, tiles);   // six pieces in all, a whole tile's worth: one Oak Floor a piece
         Assert.Null(ItemUse.FloorProblem(world, s, inv, q, r, top, q + 2, r - 1));
         Assert.Equal(UseOutcome.Placed, ItemUse.PlaceFloor(world, s, inv, q, r, top, q + 2, r - 1, edits).Outcome);
         Assert.Equal(30 - tiles, inv.Count(ItemId.OakFloor));
@@ -95,9 +80,9 @@ public class FloorTests
         Assert.Equal("Floor is already there.", ItemUse.FloorProblem(world, s, inv, q, r, top, q + 2, r - 1));
         // The patch next to it shares an edge: the tiles along it get more of themselves covered.
         byte before = world.Edits.BoardsAt(q + 1, r, top);
-        Assert.Equal(3, Bits(before));   // its northern half
-        Assert.Equal(UseOutcome.Placed, ItemUse.PlaceFloor(world, s, inv, q, r, top, q + 1, r, edits).Outcome);
-        Assert.Equal(6, Bits(world.Edits.BoardsAt(q + 1, r, top)));
+        Assert.Equal(2, Bits(before));   // a blunt corner of the first patch
+        Assert.Equal(UseOutcome.Placed, ItemUse.PlaceFloor(world, s, inv, q, r, top, q + 1, r + 1, edits).Outcome);
+        Assert.Equal(4, Bits(world.Edits.BoardsAt(q + 1, r, top)));
         Assert.Equal(before, (byte)(world.Edits.BoardsAt(q + 1, r, top) & before));
         // Too few in the bag: nothing is laid.
         var poor = new Inventory();
@@ -122,16 +107,17 @@ public class FloorTests
         for (int k = 0; k < 6; k++) ItemUse.PlaceFloorPiece(world, s, inv, q + 1, r, top, k, edits);
         Assert.Equal(WorldEdits.WholeFloor, world.Edits.BoardsAt(q + 1, r, top));
         Assert.Equal(24, inv.Count(ItemId.OakFloor));
-        // An area only charges for the pieces not already down: this patch has eighteen, three of them on the tile just boarded.
-        Assert.Equal(15, ItemUse.FloorCost(world, q, r, q + 2, r - 1, top));
+        // An area only charges for the pieces not already down: this patch has six, two of them on the tile just boarded.
+        Assert.Equal(4, ItemUse.FloorCost(world, q, r, q + 2, r - 1, top));
         var none = new Inventory();
-        Assert.Equal("Needs 1 Oak Floor.", ItemUse.FloorPieceProblem(world, s, none, q, r - 1, top, 0));
+        Assert.Equal("Needs 1 Oak Floor B.", ItemUse.FloorPieceProblem(world, s, none, q, r - 1, top, 0));
         Assert.NotNull(ItemUse.FloorPieceProblem(world, s, inv, q, r - 1, top + 3, 1));   // nothing to lie on up there
-        // Which piece a point is in: piece k is the triangle on the edge toward neighbour k.
+        // Which piece a point is in: piece k is between neighbours k and k + 1.
         for (int k = 0; k < 6; k++)
         {
-            var (mx, my) = WorldEdits.PieceMiddle(k);
-            Assert.Equal(k, ItemUse.FloorPiece(mx, my, i => Hex.Center(Hex.Neighbors[i].Dq, Hex.Neighbors[i].Dr)));
+            var (ax, ay) = Hex.Center(Hex.Neighbors[k].Dq, Hex.Neighbors[k].Dr);
+            var (bx, by) = Hex.Center(Hex.Neighbors[(k + 1) % 6].Dq, Hex.Neighbors[(k + 1) % 6].Dr);
+            Assert.Equal(k, ItemUse.FloorPiece((ax + bx) * 0.2f, (ay + by) * 0.2f, i => Hex.Center(Hex.Neighbors[i].Dq, Hex.Neighbors[i].Dr)));
         }
         var m = new PlaceFloorMsg(1, -2, 3, 1, -2, 4);
         Assert.Equal(m, PlaceFloorMsg.Decode(m.Encode()[1..]));
@@ -150,7 +136,7 @@ public class FloorTests
         Assert.True(ItemUse.WouldActAt(world, ItemId.SimpleAxe, s, onTop, new[] { s }));
         ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, onTop, 0, 1, new[] { s }, edits);
         Assert.Equal(0, world.Edits.BoardsAt(q + 1, r, top));
-        Assert.Equal(3, world.Drops.All.Where(d => d.Item == ItemId.OakFloor).Sum(d => d.Count));   // that tile had three pieces down
+        Assert.Equal(2, world.Drops.All.Where(d => d.Item == ItemId.OakFloor).Sum(d => d.Count));   // that tile had two pieces down
         // Dig the ground from under another tile of it: the boards there stay, held by the boards beside them.
         Assert.NotEqual(0, world.Edits.BoardsAt(q + 1, r - 1, top));
         world.Edits.Apply(new EditOp(EditKind.DigGround, q + 1, r - 1, Level: top - 1));
@@ -191,7 +177,7 @@ public class FloorTests
         // Not enough for a whole tile: nothing is laid.
         var few = new Inventory();
         few.Add(ItemId.OakFloor, 5);
-        Assert.Equal("Needs 6 Oak Floor.", ItemUse.FloorPieceProblem(world, s, few, q, r - 1, top, ItemUse.WholeTile));
+        Assert.Equal("Needs 6 Oak Floor B.", ItemUse.FloorPieceProblem(world, s, few, q, r - 1, top, ItemUse.WholeTile));
     }
 
     [Fact]
@@ -319,9 +305,10 @@ public class FloorTests
         // A tile with only one piece down holds you on that piece and nowhere else in it.
         ItemUse.PlaceFloorPiece(world, s, inv, q + 2, r, up, 0, edits);
         var (fx, fy) = Hex.Center(q + 2, r);
-        var (mx, my) = WorldEdits.PieceMiddle(0);
-        Assert.Equal(up, world.FloorBelowAtPixel(fx + mx, fy + my, up));
-        Assert.True(world.FloorBelowAtPixel(fx - mx, fy - my, up) < up);
+        var (ax, ay) = Hex.Center(Hex.Neighbors[0].Dq, Hex.Neighbors[0].Dr);
+        var (bx, by) = Hex.Center(Hex.Neighbors[1].Dq, Hex.Neighbors[1].Dr);
+        Assert.Equal(up, world.FloorBelowAtPixel(fx + (ax + bx) * 0.2f, fy + (ay + by) * 0.2f, up));
+        Assert.True(world.FloorBelowAtPixel(fx - (ax + bx) * 0.2f, fy - (ay + by) * 0.2f, up) < up);
     }
 
     [Fact]

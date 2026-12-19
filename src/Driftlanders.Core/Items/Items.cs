@@ -85,6 +85,8 @@ public enum ItemId : byte
     // Cosmium (Miller, 0.4.2).
     CosmiumPlatform = 73, CosmiumFloor = 74,
     AetheriumBrazier = 75,
+    /// <summary>Floor A (Miller, 0.4.2): the same floors cut in triangles on the tile's edges. The older floor items are Floor B.</summary>
+    OakFloorA = 76, StoneFloorA = 77, MarbleFloorA = 78, CosmiumFloorA = 79,
 }
 
 /// <summary>
@@ -131,7 +133,7 @@ public static class ItemCatalog
         new DoorItem(ItemId.OakDoor, "Oak Door", "A plank door two blocks tall. Pick a tile, then the one next to it in line, to hang it like a wall. Press E on it to open or close it.", DoorKind.OakDoor),
         new RunItem(ItemId.OakFence, "Oak Fence", "A low rail fence. Pick a tile, then a second one in line with it, to run a fence between them, like a wall.", WallKind.OakFence),
         new DoorItem(ItemId.OakFenceGate, "Oak Fence Gate", "A gate for a fence, one block high, in two halves that part in the middle. Hang it like a door; press E on it to open or close it.", DoorKind.OakFenceGate),
-        new FloorItem(ItemId.OakFloor, "Oak Floor", "Floorboards. Right right click a part of a tile to board it, or hold and drag out an area. Its edges line up with walls.", BuildMaterial.Oak),
+        new FloorItem(ItemId.OakFloor, "Oak Floor B", "Floorboards, cut in kites so a floor's edges line up with walls. Right click a part of a tile to board it, or hold and drag out an area. Crafts into Oak Floor A one for one.", BuildMaterial.Oak),
         new RunItem(ItemId.WoodWindowFrame, "Wood Window Frame", "An empty four-pane window frame of sticks bound with fiber. Run it like a wall, in line with walls. Light comes through; you don't.", WallKind.WoodWindowFrame),
         new StairsItem(ItemId.OakStairs, "Oak Stair Block", "A solid flight of stairs that fills a tile and climbs one block. Press R to turn it before you put it down. Walk up and down it without jumping. It needs a tile of its own, clear of walls.", BlockCatalog.OakStairs),
         new WallStairsItem(ItemId.OakWallStairs, "Oak Wall Stairs", "Plank steps built into the side of any wall, window frame or fence, with a brace along their outer edge. Point at a wall, press R to turn them, right click to build. They climb one block along the wall."),
@@ -142,7 +144,7 @@ public static class ItemCatalog
         new CoreBlockItem(ItemId.StonePillar, "Stone Pillar", "A smooth column of cut stone. Place it as a block to build with; a pickaxe takes it back.", BlockCatalog.StonePillar),
         new MaterialItem(ItemId.StoneBrick, "Stone Brick", "A small block of dressed stone, for building."),
         new PlatformItem(ItemId.StonePlatform, "Stone Platform", "A flat floor of stone slabs, a hex wide. Lay it like an Oak Platform; a pickaxe takes it back.", BlockCatalog.StonePlatform),
-        new FloorItem(ItemId.StoneFloor, "Stone Floor", "Flagstones. Lay them like Oak Floor: right click a part of a tile, or hold and drag out an area. A pickaxe takes them up.", BuildMaterial.Stone),
+        new FloorItem(ItemId.StoneFloor, "Stone Floor B", "Flagstones, cut in kites. Lay them like Oak Floor: right click a part of a tile, or hold and drag out an area. A pickaxe takes them up.", BuildMaterial.Stone),
         new RunItem(ItemId.StoneWall, "Stone Wall", "A brick wall. Pick a tile, then a second one in line with it, to run a wall between them. A pickaxe takes it down.", WallKind.StoneWall),
         new StairsItem(ItemId.StoneStairs, "Stone Stair Block", "A solid flight of stone stairs that fills a tile and climbs one block. Press R to turn it before you put it down. It needs a tile of its own, clear of walls.", BlockCatalog.StoneStairs),
         new StairsItem(ItemId.OakRailStairs, "Railed Oak Stair Block", "An Oak Stair Block with a fence rail along each side, so you can't walk off its edges. You can still jump onto a rail or over it. Press R to turn it before you put it down.", BlockCatalog.OakRailStairs),
@@ -150,7 +152,7 @@ public static class ItemCatalog
         new CoreBlockItem(ItemId.MarblePillar, "Marble Pillar", "A smooth column of white marble. Place it as a block to build with; a pickaxe takes it back.", BlockCatalog.MarblePillar),
         new MaterialItem(ItemId.MarbleBrick, "Marble Brick", "A small block of dressed marble, for building."),
         new PlatformItem(ItemId.MarblePlatform, "Marble Platform", "A flat floor of marble slabs, a hex wide. Lay it like an Oak Platform; a pickaxe takes it back.", BlockCatalog.MarblePlatform),
-        new FloorItem(ItemId.MarbleFloor, "Marble Floor", "Polished marble tiles. Lay them like Oak Floor: right click a part of a tile, or hold and drag out an area. A pickaxe takes them up.", BuildMaterial.Marble),
+        new FloorItem(ItemId.MarbleFloor, "Marble Floor B", "Polished marble tiles, cut in kites. Lay them like Oak Floor: right click a part of a tile, or hold and drag out an area. A pickaxe takes them up.", BuildMaterial.Marble),
         new RunItem(ItemId.MarbleWall, "Marble Wall", "A wall of marble bricks. Pick a tile, then a second one in line with it, to run a wall between them. A pickaxe takes it down.", WallKind.MarbleWall),
         new StairsItem(ItemId.MarbleStairs, "Marble Stair Block", "A solid flight of marble stairs that fills a tile and climbs one block. Press R to turn it before you put it down. It needs a tile of its own, clear of walls.", BlockCatalog.MarbleStairs),
         new StairsItem(ItemId.MarbleRailStairs, "Railed Marble Stair Block", "A Marble Stair Block with an oak fence rail along each side, so you can't walk off its edges. You can still jump onto a rail or over it. Press R to turn it before you put it down.", BlockCatalog.MarbleRailStairs),
@@ -183,13 +185,18 @@ public static class ItemCatalog
         new ConsumableItem(ItemId.GrilledGrubRoot, "Grilled Grub Root", "A Grub Root grilled brown in a kiln. Eat it to get 5 health back.", heals: 5),
         new GrubSeedsItem(ItemId.GrubRootSeeds, "Grub Root Seeds", "Plant in Tilled Soil (till grass or dirt with a hoe). Grows into a Grub Root in a day."),
         new AcornItem(ItemId.OakAcorn, "Oak Acorn", "Plant on grass. Grows into an oak in a day."),
-        new MaterialItem(ItemId.SporkDroppings, "Spork Droppings", "What a Spork leaves behind after a Grub Root. Left lying, it grows into a Grub Root in a day. Craft it into a Grub Root Seed, or ten of them into Fertilizer."),
+        new MaterialItem(ItemId.SporkDroppings, "Spork Droppings", "What a Spork leaves behind after a Grub Root. Left lying, it grows into a Grub Root in a day. Craft it into a Grub Root Seed, or seven of them into Fertilizer."),
         new FertilizerItem(ItemId.Fertilizer, "Fertilizer", "Rich, dark muck from Spork Droppings. Work it into Tilled Soil to make it Fertile: Grub Roots grow 50% faster there."),
         new GroundItem(ItemId.Aetherite, "Aetherite", "Stone like marble, veined pale blue and gold. It is found nowhere in the Drift, and nothing can break it.", TileKind.Aetherite),
         new CoreBlockItem(ItemId.AetheritePillar, "Aetherite Pillar", "A fluted column of Aetherite, grooved like the pillars of an old temple. Nothing can break it.", BlockCatalog.AetheritePillar),
         new PlatformItem(ItemId.CosmiumPlatform, "Cosmium Platform", "A slab of Cosmium, a dark purple alloy with stars twinkling deep inside it. Lay it like an Oak Platform. Nothing can break it.", BlockCatalog.CosmiumPlatform),
-        new FloorItem(ItemId.CosmiumFloor, "Cosmium Floor", "Slices of Cosmium, dark purple and full of stars. Lay them like Oak Floor. Nothing can break them.", BuildMaterial.Cosmium),
-        new FurnitureItem(ItemId.AetheriumBrazier, "Aetherium Brazier", "An ornately filigreed brazier of the blue and gold metals found in Aetherite, burning with a bright purple flame. Press R to turn it any of eight ways. Nothing can break it.", BlockCatalog.AetheriumBrazier));
+        new FloorItem(ItemId.CosmiumFloor, "Cosmium Floor B", "Slices of Cosmium, dark purple and full of stars, cut in kites. Lay them like Oak Floor. Nothing can break them.", BuildMaterial.Cosmium),
+        new FurnitureItem(ItemId.AetheriumBrazier, "Aetherium Brazier", "An ornately filigreed brazier of the blue and gold metals found in Aetherite, burning with a bright purple flame. Press R to turn it any of eight ways. Nothing can break it.", BlockCatalog.AetheriumBrazier),
+        // Floor A (Miller, 0.4.2): each slice a triangle with a whole edge of the tile as its outer side.
+        new FloorItem(ItemId.OakFloorA, "Oak Floor A", "Floorboards, cut in triangles on the edges of a tile. Right click a part of a tile to board it, or hold and drag out a rectangle. Crafts into Oak Floor B one for one.", BuildMaterial.Oak, FloorShape.Triangle),
+        new FloorItem(ItemId.StoneFloorA, "Stone Floor A", "Flagstones, cut in triangles on the edges of a tile. Lay them like Oak Floor A. A pickaxe takes them up.", BuildMaterial.Stone, FloorShape.Triangle),
+        new FloorItem(ItemId.MarbleFloorA, "Marble Floor A", "Polished marble tiles, cut in triangles on the edges of a tile. Lay them like Oak Floor A. A pickaxe takes them up.", BuildMaterial.Marble, FloorShape.Triangle),
+        new FloorItem(ItemId.CosmiumFloorA, "Cosmium Floor A", "Slices of Cosmium, dark purple and full of stars, cut in triangles on the edges of a tile. Nothing can break them.", BuildMaterial.Cosmium, FloorShape.Triangle));
 
     public static Item Get(ItemId id) => Defs.Get(id);
 
