@@ -47,6 +47,7 @@ public sealed class Herald : Mob
     internal override bool Step(Mobs herd, in MobTick t)
     {
         Act = MobAct.Idle;
+        FaceX = 0f; FaceY = 1f;   // it looks out over the altar's steps, to the south
         Hurt += t.Dt;
         return true;
     }

@@ -73,7 +73,7 @@ public sealed partial class DriftGame
         _renderer.MaxShownLevel = world.IsCanvas && _layer < TopLayer ? _layer : int.MaxValue;
         if (focus is { } f)
         {
-            var target = Iso.ToScreen(f.X, f.Y) + new Vector2(0, -8 - session.FocusZ * Art.LevelPx);
+            var target = Iso.ToScreen(f.X, f.Y) + new Vector2(0, -8 - session.FocusZ * Art.LevelPx - _options.CameraUp);
             if (!_cameraPlaced) { _renderer.Camera = target; _cameraPlaced = true; }
             else _renderer.Camera = Vector2.Lerp(_renderer.Camera, target, 1f - MathF.Exp(-8f * (float)dt));
         }

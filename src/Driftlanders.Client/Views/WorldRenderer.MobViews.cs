@@ -124,9 +124,11 @@ public sealed partial class WorldRenderer
     sealed class HeraldView : MobView
     {
         /// <summary>How high the point of its legs hangs over the platform, and how far it rises and sinks (screen px).</summary>
-        public const float Hover = 7f, Bob = 2f;
+        public const float Hover = 3f, Bob = 2f;
         /// <summary>Seconds for one rise and fall.</summary>
         public const float BobSeconds = 3.2f;
+        /// <summary>Seconds for one run through its idle strip (8 frames: 5 a second).</summary>
+        public const float IdleSeconds = 1.6f;
 
         public HeraldView(WorldRenderer r) : base(r) { }
 
@@ -134,8 +136,8 @@ public sealed partial class WorldRenderer
         {
             var m = v.Mob;
             var facing = FacingOf(m);
-            float phase = (float)(Now / BobSeconds % 1.0);
             bool idle = Art.Herald.HasIdle(facing);
+            float phase = (float)(Now / (idle ? IdleSeconds : BobSeconds) % 1.0);
             float lift = idle ? 0f : MathF.Round((1f - MathF.Cos(phase * MathF.PI * 2f)) * 0.5f * Bob);
             sb.Draw(Art.Shadow, feet, null, Color.White * (0.55f - lift * 0.08f), 0, new Vector2(7, 3), 1f - lift * 0.05f, SpriteEffects.None, 0);
             var at = feet - new Vector2(0, Hover + lift);
