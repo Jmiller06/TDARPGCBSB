@@ -81,6 +81,7 @@ public sealed class DoomDropper : Mob
     {
         int floor = world.FloorBelowAtPixel(x, y, z, 1f);
         if (floor == IslandWorld.NoGround || floor < z - 1.001f) return false;
+        if (Canvas.Landmarks.Shelters(world, x, y, floor)) return false;   // it won't hop onto the altar (0.4.3)
         return !world.BodyBlockedAtPixel(x, y, z, Radius, Height, 1f) && !world.HitsTree(x, y, Radius, z);
     }
 
@@ -148,7 +149,7 @@ public sealed class DoomDropper : Mob
                 foreach (var (id, p) in players)
                 {
                     float d = MathF.Sqrt((p.X - X) * (p.X - X) + (p.Y - Y) * (p.Y - Y));
-                    if (p.Mode != PlayerMode.Walking || d >= best) continue;
+                    if (p.Mode != PlayerMode.Walking || d >= best || Canvas.Landmarks.Shelters(world, p)) continue;
                     best = d; target = p; Target = id;
                 }
                 ActTime = 0.5f;

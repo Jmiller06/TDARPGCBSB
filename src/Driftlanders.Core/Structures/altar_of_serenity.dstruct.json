@@ -3,12 +3,12 @@
   "version": 1,
   "name": "altar_of_serenity",
   "materials": {
-    "Aetherite": 37,
+    "Aetherite": 48,
     "AetheritePillar": 21,
     "CosmiumFloorA": 16,
     "AetherCrystal": 7,
     "CosmiumPlatform": 6,
-    "AetheriumBrazier": 2
+    "AetheriumBrazier": 4
   },
   "edits": [
     {
@@ -271,6 +271,83 @@
       "data": 13
     },
     {
+      "kind": "FillGround",
+      "q": 3,
+      "r": -1,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": 4,
+      "r": -1,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": -3,
+      "r": 2,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": -4,
+      "r": 3,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": -3,
+      "r": 4,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": 3,
+      "r": 1,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": 0,
+      "r": 4,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": 3,
+      "r": 2,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": 4,
+      "r": 1,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": -4,
+      "r": 5,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": -3,
+      "r": 5,
+      "level": 0,
+      "data": 13
+    },
+    {
       "kind": "PlaceBlock",
       "q": 0,
       "r": -1,
@@ -328,29 +405,29 @@
     },
     {
       "kind": "PlaceBlock",
-      "q": 3,
-      "r": 0,
+      "q": -4,
+      "r": 3,
       "level": 1,
       "data": 92
     },
     {
       "kind": "PlaceBlock",
-      "q": 3,
-      "r": 0,
+      "q": -4,
+      "r": 3,
       "level": 2,
       "data": 92
     },
     {
       "kind": "PlaceBlock",
-      "q": 3,
-      "r": 0,
+      "q": -4,
+      "r": 3,
       "level": 3,
       "data": 92
     },
     {
       "kind": "PlaceBlock",
-      "q": 3,
-      "r": 0,
+      "q": -4,
+      "r": 3,
       "level": 4,
       "data": 103
     },
@@ -384,29 +461,29 @@
     },
     {
       "kind": "PlaceBlock",
-      "q": -3,
-      "r": 3,
+      "q": 4,
+      "r": -1,
       "level": 1,
       "data": 92
     },
     {
       "kind": "PlaceBlock",
-      "q": -3,
-      "r": 3,
+      "q": 4,
+      "r": -1,
       "level": 2,
       "data": 92
     },
     {
       "kind": "PlaceBlock",
-      "q": -3,
-      "r": 3,
+      "q": 4,
+      "r": -1,
       "level": 3,
       "data": 92
     },
     {
       "kind": "PlaceBlock",
-      "q": -3,
-      "r": 3,
+      "q": 4,
+      "r": -1,
       "level": 4,
       "data": 103
     },
@@ -510,15 +587,29 @@
     },
     {
       "kind": "PlaceBlock",
-      "q": -2,
-      "r": 3,
+      "q": -3,
+      "r": 2,
       "level": 1,
       "data": 96
     },
     {
       "kind": "PlaceBlock",
-      "q": 2,
+      "q": 3,
+      "r": -1,
+      "level": 1,
+      "data": 96
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": 3,
       "r": 1,
+      "level": 1,
+      "data": 96
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": -3,
+      "r": 4,
       "level": 1,
       "data": 96
     },

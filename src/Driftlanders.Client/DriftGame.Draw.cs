@@ -73,7 +73,7 @@ public sealed partial class DriftGame
         _renderer.MaxShownLevel = world.IsCanvas && _layer < TopLayer ? _layer : int.MaxValue;
         if (focus is { } f)
         {
-            var target = Iso.ToScreen(f.X, f.Y) + new Vector2(0, -8 - session.FocusZ * Art.LevelPx);
+            var target = Iso.ToScreen(f.X, f.Y) + new Vector2(0, -8 - session.FocusZ * Art.LevelPx - _options.CameraUp);
             if (!_cameraPlaced) { _renderer.Camera = target; _cameraPlaced = true; }
             else _renderer.Camera = Vector2.Lerp(_renderer.Camera, target, 1f - MathF.Exp(-8f * (float)dt));
         }
@@ -267,6 +267,8 @@ public sealed partial class DriftGame
             _wallNote = (ItemUse.EnoughAsleep(asleep, all) ? "Sleeping until dawn..."
                 : $"Asleep: {asleep} of {all} players. Half must sleep to pass the night. Move to get up.") + " Spawn point set to this cot.";
         }
+        else if (_heraldNear && _wallNote.Length == 0)
+            _wallNote = "E: talk to the Herald of Serenity.";
         else if (_cotTarget != null && _wallNote.Length == 0)
             _wallNote = _cotProblem ?? (world.Edits.BlockAt(_cotTarget.Value.Q, _cotTarget.Value.R, _cotTarget.Value.Level) is var fk && fk.StationOf() != CraftStation.None
                 ? $"E: craft at the {BlockCatalog.Get(fk).Name}." : "E: sleep on the cot until dawn and make it your spawn point.");
@@ -277,6 +279,7 @@ public sealed partial class DriftGame
         float darkness = 1f - brightness;
 
         _renderer.Mobs = session.MobVisuals(dt);
+        _renderer.WantGlow = darkness > 0.05f;
         DrawWorldFaded(worldTarget, players, brightness, time, (float)dt);
 
         // Day and night: build a light map (ambient colour plus each lantern),
@@ -314,6 +317,13 @@ public sealed partial class DriftGame
             _sb.Draw(_art.Light, g, null, ember, 0f, new Vector2(_art.Light.Width / 2f, _art.Light.Height / 2f), r * 2f / _art.Light.Width, SpriteEffects.None, 0f);
         }
         _sb.End();
+        // Cosmium always looks fully lit (Miller, 0.4.3): where it shows, the light map is lifted to full; it lights nothing else.
+        if (darkness > 0.05f && _renderer.GlowReady && _renderer.GlowMask is { } glow)
+        {
+            _sb.Begin(blendState: Brightest, samplerState: SamplerState.PointClamp);
+            _sb.Draw(glow, _light.Bounds, Color.White);
+            _sb.End();
+        }
 
         GraphicsDevice.SetRenderTarget(worldTarget);
         _sb.Begin(blendState: Multiply, samplerState: _bigWorld ? SamplerState.LinearClamp : SamplerState.PointClamp);
@@ -460,6 +470,8 @@ public sealed partial class DriftGame
         int n = session.PlayerCount;
         string hp = session.MyState is { } st ? $"HP {Math.Max(0, st.Health)}/{st.MaxHealth}" : "";
         string players = session.IsOffline ? "" : $" | {n} player{(n == 1 ? "" : "s")}";
+        // On the Altar of Serenity nobody can be hurt (0.4.3): said under the XP bar.
+        bool safe = session.World is { } sw && session.MyState is { } ss && Driftlanders.Core.Canvas.Landmarks.Shelters(sw, ss);
         string status = $"{role}{players} | {hp} | {session.Clock.ClockText}{(session.Clock.IsNight ? " night" : "")}";
         // Sleep's fade (0.2.4) goes over the world, under the words.
         if (_sleepFade > 0.001f)
@@ -474,8 +486,14 @@ public sealed partial class DriftGame
             _sb.Draw(_art.Pixel, new Rectangle(0, 0, WorldRenderer.ViewW, 13), new Color(0, 0, 0, 110));
             _font.Draw(_sb, status, new Vector2(4, 3), Color.White);
             if (session.MyState is { } xs) DrawXpBar(xs);
+            if (safe)
+            {
+                const string Safe = "SANCTUARY";
+                _font.Draw(_sb, Safe, new Vector2((WorldRenderer.ViewW - _font.Measure(Safe)) / 2, 27), new Color(232, 204, 120));
+            }
         }
         _chat.Draw(_sb, _art.Pixel, _font, session.ChatLines, _elapsed, _mouseView);
+        _dialogue.Draw(_sb, _art.Pixel, _font, _art.Portrait, _elapsed);
 
         if (_debug && _renderer != null)
         {
@@ -506,7 +524,7 @@ public sealed partial class DriftGame
             if (GravelFall.BuriedCell(hw, hs) != null) _wallNote = "Buried! Dig yourself out with a spade.";
             else if (_ghostUnderMouse && _placeTarget != null) _wallNote = "Hold Shift to pick the hidden block in front.";
         }
-        if (_wallNote.Length > 0 && _ui is not { Open: true })
+        if (_wallNote.Length > 0 && _ui is not { Open: true } && !_dialogue.Open)
         {
             int nw = _font.Measure(_wallNote);
             _sb.Draw(_art.Pixel, new Rectangle((WorldRenderer.ViewW - nw) / 2 - 4, 294, nw + 8, 11), new Color(0, 0, 0, 120));

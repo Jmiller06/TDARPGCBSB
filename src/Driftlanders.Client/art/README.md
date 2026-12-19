@@ -83,3 +83,8 @@ frame: `player/shoes/survivor_boots[_<move>]_<direction>.png`, made by
 green fur cuff). `icon_survivor_boots.png` is the icon.
 - `terrain/aetherite.png` (64x64, tiles seamlessly; PixelLab 0.4.2): Aetherite's stone. Tops, sides and the block icon sample it; without it the game draws its own veins.
 - `terrain/cosmium.png` (64x64, tiles seamlessly; PixelLab 0.4.2): Cosmium. Platforms, floor slices and their icons sample it; the twinkling stars are drawn over it by the game. Without it the game draws its own violet.
+
+## Herald of Serenity (0.4.3)
+- `mobs/herald_{south,east,north}.png`: 72x72 standing frames (west is east mirrored). PixelLab character c1673614-3d47-4a36-915c-a137b18c09e7.
+- `mobs/herald_idle_{south,east,north}.png`: 8-frame float strips, 72x72 frames, same registration as the standing frames; played at 5 frames a second.
+- `portraits/herald.png`: 64x64 speech-box portrait (Miller picked candidate 2). `portraits/herald_smile.png`: candidate 1, kept as a second expression.

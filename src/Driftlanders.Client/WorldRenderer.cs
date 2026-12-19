@@ -240,6 +240,34 @@ public sealed partial class WorldRenderer
     public Vector2 Camera;   // iso screen position at the centre of the view
 
     /// <summary>The highest level drawn (Creator Canvas layer selector, 0.4.2); everything above is left out, and can't be picked.</summary>
+    /// <summary>Set by the game when night darkness will be laid over the world: then the glow mask is drawn (0.4.3).</summary>
+    public bool WantGlow;
+    /// <summary>
+    /// Where something that always looks fully lit (Cosmium, 0.4.3) shows in the last world drawn, in white, the size of
+    /// the picture the world went to; only good while <see cref="GlowReady"/>.
+    /// </summary>
+    public RenderTarget2D? GlowMask { get; private set; }
+    public bool GlowReady { get; private set; }
+
+    void DrawGlowMask(SpriteBatch sb, Matrix m)
+    {
+        GlowReady = false;
+        if (!WantGlow || !_paint.AnyGlow(_art.GlowMaskOf)) { _paint.KeepForMask = false; _paint.Begin(); return; }
+        var gd = sb.GraphicsDevice;
+        var back = gd.GetRenderTargets();
+        var to = back.Length > 0 ? back[0].RenderTarget as RenderTarget2D : null;
+        int w = to?.Width ?? gd.PresentationParameters.BackBufferWidth, h = to?.Height ?? gd.PresentationParameters.BackBufferHeight;
+        if (GlowMask == null || GlowMask.Width != w || GlowMask.Height != h) { GlowMask?.Dispose(); GlowMask = new RenderTarget2D(gd, w, h); }
+        gd.SetRenderTarget(GlowMask);
+        gd.Clear(Color.Transparent);
+        sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: m);
+        _paint.FlushMask(sb, _art.GlowMaskOf);
+        sb.End();
+        gd.SetRenderTarget(to);
+        _paint.KeepForMask = false;
+        GlowReady = true;
+    }
+
     public int MaxShownLevel { get => _paint.MaxLevel; set => _paint.MaxLevel = value; }
     public float Zoom = 1f;
     public int TilesDrawn { get; private set; }
@@ -475,6 +503,7 @@ public sealed partial class WorldRenderer
         PicturesDrawn = _paint.Count;
 
         sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: m);
+        _paint.KeepForMask = WantGlow;
         _paint.Flush(sb, it =>
         {
             if (it.Kind == 2) _drawn.Add(new Drawn(it.Tex, it.Pos.X, it.Pos.Y, it.Src, it.Flip, it.Tag, it.Color.A < 200));
@@ -488,6 +517,7 @@ public sealed partial class WorldRenderer
         // A wall or door being started on top of a wall: that wall's top edge is marked, like any other selection of it.
         if (Marker is { } onWallTop && MarkerOnWallTop) DrawWallTopBorder(_paint, onWallTop.Q, onWallTop.R, onWallTop.Level - 1, onWallTop.Color);
         sb.End();
+        DrawGlowMask(sb, m);
         // ...except a player standing on or in front of the selected cell: they go back over its outline.
         if (Target is { Pick: { IsWall: false } cut })
         {

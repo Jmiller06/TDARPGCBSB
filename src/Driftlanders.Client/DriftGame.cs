@@ -42,6 +42,19 @@ public sealed partial class DriftGame : Game
     KeyboardState _prevKeys;
     readonly ChatBox _chat = new();
     MouseState _prevMouse;
+    /// <summary>An NPC talking to you (0.4.3).</summary>
+    readonly DialogueBox _dialogue = new();
+
+    /// <summary>Keeps the brighter of the two, colour by colour (the glow mask over the light map, 0.4.3).</summary>
+    static readonly BlendState Brightest = new()
+    {
+        ColorBlendFunction = BlendFunction.Max,
+        ColorSourceBlend = Blend.One,
+        ColorDestinationBlend = Blend.One,
+        AlphaBlendFunction = BlendFunction.Max,
+        AlphaSourceBlend = Blend.One,
+        AlphaDestinationBlend = Blend.One,
+    };
 
     static readonly BlendState Multiply = new()
     {
@@ -223,6 +236,15 @@ public sealed partial class DriftGame : Game
                 // No game menu on the canvas: Escape closes the inventory, or else asks about going back to the menu.
                 if (ui.Open || ui.CharacterOpen || ui.TalentsOpen) { ui.Open = false; ui.CharacterOpen = false; ui.TalentsOpen = false; }
                 else _canvasPanel = CanvasPanel.Exit;
+            }
+            else if (_dialogue.Open)
+            {
+                // Talking to an NPC (0.4.3): E or a click goes on, Escape backs out; the world goes on without your hands.
+                _dialogue.Update((float)dt);
+                bool click = IsActive && mouse.LeftButton == ButtonState.Pressed && _prevMouse.LeftButton == ButtonState.Released;
+                if (Pressed(keys, Keys.Escape)) _dialogue.Close();
+                else if (Pressed(keys, Keys.E) || click) _dialogue.Advance();
+                UpdatePlay(dt, default, new MouseState(mouse.X, mouse.Y, mouse.ScrollWheelValue, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released), pad);
             }
             else if (_chat.Open)
             {

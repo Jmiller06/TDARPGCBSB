@@ -294,7 +294,7 @@ public sealed class Grablin : Mob
         int player = 0, drop = 0;
         foreach (var (id, p) in t.Players)
         {
-            if (p.Mode != PlayerMode.Walking || MathF.Abs(p.Z - Z) > 2.5f) continue;
+            if (p.Mode != PlayerMode.Walking || MathF.Abs(p.Z - Z) > 2.5f || Canvas.Landmarks.Shelters(t.World, p)) continue;
             float d = (p.X - X) * (p.X - X) + (p.Y - Y) * (p.Y - Y);
             if (d < best) { best = d; player = id; }
         }
@@ -318,6 +318,7 @@ public sealed class Grablin : Mob
         var world = t.World;
         float dt = t.Dt;
         if (!t.Players.TryGetValue(Target, out var p) || p.Mode != PlayerMode.Walking || MathF.Abs(p.Z - Z) > 2.5f
+            || Canvas.Landmarks.Shelters(world, p)
             || (p.X - X) * (p.X - X) + (p.Y - Y) * (p.Y - Y) > SightRange * SightRange * 2.25f)
         {
             // Lost them. A prize lying about will do instead.
@@ -410,6 +411,7 @@ public sealed class Grablin : Mob
     {
         int f = world.FloorBelowAtPixel(x, y, z, 1f);
         if (f == IslandWorld.NoGround || f < z - 1f) return false;
+        if (Canvas.Landmarks.Shelters(world, x, y, f)) return false;   // hostile creatures keep off the altar (Miller, 0.4.3)
         return !world.BodyBlockedAtPixel(x, y, z, BodyRadius, BodyHeight, 1f) && !world.HitsTree(x, y, BodyRadius, z);
     }
 

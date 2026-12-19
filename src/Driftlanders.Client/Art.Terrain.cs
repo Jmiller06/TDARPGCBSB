@@ -83,6 +83,9 @@ public sealed partial class Art
         // Night Grablin (0.3.2): PixelLab art in art/mobs/grablin_*.png; without it, a hunched little green raccoon.
         Grablin = new MobSprites(gd, "grablin", TryLoad, FromRows(gd, GrablinRows,
             new() { ['o'] = Ink, ['G'] = new Color(92, 128, 64), ['g'] = new Color(62, 92, 46), ['L'] = new Color(150, 176, 120), ['M'] = new Color(34, 52, 30), ['e'] = new Color(250, 226, 90) }));
+        // Herald of Serenity (0.4.3): PixelLab art in art/mobs/herald_*.png (herald_idle_* its float); without it, a pale figure with a halo.
+        Herald = new MobSprites(gd, "herald", TryLoad, FromRows(gd, HeraldRows,
+            new() { ['o'] = new Color(70, 64, 104), ['W'] = new Color(244, 242, 250), ['w'] = new Color(204, 204, 226), ['Y'] = new Color(244, 206, 104), ['e'] = new Color(96, 110, 230), ['C'] = new Color(196, 200, 250) }));
         Icons[ItemId.GrablinFur] = TryLoad("icon_grablin_fur.png") ?? FromRows(gd, FurRows,
             new() { ['o'] = Ink, ['G'] = new Color(92, 128, 64), ['g'] = new Color(62, 92, 46), ['L'] = new Color(150, 176, 120) });
         Icons[ItemId.GrablinFurCloak] = TryLoad("icon_grablin_fur_cloak.png") ?? Icons[ItemId.GrablinFur];   // 0.3.3
@@ -322,6 +325,37 @@ public sealed partial class Art
     public MobSprites DoomDropper = null!;
     /// <summary>The Night Grablin, a hunched green raccoon. Replacement art: art/mobs/grablin_*.png.</summary>
     public MobSprites Grablin = null!;
+    public MobSprites Herald = null!;
+
+    readonly Dictionary<string, Texture2D?> _portraits = new();
+
+    /// <summary>A speech-box portrait from art/portraits/NAME.png (0.4.3), loaded the first time it is asked for; null if missing.</summary>
+    public Texture2D? Portrait(string name)
+    {
+        if (!_portraits.TryGetValue(name, out var tex)) _portraits[name] = tex = TryLoad(System.IO.Path.Combine("portraits", name + ".png"));
+        return tex;
+    }
+
+    static readonly string[] HeraldRows =
+    {
+        ".....YYYY.....",
+        "....Y....Y....",
+        "....YooooY....",
+        "....oWWWWo....",
+        "....oeWWeo....",
+        ".....oWWo.....",
+        "CC..oWWWWo..CC",
+        ".CCoWWwwWWoCC.",
+        "..CoWwWWwWoC..",
+        "...oWWWWWWo...",
+        "....oWWWWo....",
+        "....oWWWWo....",
+        "....oWwwWo....",
+        ".....oWWo.....",
+        ".....oWWo.....",
+        ".....oWwo.....",
+        "......oo......",
+    };
 
     // Placeholder Night Grablin, side on, facing right: back arched up high, head low, ringed tail, yellow eye.
     static readonly string[] GrablinRows =

@@ -181,6 +181,7 @@ public sealed class Mobs
     public bool DropOn(IslandWorld world, int player, in PlayerState p)
     {
         if (p.Mode != PlayerMode.Walking || !DoomDropper.UnderOpenSky(world, p.X, p.Y, p.Z)) return false;
+        if (Canvas.Landmarks.Shelters(world, p)) return false;   // none come for you on the altar (Miller, 0.4.3)
         int id = Add(MobKind.DoomDropper, p.X, p.Y, p.Z);
         if (id == 0) return false;
         Find<DoomDropper>(id)!.StartFall(player);

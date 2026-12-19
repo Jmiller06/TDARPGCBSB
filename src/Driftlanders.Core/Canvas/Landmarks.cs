@@ -39,6 +39,26 @@ public static class Landmarks
         return (q, r, world.Gen(q, r).Height);
     }
 
+    /// <summary>
+    /// Is a point (world pixels, height in levels) on the Altar of Serenity: over one of its hexes, no lower than its
+    /// foot? There no one can be hurt, hostile creatures don't set foot, and Doom Droppers don't come (Miller, 0.4.3).
+    /// False in a world without the altar.
+    /// </summary>
+    public static bool Shelters(IslandWorld world, float x, float y, float z)
+    {
+        if (world.IsCanvas) return false;
+        if (world.AltarArea is not { } area)
+        {
+            if (Sim.Herald.Spot(world) == null) return false;   // no altar (yet): its middle platform isn't there
+            area = (AltarHexes(world), AltarSpot(world).Level);
+            world.AltarArea = area;
+        }
+        return z >= area.Foot - 0.01f && area.Hexes.Contains(Hex.FromPixel(x, y));
+    }
+
+    /// <summary>Is this player standing (or lying, or swooning) on the altar?</summary>
+    public static bool Shelters(IslandWorld world, in Sim.PlayerState p) => Shelters(world, p.X, p.Y, p.Z);
+
     /// <summary>The hexes the altar covers in a world.</summary>
     public static HashSet<(int Q, int R)> AltarHexes(IslandWorld world)
     {

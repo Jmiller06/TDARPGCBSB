@@ -82,6 +82,7 @@ public sealed class HostSim
         World = world;
         Clock = clock;
         _dropsSeen = world.Drops.Version;
+        Herald.Summon(world);   // the Herald of Serenity floats over the altar (0.4.3)
     }
 
     public Inventory? InventoryOf(int id) => _inventories.GetValueOrDefault(id);
@@ -424,6 +425,7 @@ public sealed class HostSim
             // Creatures that were facing the swing hit back, and the blow shoves the player a little.
             s.Health -= Blocked(id, counter);
             if (s.Health <= 0) PlayerSim.Die(ref s);
+            else if (Canvas.Landmarks.Shelters(World, s)) { }   // safe on the altar: no shove either (0.4.3)
             else PlayerSim.Knockback(ref s, World, knockX, knockY, Spork.CounterKnockback);
             _states[id] = s;
         }
@@ -433,7 +435,8 @@ public sealed class HostSim
 
     /// <summary>A creature's blow on a player, less what they wear takes off it (0.3.3: a Grablin Fur Cloak takes 1).</summary>
     public int Blocked(int id, int damage) =>
-        Math.Max(0, damage - (_inventories.TryGetValue(id, out var inv) ? inv.Worn.Armor : 0));
+        _states.TryGetValue(id, out var st) && Canvas.Landmarks.Shelters(World, st) ? 0   // nobody is hurt on the altar (0.4.3)
+        : Math.Max(0, damage - (_inventories.TryGetValue(id, out var inv) ? inv.Worn.Armor : 0));
 
     /// <summary>One player puts a talent point in a talent (0.4.1), if the tree's rules allow it.</summary>
     public void LearnTalent(int id, Talent talent)
@@ -701,6 +704,7 @@ public sealed class HostSim
         foreach (var hit in World.Mobs.Hits)
         {
             if (!_states.TryGetValue(hit.Player, out var hs) || hs.Mode != PlayerMode.Walking) continue;
+            if (Canvas.Landmarks.Shelters(World, hs)) continue;   // safe on the altar: no blow, no shove (0.4.3)
             hs.Health -= Blocked(hit.Player, hit.Damage);
             if (hs.Health <= 0) PlayerSim.Die(ref hs);
             else PlayerSim.Knockback(ref hs, World, hit.DirX, hit.DirY, hit.Knockback);

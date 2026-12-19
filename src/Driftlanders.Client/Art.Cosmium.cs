@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Driftlanders.Core.Items;
 using Driftlanders.Core.World;
 using Microsoft.Xna.Framework;
@@ -36,6 +37,9 @@ public sealed partial class Art
             CosmiumPieceSpots[k] = StarSpots(CosmiumFloorPieces[k]);
         }
         CosmiumTopSpots = StarSpots(CosmiumPlatformTop);
+        // Cosmium always looks fully lit, without lighting anything else (Miller, 0.4.3): its pictures have glow masks.
+        foreach (var t in new[] { CosmiumPlatform, CosmiumPlatformTop, CosmiumPlatformEdge }.Concat(CosmiumFloorPieces))
+            if (!_glowMasks.ContainsKey(t)) _glowMasks[t] = Silhouette(gd, t);
         Icons[ItemId.CosmiumPlatform] = TryLoad("icon_cosmium_platform.png") ?? Recosmium(gd, Icons[ItemId.StonePlatform], icon: true);
         Icons[ItemId.CosmiumFloor] = TryLoad("icon_cosmium_floor.png") ?? Recosmium(gd, Icons[ItemId.StoneFloor], icon: true);
         Icons[ItemId.CosmiumFloorA] = TryLoad("icon_cosmium_floor_a.png") ?? Recosmium(gd, Icons[ItemId.StoneFloorA], icon: true);
@@ -45,6 +49,26 @@ public sealed partial class Art
     {
         CosmiumPlatform.Dispose(); CosmiumPlatformTop.Dispose(); CosmiumPlatformEdge.Dispose();
         foreach (var t in CosmiumFloorPieces) t.Dispose();
+        foreach (var m in _glowMasks.Values) m.Dispose();
+        _glowMasks.Clear();
+    }
+
+    readonly Dictionary<Texture2D, Texture2D> _glowMasks = new();
+
+    /// <summary>
+    /// The glow mask of a picture, or null: the shape of a material that always looks fully lit (Cosmium, 0.4.3), in white.
+    /// Where it shows, the night's darkness is lifted entirely; it casts no light of its own.
+    /// </summary>
+    public Texture2D? GlowMaskOf(Texture2D tex) => _glowMasks.TryGetValue(tex, out var m) ? m : null;
+
+    static Texture2D Silhouette(GraphicsDevice gd, Texture2D tex)
+    {
+        var data = new Color[tex.Width * tex.Height];
+        tex.GetData(data);
+        for (int i = 0; i < data.Length; i++) data[i] = data[i].A > 0 ? new Color(data[i].A, data[i].A, data[i].A, data[i].A) : Color.Transparent;
+        var mask = new Texture2D(gd, tex.Width, tex.Height);
+        mask.SetData(data);
+        return mask;
     }
 
     /// <summary>The Cosmium at (x, y) of the texture, tiled; or the colour drawn here when there is no texture.</summary>

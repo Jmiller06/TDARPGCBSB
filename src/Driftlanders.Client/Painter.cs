@@ -197,6 +197,38 @@ public sealed class Painter
             else if (it.Kind == 1) sb.Draw(it.Tex!, it.Dest, it.Color);
             else note(it);
         }
+        _sorted = n;
+        if (!KeepForMask) _items.Clear();
+    }
+
+    /// <summary>Flush leaves what it drew for <see cref="FlushMask"/> to go over again (0.4.3).</summary>
+    public bool KeepForMask;
+    int _sorted;
+
+    /// <summary>Does anything last flushed have a glow mask?</summary>
+    public bool AnyGlow(Func<Texture2D, Texture2D?> glow)
+    {
+        for (int k = 0; k < _sorted && k < _items.Count; k++)
+            if (_items[_order[k]] is { Kind: 0, Tex: { } t } && glow(t) != null) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// What was last flushed, again in the same order, as a mask (0.4.3, for Cosmium looking fully lit): a picture with a
+    /// glow mask is drawn as that mask in white, anything else in black, so what stands in front of a glowing thing hides it.
+    /// Then the list is cleared.
+    /// </summary>
+    public void FlushMask(SpriteBatch sb, Func<Texture2D, Texture2D?> glow)
+    {
+        for (int k = 0; k < _sorted && k < _items.Count; k++)
+        {
+            var it = _items[_order[k]];
+            if (it.Kind != 0 || it.Tex == null) continue;
+            float a = it.Color.A / 255f;
+            if (glow(it.Tex) is { } mask) sb.Draw(mask, it.Pos, it.Src, Color.White * a, it.Rot, it.Origin, it.Scale, it.Fx, 0f);
+            else sb.Draw(it.Tex, it.Pos, it.Src, Color.Black * a, it.Rot, it.Origin, it.Scale, it.Fx, 0f);
+        }
         _items.Clear();
+        _sorted = 0;
     }
 }

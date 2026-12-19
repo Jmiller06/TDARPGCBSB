@@ -172,16 +172,25 @@ public sealed partial class DriftGame
         // E on furniture (Miller, 0.2.4): the piece under the mouse, or failing that the nearest in reach when no door
         // is nearer to hand. On a Simple Cot you lie down; at a Workbench the crafting panel opens.
         bool slept = false;
+        // E near the Herald of Serenity (0.4.3): it speaks, and E does nothing else this time.
+        _heraldNear = session.World is { } hw && session.MyState is { Mode: PlayerMode.Walking } hst && HeraldNear(hw, hst);
+        if (_heraldNear && (input.UsePressed || _options.TalkAt > 0 && _elapsed >= _options.TalkAt))
+        {
+            _options.TalkAt = 0;
+            _dialogue.Start(Dialogue.Herald);
+            for (int i = 0; i < _options.TalkSkip; i++) _dialogue.Advance();   // test aid: on into the talk
+            slept = true;
+        }
         _cotTarget = null;
         _cotProblem = null;
         if (session.World is { } cw && session.MyState is { Mode: PlayerMode.Walking } cst)
         {
             var others = session.AllPlayers().Where(p => p.Mode == PlayerMode.Sleeping).ToList();
-            (int Q, int R, int Level)? underMouse = _placeTarget is { } cp && ItemUse.Picked(cw, cp).IsFurniture() ? (cp.Q, cp.R, cp.Level) : null;
+            (int Q, int R, int Level)? underMouse = _placeTarget is { } cp && Usable(ItemUse.Picked(cw, cp)) ? (cp.Q, cp.R, cp.Level) : null;
             _cotTarget = underMouse ?? (NearestDoor(cw, cst) == null ? NearestFurniture(cw, cst) : null);
             var kind = _cotTarget is { } at ? cw.Edits.BlockAt(at.Q, at.R, at.Level) : BlockKind.None;
             if (kind.IsCot() && _cotTarget is { } bed) _cotProblem = ItemUse.SleepProblem(cw, cst, bed.Q, bed.R, bed.Level, others);
-            bool want = input.UsePressed || _options.SleepAt > 0 && _elapsed >= _options.SleepAt;
+            bool want = input.UsePressed && !slept || _options.SleepAt > 0 && _elapsed >= _options.SleepAt;
             if (want && _cotTarget is { } lie)
             {
                 _options.SleepAt = 0;
@@ -514,6 +523,9 @@ public sealed partial class DriftGame
     const float DrowsyFade = 0.45f, WakeFadeSeconds = 3f;
 
     /// <summary>The nearest piece of furniture within reach to use.</summary>
+    /// <summary>Furniture E does something with: a cot, or a crafting station. Ornaments (braziers, crystals) are only to look at (0.4.3).</summary>
+    static bool Usable(BlockKind k) => k.IsCot() || k.StationOf() != CraftStation.None;
+
     static (int Q, int R, int Level)? NearestFurniture(IslandWorld world, PlayerState s)
     {
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
@@ -527,7 +539,7 @@ public sealed partial class DriftGame
                 if (Hex.Distance(pq, pr, q, r) > SimConfig.SleepReach) continue;
                 for (int level = feet - 1; level <= feet + 1; level++)
                 {
-                    if (!world.Edits.BlockAt(q, r, level).IsFurniture()) continue;
+                    if (!Usable(world.Edits.BlockAt(q, r, level))) continue;
                     var (cx, cy) = Hex.Center(q, r);
                     float d = (cx - s.X) * (cx - s.X) + (cy - s.Y) * (cy - s.Y);
                     if (d < bestDist) { bestDist = d; best = (q, r, level); }
@@ -546,6 +558,19 @@ public sealed partial class DriftGame
         var (bx, by) = Hex.Center(wall.Q + Hex.Neighbors[wall.WallDir].Dq, wall.R + Hex.Neighbors[wall.WallDir].Dr);
         bool mySide = (s.X - ax) * (by - ay) - (s.Y - ay) * (bx - ax) > 0;
         return new WallStair(wall.Q, wall.R, (byte)wall.WallDir, wall.Level, (_wallStairTurn & 1) == 0, mySide ^ (_wallStairTurn >= 2));
+    }
+
+    /// <summary>The Herald of Serenity is near enough to talk to (0.4.3).</summary>
+    bool _heraldNear;
+
+    /// <summary>How near (world pixels across, levels up or down) the Herald has to be for E to talk to it.</summary>
+    const float TalkReach = 44f, TalkLevels = 2.5f;
+
+    static bool HeraldNear(IslandWorld world, in PlayerState s)
+    {
+        foreach (var m in world.Mobs.All)
+            if (m is Herald h && (h.X - s.X) * (h.X - s.X) + (h.Y - s.Y) * (h.Y - s.Y) <= TalkReach * TalkReach && MathF.Abs(h.Z - s.Z) <= TalkLevels) return true;
+        return false;
     }
 
     /// <summary>The door E would work now, if any.</summary>
