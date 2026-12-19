@@ -76,6 +76,13 @@ public enum BlockKind : byte
     AetheritePillar = 92,
     /// <summary>Cosmium Platforms (Miller, 0.4.2): high and low, like the other platforms. Nothing breaks them.</summary>
     CosmiumPlatform = 93, CosmiumPlatformLow = 94,
+    /// <summary>
+    /// An Aetherium Brazier (Miller, 0.4.2): furniture, a filigreed bowl of the blue and gold metals of Aetherite with a
+    /// bright purple flame. It faces any of eight ways: toward each neighbour, then due east and due west (Hex.Lines).
+    /// Nothing breaks it.
+    /// </summary>
+    AetheriumBrazier0 = 95, AetheriumBrazier1 = 96, AetheriumBrazier2 = 97, AetheriumBrazier3 = 98,
+    AetheriumBrazier4 = 99, AetheriumBrazier5 = 100, AetheriumBrazier6 = 101, AetheriumBrazier7 = 102,
 }
 
 /// <summary>How a block sits in its cell.</summary>
@@ -154,6 +161,8 @@ public static class BlockCatalog
         { HalfLength = IslandWorld.WorkbenchHalfLength, HalfWidth = IslandWorld.WorkbenchHalfWidth, Top = IslandWorld.WorkbenchTop };
     public static readonly StationBlock MasonrySlab = new("Masonry Slab", ItemId.MasonrySlab, CraftStation.MasonrySlab, BlockKind.MasonrySlab0, turns: 3, fourth: BlockKind.MasonrySlab3)
         { Material = BuildMaterial.Stone, HalfLength = IslandWorld.SlabHalfLength, HalfWidth = IslandWorld.SlabHalfWidth, Top = IslandWorld.SlabTop };
+    public static readonly OrnamentBlock AetheriumBrazier = new("Aetherium Brazier", ItemId.AetheriumBrazier, BlockKind.AetheriumBrazier0, turns: 8)
+        { Material = BuildMaterial.Aetherite, HalfLength = IslandWorld.BrazierRadius, HalfWidth = IslandWorld.BrazierRadius, Top = IslandWorld.BrazierTop, Round = true, Light = BlockLight.Lamp };
     public static readonly StationBlock StoneKiln = new("Stone Kiln", ItemId.StoneKiln, CraftStation.Kiln, BlockKind.StoneKiln, turns: 1)
         { Material = BuildMaterial.Stone, HalfLength = IslandWorld.KilnRadius, HalfWidth = IslandWorld.KilnRadius, Top = IslandWorld.KilnTop, Round = true };
 
@@ -168,7 +177,7 @@ public static class BlockCatalog
     static readonly Catalog<BlockKind, BlockType> Types = new(t => t.Kinds,
         OakLog, OakBeam, Torch, Rock, IncendiumNode, OakPlatform, TallGrass, OakPost, OakStairs, SimpleCot, Workbench,
         StonePillar, StonePlatform, StoneStairs, MasonrySlab, StoneKiln, GrubRoot, GrubSprout, OakRailStairs, StoneRailStairs,
-        MarblePillar, MarblePlatform, MarbleStairs, MarbleRailStairs, SporkDroppings, AetheritePillar, CosmiumPlatform);
+        MarblePillar, MarblePlatform, MarbleStairs, MarbleRailStairs, SporkDroppings, AetheritePillar, CosmiumPlatform, AetheriumBrazier);
 
     /// <summary>The type of a block, or null for None and for values this version doesn't know.</summary>
     public static BlockType? Find(BlockKind kind) => Types.Find(kind);

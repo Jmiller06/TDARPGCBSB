@@ -127,6 +127,39 @@ public sealed class HostSim
     /// what is taken down goes nowhere (the kit is filled back up instead). Loose gravel, torches, floors and wall stairs
     /// still settle as anywhere else.
     /// </summary>
+    /// <summary>
+    /// Creator Canvas (Miller, 0.4.2): Delete takes away what is picked, whatever it is, even what nothing breaks: wall
+    /// stairs or the wall, else the floor slices laid there, else the block, platform or torch, else the ground itself.
+    /// Nothing drops. Only on a canvas.
+    /// </summary>
+    public bool CanvasErase(int id, Pick p)
+    {
+        if (!World.IsCanvas || !_states.ContainsKey(id)) return false;
+        var w = World;
+        if (p.IsWall)
+        {
+            if (w.Edits.WallStairAt(p.Q, p.R, p.WallDir, p.Level) is { } flight) return ItemUse.TakeWallStairs(w, flight, _pendingEdits).Outcome != UseOutcome.Nothing;
+            return w.Edits.HasWall(p.Q, p.R, p.WallDir, p.Level) && ItemUse.TakeWall(w, p, _pendingEdits).Outcome != UseOutcome.Nothing;
+        }
+        if (!p.IsHung && ItemUse.Picked(w, p) == BlockKind.None && ItemUse.FloorPicked(w, p) is { } boards)
+            return ItemUse.TakeFloor(w, boards.Q, boards.R, boards.Level, _pendingEdits).Outcome != UseOutcome.Nothing;
+        var kind = ItemUse.Picked(w, p);
+        if (kind != BlockKind.None)
+        {
+            // Which of the things in the cell, where it holds more than one (a platform under a torch, a torch on a beam).
+            bool several = p.IsHung || ItemUse.PicksFloor(w, p);
+            ApplyEdit(new EditOp(EditKind.RemoveBlock, p.Q, p.R, Data: several ? (byte)kind : (byte)0, Level: p.Level));
+            w.Edits.DigHits.Remove((p.Q, p.R, p.Level));
+            return true;
+        }
+        if (w.GroundAt(p.Q, p.R, p.Level))
+        {
+            ApplyEdit(new EditOp(EditKind.DigGround, p.Q, p.R, Level: p.Level));
+            return true;
+        }
+        return false;
+    }
+
     void StepCanvas()
     {
         Tick++;

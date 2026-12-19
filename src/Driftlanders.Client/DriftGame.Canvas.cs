@@ -114,6 +114,8 @@ public sealed partial class DriftGame
             return true;
         }
         if (ctrl && Pressed(keys, Keys.S)) { SaveCanvas(); return true; }
+        // Delete (Miller, 0.4.2): what is selected goes, even if nothing could break it.
+        if (Pressed(keys, Keys.Delete) && _placeTarget is { } erase && _session is { } es) { es.CanvasErase(erase); return true; }
         if (Pressed(keys, Keys.PageUp)) LayerUp();
         if (Pressed(keys, Keys.PageDown)) LayerDown();
         return false;
@@ -171,7 +173,7 @@ public sealed partial class DriftGame
         ArrowButton(new Rectangle(box.Right + 3, 3, 16, 18), true, LayerUp, free && _layer < TopLayer);
         ArrowButton(new Rectangle(box.Right + 22, 3, 16, 18), false, LayerDown, free && _layer > BottomLayer);
 
-        string help = "Right click: place    Click a tool: take    I: all pieces    R: turn    PgUp/PgDn: layer    Ctrl+S: save";
+        string help = "Right click: place  Click a tool: take  Del: remove  I: all  R: turn  PgUp/PgDn: layer  Ctrl+S: save";
         _font.Draw(_sb, help, new Vector2((w - _font.Measure(help)) / 2, CanvasBarH + 4), Color.White * 0.55f);
         if (_elapsed - _canvasNoteAt < 6 && _canvasNote.Length > 0)
         {

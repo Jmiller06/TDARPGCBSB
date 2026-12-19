@@ -262,4 +262,66 @@ public class CanvasTests
         Assert.Equal(BuildMaterial.Cosmium, w.Edits.PlatformAt(pq, pr, where).Material());
         Assert.Equal(had + 1, shimmers.Count);
     }
+
+    [Fact]
+    public void TheAetheriumBrazierFacesEightWaysAndNothingBreaksIt()
+    {
+        var host = NewCanvas();
+        var w = host.World;
+        var (oq, or) = w.CanvasOrigin;
+        var shimmers = new List<EditOp>();
+        host.EditsApplied += ops => shimmers.AddRange(ops.Where(o => o.Kind == EditKind.Shimmer));
+        Assert.Equal(8, BlockKind.AetheriumBrazier0.FurnitureTurns());
+        Assert.False(BlockKind.AetheriumBrazier0.IsCot());
+        Assert.Equal(CraftStation.None, BlockKind.AetheriumBrazier0.StationOf());
+        Assert.Equal(BlockLight.Lamp, BlockCatalog.Get(BlockKind.AetheriumBrazier3).Light);
+        for (int turn = 0; turn < 8; turn++)
+        {
+            int q = oq - 4 + turn, r = or;
+            host.PlaceStairs(HostSim.HostId, q, r, 0, turn, ItemId.AetheriumBrazier);
+            Run(host, 30);
+            Assert.Equal(turn, w.Edits.BlockAt(q, r, 0).FurnitureAxis());
+        }
+        foreach (var tool in new[] { ItemId.FeroPickaxe, ItemId.FeroAxe })
+        {
+            int before = shimmers.Count;
+            host.UseAt(HostSim.HostId, tool, new Pick(oq, or, 0));
+            Run(host, 30);
+            Assert.Equal(BlockKind.AetheriumBrazier4, w.Edits.BlockAt(oq, or, 0));
+            Assert.Single(shimmers.Skip(before));
+        }
+    }
+
+    [Fact]
+    public void DeleteOnTheCanvasTakesAwayWhateverIsPickedEvenWhatNothingBreaks()
+    {
+        var host = NewCanvas();
+        var w = host.World;
+        var (oq, or) = w.CanvasOrigin;
+        host.UseAt(HostSim.HostId, ItemId.AetheritePillar, new Pick(oq, or, -1));
+        Run(host, 30);
+        Assert.Equal(BlockKind.AetheritePillar, w.Edits.BlockAt(oq, or, 0));
+        Assert.True(host.CanvasErase(HostSim.HostId, new Pick(oq, or, 0)));
+        Run(host, 2);
+        Assert.Equal(BlockKind.None, w.Edits.BlockAt(oq, or, 0));
+        Assert.Empty(w.Drops.All);
+        // Cosmium floor slices on the grass, then the grass itself.
+        host.PlaceFloor(HostSim.HostId, oq, or, 0, oq, or, ItemUse.WholeTile, ItemId.CosmiumFloor);
+        Run(host, 30);
+        Assert.True(host.CanvasErase(HostSim.HostId, new Pick(oq, or, -1)));
+        Assert.Equal(0, w.Edits.BoardsAt(oq, or, 0));
+        Assert.True(host.CanvasErase(HostSim.HostId, new Pick(oq, or, -1)));
+        Assert.False(w.GroundAt(oq, or, -1));
+        // Aetherite ground too.
+        host.UseAt(HostSim.HostId, ItemId.Aetherite, new Pick(oq + 2, or, -1));
+        Run(host, 30);
+        Assert.Equal(TileKind.Aetherite, w.CellKind(oq + 2, or, 0));
+        Assert.True(host.CanvasErase(HostSim.HostId, new Pick(oq + 2, or, 0)));
+        Assert.False(w.GroundAt(oq + 2, or, 0));
+        // Never in a world.
+        var world = new HostSim(new IslandWorld(42), new DayNightClock());
+        world.AddPlayer(HostSim.HostId);
+        var (sq, sr) = world.World.SpawnTile;
+        Assert.False(world.CanvasErase(HostSim.HostId, new Pick(sq, sr, world.World.NaturalHeight(sq, sr) - 1)));
+    }
 }

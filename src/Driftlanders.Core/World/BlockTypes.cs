@@ -200,6 +200,12 @@ public sealed class CotBlock : FurnitureBlock
     public CotBlock(string name, ItemId item, BlockKind first, int turns, BlockKind? fourth = null) : base(name, item, first, turns, fourth) { }
 }
 
+/// <summary>Furniture that only stands there to be looked at (0.4.2: the Aetherium Brazier): no sleeping on it, no crafting at it.</summary>
+public sealed class OrnamentBlock : FurnitureBlock
+{
+    public OrnamentBlock(string name, ItemId item, BlockKind first, int turns) : base(name, item, first, turns) { }
+}
+
 /// <summary>Furniture that is a crafting station: recipes that need its station can be made near it.</summary>
 public sealed class StationBlock : FurnitureBlock
 {

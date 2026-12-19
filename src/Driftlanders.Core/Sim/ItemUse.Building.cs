@@ -68,7 +68,7 @@ public static partial class ItemUse
     }
 
     /// <summary>The axe takes one section of wall down; it drops as an Oak Wall.</summary>
-    static UseResult TakeWall(IslandWorld world, Pick p, List<EditOp> edits)
+    internal static UseResult TakeWall(IslandWorld world, Pick p, List<EditOp> edits)
     {
         var kind = world.Edits.WallKindAt(p.Q, p.R, p.WallDir, p.Level);
         var op = new EditOp(EditKind.RemoveWall, p.Q, p.R, Data: (byte)WorldEdits.WallData(p.WallDir), Level: p.Level);

@@ -134,7 +134,7 @@ public sealed partial class WorldRenderer
             var kind = _world.Edits.BlockAt(q, r, level);
             // A white-blue flash on the blow, settling to pale blue as it fades.
             var wash = Color.Lerp(ShimmerSpark, ShimmerBlue, MathF.Min(1f, t * 4f)) * (0.8f * glow);
-            bool block = kind != BlockKind.None && kind.IsSolid();
+            bool block = kind != BlockKind.None && (kind.IsSolid() || kind.IsFurniture());
             float across = block ? BlockCatalog.Get(kind).Radius * 2f : Iso.HexW - 6;
             if (block) { DrawLog(sb, c, level, wash, kind); DrawLog(sb, c, level, wash * 0.6f, kind); }   // twice: a white pillar takes a lot of blue
             else if (!_world.GroundAt(q, r, level))

@@ -150,7 +150,12 @@ public sealed partial class DriftGame
         // And furniture (Miller, 0.2.4): each piece looks the same end for end, so three positions, and since 0.3 a fourth, end on.
         if (_cotTurn < 0) _cotTurn = _options.DemoCotTurn % 4;
         if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsFurniture() && ItemCatalog.Get(item).Places.FurnitureTurns() > 1 && Pressed(keys, Keys.R))
-            _cotTurn = ItemCatalog.Get(item).Places.FurnitureTurns() == 4 ? NextTurn(FurnitureTurnOrder, _cotTurn) : (_cotTurn + 1) % ItemCatalog.Get(item).Places.FurnitureTurns();
+            _cotTurn = ItemCatalog.Get(item).Places.FurnitureTurns() switch
+            {
+                4 => NextTurn(FurnitureTurnOrder, _cotTurn),
+                8 => NextTurn(StairTurnOrder, _cotTurn),   // eight facings (0.4.2, the Aetherium Brazier): round the compass like stairs
+                var n => (_cotTurn + 1) % n,
+            };
         // Wall stairs: R goes through the four ways they fit a wall (climbing either way, on either side). They start on your side.
         if (_wallStairTurn < 0) _wallStairTurn = _options.DemoStairsMode is { } wsm && wsm.StartsWith("wall-") && int.TryParse(wsm[5..], out int wt) ? wt & 3 : 0;
         if (wallStairs && Pressed(keys, Keys.R)) _wallStairTurn = (_wallStairTurn + 1) % 4;

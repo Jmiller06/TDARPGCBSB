@@ -146,7 +146,7 @@ public sealed partial class GameSession : IDisposable
     public static GameSession Canvas(LaunchOptions options, Blueprint? start, string name = "")
     {
         var s = new GameSession(options, null) { _myId = HostId, Status = "", _myName = name };
-        s.Clock.TimeOfDay = 0.5f;
+        s.Clock.TimeOfDay = options.StartTime ?? 0.5f;
         s.World = IslandWorld.CreateCanvas();
         if (start != null) { var (oq, or) = s.World.CanvasOrigin; start.ApplyTo(s.World, oq, or); }
         var host = s._host = new HostSim(s.World, s.Clock);
@@ -326,6 +326,9 @@ public sealed partial class GameSession : IDisposable
         else _net!.Send(new UseItemMsg(item).Encode(), DeliveryMethod.ReliableOrdered);
         return true;
     }
+
+    /// <summary>Creator Canvas: take away what is picked, whatever it is (Delete, 0.4.2). The canvas is always played alone.</summary>
+    public bool CanvasErase(Pick pick) => _host != null && World is { IsCanvas: true } && _host.CanvasErase(_myId, pick);
 
     /// <summary>Use the selected item on the selected face: place a block against it, chop, or plant.</summary>
     public bool UseItemAt(ItemId item, Pick pick)

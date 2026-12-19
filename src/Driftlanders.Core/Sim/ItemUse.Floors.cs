@@ -248,7 +248,7 @@ public static partial class ItemUse
     /// Host: takes up the floor of one tile, which drops as an Oak or Stone Floor for each piece that was down. With
     /// <paramref name="only"/> set, only the pieces made of that (a hatchet takes boards, a pickaxe flagstones).
     /// </summary>
-    static UseResult TakeFloor(IslandWorld world, int q, int r, int level, List<EditOp> edits, BuildMaterial? only = null)
+    internal static UseResult TakeFloor(IslandWorld world, int q, int r, int level, List<EditOp> edits, BuildMaterial? only = null)
     {
         byte all = world.Edits.BoardsAt(q, r, level);
         byte take = only == null ? all : world.Edits.BoardsTakenWith(q, r, level, only.TakenWith);

@@ -40,15 +40,24 @@ public sealed partial class Art
         public byte Part;
         readonly float _ax, _ay, _scale;
         readonly Vector2 _anchor;
-        public Splat(int w, int h, Vector2 anchor, int axis, float scale = 1f)
+        public Splat(int w, int h, Vector2 anchor, int axis, float scale = 1f) : this(w, h, anchor, IslandWorld.CotAxisVector(axis), scale) { }
+
+        /// <summary>A model whose own u runs along the world direction <paramref name="dir"/> (0.4.2: furniture that faces any of eight ways).</summary>
+        public Splat(int w, int h, Vector2 anchor, (float X, float Y) dir, float scale = 1f)
         {
             W = w; H = h; _anchor = anchor; _scale = scale;
             Px = new Color[w * h];
             _depth = new float[w * h];
             _part = new byte[w * h];
             Array.Fill(_depth, float.NegativeInfinity);
-            (_ax, _ay) = IslandWorld.CotAxisVector(axis);
+            (_ax, _ay) = dir;
         }
+
+        /// <summary>How far right on the screen a point of the model's own frame lands, in world pixels from its middle.</summary>
+        public float Across(float u, float v) => u * _ax - v * _ay;
+
+        /// <summary>Points painted now give off their own light: their colour is kept as it is (a flame).</summary>
+        public bool Unlit;
 
         /// <summary>
         /// One point, in the cot's own frame: u along it (minus is the head end), v across it, both in world pixels;
@@ -69,7 +78,7 @@ public sealed partial class Art
             float nx = nu * _ax - nv * _ay, ny = nu * _ay + nv * _ax;
             float len = MathF.Sqrt(nx * nx + ny * ny + nz * nz);
             float lit = len < 1e-4f ? 1f : (nx * -0.42f + ny * 0.45f + nz * 0.79f) / len;
-            Px[i] = Shade(c, 0.66f + 0.34f * Math.Clamp(lit, 0f, 1f) + (lit > 0.9f ? 0.06f : 0f));
+            Px[i] = Unlit ? c : Shade(c, 0.66f + 0.34f * Math.Clamp(lit, 0f, 1f) + (lit > 0.9f ? 0.06f : 0f));
         }
 
         /// <summary>A solid round stick from one point to another (u, v, z as for <see cref="Point"/>), r thick.</summary>
@@ -311,6 +320,7 @@ public sealed partial class Art
                 using (var f = System.IO.File.Create(System.IO.Path.Combine(dump, $"workbench_{axis}.png"))) Workbenches[axis].SaveAsPng(f, FurnitureW, FurnitureH);
             }
         LoadWorkbenchIcon(gd);
+        LoadBraziers(gd);
         if (TryLoad("icon_simple_cot.png") is { } icon) Icons[ItemId.SimpleCot] = icon;
         else
         {
@@ -334,6 +344,7 @@ public sealed partial class Art
     void DisposeFurniture()
     {
         foreach (var t in Workbenches) t?.Dispose();
+        DisposeBraziers();
         foreach (var t in Cots) t?.Dispose();
         foreach (var t in Sleepers) t?.Dispose();
     }

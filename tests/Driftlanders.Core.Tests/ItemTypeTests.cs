@@ -87,6 +87,7 @@ public class ItemTypeTests
         (ItemId.AetheritePillar, "Aetherite Pillar", ItemCategory.Material, BlockKind.AetheritePillar, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.CosmiumPlatform, "Cosmium Platform", ItemCategory.Material, BlockKind.CosmiumPlatform, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.CosmiumFloor, "Cosmium Floor", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.AetheriumBrazier, "Aetherium Brazier", ItemCategory.Furniture, BlockKind.AetheriumBrazier0, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
     };
 
     [Fact]

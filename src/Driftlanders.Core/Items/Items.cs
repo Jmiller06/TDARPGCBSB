@@ -84,6 +84,7 @@ public enum ItemId : byte
     AetheritePillar = 72,
     // Cosmium (Miller, 0.4.2).
     CosmiumPlatform = 73, CosmiumFloor = 74,
+    AetheriumBrazier = 75,
 }
 
 /// <summary>
@@ -187,7 +188,8 @@ public static class ItemCatalog
         new GroundItem(ItemId.Aetherite, "Aetherite", "Stone like marble, veined pale blue and gold. It is found nowhere in the Drift, and nothing can break it.", TileKind.Aetherite),
         new CoreBlockItem(ItemId.AetheritePillar, "Aetherite Pillar", "A fluted column of Aetherite, grooved like the pillars of an old temple. Nothing can break it.", BlockCatalog.AetheritePillar),
         new PlatformItem(ItemId.CosmiumPlatform, "Cosmium Platform", "A slab of Cosmium, a dark purple alloy with stars twinkling deep inside it. Lay it like an Oak Platform. Nothing can break it.", BlockCatalog.CosmiumPlatform),
-        new FloorItem(ItemId.CosmiumFloor, "Cosmium Floor", "Slices of Cosmium, dark purple and full of stars. Lay them like Oak Floor. Nothing can break them.", BuildMaterial.Cosmium));
+        new FloorItem(ItemId.CosmiumFloor, "Cosmium Floor", "Slices of Cosmium, dark purple and full of stars. Lay them like Oak Floor. Nothing can break them.", BuildMaterial.Cosmium),
+        new FurnitureItem(ItemId.AetheriumBrazier, "Aetherium Brazier", "An ornately filigreed brazier of the blue and gold metals found in Aetherite, burning with a bright purple flame. Press R to turn it any of eight ways. Nothing can break it.", BlockCatalog.AetheriumBrazier));
 
     public static Item Get(ItemId id) => Defs.Get(id);
 

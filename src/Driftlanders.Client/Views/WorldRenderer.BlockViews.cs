@@ -29,6 +29,7 @@ public sealed partial class WorldRenderer
         .For<StairBlock>(b => new StairBlockView(this, b))
         .For<TorchBlock>(b => new TorchBlockView(this, b))
         .For<CotBlock>(b => new FurnitureBlockView(this, b, () => _art.Cots))
+        .For<OrnamentBlock>(b => new BrazierView(this, b))
         .For<StationBlock>(b => b.Station switch
         {
             CraftStation.Kiln => new KilnView(this, b),
@@ -219,6 +220,31 @@ public sealed partial class WorldRenderer
             sb.Draw(pic, at, s.Color);
             R.Note(pic, at, null, s.Color, s.Seen);
             After(s);
+        }
+    }
+
+    /// <summary>
+    /// The Aetherium Brazier (0.4.2): its picture for the way it faces, the flame flickering between its frames, and a
+    /// purple light that lights the ground round it like a torch's.
+    /// </summary>
+    sealed class BrazierView : FurnitureBlockView
+    {
+        public BrazierView(WorldRenderer r, OrnamentBlock type) : base(r, type, null) { }
+
+        protected override Texture2D Picture(in BlockSpot s)
+        {
+            // Each brazier flickers on its own beat.
+            int seed = (int)(s.C.X * 3 + s.C.Y * 7) + s.Level * 31;
+            int frame = (int)(Hash.Mix(seed, (int)(R.Now * 7.0), 0, 59) % Art.BrazierFrames);
+            return Art.Braziers[s.Kind.FurnitureAxis() * Art.BrazierFrames + frame];
+        }
+
+        protected override void After(in BlockSpot s)
+        {
+            if (s.Color.A <= 200) return;
+            var flame = new Vector2(s.C.X, s.C.Y - s.Level * Art.LevelPx - 15f);
+            var w = Iso.ToWorld(s.C.X, s.C.Y);
+            R._lights.Add(new LightSource(R.WorldToView(flame), s.C.X * 0.37f + s.C.Y * 0.11f, w.X, w.Y, s.Level + LightHeight, Arcane: true));
         }
     }
 

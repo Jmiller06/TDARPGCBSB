@@ -11,7 +11,8 @@ namespace Driftlanders.Client;
 /// shimmer and stays the same wherever the camera is, and where it is in the world (pixels,
 /// and its height in levels).
 /// </summary>
-public readonly record struct LightSource(Vector2 View, float Seed, float X, float Y, float Z, bool Carried = false);
+/// <param name="Arcane">A purple light (0.4.2: the Aetherium Brazier's flame) instead of a fire's warm one.</param>
+public readonly record struct LightSource(Vector2 View, float Seed, float X, float Y, float Z, bool Carried = false, bool Arcane = false);
 
 /// <summary>What a light reaches: ground and solid blocks stand in its way.</summary>
 public sealed partial class WorldRenderer
@@ -163,6 +164,8 @@ public sealed partial class WorldRenderer
         public (int, int, int) At;
         /// <summary>The light's pool with its shadows already in it, half size, the light itself at LightSpot.</summary>
         public RenderTarget2D? Baked;
+        /// <summary>The colour it was baked in (purple for an Aetherium Brazier).</summary>
+        public bool Arcane;
     }
     readonly System.Collections.Generic.Dictionary<(int, int, int), ReachCache> _reach = new();
     int _reachFrame, _drawFrame;
@@ -385,7 +388,7 @@ public sealed partial class WorldRenderer
             _reach[key] = kept = new ReachCache { Edits = -1 };
         }
         kept.Used = ++_reachFrame;
-        bool listGood = kept.Listed && kept.Edits == _world.Edits.Version && kept.Space == space && kept.At == at;
+        bool listGood = kept.Listed && kept.Edits == _world.Edits.Version && kept.Space == space && kept.At == at && kept.Arcane == l.Arcane;
         bool have = kept.Baked != null && !kept.Baked.IsContentLost;
         if (have && listGood && kept.Hidden == hidden) return kept.Baked!;
         // When the world changes (a block placed, a roof hidden or shown as you step in or out) every
@@ -420,6 +423,7 @@ public sealed partial class WorldRenderer
         var gd = sb.GraphicsDevice;
         _bakeMask ??= new RenderTarget2D(gd, BakeW / 2, BakeH / 2);
         kept.Baked ??= new RenderTarget2D(gd, BakeW / 2, BakeH / 2);
+        kept.Arcane = l.Arcane;
         // Where the light is in the world's own screen space, whatever the camera is doing.
         var spot = Vector2.Transform(view, Matrix.Invert(CameraMatrix()));
         var mid = new Vector2(_art.Light.Width / 2f, _art.Light.Height / 2f);
@@ -459,8 +463,9 @@ public sealed partial class WorldRenderer
         sb.Begin(blendState: BlendState.Additive);
         const float r = LightRadius * 0.5f;
         // Squashed 2:1 so the pool of light lies flat on the ground, and a little below the flame.
-        sb.Draw(_art.Light, LightSpot + new Vector2(0, r * 0.1f), null, new Color(255, 196, 120) * 0.95f, 0f, mid, new Vector2(r * 2.4f / _art.Light.Width, r * 1.2f / _art.Light.Height), SpriteEffects.None, 0f);
-        sb.Draw(_art.Light, LightSpot, null, new Color(255, 230, 180) * 0.5f, 0f, mid, r * 0.4f * 2f / _art.Light.Width, SpriteEffects.None, 0f);
+        var (pool, heart) = l.Arcane ? (new Color(150, 60, 255), new Color(205, 140, 255)) : (new Color(255, 196, 120), new Color(255, 230, 180));
+        sb.Draw(_art.Light, LightSpot + new Vector2(0, r * 0.1f), null, pool * 0.95f, 0f, mid, new Vector2(r * 2.4f / _art.Light.Width, r * 1.2f / _art.Light.Height), SpriteEffects.None, 0f);
+        sb.Draw(_art.Light, LightSpot, null, heart * 0.5f, 0f, mid, r * 0.4f * 2f / _art.Light.Width, SpriteEffects.None, 0f);
         sb.End();
         sb.Begin(blendState: multiply, samplerState: SamplerState.PointClamp);
         sb.Draw(_bakeMask, Vector2.Zero, Color.White);

@@ -86,7 +86,7 @@ public class BlockTypeTests
             Assert.Equal(k is 3 or >= 4 and <= 9 or >= 13 and <= 18, kind.IsTorch());
             Assert.Equal(k is >= 21 and <= 26 ? k - 21 : k is >= 35 and <= 40 ? k - 35 : k is >= 47 and <= 58 ? (k - 47) % 6 : k is >= 59 and <= 66 ? 6 + (k - 59) % 2 : k is >= 72 and <= 87 ? (k - 72) % 8 : -1, kind.StairDir());   // 72 to 87: marble stairs and railed marble stairs, 0.3.3   // 0.3: 47 to 58 railed stairs, 59 to 66 climbing east and west
             Assert.Equal(k is >= 27 and <= 29 or 67, kind.IsCot());
-            Assert.Equal(k is >= 27 and <= 29 ? k - 27 : k is >= 30 and <= 32 ? k - 30 : k is >= 41 and <= 43 ? k - 41 : k == 44 ? 0 : k is >= 67 and <= 69 ? 3 : -1, kind.FurnitureAxis());   // 67 to 69: the fourth way, 0.3
+            Assert.Equal(k is >= 27 and <= 29 ? k - 27 : k is >= 30 and <= 32 ? k - 30 : k is >= 41 and <= 43 ? k - 41 : k == 44 ? 0 : k is >= 67 and <= 69 ? 3 : k is >= 95 and <= 102 ? k - 95 : -1, kind.FurnitureAxis());   // 95 to 102: Aetherium Brazier, eight facings, 0.4.2   // 67 to 69: the fourth way, 0.3
             Assert.Equal(k is >= 30 and <= 32 or 68 ? CraftStation.Workbench : k is >= 41 and <= 43 or 69 ? CraftStation.MasonrySlab : k == 44 ? CraftStation.Kiln : CraftStation.None, kind.StationOf());
             Assert.Equal(k is 1 or 2 or 20 or 33 or 70 or 92, kind.IsSolid());   // 92: Aetherite Pillar, 0.4.2
             Assert.Equal(k is 12 or 34 or 71 or >= 89 and <= 91 or 93 or 94, kind.IsPlatform());   // 93, 94: Cosmium, 0.4.2   // 89 to 91: low platforms, 0.4.1
@@ -133,8 +133,9 @@ public class BuildMaterialTests
         {
             BlockKind.OakLog or BlockKind.OakBeam or BlockKind.OakPlatform or BlockKind.OakPlatformLow => HitSound.Wood,
             BlockKind.Rock or BlockKind.IncendiumNode => HitSound.Stone,
+            _ when BlockCatalog.Find(kind) is OrnamentBlock => HitSound.Stone,   // the Aetherium Brazier, 0.4.2
             _ when kind.IsStairs() && !kind.IsStone() || kind.IsFurniture() && !kind.IsStone() => HitSound.Wood,
-            _ when kind.IsStone() || kind is BlockKind.AetheritePillar or BlockKind.CosmiumPlatform or BlockKind.CosmiumPlatformLow => HitSound.Stone,   // Aetherite Pillar, 0.4.2
+            _ when kind.IsStone() || kind is BlockKind.AetheritePillar or BlockKind.CosmiumPlatform or BlockKind.CosmiumPlatformLow || BlockCatalog.Find(kind) is OrnamentBlock => HitSound.Stone,   // Aetherite Pillar, 0.4.2
             _ => HitSound.None,
         };
         foreach (var kind in Enum.GetValues<BlockKind>())
