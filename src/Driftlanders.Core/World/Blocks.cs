@@ -83,6 +83,8 @@ public enum BlockKind : byte
     /// </summary>
     AetheriumBrazier0 = 95, AetheriumBrazier1 = 96, AetheriumBrazier2 = 97, AetheriumBrazier3 = 98,
     AetheriumBrazier4 = 99, AetheriumBrazier5 = 100, AetheriumBrazier6 = 101, AetheriumBrazier7 = 102,
+    /// <summary>Aether Crystal (Miller, 0.4.2): a floating blue crystal in a gold ring. Indestructible.</summary>
+    AetherCrystal = 103,
 }
 
 /// <summary>How a block sits in its cell.</summary>
@@ -163,6 +165,12 @@ public static class BlockCatalog
         { Material = BuildMaterial.Stone, HalfLength = IslandWorld.SlabHalfLength, HalfWidth = IslandWorld.SlabHalfWidth, Top = IslandWorld.SlabTop };
     public static readonly OrnamentBlock AetheriumBrazier = new("Aetherium Brazier", ItemId.AetheriumBrazier, BlockKind.AetheriumBrazier0, turns: 8)
         { Material = BuildMaterial.Aetherite, HalfLength = IslandWorld.BrazierRadius, HalfWidth = IslandWorld.BrazierRadius, Top = IslandWorld.BrazierTop, Round = true, Light = BlockLight.Lamp };
+    /// <summary>
+    /// Aether Crystal (Miller, 0.4.2): a big faceted blue crystal bobbing in a still gold hex ring as wide as a core
+    /// block, giving off a gentle blue light. Nothing breaks it.
+    /// </summary>
+    public static readonly OrnamentBlock AetherCrystal = new("Aether Crystal", ItemId.AetherCrystal, BlockKind.AetherCrystal, turns: 1)
+        { Material = BuildMaterial.Aetherite, HalfLength = IslandWorld.BlockRadius, HalfWidth = IslandWorld.BlockRadius, Top = 1f, Round = true, Light = BlockLight.Lamp };
     public static readonly StationBlock StoneKiln = new("Stone Kiln", ItemId.StoneKiln, CraftStation.Kiln, BlockKind.StoneKiln, turns: 1)
         { Material = BuildMaterial.Stone, HalfLength = IslandWorld.KilnRadius, HalfWidth = IslandWorld.KilnRadius, Top = IslandWorld.KilnTop, Round = true };
 
@@ -177,7 +185,7 @@ public static class BlockCatalog
     static readonly Catalog<BlockKind, BlockType> Types = new(t => t.Kinds,
         OakLog, OakBeam, Torch, Rock, IncendiumNode, OakPlatform, TallGrass, OakPost, OakStairs, SimpleCot, Workbench,
         StonePillar, StonePlatform, StoneStairs, MasonrySlab, StoneKiln, GrubRoot, GrubSprout, OakRailStairs, StoneRailStairs,
-        MarblePillar, MarblePlatform, MarbleStairs, MarbleRailStairs, SporkDroppings, AetheritePillar, CosmiumPlatform, AetheriumBrazier);
+        MarblePillar, MarblePlatform, MarbleStairs, MarbleRailStairs, SporkDroppings, AetheritePillar, CosmiumPlatform, AetheriumBrazier, AetherCrystal);
 
     /// <summary>The type of a block, or null for None and for values this version doesn't know.</summary>
     public static BlockType? Find(BlockKind kind) => Types.Find(kind);

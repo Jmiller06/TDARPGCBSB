@@ -87,6 +87,7 @@ public enum ItemId : byte
     AetheriumBrazier = 75,
     /// <summary>Floor A (Miller, 0.4.2): the same floors cut in triangles on the tile's edges. The older floor items are Floor B.</summary>
     OakFloorA = 76, StoneFloorA = 77, MarbleFloorA = 78, CosmiumFloorA = 79,
+    AetherCrystal = 80,
 }
 
 /// <summary>
@@ -196,7 +197,8 @@ public static class ItemCatalog
         new FloorItem(ItemId.OakFloorA, "Oak Floor A", "Floorboards, cut in triangles on the edges of a tile. Right click a part of a tile to board it, or hold and drag out a rectangle. Crafts into Oak Floor B one for one.", BuildMaterial.Oak, FloorShape.Triangle),
         new FloorItem(ItemId.StoneFloorA, "Stone Floor A", "Flagstones, cut in triangles on the edges of a tile. Lay them like Oak Floor A. A pickaxe takes them up.", BuildMaterial.Stone, FloorShape.Triangle),
         new FloorItem(ItemId.MarbleFloorA, "Marble Floor A", "Polished marble tiles, cut in triangles on the edges of a tile. Lay them like Oak Floor A. A pickaxe takes them up.", BuildMaterial.Marble, FloorShape.Triangle),
-        new FloorItem(ItemId.CosmiumFloorA, "Cosmium Floor A", "Slices of Cosmium, dark purple and full of stars, cut in triangles on the edges of a tile. Nothing can break them.", BuildMaterial.Cosmium, FloorShape.Triangle));
+        new FloorItem(ItemId.CosmiumFloorA, "Cosmium Floor A", "Slices of Cosmium, dark purple and full of stars, cut in triangles on the edges of a tile. Nothing can break them.", BuildMaterial.Cosmium, FloorShape.Triangle),
+        new FurnitureItem(ItemId.AetherCrystal, "Aether Crystal", "A great faceted crystal of clear blue, floating gently up and down inside a ring of gold that never touches it. It gives off a soft blue light. Nothing can break it.", BlockCatalog.AetherCrystal));
 
     public static Item Get(ItemId id) => Defs.Get(id);
 

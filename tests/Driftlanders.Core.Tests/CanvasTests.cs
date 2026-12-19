@@ -293,6 +293,19 @@ public class CanvasTests
     }
 
     [Fact]
+    public void TheAetherCrystalIsACoreBlockWideAndNothingBreaksIt()
+    {
+        var crystal = BlockCatalog.AetherCrystal;
+        Assert.Same(crystal, BlockCatalog.Find(BlockKind.AetherCrystal));
+        Assert.Equal(ItemId.AetherCrystal, ItemCatalog.ItemFor(BlockKind.AetherCrystal));
+        Assert.True(crystal.Material.Unbreakable);
+        Assert.Equal(IslandWorld.BlockRadius, crystal.HalfLength);
+        Assert.Equal(BlockLight.Lamp, crystal.Light);
+        Assert.Equal(0, BlockKind.AetherCrystal.FurnitureAxis());
+        Assert.False(BlockKind.AetherCrystal.IsCot());
+    }
+
+    [Fact]
     public void DeleteOnTheCanvasTakesAwayWhateverIsPickedEvenWhatNothingBreaks()
     {
         var host = NewCanvas();

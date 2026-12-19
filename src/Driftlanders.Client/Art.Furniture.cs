@@ -321,6 +321,7 @@ public sealed partial class Art
             }
         LoadWorkbenchIcon(gd);
         LoadBraziers(gd);
+        LoadCrystals(gd);
         if (TryLoad("icon_simple_cot.png") is { } icon) Icons[ItemId.SimpleCot] = icon;
         else
         {
@@ -345,6 +346,7 @@ public sealed partial class Art
     {
         foreach (var t in Workbenches) t?.Dispose();
         DisposeBraziers();
+        DisposeCrystals();
         foreach (var t in Cots) t?.Dispose();
         foreach (var t in Sleepers) t?.Dispose();
     }

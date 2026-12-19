@@ -93,6 +93,7 @@ public class ItemTypeTests
         (ItemId.StoneFloorA, "Stone Floor A", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.MarbleFloorA, "Marble Floor A", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.CosmiumFloorA, "Cosmium Floor A", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.AetherCrystal, "Aether Crystal", ItemCategory.Furniture, BlockKind.AetherCrystal, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
     };
 
     [Fact]

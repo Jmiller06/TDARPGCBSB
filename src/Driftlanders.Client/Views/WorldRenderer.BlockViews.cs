@@ -29,7 +29,7 @@ public sealed partial class WorldRenderer
         .For<StairBlock>(b => new StairBlockView(this, b))
         .For<TorchBlock>(b => new TorchBlockView(this, b))
         .For<CotBlock>(b => new FurnitureBlockView(this, b, () => _art.Cots))
-        .For<OrnamentBlock>(b => new BrazierView(this, b))
+        .For<OrnamentBlock>(b => b == BlockCatalog.AetherCrystal ? new CrystalView(this, b) : new BrazierView(this, b))
         .For<StationBlock>(b => b.Station switch
         {
             CraftStation.Kiln => new KilnView(this, b),
@@ -211,10 +211,12 @@ public sealed partial class WorldRenderer
         protected virtual Texture2D Picture(in BlockSpot s) => _turned!()[s.Kind.FurnitureAxis()];
         /// <summary>Anything more once it is drawn.</summary>
         protected virtual void After(in BlockSpot s) { }
+        /// <summary>Where the middle of the floor under it is in its picture.</summary>
+        protected virtual Vector2 Anchor => Art.FurnitureAnchor;
 
         public sealed override void Draw(Painter sb, in BlockSpot s)
         {
-            var at = new Vector2(s.C.X, s.C.Y - s.Level * Art.LevelPx) - Art.FurnitureAnchor;
+            var at = new Vector2(s.C.X, s.C.Y - s.Level * Art.LevelPx) - Anchor;
             if (sb.Recording) sb.Stand(s.Row, s.C.Y, s.Level);
             var pic = Picture(s);
             sb.Draw(pic, at, s.Color);
@@ -244,7 +246,29 @@ public sealed partial class WorldRenderer
             if (s.Color.A <= 200) return;
             var flame = new Vector2(s.C.X, s.C.Y - s.Level * Art.LevelPx - 15f);
             var w = Iso.ToWorld(s.C.X, s.C.Y);
-            R._lights.Add(new LightSource(R.WorldToView(flame), s.C.X * 0.37f + s.C.Y * 0.11f, w.X, w.Y, s.Level + LightHeight, Arcane: true));
+            R._lights.Add(new LightSource(R.WorldToView(flame), s.C.X * 0.37f + s.C.Y * 0.11f, w.X, w.Y, s.Level + LightHeight, Tint: LightTint.Arcane));
+        }
+    }
+
+    /// <summary>The Aether Crystal (0.4.2): bobbing up and down in its ring, slowly, each on its own beat, with a soft blue light.</summary>
+    sealed class CrystalView : FurnitureBlockView
+    {
+        public CrystalView(WorldRenderer r, OrnamentBlock type) : base(r, type, null) { }
+        protected override Vector2 Anchor => Art.CrystalAnchor;
+
+        protected override Texture2D Picture(in BlockSpot s)
+        {
+            int seed = (int)(s.C.X * 3 + s.C.Y * 7) + s.Level * 31;
+            double phase = R.Now / Art.CrystalPeriod + (seed & 255) / 256.0;
+            return Art.Crystals[(int)((phase - Math.Floor(phase)) * Art.CrystalFrames) % Art.CrystalFrames];
+        }
+
+        protected override void After(in BlockSpot s)
+        {
+            if (s.Color.A <= 200) return;
+            var glow = new Vector2(s.C.X, s.C.Y - s.Level * Art.LevelPx - 18f);
+            var w = Iso.ToWorld(s.C.X, s.C.Y);
+            R._lights.Add(new LightSource(R.WorldToView(glow), s.C.X * 0.37f + s.C.Y * 0.11f, w.X, w.Y, s.Level + LightHeight, Tint: LightTint.Aether));
         }
     }
 
