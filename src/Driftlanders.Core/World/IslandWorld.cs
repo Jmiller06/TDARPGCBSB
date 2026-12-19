@@ -52,6 +52,9 @@ public sealed partial class IslandWorld
 
     (int Q, int R)? _arrival;
 
+    /// <summary>The hexes the Altar of Serenity stands on, and its foot, once it has been found in this world (0.4.3, see <see cref="Canvas.Landmarks.Shelters"/>).</summary>
+    internal (System.Collections.Generic.HashSet<(int Q, int R)> Hexes, int Foot)? AltarArea;
+
     /// <summary>
     /// Hex where players are put when they arrive or respawn: the spawn hex, or, once the Altar of Serenity stands on
     /// it (0.4.2, Canvas.Landmarks), the open ground just in front of the altar.

@@ -327,6 +327,15 @@ public sealed partial class Art
     public MobSprites Grablin = null!;
     public MobSprites Herald = null!;
 
+    readonly Dictionary<string, Texture2D?> _portraits = new();
+
+    /// <summary>A speech-box portrait from art/portraits/NAME.png (0.4.3), loaded the first time it is asked for; null if missing.</summary>
+    public Texture2D? Portrait(string name)
+    {
+        if (!_portraits.TryGetValue(name, out var tex)) _portraits[name] = tex = TryLoad(System.IO.Path.Combine("portraits", name + ".png"));
+        return tex;
+    }
+
     static readonly string[] HeraldRows =
     {
         ".....YYYY.....",
