@@ -72,6 +72,8 @@ public enum BlockKind : byte
     /// OakPlatform, StonePlatform and MarblePlatform are the ones filling the top quarter of the cell below theirs.
     /// </summary>
     OakPlatformLow = 89, StonePlatformLow = 90, MarblePlatformLow = 91,
+    /// <summary>An Aetherite Pillar (Miller, 0.4.2): a fluted column of Aetherite. Nothing breaks it.</summary>
+    AetheritePillar = 92,
 }
 
 /// <summary>How a block sits in its cell.</summary>
@@ -125,6 +127,7 @@ public static class BlockCatalog
     public static readonly CoreBlock OakPost = new("Oak Post", ItemId.OakPost, BlockKind.OakPost) { Radius = 2.5f, Sound = HitSound.None };   // silent in 0.2.4 (probably an oversight; kept so nothing changes)
     public static readonly CoreBlock StonePillar = new("Stone Pillar", ItemId.StonePillar, BlockKind.StonePillar) { Material = BuildMaterial.Stone };
     public static readonly CoreBlock MarblePillar = new("Marble Pillar", ItemId.MarblePillar, BlockKind.MarblePillar) { Material = BuildMaterial.Marble };
+    public static readonly CoreBlock AetheritePillar = new("Aetherite Pillar", ItemId.AetheritePillar, BlockKind.AetheritePillar) { Material = BuildMaterial.Aetherite };
 
     // ---- Platforms
     public static readonly PlatformBlock OakPlatform = new("Oak Platform", ItemId.OakPlatform, BlockKind.OakPlatform, BlockKind.OakPlatformLow);
@@ -162,7 +165,7 @@ public static class BlockCatalog
     static readonly Catalog<BlockKind, BlockType> Types = new(t => t.Kinds,
         OakLog, OakBeam, Torch, Rock, IncendiumNode, OakPlatform, TallGrass, OakPost, OakStairs, SimpleCot, Workbench,
         StonePillar, StonePlatform, StoneStairs, MasonrySlab, StoneKiln, GrubRoot, GrubSprout, OakRailStairs, StoneRailStairs,
-        MarblePillar, MarblePlatform, MarbleStairs, MarbleRailStairs, SporkDroppings);
+        MarblePillar, MarblePlatform, MarbleStairs, MarbleRailStairs, SporkDroppings, AetheritePillar);
 
     /// <summary>The type of a block, or null for None and for values this version doesn't know.</summary>
     public static BlockType? Find(BlockKind kind) => Types.Find(kind);

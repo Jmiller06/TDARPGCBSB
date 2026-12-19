@@ -140,6 +140,7 @@ public sealed partial class DriftGame
         _renderer.GhostFloorStone = _floorItem == ItemId.StoneFloor;
         _renderer.GhostFloorMarble = _floorItem == ItemId.MarbleFloor;
         _renderer.Puffs = session.KilnPuffs;
+        _renderer.Shimmers = session.Shimmers;
         _renderer.DoorTarget = _doorTarget is { } aimDoor ? (aimDoor, new Color(255, 230, 120)) : null;
         _renderer.Marker = null;
         _wallNote = "";

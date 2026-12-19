@@ -87,6 +87,8 @@ public sealed partial class GameSession : IDisposable
     public readonly Dictionary<(int, int, int), double> GroundHitUntil = new();
     /// <summary>Smoke from kilns (0.2.4): the kiln's cell and when a craft in it made it puff.</summary>
     public readonly List<(int Q, int R, int Level, double At)> KilnPuffs = new();
+    /// <summary>Things nothing breaks that a tool just struck (0.4.2): the cell and when, for the blue shimmer.</summary>
+    public readonly List<(int Q, int R, int Level, double At)> Shimmers = new();
     public double Now => _now;
     public const double SwingSeconds = 0.25;
     /// <summary>Weapon swings through the air: when each player's last one started, and which way (radians, world space).</summary>
@@ -550,6 +552,12 @@ public sealed partial class GameSession : IDisposable
         else if (op.Kind == EditKind.DigHit)
         {
             GroundHitUntil[(op.Q, op.R, op.Level)] = _now + 0.1;
+            if (op.Peer != _myId) StartSwing(op.Peer, (ItemId)op.Data);
+        }
+        else if (op.Kind == EditKind.Shimmer)
+        {
+            Shimmers.RemoveAll(p => _now - p.At > WorldRenderer.ShimmerSeconds || (p.Q, p.R, p.Level) == (op.Q, op.R, op.Level));
+            Shimmers.Add((op.Q, op.R, op.Level, _now));
             if (op.Peer != _myId) StartSwing(op.Peer, (ItemId)op.Data);
         }
         else if (op.Kind == EditKind.Swing)

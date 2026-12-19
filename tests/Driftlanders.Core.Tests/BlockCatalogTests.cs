@@ -132,7 +132,10 @@ public class BlockCatalogTests
         Assert.Equal(new[] { 69, 70 }, new[] { (int)ItemId.SporkDroppings, (int)ItemId.Fertilizer });   // 0.3.3
         Assert.Equal(71, (int)ItemId.Aetherite);   // 0.4.2
         Assert.Equal(13, (int)TileKind.Aetherite);
-        Assert.Equal(Enumerable.Range(0, 72).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
+        Assert.Equal(72, (int)ItemId.AetheritePillar);
+        Assert.Equal(92, (int)BlockKind.AetheritePillar);
+        Assert.Equal(26, (int)EditKind.Shimmer);
+        Assert.Equal(Enumerable.Range(0, 73).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
     }
 
     [Fact]

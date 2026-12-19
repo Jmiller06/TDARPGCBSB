@@ -18,7 +18,16 @@ public sealed class BuildMaterial
     /// <summary>Marble (Miller, 0.3.3): built like stone and taken back the same way, white.</summary>
     public static readonly BuildMaterial Marble = new("Marble", ToolKind.Pickaxe, "pickaxe", HitSound.Stone, ItemId.MarbleFloor);
 
+    /// <summary>
+    /// Aetherite (Miller, 0.4.2): indestructible for now. No tool takes it back, so it is left out of <see cref="All"/>
+    /// (which pairs tools and floor items with makes).
+    /// </summary>
+    public static readonly BuildMaterial Aetherite = new("Aetherite", ToolKind.None, "nothing", HitSound.Stone, ItemId.None);
+
     public static IReadOnlyList<BuildMaterial> All { get; } = new[] { Oak, Stone, Marble };
+
+    /// <summary>Nothing breaks what is made of it (a tool striking it only makes it shimmer).</summary>
+    public bool Unbreakable => TakenWith == ToolKind.None;
 
     BuildMaterial(string name, ToolKind takenWith, string toolName, HitSound sound, ItemId floor)
     {

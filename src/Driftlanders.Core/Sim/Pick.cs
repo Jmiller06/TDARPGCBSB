@@ -5,7 +5,7 @@ using Driftlanders.Core.World;
 
 namespace Driftlanders.Core.Sim;
 
-public enum UseOutcome : byte { Nothing, Hit, Felled, Planted, Placed, TookBlock, DugHit, Dug, Filled }
+public enum UseOutcome : byte { Nothing, Hit, Felled, Planted, Placed, TookBlock, DugHit, Dug, Filled, Shimmered }
 
 public readonly record struct UseResult(UseOutcome Outcome, int Q, int R, int Logs = 0, int Acorns = 0);
 

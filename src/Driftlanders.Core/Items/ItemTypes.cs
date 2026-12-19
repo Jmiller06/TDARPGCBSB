@@ -111,14 +111,21 @@ public abstract class ToolItem : Item
     public BuildMaterial? TakesBack => BuildMaterial.TakenBy(Tool);
 
     public sealed override bool WouldActAt(in UseTarget t) =>
-        !t.Pick.IsWall && ItemUse.Picked(t.World, t.Pick).IsLoose() || WouldWorkAt(t);
+        !t.Pick.IsWall && ItemUse.Picked(t.World, t.Pick).IsLoose() || WouldWorkAt(t) || !t.DiggingOut && ItemUse.StrikesUnbreakable(t.World, t.Pick);
 
     public sealed override UseResult UseAt(in UseTarget t, in UseAction a)
     {
         // (A hoe on crops in tilled soil works the soil under them instead, 0.3.3.)
         if (!t.DiggingOut && !t.Pick.IsWall && ItemUse.Picked(t.World, t.Pick).IsLoose() && !(Tool == ToolKind.Hoe && ItemUse.CanTill(t.World, t.Pick)))
             return ItemUse.TakeBlock(t.World, t.Pick.Q, t.Pick.R, t.Pick.Level, a.Inventory, a.Edits, a.Peer);
-        return WorkAt(t, a);
+        var done = WorkAt(t, a);
+        // Struck something nothing breaks (Miller, 0.4.2): it shimmers blue, so you can see it will never give.
+        if (done.Outcome == UseOutcome.Nothing && !t.DiggingOut && ItemUse.StrikesUnbreakable(t.World, t.Pick))
+        {
+            a.Edits.Add(new EditOp(EditKind.Shimmer, t.Pick.Q, t.Pick.R, Peer: a.Peer, Level: t.Pick.Level));
+            return new UseResult(UseOutcome.Shimmered, t.Pick.Q, t.Pick.R);
+        }
+        return done;
     }
 
     /// <summary>Would this kind of tool's own work do something at the picked face?</summary>

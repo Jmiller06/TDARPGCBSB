@@ -81,6 +81,7 @@ public enum ItemId : byte
     Fertilizer = 70,
     // Aetherite (Miller, 0.4.2).
     Aetherite = 71,
+    AetheritePillar = 72,
 }
 
 /// <summary>
@@ -181,7 +182,8 @@ public static class ItemCatalog
         new AcornItem(ItemId.OakAcorn, "Oak Acorn", "Plant on grass. Grows into an oak in a day."),
         new MaterialItem(ItemId.SporkDroppings, "Spork Droppings", "What a Spork leaves behind after a Grub Root. Left lying, it grows into a Grub Root in a day. Craft it into a Grub Root Seed, or ten of them into Fertilizer."),
         new FertilizerItem(ItemId.Fertilizer, "Fertilizer", "Rich, dark muck from Spork Droppings. Work it into Tilled Soil to make it Fertile: Grub Roots grow 50% faster there."),
-        new GroundItem(ItemId.Aetherite, "Aetherite", "Stone like marble, veined pale blue and gold. It is found nowhere in the Drift, and nothing can break it.", TileKind.Aetherite));
+        new GroundItem(ItemId.Aetherite, "Aetherite", "Stone like marble, veined pale blue and gold. It is found nowhere in the Drift, and nothing can break it.", TileKind.Aetherite),
+        new CoreBlockItem(ItemId.AetheritePillar, "Aetherite Pillar", "A fluted column of Aetherite, grooved like the pillars of an old temple. Nothing can break it.", BlockCatalog.AetheritePillar));
 
     public static Item Get(ItemId id) => Defs.Get(id);
 

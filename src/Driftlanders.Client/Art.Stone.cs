@@ -140,6 +140,55 @@ public sealed partial class Art
         return t;
     }
 
+    public Texture2D AetheritePillarTop = null!, AetheritePillarWalls = null!;
+
+    /// <summary>
+    /// The Aetherite Pillar (Miller, 0.4.2): the stone pillar's shape and light, in the Aetherite stone, its sides cut
+    /// with Grecian flutes: a shadowed groove every few pixels with a lit edge beside it.
+    /// </summary>
+    void BuildAetheriteArt(GraphicsDevice gd)
+    {
+        AetheritePillarTop = TryLoad("block_aetherite_pillar_top.png") ?? Reaetherite(gd, PillarTop, fluted: false);
+        AetheritePillarWalls = TryLoad("block_aetherite_pillar.png") ?? Reaetherite(gd, PillarWalls, fluted: true);
+        Icons[ItemId.AetheritePillar] = TryLoad("icon_aetherite_pillar.png") ?? Reaetherite(gd, Icons[ItemId.StonePillar], fluted: true, icon: true);
+    }
+
+    /// <summary>Flutes run every <see cref="FluteStep"/> pixels: one in shadow, the next catching the light.</summary>
+    const int FluteStep = 3;
+
+    Texture2D Reaetherite(GraphicsDevice gd, Texture2D stone, bool fluted, bool icon = false)
+    {
+        var data = new Color[stone.Width * stone.Height];
+        stone.GetData(data);
+        // How lit each pixel is: its brightness against the brightest of the picture (outlines stay as they are).
+        float most = 1f;
+        foreach (var c in data) if (c.A > 0) most = MathF.Max(most, (c.R + c.G + c.B) / 3f);
+        for (int i = 0; i < data.Length; i++)
+        {
+            var c = data[i];
+            if (c.A == 0) continue;
+            float lum = (c.R + c.G + c.B) / 3f;
+            if (lum < 48f) continue;   // ink
+            int x = i % stone.Width, y = i / stone.Width;
+            var a = _aetheriteStone != null ? AetheriteStone(x + 19, y + 27) : AetheriteWhite;
+            bool vein = a.R < 215 || a.B < 215;
+            // The stone pillar is lit softly; Aetherite is polished, so its round is drawn with more contrast.
+            float light = MathF.Min(1.06f, 1f - (1f - lum / most) * 1.6f);
+            if (vein) light = MathF.Max(light, 0.85f);   // the blue and gold keep their colour into the shade
+            if (fluted && !(icon && y < 5))
+            {
+                int f = (x + 1) % FluteStep;
+                if (f == 0) light *= 0.7f;
+                else if (f == 1) light *= 1.06f;
+            }
+            var lit = Shade(a, light);
+            data[i] = new Color(lit.R, lit.G, lit.B, c.A);
+        }
+        var t = new Texture2D(gd, stone.Width, stone.Height);
+        t.SetData(data);
+        return t;
+    }
+
     void BuildMarbleArt(GraphicsDevice gd)
     {
         MarblePillarTop = TryLoad("block_marble_pillar_top.png") ?? Remarble(gd, PillarTop);
@@ -170,6 +219,7 @@ public sealed partial class Art
 
     void DisposeMarbleArt()
     {
+        AetheritePillarTop.Dispose(); AetheritePillarWalls.Dispose();
         MarblePillarTop.Dispose(); MarblePillarWalls.Dispose(); MarblePlatform.Dispose(); MarblePlatformTop.Dispose(); MarblePlatformEdge.Dispose();
         MarbleWallSouthEast.Dispose(); MarbleWallNorthEast.Dispose(); MarbleWallNorth.Dispose(); MarbleWallEast.Dispose();
         foreach (var t in MarbleStairs) t.Dispose();

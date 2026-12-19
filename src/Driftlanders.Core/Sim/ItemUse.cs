@@ -73,6 +73,18 @@ public static partial class ItemUse
     }
 
     /// <summary>
+    /// Is the pick on something nothing can break (Miller, 0.4.2): a block made of an unbreakable make (an Aetherite
+    /// Pillar), or a cell of Aetherite or Aetherroot ground? A tool striking it only makes it shimmer.
+    /// </summary>
+    public static bool StrikesUnbreakable(IslandWorld world, Pick p)
+    {
+        if (p.IsWall || p.IsHung) return false;
+        var kind = Picked(world, p);
+        if (kind != BlockKind.None) return !kind.IsLoose() && kind.Material() is { Unbreakable: true };
+        return world.GroundAt(p.Q, p.R, p.Level) && world.CellKind(p.Q, p.R, p.Level) is TileKind.Aetherite or TileKind.Aetherroot;
+    }
+
+    /// <summary>
     /// Does the pick name the platform of its cell and not what shares the cell with it? Its
     /// middle says so itself; one of its six outer pieces does unless a log or beam stands there,
     /// whose sides those picks then are.

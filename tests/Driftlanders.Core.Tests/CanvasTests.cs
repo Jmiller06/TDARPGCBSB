@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Driftlanders.Core.Canvas;
 using Driftlanders.Core.Items;
@@ -182,5 +183,36 @@ public class CanvasTests
             for (int r = sr - 40; r <= sr + 40; r++)
                 for (int level = world.GroundBottom(q, r); level < world.NaturalHeight(q, r); level++)
                     Assert.NotEqual(TileKind.Aetherite, world.GeneratedCell(q, r, level));
+    }
+
+    [Fact]
+    public void AetheritePillarsStandLikeAnyPillarAndToolsOnlyMakeThemShimmer()
+    {
+        var host = NewCanvas();
+        var w = host.World;
+        var (oq, or) = w.CanvasOrigin;
+        var shimmers = new List<EditOp>();
+        host.EditsApplied += ops => shimmers.AddRange(ops.Where(o => o.Kind == EditKind.Shimmer));
+        Assert.True(host.InventoryOf(HostSim.HostId)!.Has(ItemId.AetheritePillar));   // in the canvas kit
+        host.UseAt(HostSim.HostId, ItemId.AetheritePillar, new Pick(oq, or, -1));
+        Run(host, 30);
+        Assert.Equal(BlockKind.AetheritePillar, w.Edits.BlockAt(oq, or, 0));
+        Assert.True(BlockKind.AetheritePillar.IsSolid());
+        Assert.Null(BuildMaterial.TakenBy(ToolKind.None));   // no tool is paired with Aetherite
+        foreach (var tool in new[] { ItemId.FeroPickaxe, ItemId.FeroShovel, ItemId.FeroAxe, ItemId.FeroHoe })
+        {
+            int before = shimmers.Count;
+            host.UseAt(HostSim.HostId, tool, new Pick(oq, or, 0));
+            Run(host, 30);
+            Assert.Equal(BlockKind.AetheritePillar, w.Edits.BlockAt(oq, or, 0));
+            var shim = Assert.Single(shimmers.Skip(before));
+            Assert.Equal((oq, or, 0, (byte)tool), (shim.Q, shim.R, shim.Level, shim.Data));
+        }
+        // Breakable things never shimmer: a pickaxe on grass does nothing at all.
+        int had = shimmers.Count;
+        var (gq, gr) = (oq + 3, or);
+        host.UseAt(HostSim.HostId, ItemId.FeroPickaxe, new Pick(gq, gr, -1));
+        Run(host, 30);
+        Assert.Equal(had, shimmers.Count);
     }
 }

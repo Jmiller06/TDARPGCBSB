@@ -623,7 +623,7 @@ public sealed class HostSim
     void StampHits(int firstEdit, ItemId item)
     {
         for (int i = firstEdit; i < _pendingEdits.Count; i++)
-            if (_pendingEdits[i].Kind is EditKind.ChopHit or EditKind.DigHit) _pendingEdits[i] = _pendingEdits[i] with { Data = (byte)item };
+            if (_pendingEdits[i].Kind is EditKind.ChopHit or EditKind.DigHit or EditKind.Shimmer) _pendingEdits[i] = _pendingEdits[i] with { Data = (byte)item };
     }
 
     // ---------------------------------------------------------------- tick

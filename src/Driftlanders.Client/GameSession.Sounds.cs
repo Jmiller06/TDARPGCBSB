@@ -107,6 +107,10 @@ public sealed partial class GameSession
             case EditKind.ChopHit:
                 Sfx.Play("chop", at, ChopVolume);
                 break;
+            case EditKind.Shimmer:
+                // A clear ring, higher than stone's tink: it will never give (0.4.2).
+                Sfx.Play("tink", at, TinkVolume, 0.02f);
+                break;
             case EditKind.DigHit:
                 HitSound(MaterialAt(op.Q, op.R, op.Level), at, (ItemId)op.Data);
                 _hitAt[(op.Q, op.R, op.Level)] = _now;
