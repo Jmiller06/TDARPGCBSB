@@ -147,10 +147,11 @@ public sealed partial class Art
     /// <summary>
     /// One level of the three front sides of a kind of cell, each lit by the way it faces.
     /// </summary>
-    static Texture2D MakeCellWall(GraphicsDevice gd, TileKind kind)
+    Texture2D MakeCellWall(GraphicsDevice gd, TileKind kind)
     {
         int salt = (int)kind * 2;
         var veins = kind == TileKind.Aetherite ? AetheriteVeins(Iso.HexW, LevelPx, 500) : null;
+        var stone = kind == TileKind.Aetherite ? _aetheriteStone : null;
         return Make(gd, Iso.HexW, Iso.HexW / 4 + LevelPx, (x, y) =>
         {
             int ry = y - WallTop(x, Iso.HexW), face = WallFace(x, Iso.HexW);
@@ -178,7 +179,7 @@ public sealed partial class Art
                 case TileKind.Aetherite:
                     if (ry == LevelPx - 1) c = Shade(c, 0.86f);
                     // Slanting veins, closer set than on top so a one-level side shows a few: blue one way, gold the other.
-                    else c = AetheriteAt(veins!, x, ry, c);
+                    else c = stone != null ? AetheriteStone(x + 19, ry + 27) : AetheriteAt(veins!, x, ry, c);
                     break;
                 case TileKind.IncendiumOre:
                     if (blob < 0.24f) c = n < 0.4f ? IncendiumCore : IncendiumHot;
@@ -197,8 +198,9 @@ public sealed partial class Art
             bool bright = c == IncendiumHot || c == IncendiumCore || c == AetherVein;
             if (!bright)
             {
-                if (n < 0.15f) c = Shade(c, 0.88f);
-                else if (n > 0.9f) c = Shade(c, 1.08f);
+                // The PixelLab Aetherite is polished: no grain.
+                if (stone == null && n < 0.15f) c = Shade(c, 0.88f);
+                else if (stone == null && n > 0.9f) c = Shade(c, 1.08f);
                 c = Shade(c, light);
             }
             else if (c == AetherVein) c = Shade(c, light);
@@ -220,6 +222,7 @@ public sealed partial class Art
     Texture2D MakeBlockIcon(GraphicsDevice gd, TileKind kind)
     {
         var veins = kind == TileKind.Aetherite ? AetheriteVeins(16, 16, 700) : null;
+        bool stone = kind == TileKind.Aetherite && _aetheriteStone != null;
         return Make(gd, 16, 16, (x, y) =>
     {
         int part = IconBlockPart(x, y, out _);
@@ -230,14 +233,16 @@ public sealed partial class Art
         {
             var t = TileColor(kind);
             if (n < 0.2f) t = Shade(t, 0.86f); else if (n > 0.88f) t = Shade(t, 1.1f);
-            if (veins != null) t = AetheriteAt(veins, x, y, t);
+            if (stone) t = AetheriteStone(x + 20, y * 2 + 14);
+            else if (veins != null) t = AetheriteAt(veins, x, y, t);
             return t;
         }
         var c = WallColor(kind);
         float lower = 5.5f + MathF.Min(3.5f, 7f - MathF.Abs(x + 0.5f - 8f));
         if (kind == TileKind.Grass && y + 0.5f < lower + 1.5f) c = new Color(70, 130, 60);
         if (n < 0.2f) c = Shade(c, 0.86f);
-        if (veins != null) c = AetheriteAt(veins, x, y, c);
+        if (stone) c = AetheriteStone(x + 20, y + 30);
+        else if (veins != null) c = AetheriteAt(veins, x, y, c);
         return Shade(c, FaceLight[part - 2] + 0.14f);
     });
     }

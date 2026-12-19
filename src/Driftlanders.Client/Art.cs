@@ -156,6 +156,7 @@ public sealed partial class Art : IDisposable
         _gd = gd;
         Pixel = Make(gd, 1, 1, (_, _) => Color.White);
         TalentGlyph = TryLoad(System.IO.Path.Combine("ui", "talent_glyph.png"));
+        _aetheriteStone = LoadPixels(System.IO.Path.Combine("terrain", "aetherite.png"));
 
         int kinds = Enum.GetValues<TileKind>().Length;
         Tops = new Texture2D[kinds, TileVariants];
@@ -287,6 +288,20 @@ public sealed partial class Art : IDisposable
     /// </summary>
     public static string ArtFolder => System.IO.Path.Combine(AppContext.BaseDirectory, "art");
 
+    /// <summary>A PNG's pixels by (x, y), straight alpha, or null when the file isn't there.</summary>
+    Color[,]? LoadPixels(string name)
+    {
+        var path = System.IO.Path.Combine(ArtFolder, name);
+        if (!System.IO.File.Exists(path)) return null;
+        using var tex = Texture2D.FromFile(_gd, path);
+        var data = new Color[tex.Width * tex.Height];
+        tex.GetData(data);
+        var px = new Color[tex.Width, tex.Height];
+        for (int i = 0; i < data.Length; i++) px[i % tex.Width, i / tex.Width] = data[i];
+        Console.WriteLine($"[drift] using art/{name}");
+        return px;
+    }
+
     Texture2D? TryLoad(string name)
     {
         var path = System.IO.Path.Combine(ArtFolder, name);
@@ -349,7 +364,7 @@ public sealed partial class Art : IDisposable
         if (kind == TileKind.TilledSoil) return MakeTilledTop(gd, variant);
         if (kind == TileKind.FertileTilledSoil) return MakeTilledTop(gd, variant, fertile: true);
         var baseC = TileColor(kind);
-        var veins = kind == TileKind.Aetherite ? AetheriteVeins(Iso.HexW, Iso.HexH, 300 + variant) : null;
+        var veins = kind == TileKind.Aetherite && _aetheriteStone == null ? AetheriteVeins(Iso.HexW, Iso.HexH, 300 + variant) : null;
         return Make(gd, Iso.HexW, Iso.HexH, (x, y) =>
         {
             if (!InHex(x, y)) return Color.Transparent;
@@ -364,6 +379,8 @@ public sealed partial class Art : IDisposable
             if (kind == TileKind.Stone && (x + y * 3 + variant) % 11 == 0) c = Shade(baseC, 0.8f);
             if (kind == TileKind.Marble && MarbleVein(x + variant * 7, y * 2)) c = MarbleVeinColor;
             if (veins != null) c = AetheriteAt(veins, x, y, c);
+            // The PixelLab stone, seen from above: twice as many rows squashed into the foreshortened top.
+            if (kind == TileKind.Aetherite && _aetheriteStone != null) c = AetheriteStone(x + variant * 21, y * 2 + variant * 23);
             // Lumps two pixels across: pebbles, ore showing in the rock, veins in the Aetherroot.
             float blob = Hash.Unit(variant * 31 + (int)kind, x / 2, y / 2, 78);
             if (kind == TileKind.Gravel) c = blob < 0.3f ? new Color(166, 160, 150) : blob > 0.82f ? new Color(128, 122, 114) : c;

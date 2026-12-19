@@ -95,6 +95,17 @@ public sealed partial class Art
         return mask;
     }
 
+    /// <summary>The Aetherite texture (art/terrain/aetherite.png, PixelLab, 0.4.2), tiled; drawn tiles sample it.</summary>
+    Color[,]? _aetheriteStone;
+
+    Color AetheriteStone(int x, int y)
+    {
+        var t = _aetheriteStone!;
+        int w = t.GetLength(0), h = t.GetLength(1);
+        var c = t[((x % w) + w) % w, ((y % h) + h) % h];
+        return new Color(c.R, c.G, c.B);
+    }
+
     static Color AetheriteAt(byte[,] veins, int x, int y, Color plain) =>
         x < 0 || y < 0 || x >= veins.GetLength(0) || y >= veins.GetLength(1) ? plain : veins[x, y] switch { 1 => AetheriteBlue, 2 => AetheriteGold, _ => plain };
 
