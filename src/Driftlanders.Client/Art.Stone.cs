@@ -56,6 +56,19 @@ public sealed partial class Art
 
     static readonly Color MarbleWhite = new(232, 230, 224), MarbleVeinColor = new(168, 170, 182);
 
+    /// <summary>Aetherite (0.4.2): marble a shade cooler, with pale blue veins and finer gold ones.</summary>
+    static readonly Color AetheriteWhite = new(228, 232, 236), AetheriteBlue = new(150, 196, 236), AetheriteGold = new(222, 182, 72);
+
+    /// <summary>Aetherite's veins at a pixel: a blue one like marble's, and a gold one running the other slant (0 none, 1 blue, 2 gold).</summary>
+    static int AetheriteVein(int x, int y)
+    {
+        if (MarbleVein(x, y)) return 1;
+        int wobble = (int)(Hash.Unit(97, (x - y) / 4, 0, 5) * 3f);
+        return (x * 2 - y + wobble + 400) % 23 == 0 ? 2 : 0;
+    }
+
+    static Color AetheriteAt(int x, int y, Color plain) => AetheriteVein(x, y) switch { 1 => AetheriteBlue, 2 => AetheriteGold, _ => plain };
+
     /// <summary>A thin grey vein wandering across the marble at a slant.</summary>
     static bool MarbleVein(int x, int y)
     {

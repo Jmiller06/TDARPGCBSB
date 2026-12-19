@@ -23,6 +23,8 @@ public enum TileKind : byte
     Marble,
     /// <summary>Fertile Tilled Soil (Miller, 0.3.3): tilled soil worked with Fertilizer, darker and richer. Crops grow 50% faster in it.</summary>
     FertileTilledSoil,
+    /// <summary>Aetherite (Miller, 0.4.2): marble-like stone veined pale blue and gold. Never generated; nothing breaks it yet.</summary>
+    Aetherite,
 }
 
 public static class TileKindExtensions

@@ -82,6 +82,8 @@ public class ItemTypeTests
         // 0.3.3
         (ItemId.SporkDroppings, "Spork Droppings", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.Fertilizer, "Fertilizer", ItemCategory.Seed, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        // Added since 0.2.4 (appended): Aetherite (0.4.2).
+        (ItemId.Aetherite, "Aetherite", ItemCategory.Material, BlockKind.None, true, false, TileKind.Aetherite, ToolKind.None, 1f, 0, 0),
     };
 
     [Fact]

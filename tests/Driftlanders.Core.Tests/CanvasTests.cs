@@ -156,4 +156,31 @@ public class CanvasTests
         Assert.Contains("Built Hut", reply);
         Assert.Equal(3, host.World.Edits.WallCount);
     }
+
+    [Fact]
+    public void AetheriteGoesDownLikeAnyGroundBlockAndNothingBreaksIt()
+    {
+        var host = NewCanvas();
+        var w = host.World;
+        var (oq, or) = w.CanvasOrigin;
+        Assert.Equal(ItemId.Aetherite, ItemCatalog.ItemFor(TileKind.Aetherite));
+        Assert.True(ItemCatalog.Get(ItemId.Aetherite).IsPlaceable);
+        Assert.True(host.InventoryOf(HostSim.HostId)!.Has(ItemId.Aetherite));   // in the canvas kit
+        host.UseAt(HostSim.HostId, ItemId.Aetherite, new Pick(oq, or, -1));
+        Run(host, 30);
+        Assert.Equal(TileKind.Aetherite, w.CellKind(oq, or, 0));
+        foreach (var tool in new[] { ItemId.FeroPickaxe, ItemId.FeroShovel, ItemId.FeroAxe, ItemId.SimplePickaxe })
+        {
+            Assert.False(ItemUse.CanDig(w, tool, oq, or, 0));
+            for (int i = 0; i < 10; i++) { host.UseAt(HostSim.HostId, tool, new Pick(oq, or, 0)); Run(host, 30); }
+            Assert.Equal(TileKind.Aetherite, w.CellKind(oq, or, 0));
+        }
+        // And it is nowhere in a generated world.
+        var world = new IslandWorld(42);
+        var (sq, sr) = world.SpawnTile;
+        for (int q = sq - 40; q <= sq + 40; q++)
+            for (int r = sr - 40; r <= sr + 40; r++)
+                for (int level = world.GroundBottom(q, r); level < world.NaturalHeight(q, r); level++)
+                    Assert.NotEqual(TileKind.Aetherite, world.GeneratedCell(q, r, level));
+    }
 }

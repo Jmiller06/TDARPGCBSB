@@ -314,6 +314,7 @@ public sealed partial class Art : IDisposable
         TileKind.TilledSoil => new Color(132, 98, 64),
         TileKind.FertileTilledSoil => new Color(84, 58, 38),
         TileKind.Marble => MarbleWhite,
+        TileKind.Aetherite => AetheriteWhite,
         _ => Color.Magenta,
     };
 
@@ -361,6 +362,7 @@ public sealed partial class Art : IDisposable
                 c = (x + y) % 2 == 0 ? new Color(240, 220, 90) : new Color(235, 120, 150);
             if (kind == TileKind.Stone && (x + y * 3 + variant) % 11 == 0) c = Shade(baseC, 0.8f);
             if (kind == TileKind.Marble && MarbleVein(x + variant * 7, y * 2)) c = MarbleVeinColor;
+            if (kind == TileKind.Aetherite) c = AetheriteAt(x + variant * 7, y * 2, c);
             // Lumps two pixels across: pebbles, ore showing in the rock, veins in the Aetherroot.
             float blob = Hash.Unit(variant * 31 + (int)kind, x / 2, y / 2, 78);
             if (kind == TileKind.Gravel) c = blob < 0.3f ? new Color(166, 160, 150) : blob > 0.82f ? new Color(128, 122, 114) : c;

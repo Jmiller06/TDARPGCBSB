@@ -79,6 +79,8 @@ public enum ItemId : byte
     // Spork Droppings and Fertilizer (Miller, 0.3.3).
     SporkDroppings = 69,
     Fertilizer = 70,
+    // Aetherite (Miller, 0.4.2).
+    Aetherite = 71,
 }
 
 /// <summary>
@@ -178,7 +180,8 @@ public static class ItemCatalog
         new GrubSeedsItem(ItemId.GrubRootSeeds, "Grub Root Seeds", "Plant in Tilled Soil (till grass or dirt with a hoe). Grows into a Grub Root in a day."),
         new AcornItem(ItemId.OakAcorn, "Oak Acorn", "Plant on grass. Grows into an oak in a day."),
         new MaterialItem(ItemId.SporkDroppings, "Spork Droppings", "What a Spork leaves behind after a Grub Root. Left lying, it grows into a Grub Root in a day. Craft it into a Grub Root Seed, or ten of them into Fertilizer."),
-        new FertilizerItem(ItemId.Fertilizer, "Fertilizer", "Rich, dark muck from Spork Droppings. Work it into Tilled Soil to make it Fertile: Grub Roots grow 50% faster there."));
+        new FertilizerItem(ItemId.Fertilizer, "Fertilizer", "Rich, dark muck from Spork Droppings. Work it into Tilled Soil to make it Fertile: Grub Roots grow 50% faster there."),
+        new GroundItem(ItemId.Aetherite, "Aetherite", "Stone like marble, veined pale blue and gold. It is found nowhere in the Drift, and nothing can break it.", TileKind.Aetherite));
 
     public static Item Get(ItemId id) => Defs.Get(id);
 
@@ -197,6 +200,7 @@ public static class ItemCatalog
         TileKind.Gravel => ItemId.Gravel,
         TileKind.Stone or TileKind.IncendiumOre or TileKind.FeroOre => ItemId.StoneBlock,
         TileKind.Marble => ItemId.MarbleBlock,
+        TileKind.Aetherite => ItemId.Aetherite,
         _ => ItemId.None,
     };
 

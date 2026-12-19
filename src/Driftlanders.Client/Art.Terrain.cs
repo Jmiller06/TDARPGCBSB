@@ -65,6 +65,7 @@ public sealed partial class Art
         Icons[ItemId.Gravel] = TryLoad("icon_gravel.png") ?? MakeBlockIcon(gd, TileKind.Gravel);
         Icons[ItemId.StoneBlock] = TryLoad("icon_stone_block.png") ?? MakeBlockIcon(gd, TileKind.Stone);
         Icons[ItemId.MarbleBlock] = TryLoad("icon_marble_block.png") ?? MakeBlockIcon(gd, TileKind.Marble);
+        Icons[ItemId.Aetherite] = TryLoad("icon_aetherite.png") ?? MakeBlockIcon(gd, TileKind.Aetherite);
 
         Icons[ItemId.Incendium] = TryLoad("icon_incendium.png") ?? FromRows(gd, ChunkRows,
             new() { ['o'] = Ink, ['A'] = IncendiumHot, ['B'] = new Color(214, 84, 30), ['W'] = IncendiumCore });
@@ -139,6 +140,7 @@ public sealed partial class Art
         TileKind.Stone or TileKind.IncendiumOre or TileKind.FeroOre => new Color(112, 112, 122),
         TileKind.Aetherroot => AetherDark,
         TileKind.Marble => new Color(214, 212, 206),
+        TileKind.Aetherite => new Color(208, 214, 222),
         _ => new Color(126, 92, 62),   // earth under grass
     };
 
@@ -171,6 +173,12 @@ public sealed partial class Art
                 case TileKind.Marble:
                     if (ry == LevelPx - 1) c = Shade(c, 0.86f);
                     else if (MarbleVein(x, ry + x / 3)) c = MarbleVeinColor;
+                    break;
+                case TileKind.Aetherite:
+                    if (ry == LevelPx - 1) c = Shade(c, 0.86f);
+                    // Slanting veins, closer set than on top so a one-level side shows a few: blue one way, gold the other.
+                    else if ((x + ry + (int)(Hash.Unit(salt, (x + ry) / 9, 0, 61) * 2f)) % 10 == 0) c = AetheriteBlue;
+                    else if ((x * 2 - ry + 64) % 23 == 0) c = AetheriteGold;
                     break;
                 case TileKind.IncendiumOre:
                     if (blob < 0.24f) c = n < 0.4f ? IncendiumCore : IncendiumHot;
@@ -219,12 +227,14 @@ public sealed partial class Art
         {
             var t = TileColor(kind);
             if (n < 0.2f) t = Shade(t, 0.86f); else if (n > 0.88f) t = Shade(t, 1.1f);
+            if (kind == TileKind.Aetherite) t = (x + 2 * y) % 7 == 0 ? AetheriteBlue : (x - y + 16) % 9 == 0 ? AetheriteGold : t;
             return t;
         }
         var c = WallColor(kind);
         float lower = 5.5f + MathF.Min(3.5f, 7f - MathF.Abs(x + 0.5f - 8f));
         if (kind == TileKind.Grass && y + 0.5f < lower + 1.5f) c = new Color(70, 130, 60);
         if (n < 0.2f) c = Shade(c, 0.86f);
+        if (kind == TileKind.Aetherite) c = (x + y) % 6 == 0 ? AetheriteBlue : (x * 2 - y + 16) % 11 == 0 ? AetheriteGold : c;
         return Shade(c, FaceLight[part - 2] + 0.14f);
     });
 
