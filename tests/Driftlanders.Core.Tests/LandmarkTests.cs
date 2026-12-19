@@ -27,12 +27,12 @@ public class LandmarkTests
         var world = NewWorld(seed);
         var (q, r) = world.SpawnTile;
         Assert.Equal(0, world.Gen(q, r).Height);
-        // Its raised middle: two Aetherite cells with a Cosmium platform on them; a pillar crowned by a brazier on its corner.
+        // Its raised middle: two Aetherite cells with a Cosmium platform on them; a pillar crowned by an Aether Crystal on its corner.
         Assert.Equal(TileKind.Aetherite, world.CellKind(q, r, 0));
         Assert.Equal(TileKind.Aetherite, world.CellKind(q, r, 1));
         Assert.Equal(BlockKind.CosmiumPlatformLow, world.Edits.PlatformAt(q, r, 2));
         Assert.Equal(BlockKind.AetheritePillar, world.Edits.BlockAt(q - 3, r, 3));
-        Assert.Equal(BlockKind.AetheriumBrazier1, world.Edits.BlockAt(q - 3, r, 4));
+        Assert.Equal(BlockKind.AetherCrystal, world.Edits.BlockAt(q - 3, r, 4));
         // Nothing the seed left lies inside it.
         foreach (var (hq, hr) in Landmarks.AltarHexes(world))
             for (int level = -1; level <= 6; level++)
@@ -90,6 +90,19 @@ public class LandmarkTests
         var back = WorldSave.Decode(save.Encode())!.Restore(new DayNightClock(), landmarks: true);
         Assert.Equal(BlockKind.OakBeam, back.Edits.BlockAt(q + 1, r - 1, 2));
         Assert.Equal(TileKind.Aetherite, back.CellKind(q, r, 1));
+    }
+
+    [Fact]
+    public void ASaveWithTheOldAltarGetsTheNewOne()
+    {
+        // The first altar of 0.4.2 had braziers on its pillars; the one Miller made after has Aether Crystals there.
+        var world = NewWorld(77);
+        var (q, r) = world.SpawnTile;
+        world.Edits.Apply(new EditOp(EditKind.PlaceBlock, q - 3, r, Data: (byte)BlockKind.AetheriumBrazier1, Level: 4));
+        world.Edits.Apply(new EditOp(EditKind.PlaceBlock, q + 6, r, Data: (byte)BlockKind.OakLog, Level: 0));
+        var back = WorldSave.Decode(WorldSave.Capture(world, new DayNightClock()).Encode())!.Restore(new DayNightClock(), landmarks: true);
+        Assert.Equal(BlockKind.AetherCrystal, back.Edits.BlockAt(q - 3, r, 4));
+        Assert.Equal(BlockKind.OakLog, back.Edits.BlockAt(q + 6, r, 0));
     }
 
     [Fact]
