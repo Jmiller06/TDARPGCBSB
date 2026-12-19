@@ -56,6 +56,11 @@ public enum EditKind : byte
     GrubSprout = 24,
     /// <summary>How many plants the Grub Root sprout or root in cell (Q, R, Level) is (Data, 1 to 7; 0.3.3: tilled soil holds up to seven). Kept in saves.</summary>
     CropCount = 25,
+    /// <summary>
+    /// A tool struck something nothing can break, in cell (Q, R, Level): it shimmers blue (effect only, not stored; Miller,
+    /// 0.4.2). Peer is who, Data the tool.
+    /// </summary>
+    Shimmer = 26,
 }
 
 /// <summary>

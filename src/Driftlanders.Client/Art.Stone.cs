@@ -39,7 +39,7 @@ public sealed partial class Art
     }
 
     (Texture2D Top, Texture2D Edge) SplitDeck(GraphicsDevice gd, Texture2D deck) { var p = SplitDeckParts(gd, deck); return (p[0], p[1]); }
-    public Texture2D[] StoneStairs = new Texture2D[8], StoneFloorPieces = new Texture2D[6];
+    public Texture2D[] StoneStairs = new Texture2D[8], StoneFloorPieces = new Texture2D[12];
     /// <summary>A Stone Wall, laid out like an Oak Wall's three pictures.</summary>
     public Texture2D StoneWallSouthEast = null!, StoneWallNorthEast = null!, StoneWallNorth = null!;
     /// <summary>A Masonry Slab for each axis, laid out like the cots.</summary>
@@ -51,10 +51,63 @@ public sealed partial class Art
 
     // ---- Marble (Miller, 0.3.3): the stone pieces again, white with grey veins.
     public Texture2D MarblePillarTop = null!, MarblePillarWalls = null!, MarblePlatform = null!, MarblePlatformTop = null!, MarblePlatformEdge = null!;
-    public Texture2D[] MarbleStairs = new Texture2D[8], MarbleFloorPieces = new Texture2D[6];
+    public Texture2D[] MarbleStairs = new Texture2D[8], MarbleFloorPieces = new Texture2D[12];
     public Texture2D MarbleWallSouthEast = null!, MarbleWallNorthEast = null!, MarbleWallNorth = null!, MarbleWallEast = null!;
 
     static readonly Color MarbleWhite = new(232, 230, 224), MarbleVeinColor = new(168, 170, 182);
+
+    /// <summary>Aetherite (0.4.2): marble a shade cooler, with pale blue veins and finer gold ones.</summary>
+    static readonly Color AetheriteWhite = new(228, 232, 236), AetheriteBlue = new(150, 196, 236), AetheriteGold = new(222, 182, 72);
+
+    /// <summary>
+    /// Aetherite's veins (Miller, 0.4.2: "less straight and more veiny") for a picture <paramref name="w"/> by
+    /// <paramref name="h"/>: 0 none, 1 blue, 2 gold at each pixel. Each vein is walked across the picture a column at a
+    /// time, drifting up or down as smooth noise pushes it, so it wanders and kinks like a crack in marble, never a
+    /// straight rule; now and then a short branch splits off it. The blue veins are the main ones, the gold fewer and shorter.
+    /// </summary>
+    static byte[,] AetheriteVeins(int w, int h, int seed)
+    {
+        var mask = new byte[w, h];
+        void Walk(int x0, int len, float y, float slope, byte color, int salt, bool branches)
+        {
+            int prev = (int)MathF.Round(y);
+            for (int x = x0; x < Math.Min(w, x0 + len); x++)
+            {
+                float push = (Driftlanders.Core.World.ValueNoise.Fbm(seed * 31 + salt, x / 5f, salt * 0.37f, 2) - 0.5f) * 2.2f;
+                y += slope + push;
+                int row = (int)MathF.Round(y);
+                // Join a jump of more than a pixel with a short run down the column, so the line never breaks.
+                for (int r = Math.Min(prev, row); r <= Math.Max(prev, row); r++)
+                    if (r >= 0 && r < h && (r == row || r != prev)) mask[x, r] = color;
+                prev = row;
+                if (branches && Hash.Unit(seed, x, salt, 71) < 0.07f)
+                    Walk(x + 1, 4 + (int)(Hash.Unit(seed, x, salt, 72) * 6f), y, -slope * 0.8f + (Hash.Unit(seed, x, salt, 73) - 0.5f), color, salt + 50 + x, false);
+            }
+        }
+        int blues = 2, golds = 1 + (int)(Hash.Unit(seed, 0, 0, 74) * 2f);
+        for (int i = 0; i < blues; i++)
+            Walk(0, w, Hash.Unit(seed, i, 1, 75) * h * 1.2f - h * 0.1f, (Hash.Unit(seed, i, 2, 76) - 0.5f) * 0.9f, 1, i * 7 + 1, true);
+        for (int i = 0; i < golds; i++)
+        {
+            int start = (int)(Hash.Unit(seed, i, 3, 77) * w * 0.5f);
+            Walk(start, w / 3 + (int)(Hash.Unit(seed, i, 4, 78) * w * 0.6f), Hash.Unit(seed, i, 5, 79) * h, (Hash.Unit(seed, i, 6, 80) - 0.5f) * 1.1f, 2, i * 7 + 100, false);
+        }
+        return mask;
+    }
+
+    /// <summary>The Aetherite texture (art/terrain/aetherite.png, PixelLab, 0.4.2), tiled; drawn tiles sample it.</summary>
+    Color[,]? _aetheriteStone;
+
+    Color AetheriteStone(int x, int y)
+    {
+        var t = _aetheriteStone!;
+        int w = t.GetLength(0), h = t.GetLength(1);
+        var c = t[((x % w) + w) % w, ((y % h) + h) % h];
+        return new Color(c.R, c.G, c.B);
+    }
+
+    static Color AetheriteAt(byte[,] veins, int x, int y, Color plain) =>
+        x < 0 || y < 0 || x >= veins.GetLength(0) || y >= veins.GetLength(1) ? plain : veins[x, y] switch { 1 => AetheriteBlue, 2 => AetheriteGold, _ => plain };
 
     /// <summary>A thin grey vein wandering across the marble at a slant.</summary>
     static bool MarbleVein(int x, int y)
@@ -87,6 +140,55 @@ public sealed partial class Art
         return t;
     }
 
+    public Texture2D AetheritePillarTop = null!, AetheritePillarWalls = null!;
+
+    /// <summary>
+    /// The Aetherite Pillar (Miller, 0.4.2): the stone pillar's shape and light, in the Aetherite stone, its sides cut
+    /// with Grecian flutes: a shadowed groove every few pixels with a lit edge beside it.
+    /// </summary>
+    void BuildAetheriteArt(GraphicsDevice gd)
+    {
+        AetheritePillarTop = TryLoad("block_aetherite_pillar_top.png") ?? Reaetherite(gd, PillarTop, fluted: false);
+        AetheritePillarWalls = TryLoad("block_aetherite_pillar.png") ?? Reaetherite(gd, PillarWalls, fluted: true);
+        Icons[ItemId.AetheritePillar] = TryLoad("icon_aetherite_pillar.png") ?? Reaetherite(gd, Icons[ItemId.StonePillar], fluted: true, icon: true);
+    }
+
+    /// <summary>Flutes run every <see cref="FluteStep"/> pixels: one in shadow, the next catching the light.</summary>
+    const int FluteStep = 3;
+
+    Texture2D Reaetherite(GraphicsDevice gd, Texture2D stone, bool fluted, bool icon = false)
+    {
+        var data = new Color[stone.Width * stone.Height];
+        stone.GetData(data);
+        // How lit each pixel is: its brightness against the brightest of the picture (outlines stay as they are).
+        float most = 1f;
+        foreach (var c in data) if (c.A > 0) most = MathF.Max(most, (c.R + c.G + c.B) / 3f);
+        for (int i = 0; i < data.Length; i++)
+        {
+            var c = data[i];
+            if (c.A == 0) continue;
+            float lum = (c.R + c.G + c.B) / 3f;
+            if (lum < 48f) continue;   // ink
+            int x = i % stone.Width, y = i / stone.Width;
+            var a = _aetheriteStone != null ? AetheriteStone(x + 19, y + 27) : AetheriteWhite;
+            bool vein = a.R < 215 || a.B < 215;
+            // The stone pillar is lit softly; Aetherite is polished, so its round is drawn with more contrast.
+            float light = MathF.Min(1.06f, 1f - (1f - lum / most) * 1.6f);
+            if (vein) light = MathF.Max(light, 0.85f);   // the blue and gold keep their colour into the shade
+            if (fluted && !(icon && y < 5))
+            {
+                int f = (x + 1) % FluteStep;
+                if (f == 0) light *= 0.7f;
+                else if (f == 1) light *= 1.06f;
+            }
+            var lit = Shade(a, light);
+            data[i] = new Color(lit.R, lit.G, lit.B, c.A);
+        }
+        var t = new Texture2D(gd, stone.Width, stone.Height);
+        t.SetData(data);
+        return t;
+    }
+
     void BuildMarbleArt(GraphicsDevice gd)
     {
         MarblePillarTop = TryLoad("block_marble_pillar_top.png") ?? Remarble(gd, PillarTop);
@@ -94,7 +196,7 @@ public sealed partial class Art
         MarblePlatform = TryLoad("block_marble_platform.png") ?? Remarble(gd, StonePlatform);
         (MarblePlatformTop, MarblePlatformEdge) = SplitDeck(gd, MarblePlatform);
         for (int k = 0; k < 8; k++) MarbleStairs[k] = Remarble(gd, StoneStairs[k]);
-        for (int k = 0; k < 6; k++) MarbleFloorPieces[k] = Remarble(gd, StoneFloorPieces[k]);
+        for (int k = 0; k < 12; k++) MarbleFloorPieces[k] = Remarble(gd, StoneFloorPieces[k]);
         MarbleWallSouthEast = Remarble(gd, StoneWallSouthEast);
         MarbleWallNorthEast = Remarble(gd, StoneWallNorthEast);
         MarbleWallNorth = Remarble(gd, StoneWallNorth);
@@ -102,7 +204,7 @@ public sealed partial class Art
         foreach (var (stone, marble, file) in new[]
         {
             (ItemId.StonePillar, ItemId.MarblePillar, "icon_marble_pillar.png"), (ItemId.StoneBrick, ItemId.MarbleBrick, "icon_marble_brick.png"),
-            (ItemId.StonePlatform, ItemId.MarblePlatform, "icon_marble_platform.png"), (ItemId.StoneFloor, ItemId.MarbleFloor, "icon_marble_floor.png"),
+            (ItemId.StonePlatform, ItemId.MarblePlatform, "icon_marble_platform.png"), (ItemId.StoneFloor, ItemId.MarbleFloor, "icon_marble_floor.png"), (ItemId.StoneFloorA, ItemId.MarbleFloorA, "icon_marble_floor_a.png"),
             (ItemId.StoneWall, ItemId.MarbleWall, "icon_marble_wall.png"), (ItemId.StoneStairs, ItemId.MarbleStairs, "icon_marble_stairs.png"),
         })
             Icons[marble] = TryLoad(file) ?? Remarble(gd, Icons[stone]);
@@ -117,6 +219,7 @@ public sealed partial class Art
 
     void DisposeMarbleArt()
     {
+        AetheritePillarTop.Dispose(); AetheritePillarWalls.Dispose();
         MarblePillarTop.Dispose(); MarblePillarWalls.Dispose(); MarblePlatform.Dispose(); MarblePlatformTop.Dispose(); MarblePlatformEdge.Dispose();
         MarbleWallSouthEast.Dispose(); MarbleWallNorthEast.Dispose(); MarbleWallNorth.Dispose(); MarbleWallEast.Dispose();
         foreach (var t in MarbleStairs) t.Dispose();
@@ -172,10 +275,7 @@ public sealed partial class Art
         (PlatformTop, PlatformEdge) = SplitDeck(gd, Platform);
         (StonePlatformTop, StonePlatformEdge) = SplitDeck(gd, StonePlatform);
         for (int k = 0; k < 8; k++) StoneStairs[k] = Restone(gd, Stairs[k], 0.8f);
-        for (int k = 0; k < 6; k++)
-        {
-            StoneFloorPieces[k] = Restone(gd, FloorPieces[k], 0.8f);
-        }
+        for (int k = 0; k < 12; k++) StoneFloorPieces[k] = Restone(gd, FloorPieces[k], 0.8f);
         StoneWallSouthEast = Make(gd, WallRun, WallRise + WallTexH, (x, y) => StoneWallPixel(x * 32 / WallRun, y - (int)MathF.Round(WallRise * ((x + 0.5f) / WallRun) - 0.5f), 0.92f));
         StoneWallNorthEast = Make(gd, WallRun, WallRise + WallTexH, (x, y) => StoneWallPixel(x * 32 / WallRun, y - (int)MathF.Round(WallRise * (1f - (x + 0.5f) / WallRun) - 0.5f), 0.68f));
         StoneWallNorth = Make(gd, WallNorthW, WallNorthStep + WallTexH, (x, y) =>
@@ -193,6 +293,7 @@ public sealed partial class Art
         Icons[ItemId.StonePillar] = TryLoad("icon_stone_pillar.png") ?? Restone(gd, Icons[ItemId.OakBeam], 0.45f);
         Icons[ItemId.StonePlatform] = TryLoad("icon_stone_platform.png") ?? Restone(gd, Icons[ItemId.OakPlatform], 0.8f);
         Icons[ItemId.StoneFloor] = TryLoad("icon_stone_floor.png") ?? Restone(gd, Icons[ItemId.OakFloor], 0.8f);
+        Icons[ItemId.StoneFloorA] = TryLoad("icon_stone_floor_a.png") ?? Restone(gd, Icons[ItemId.OakFloorA], 0.8f);
         Icons[ItemId.StoneStairs] = TryLoad("icon_stone_stairs.png") ?? Restone(gd, Icons[ItemId.OakStairs], 0.8f);
         if (TryLoad("icon_stone_rail_stairs.png") is { } stoneRailIcon) Icons[ItemId.StoneRailStairs] = stoneRailIcon;
         else

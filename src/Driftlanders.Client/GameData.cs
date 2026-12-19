@@ -1,3 +1,5 @@
+using Driftlanders.Core.Canvas;
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -105,5 +107,58 @@ public static class GameData
         {
             return $"Could not save: {e.Message}";
         }
+    }
+
+    // ---------------------------------------------------------------- Creator Canvas (0.4.2)
+
+    /// <summary>Where exported structures go, one file each: the folder to share them from, and to drop others' into.</summary>
+    public static string StructuresDir => Path.Combine(Dir, "structures");
+    /// <summary>The canvas as it was last saved, to carry on from.</summary>
+    static string CanvasPath => Path.Combine(Dir, "canvas" + Blueprint.Extension);
+
+    public static bool HasCanvas => File.Exists(CanvasPath);
+
+    public static Blueprint? LoadCanvas() => ReadBlueprint(CanvasPath);
+
+    /// <returns>Null when saved, or what went wrong.</returns>
+    public static string? SaveCanvas(Blueprint bp) => Write(CanvasPath, System.Text.Encoding.UTF8.GetBytes(bp.ToJson()));
+
+    /// <summary>Writes a structure into the structures folder under its name. Returns the file's path, or what went wrong.</summary>
+    public static (string? Path, string? Error) ExportStructure(Blueprint bp)
+    {
+        string name = Blueprint.CleanName(bp.Name);
+        if (name.Length == 0) return (null, "Give it a name first.");
+        try { Directory.CreateDirectory(StructuresDir); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return (null, $"Could not save: {e.Message}"); }
+        string path = Path.Combine(StructuresDir, name + Blueprint.Extension);
+        return Write(path, System.Text.Encoding.UTF8.GetBytes(bp.ToJson())) is { } error ? (null, error) : (path, null);
+    }
+
+    /// <summary>The structures in the structures folder: name and path, newest first.</summary>
+    public static List<(string Name, string Path)> ListStructures()
+    {
+        var list = new List<(string, string, DateTime)>();
+        try
+        {
+            if (Directory.Exists(StructuresDir))
+                foreach (var f in Directory.GetFiles(StructuresDir, "*" + Blueprint.Extension))
+                    list.Add((Path.GetFileName(f)[..^Blueprint.Extension.Length], f, File.GetLastWriteTime(f)));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return list.OrderByDescending(x => x.Item3).Select(x => (x.Item1, x.Item2)).ToList();
+    }
+
+    /// <summary>A structure from the structures folder by name (any case), or null.</summary>
+    public static Blueprint? LoadStructure(string name)
+    {
+        foreach (var (n, path) in ListStructures())
+            if (string.Equals(n, name, StringComparison.OrdinalIgnoreCase)) return ReadBlueprint(path);
+        return null;
+    }
+
+    public static Blueprint? ReadBlueprint(string path)
+    {
+        try { return File.Exists(path) ? Blueprint.FromJson(File.ReadAllText(path)) : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 }

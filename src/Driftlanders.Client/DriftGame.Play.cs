@@ -44,6 +44,8 @@ public sealed partial class DriftGame
         : WindowToView(mouse.Position);
 
     readonly CrouchToggle _crouchToggle = new();
+    /// <summary>The longest wall one placement makes in the world played now (long on a Creator Canvas).</summary>
+    static int s_wallCap = ItemUse.MaxWallLength;
     double _playClock;
 
     /// <summary>One frame of play, with no menu up.</summary>
@@ -59,14 +61,17 @@ public sealed partial class DriftGame
 
         _botJump = false;
         _botAim = Vector2.Zero;
-        var move = _options.Bot == "fight" ? FightBotMove(ui) : _options.Bot is "chop" or "build" ? ChopBotMove(ui)
+        bool canvas = OnCanvas;
+        s_wallCap = session.World is { } capWorld ? ItemUse.MaxWallLengthIn(capWorld) : ItemUse.MaxWallLength;
+        var move = canvas ? Vector2.Zero : _options.Bot == "fight" ? FightBotMove(ui) : _options.Bot is "chop" or "build" ? ChopBotMove(ui)
             : _options.Bot == "dig" ? DigBotMove(ui) : Iso.ScreenDirToWorld(ReadScreenMove(keys, pad));
-        bool jump = keys.IsKeyDown(Keys.Space) || pad.IsButtonDown(Buttons.A) || _botJump;
+        bool jump = !canvas && (keys.IsKeyDown(Keys.Space) || pad.IsButtonDown(Buttons.A) || _botJump);
         // Shift sprints, Ctrl crouches (Miller, 0.2.2). Shift also picks see-through ground, which matters only standing still.
         bool sprint = keys.IsKeyDown(Keys.LeftShift) || keys.IsKeyDown(Keys.RightShift) || pad.IsButtonDown(Buttons.LeftStick) || _options.Sprint;
         // A double tap of Ctrl (or B) locks the crouch on until the next double tap (Miller, 0.3.3).
         bool crouch = _crouchToggle.Update(keys.IsKeyDown(Keys.LeftControl) || keys.IsKeyDown(Keys.RightControl) || pad.IsButtonDown(Buttons.B),
             _playClock += dt) || _options.Crouch;
+        if (canvas) { crouch = false; sprint = false; }
         session.Update(dt, move, jump, fastTime: keys.IsKeyDown(Keys.F6), sprint, crouch);
         UpdateSleepFade(session, (float)dt);
 
@@ -91,7 +96,7 @@ public sealed partial class DriftGame
         else if (!inv.Has(item) && mainWeapon != ItemId.None) item = mainWeapon;
         _inHand = item;
         bool placing = item != ItemId.None && (ItemCatalog.Get(item).Places != BlockKind.None || ItemCatalog.Get(item).Fills != TileKind.Sky);
-        bool overUi = ui.MouseOverUi(m);
+        bool overUi = ui.MouseOverUi(m) || CanvasOverUi(m);
         if (_options.Bot is not ("build" or "dig"))
             _placeTarget = (_options.Bot == null && IsActive || _options.FakeMouse != null) && !overUi ? HoveredFace(m) : null;
 
@@ -145,7 +150,12 @@ public sealed partial class DriftGame
         // And furniture (Miller, 0.2.4): each piece looks the same end for end, so three positions, and since 0.3 a fourth, end on.
         if (_cotTurn < 0) _cotTurn = _options.DemoCotTurn % 4;
         if (ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsFurniture() && ItemCatalog.Get(item).Places.FurnitureTurns() > 1 && Pressed(keys, Keys.R))
-            _cotTurn = ItemCatalog.Get(item).Places.FurnitureTurns() == 4 ? NextTurn(FurnitureTurnOrder, _cotTurn) : (_cotTurn + 1) % ItemCatalog.Get(item).Places.FurnitureTurns();
+            _cotTurn = ItemCatalog.Get(item).Places.FurnitureTurns() switch
+            {
+                4 => NextTurn(FurnitureTurnOrder, _cotTurn),
+                8 => NextTurn(StairTurnOrder, _cotTurn),   // eight facings (0.4.2, the Aetherium Brazier): round the compass like stairs
+                var n => (_cotTurn + 1) % n,
+            };
         // Wall stairs: R goes through the four ways they fit a wall (climbing either way, on either side). They start on your side.
         if (_wallStairTurn < 0) _wallStairTurn = _options.DemoStairsMode is { } wsm && wsm.StartsWith("wall-") && int.TryParse(wsm[5..], out int wt) ? wt & 3 : 0;
         if (wallStairs && Pressed(keys, Keys.R)) _wallStairTurn = (_wallStairTurn + 1) % 4;
@@ -185,7 +195,7 @@ public sealed partial class DriftGame
         if (session.World is { } dw && session.MyState is { Mode: PlayerMode.Walking } dst)
         {
             Door? underMouse = _renderer != null && !overUi && (_options.Bot == null && IsActive || _options.FakeMouse != null)
-                ? (_frontKnown ? _frontDoor : _renderer.PickDoor(m.ToVector2(), d => ItemUse.CanReachDoor(dst, d))) : null;
+                ? (_frontKnown ? _frontDoor : _renderer.PickDoor(m.ToVector2(), d => ItemUse.CanReachDoor(dst, d, dw.PlaceRange))) : null;
             _doorTarget = underMouse ?? NearestDoor(dw, dst);
             // A door under the mouse is what's selected, not the block or tree behind it (Miller, 0.2.3).
             // (Not while a wall or door is being run out: that needs the tiles.)
@@ -236,6 +246,7 @@ public sealed partial class DriftGame
             && session.World is { } fw && session.MyState is { Mode: PlayerMode.Walking } fst
             && !overStairs && ItemUse.FloorPicked(fw, fp) is { } boarded && ItemUse.Picked(fw, fp) == BlockKind.None
             && _renderer.FloorPieceAtLevel(m.ToVector2(), boarded.Level) is var fat
+            && !fw.Edits.BoardMaterial(fat.Q, fat.R, boarded.Level, fat.Piece).Unbreakable   // Cosmium (0.4.2): the blow just makes it shimmer
             && (ItemCatalog.ToolOf(item) == ToolKind.Axe || fat.Q == boarded.Q && fat.R == boarded.R && (fw.Edits.BoardsTakenWith(fat.Q, fat.R, boarded.Level, ToolKind.Pickaxe) & 1 << fat.Piece) != 0))
         {
             overFloor = true;
@@ -394,7 +405,7 @@ public sealed partial class DriftGame
             if (_placeTarget is { } hp)
             {
                 int level = ItemUse.BlockCell(session.World, hp).Level;
-                _floorHover = (_renderer.FloorPieceAtLevel(mouseView.ToVector2(), level) is var at ? (at.Q, at.R, level, at.Piece) : default);
+                _floorHover = (_renderer.FloorPieceAtLevel(mouseView.ToVector2(), level, ItemUse.ShapeOf(_floorItem)) is var at ? (at.Q, at.R, level, at.Piece) : default);
             }
             // Out over a void (Miller, 0.2.3): where the mouse points at no surface a floor could lie on, it is the piece
             // at the height of your feet, if that is next to something a floor can start from.
@@ -402,7 +413,7 @@ public sealed partial class DriftGame
             int feet = (int)MathF.Round(session.MyState.Value.Z);
             if (_floorHover is not { } on || on.Level <= feet - 2 || !ItemUse.FloorStart(session.World, on.Q, on.R, on.Level))
             {
-                var air = _renderer.FloorPieceAtLevel(mouseView.ToVector2(), feet);
+                var air = _renderer.FloorPieceAtLevel(mouseView.ToVector2(), feet, ItemUse.ShapeOf(_floorItem));
                 if (!ItemUse.FloorHeld(session.World, air.Q, air.R, feet) && ItemUse.FloorReach(session.World, air.Q, air.R, feet))
                     _floorHover = (air.Q, air.R, feet, air.Piece);
             }
@@ -550,7 +561,7 @@ public sealed partial class DriftGame
         float bestDist = within;
         foreach (var d in world.Edits.Doors)
         {
-            if (!ItemUse.CanReachDoor(s, d) || s.Z >= d.Level + d.Tall || s.Z + 1.6f <= d.Level) continue;
+            if (!ItemUse.CanReachDoor(s, d, world.PlaceRange) || s.Z >= d.Level + d.Tall || s.Z + 1.6f <= d.Level) continue;
             foreach (var (hx, hy, fx, fy) in d.LeavesNow)
             {
                 float dx = fx - hx, dy = fy - hy;
@@ -695,7 +706,7 @@ public sealed partial class DriftGame
         }
         // Due east or west a section is a half step (0.3.1): two to the hex two columns over.
         if (best >= Hex.East) steps *= 2;
-        return (best, Math.Clamp((int)MathF.Round(steps), 1, ItemUse.MaxWallLength));
+        return (best, Math.Clamp((int)MathF.Round(steps), 1, s_wallCap));
     }
 
     /// <summary>Is a platform's space under the mouse in front of what the mouse would pick otherwise? Nearer the camera, or higher in the same row.</summary>
@@ -726,7 +737,7 @@ public sealed partial class DriftGame
         const float Eye = UndergroundView.EyeHeight;
         // A pickaxe takes Stone Walls back and nothing else that stands as a wall: the rest it looks straight past.
         bool pickaxe = ItemCatalog.ToolOf(_inHand) == ToolKind.Pickaxe;
-        bool Ok(Pick p) => ItemUse.InReach(world, s, p) && !(pickaxe && p.IsWall && !world.Edits.WallKindAt(p.Q, p.R, p.WallDir, p.Level).IsStone()) && (!sightOnly || p.IsWall
+        bool Ok(Pick p) => ItemUse.InReach(world, s, p) && (!world.IsCanvas || p.Level <= _layer) && !(pickaxe && p.IsWall && !world.Edits.WallKindAt(p.Q, p.R, p.WallDir, p.Level).IsStone()) && (!sightOnly || p.IsWall
             || (world.GroundAt(p.Q, p.R, p.Level) ? _renderer.InSight(p.Q, p.R, p.Level) : world.CanSeeCell(s.X, s.Y, s.Z + Eye, p.Q, p.R, p.Level)));
         _treeTarget = null;
         bool axe = ItemCatalog.ToolOf(_inHand) == ToolKind.Axe;
@@ -805,7 +816,7 @@ public sealed partial class DriftGame
                 case Seen.Door:
                 {
                     any = true;
-                    if (_renderer.DoorOf(tag) is { } door && ItemUse.CanReachDoor(s, door)) return (null, null, door, null);
+                    if (_renderer.DoorOf(tag) is { } door && ItemUse.CanReachDoor(s, door, world.PlaceRange)) return (null, null, door, null);
                     if (faint) continue;
                     return (null, null, null, null);
                 }
@@ -862,7 +873,14 @@ public sealed partial class DriftGame
     bool _ghostUnderMouse;
 
     /// <summary>Hexes within PlaceRange steps of the player (sky ones too: blocks can hang out there).</summary>
-    static System.Collections.Generic.IEnumerable<(int Q, int R)> Nearby(PlayerState s)
+    System.Collections.Generic.IEnumerable<(int Q, int R)> Nearby(PlayerState s)
+    {
+        // On a Creator Canvas: the whole canvas, and a little of the sky round it.
+        if (_session?.World is { IsCanvas: true } canvasWorld) return canvasWorld.CanvasHexes(4);
+        return NearbyHexes(s);
+    }
+
+    static System.Collections.Generic.IEnumerable<(int Q, int R)> NearbyHexes(PlayerState s)
     {
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
         int n = SimConfig.PlaceRange;
@@ -873,6 +891,7 @@ public sealed partial class DriftGame
 
     bool WouldActHere(ItemId item, Pick p) =>
         _session?.World is { } w && _session.MyState is { } s && _session.MyInventory.Has(item)
+        && (!w.IsCanvas || !ItemCatalog.Get(item).IsPlaceable || ItemUse.BlockCell(w, p).Level <= _layer)   // nothing put where the layer selector hides it
         && ItemUse.WouldActAt(w, item, s, p, _session.AllPlayers());
 
     /// <summary>Movement as the player sees it on screen: x right, y down.</summary>

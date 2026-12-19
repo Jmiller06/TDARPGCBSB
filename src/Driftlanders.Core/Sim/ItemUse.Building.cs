@@ -68,7 +68,7 @@ public static partial class ItemUse
     }
 
     /// <summary>The axe takes one section of wall down; it drops as an Oak Wall.</summary>
-    static UseResult TakeWall(IslandWorld world, Pick p, List<EditOp> edits)
+    internal static UseResult TakeWall(IslandWorld world, Pick p, List<EditOp> edits)
     {
         var kind = world.Edits.WallKindAt(p.Q, p.R, p.WallDir, p.Level);
         var op = new EditOp(EditKind.RemoveWall, p.Q, p.R, Data: (byte)WorldEdits.WallData(p.WallDir), Level: p.Level);
@@ -91,6 +91,9 @@ public static partial class ItemUse
     /// <summary>Longest wall one placement can make: both ends have to be within reach.</summary>
     public const int MaxWallLength = SimConfig.PlaceRange * 2;
 
+    /// <summary>Longest wall one placement can make in this world (on a Creator Canvas, much longer).</summary>
+    public static int MaxWallLengthIn(IslandWorld world) => world.PlaceRange * 2;
+
     /// <summary>
     /// Why a wall can't run from cell (q, r, level) for <paramref name="length"/>
     /// steps toward neighbour <paramref name="dir"/> (0 to 5), or null if it can.
@@ -101,14 +104,14 @@ public static partial class ItemUse
     public static string? WallProblem(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int dir, int length, WallKind kind = WallKind.OakWall)
     {
         if (s.Mode != PlayerMode.Walking) return "You can't build right now.";
-        if (dir < 0 || dir > 7 || length < 1 || length > MaxWallLength) return "Pick a second tile in a straight line.";
+        if (dir < 0 || dir > 7 || length < 1 || length > MaxWallLengthIn(world)) return "Pick a second tile in a straight line.";
         if (level < IslandWorld.MinLevel || level >= IslandWorld.MaxLevel) return "Too high or too low.";
         var (eq, er) = Hex.RunEndHex(q, r, dir, length);
         // Due east or west an odd number of halves ends between two hexes (0.3.1).
         bool endsBetween = dir >= Hex.East && length % 2 == 1;
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
-        if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange || Hex.Distance(pq, pr, eq, er) > SimConfig.PlaceRange
-            || MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return "Out of reach.";
+        if (Hex.Distance(pq, pr, q, r) > world.PlaceRange || Hex.Distance(pq, pr, eq, er) > world.PlaceRange
+            || MathF.Abs(level - s.Z) > world.PlaceRange) return "Out of reach.";
 
         string? Clear(int hq, int hr)
         {
@@ -203,11 +206,11 @@ public static partial class ItemUse
     public static string? WallSwapProblem(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int level, int dir, int length, WallKind kind)
     {
         if (s.Mode != PlayerMode.Walking) return "You can't build right now.";
-        if (dir < 0 || dir > 7 || length < 1 || length > MaxWallLength) return "Pick sections in a straight line.";
+        if (dir < 0 || dir > 7 || length < 1 || length > MaxWallLengthIn(world)) return "Pick sections in a straight line.";
         var (eq, er) = Hex.RunEndHex(q, r, dir, length);
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
-        if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange || Hex.Distance(pq, pr, eq, er) > SimConfig.PlaceRange
-            || MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return "Out of reach.";
+        if (Hex.Distance(pq, pr, q, r) > world.PlaceRange || Hex.Distance(pq, pr, eq, er) > world.PlaceRange
+            || MathF.Abs(level - s.Z) > world.PlaceRange) return "Out of reach.";
         int n = WallSwapCount(world, q, r, level, dir, length, kind);
         if (n == 0) return "Nothing to replace there.";
         if (inv.Count(WallItem(kind)) < n) return $"Needs {n} {ItemCatalog.Get(WallItem(kind)).Name}{(n == 1 ? "" : "s")}.";
@@ -275,8 +278,8 @@ public static partial class ItemUse
         if (there == BlockKind.TallGrass) there = BlockKind.None;   // tall grass is trampled flat by whatever goes there
         if (there != BlockKind.None && !there.IsPlatform()) return false;   // a torch is there
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
-        if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange) return false;
-        if (MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return false;
+        if (Hex.Distance(pq, pr, q, r) > world.PlaceRange) return false;
+        if (MathF.Abs(level - s.Z) > world.PlaceRange) return false;
 
         bool against = world.IsSolid(q, r, level - 1) || world.IsSolid(q, r, level + 1) || there.IsPlatform()
             || world.Edits.WallTouches(q, r, level - 1)   // on top of a wall or fence   // a platform is something to stand on
@@ -377,7 +380,7 @@ public static partial class ItemUse
         if (!kind.IsLowPlatform() && world.GroundAt(q, r, level - 1)) return false;   // a high one lies in the top of the cell under
         if (world.Edits.FloorAt(q, r, level)) return false;
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
-        if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange || MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return false;
+        if (Hex.Distance(pq, pr, q, r) > world.PlaceRange || MathF.Abs(level - s.Z) > world.PlaceRange) return false;
         if (!PlatformHeld(world, q, r, level)) return false;
 
         int ground = world.NaturalHeight(q, r);

@@ -113,6 +113,74 @@ public sealed partial class WorldRenderer
     public IReadOnlyList<(int Q, int R, int Level, double At)>? Puffs;
     public const double PuffSeconds = 2.2;
 
+    /// <summary>Things nothing breaks that a tool just struck (0.4.2): the cell and when.</summary>
+    public IReadOnlyList<(int Q, int R, int Level, double At)>? Shimmers;
+    public const double ShimmerSeconds = 0.55;
+    static readonly Color ShimmerBlue = new(90, 175, 255), ShimmerSpark = new(225, 245, 255);
+
+    /// <summary>
+    /// The blue shimmer on something nothing can break when a tool strikes it (Miller, 0.4.2): the block washes pale
+    /// blue and fades, while a bright band sweeps up across it and a few sparks wink.
+    /// </summary>
+    void DrawShimmers(Painter sb)
+    {
+        if (Shimmers == null || _world == null) return;
+        foreach (var (q, r, level, at) in Shimmers)
+        {
+            float t = (float)((Now - at) / ShimmerSeconds);
+            if (t < 0 || t >= 1 || !_under.Shows((q, r, level))) continue;
+            float glow = (1f - t) * (1f - t);
+            var c = Iso.HexCenter(q, r);
+            var kind = _world.Edits.BlockAt(q, r, level);
+            // A white-blue flash on the blow, settling to pale blue as it fades.
+            var wash = Color.Lerp(ShimmerSpark, ShimmerBlue, MathF.Min(1f, t * 4f)) * (0.8f * glow);
+            bool block = kind != BlockKind.None && (kind.IsSolid() || kind.IsFurniture());
+            float across = block ? BlockCatalog.Get(kind).Radius * 2f : Iso.HexW - 6;
+            if (block) { DrawLog(sb, c, level, wash, kind); DrawLog(sb, c, level, wash * 0.6f, kind); }   // twice: a white pillar takes a lot of blue
+            else if (!_world.GroundAt(q, r, level))
+            {
+                // A platform or floor slices (Cosmium): a wash over a hex lying on the floor of the cell (a low platform a quarter up).
+                float lift = kind.IsLowPlatform() ? Art.PlatformThick : 0;
+                var flat = new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - level * Art.LevelPx - lift);
+                var hex = _art.ShapeOf(_art.Tops[(int)TileKind.Grass, 0]);
+                sb.Draw(hex, flat, wash * 0.7f);
+            }
+            else
+            {
+                const int W = Iso.HexW, WallH = Iso.HexW / 4 + Art.LevelPx;
+                var tk = _world.CellKind(q, r, level);
+                var walls = _art.CellWalls[(int)tk];
+                var wallAt = new Vector2(c.X - W / 2, c.Y - (level + 1) * Art.LevelPx);
+                for (int f = 0; f < 3; f++)
+                {
+                    var part = Art.FaceRect(f, W, WallH);
+                    sb.Draw(walls, wallAt + new Vector2(part.X, 0), part, wash);
+                }
+                sb.Draw(_art.Tops[(int)tk, 0], new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - (level + 1) * Art.LevelPx), wash);
+            }
+            // A band of light climbing from the foot of the cell over its top, and sparks along it.
+            float band = (block ? c.Y + 2 : c.Y + Iso.HexH / 2) - level * Art.LevelPx - t * (Art.LevelPx + (block ? 6 : Iso.HexH));
+            int sparks = block ? 4 : 7;
+            for (int i = 0; i < sparks; i++)
+            {
+                float u = (i + 0.5f) / sparks - 0.5f;
+                float sx = c.X + u * across;
+                float sy = band - u * (block ? 2f : 6f) + (Hash.Unit(q * 7 + i, r, level, 91) - 0.5f) * 3f;
+                float wink = MathF.Max(0f, MathF.Sin((t * 3f + i * 0.37f) * MathF.PI));
+                if (wink <= 0.05f) continue;
+                var spark = ShimmerSpark * MathF.Min(1f, wink * glow * 1.4f + 0.25f * (1f - t));
+                int px = (int)MathF.Round(sx), py = (int)MathF.Round(sy);
+                sb.Draw(_art.Pixel, new Rectangle(px, py, 1, 1), spark);
+                if (wink > 0.6f)
+                {
+                    // At its brightest a spark is a little four-point star.
+                    sb.Draw(_art.Pixel, new Rectangle(px - 1, py, 3, 1), spark * 0.6f);
+                    sb.Draw(_art.Pixel, new Rectangle(px, py - 1, 1, 3), spark * 0.6f);
+                }
+            }
+        }
+    }
+
     /// <summary>Black smoke drifting up out of a kiln's open top, spreading and thinning as it goes.</summary>
     void DrawSmoke(Painter sb)
     {
@@ -170,6 +238,9 @@ public sealed partial class WorldRenderer
     public bool IsGhost(int q, int r, int level) => _under.Ghost.Contains((q, r, level));
 
     public Vector2 Camera;   // iso screen position at the centre of the view
+
+    /// <summary>The highest level drawn (Creator Canvas layer selector, 0.4.2); everything above is left out, and can't be picked.</summary>
+    public int MaxShownLevel { get => _paint.MaxLevel; set => _paint.MaxLevel = value; }
     public float Zoom = 1f;
     public int TilesDrawn { get; private set; }
     /// <summary>How many pictures the last frame's world was made of.</summary>
@@ -257,13 +328,15 @@ public sealed partial class WorldRenderer
     }
 
     /// <summary>The hex under a point of the view at the bottom of cells at this level, and which of its six floor pieces the point is in.</summary>
-    public (int Q, int R, int Piece) FloorPieceAtLevel(Vector2 viewPoint, int level)
+    /// <remarks>Pieces are cut as <paramref name="shape"/> says, or with none given as the floor there is (0.4.2: kites or triangles).</remarks>
+    public (int Q, int R, int Piece) FloorPieceAtLevel(Vector2 viewPoint, int level, FloorShape? shape = null)
     {
         var p = Vector2.Transform(viewPoint, Matrix.Invert(CameraMatrix())) + new Vector2(0, level * Art.LevelPx);
         var w = Iso.ToWorld(p.X, p.Y);
         var (q, r) = Hex.FromPixel(w.X, w.Y);
         var c = Iso.HexCenter(q, r);
-        int piece = ItemUse.FloorPiece(p.X - c.X, p.Y - c.Y, k => { var n = Iso.HexCenter(Hex.Neighbors[k].Dq, Hex.Neighbors[k].Dr); return (n.X, n.Y); });
+        int piece = ItemUse.FloorPiece(p.X - c.X, p.Y - c.Y, k => { var n = Iso.HexCenter(Hex.Neighbors[k].Dq, Hex.Neighbors[k].Dr); return (n.X, n.Y); },
+            shape ?? _world.Edits.ShapeAt(q, r, level));
         return (q, r, piece);
     }
 
@@ -409,6 +482,7 @@ public sealed partial class WorldRenderer
         });
         _paint.Direct(sb);
         DrawSmoke(_paint);
+        DrawShimmers(_paint);
         // The selection goes over everything, so it's never lost behind what stands in front.
         if (Target is { Pick.IsWall: false } sel) { DrawDepthMarker(_paint, sel.Pick); DrawOutline(_paint, sel.Pick, sel.Color); }
         // A wall or door being started on top of a wall: that wall's top edge is marked, like any other selection of it.

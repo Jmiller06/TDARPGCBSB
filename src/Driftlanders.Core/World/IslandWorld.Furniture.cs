@@ -14,6 +14,17 @@ public sealed partial class IslandWorld
     public const float WorkbenchTop = 0.75f, WorkbenchHalfLength = 9f, WorkbenchHalfWidth = 5f;
     /// <summary>A Masonry Slab: like a workbench, a little lower and stockier. A Stone Kiln: round-ish, nearly a block high.</summary>
     public const float SlabTop = 0.7f, SlabHalfLength = 9f, SlabHalfWidth = 5.5f, KilnTop = 0.9f, KilnRadius = 7.5f;
+    /// <summary>An Aetherium Brazier (0.4.2): round, a little under a level to the rim of its bowl.</summary>
+    public const float BrazierTop = 0.8f, BrazierRadius = 6f;
+    /// <summary>The unit world direction an Aetherium Brazier of turn 0 to 7 faces: toward Hex.Lines[turn].</summary>
+    public static (float X, float Y) FacingVector(int turn)
+    {
+        var (dq, dr) = Hex.Lines[((turn % 8) + 8) % 8];
+        var (x, y) = Hex.Center(dq, dr);
+        float len = MathF.Sqrt(x * x + y * y);
+        return (x / len, y / len);
+    }
+
     /// <summary>How far from a crafting station (in hexes) you can use it.</summary>
     public const int StationReach = 2;
 

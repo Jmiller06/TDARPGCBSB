@@ -72,6 +72,19 @@ public enum BlockKind : byte
     /// OakPlatform, StonePlatform and MarblePlatform are the ones filling the top quarter of the cell below theirs.
     /// </summary>
     OakPlatformLow = 89, StonePlatformLow = 90, MarblePlatformLow = 91,
+    /// <summary>An Aetherite Pillar (Miller, 0.4.2): a fluted column of Aetherite. Nothing breaks it.</summary>
+    AetheritePillar = 92,
+    /// <summary>Cosmium Platforms (Miller, 0.4.2): high and low, like the other platforms. Nothing breaks them.</summary>
+    CosmiumPlatform = 93, CosmiumPlatformLow = 94,
+    /// <summary>
+    /// An Aetherium Brazier (Miller, 0.4.2): furniture, a filigreed bowl of the blue and gold metals of Aetherite with a
+    /// bright purple flame. It faces any of eight ways: toward each neighbour, then due east and due west (Hex.Lines).
+    /// Nothing breaks it.
+    /// </summary>
+    AetheriumBrazier0 = 95, AetheriumBrazier1 = 96, AetheriumBrazier2 = 97, AetheriumBrazier3 = 98,
+    AetheriumBrazier4 = 99, AetheriumBrazier5 = 100, AetheriumBrazier6 = 101, AetheriumBrazier7 = 102,
+    /// <summary>Aether Crystal (Miller, 0.4.2): a floating blue crystal in a gold ring. Indestructible.</summary>
+    AetherCrystal = 103,
 }
 
 /// <summary>How a block sits in its cell.</summary>
@@ -125,11 +138,13 @@ public static class BlockCatalog
     public static readonly CoreBlock OakPost = new("Oak Post", ItemId.OakPost, BlockKind.OakPost) { Radius = 2.5f, Sound = HitSound.None };   // silent in 0.2.4 (probably an oversight; kept so nothing changes)
     public static readonly CoreBlock StonePillar = new("Stone Pillar", ItemId.StonePillar, BlockKind.StonePillar) { Material = BuildMaterial.Stone };
     public static readonly CoreBlock MarblePillar = new("Marble Pillar", ItemId.MarblePillar, BlockKind.MarblePillar) { Material = BuildMaterial.Marble };
+    public static readonly CoreBlock AetheritePillar = new("Aetherite Pillar", ItemId.AetheritePillar, BlockKind.AetheritePillar) { Material = BuildMaterial.Aetherite };
 
     // ---- Platforms
     public static readonly PlatformBlock OakPlatform = new("Oak Platform", ItemId.OakPlatform, BlockKind.OakPlatform, BlockKind.OakPlatformLow);
     public static readonly PlatformBlock StonePlatform = new("Stone Platform", ItemId.StonePlatform, BlockKind.StonePlatform, BlockKind.StonePlatformLow) { Material = BuildMaterial.Stone };
     public static readonly PlatformBlock MarblePlatform = new("Marble Platform", ItemId.MarblePlatform, BlockKind.MarblePlatform, BlockKind.MarblePlatformLow) { Material = BuildMaterial.Marble };
+    public static readonly PlatformBlock CosmiumPlatform = new("Cosmium Platform", ItemId.CosmiumPlatform, BlockKind.CosmiumPlatform, BlockKind.CosmiumPlatformLow) { Material = BuildMaterial.Cosmium };
 
     // ---- Stair Blocks, turned eight ways: toward each neighbour, then due east and west (0.3)
     public static readonly StairBlock OakStairs = new("Oak Stair Block", ItemId.OakStairs, BlockKind.OakStairs0, BlockKind.OakStairs6);
@@ -148,6 +163,14 @@ public static class BlockCatalog
         { HalfLength = IslandWorld.WorkbenchHalfLength, HalfWidth = IslandWorld.WorkbenchHalfWidth, Top = IslandWorld.WorkbenchTop };
     public static readonly StationBlock MasonrySlab = new("Masonry Slab", ItemId.MasonrySlab, CraftStation.MasonrySlab, BlockKind.MasonrySlab0, turns: 3, fourth: BlockKind.MasonrySlab3)
         { Material = BuildMaterial.Stone, HalfLength = IslandWorld.SlabHalfLength, HalfWidth = IslandWorld.SlabHalfWidth, Top = IslandWorld.SlabTop };
+    public static readonly OrnamentBlock AetheriumBrazier = new("Aetherium Brazier", ItemId.AetheriumBrazier, BlockKind.AetheriumBrazier0, turns: 8)
+        { Material = BuildMaterial.Aetherite, HalfLength = IslandWorld.BrazierRadius, HalfWidth = IslandWorld.BrazierRadius, Top = IslandWorld.BrazierTop, Round = true, Light = BlockLight.Lamp };
+    /// <summary>
+    /// Aether Crystal (Miller, 0.4.2): a big faceted blue crystal bobbing in a still gold hex ring as wide as a core
+    /// block, giving off a gentle blue light. Nothing breaks it.
+    /// </summary>
+    public static readonly OrnamentBlock AetherCrystal = new("Aether Crystal", ItemId.AetherCrystal, BlockKind.AetherCrystal, turns: 1)
+        { Material = BuildMaterial.Aetherite, HalfLength = IslandWorld.BlockRadius, HalfWidth = IslandWorld.BlockRadius, Top = 1f, Round = true, Light = BlockLight.Lamp };
     public static readonly StationBlock StoneKiln = new("Stone Kiln", ItemId.StoneKiln, CraftStation.Kiln, BlockKind.StoneKiln, turns: 1)
         { Material = BuildMaterial.Stone, HalfLength = IslandWorld.KilnRadius, HalfWidth = IslandWorld.KilnRadius, Top = IslandWorld.KilnTop, Round = true };
 
@@ -162,7 +185,7 @@ public static class BlockCatalog
     static readonly Catalog<BlockKind, BlockType> Types = new(t => t.Kinds,
         OakLog, OakBeam, Torch, Rock, IncendiumNode, OakPlatform, TallGrass, OakPost, OakStairs, SimpleCot, Workbench,
         StonePillar, StonePlatform, StoneStairs, MasonrySlab, StoneKiln, GrubRoot, GrubSprout, OakRailStairs, StoneRailStairs,
-        MarblePillar, MarblePlatform, MarbleStairs, MarbleRailStairs, SporkDroppings);
+        MarblePillar, MarblePlatform, MarbleStairs, MarbleRailStairs, SporkDroppings, AetheritePillar, CosmiumPlatform, AetheriumBrazier, AetherCrystal);
 
     /// <summary>The type of a block, or null for None and for values this version doesn't know.</summary>
     public static BlockType? Find(BlockKind kind) => Types.Find(kind);

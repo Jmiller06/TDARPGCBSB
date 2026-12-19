@@ -108,10 +108,12 @@ public class TerrainTests
             got.AddRange(drops);
         }
 
-        // Down to the Aetherroot, which nothing breaks.
+        // Down to the Aetherroot, which nothing breaks: since 0.4.2 a tool striking it only makes it shimmer.
         Assert.Equal(TileKind.Aetherroot, world.GetTile(q, r));
-        foreach (var tool in new[] { ItemId.SimpleShovel, ItemId.SimplePickaxe, ItemId.FeroPickaxe, ItemId.SimpleAxe })
-            Assert.Equal(UseOutcome.Nothing, Hit(world, tool, s, q, r));
+        int depth = world.NaturalHeight(q, r);
+        foreach (var tool in new[] { ItemId.SimpleShovel, ItemId.SimplePickaxe, ItemId.SimpleAxe })   // (the starter kit has no Fero tools)
+            Assert.Equal(UseOutcome.Shimmered, Hit(world, tool, s, q, r));
+        Assert.Equal(depth, world.NaturalHeight(q, r));
         Assert.Equal(ItemId.GrassBlock, got[0]);
         Assert.Contains(ItemId.DirtBlock, got);
         Assert.Contains(ItemId.StoneBlock, got);

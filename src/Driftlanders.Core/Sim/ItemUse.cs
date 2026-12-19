@@ -47,7 +47,7 @@ public static partial class ItemUse
         else if (!world.IsSolid(p.Q, p.R, p.Level) && world.Edits.BlockAt(p.Q, p.R, p.Level) == BlockKind.None
             && !(p.IsTop && (world.Edits.WallTouches(p.Q, p.R, p.Level) || world.Edits.BoardsAt(p.Q, p.R, p.Level + 1) != 0))) return false;   // the top of a wall that ends in that tile, or boards laid over nothing
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
-        return Hex.Distance(pq, pr, p.Q, p.R) <= SimConfig.PlaceRange && MathF.Abs(p.Level + 1 - s.Z) <= SimConfig.PlaceRange;
+        return Hex.Distance(pq, pr, p.Q, p.R) <= world.PlaceRange && MathF.Abs(p.Level + 1 - s.Z) <= world.PlaceRange;
     }
 
     /// <summary>
@@ -70,6 +70,20 @@ public static partial class ItemUse
         if (FloorPicked(world, p) is { } c && world.Edits.BoardsTakenWith(c.Q, c.R, c.Level, material.TakenWith) != 0) return true;
         var kind = Picked(world, p);
         return kind != BlockKind.None && !kind.IsLoose() && kind.Material()?.TakenWith == material.TakenWith;
+    }
+
+    /// <summary>
+    /// Is the pick on something nothing can break (Miller, 0.4.2): a block made of an unbreakable make (an Aetherite
+    /// Pillar), or a cell of Aetherite or Aetherroot ground? A tool striking it only makes it shimmer.
+    /// </summary>
+    public static bool StrikesUnbreakable(IslandWorld world, Pick p)
+    {
+        if (p.IsWall || p.IsHung) return false;
+        // Floor slices that nothing breaks (Cosmium) on the tile picked.
+        if (FloorPicked(world, p) is { } c && world.Edits.CosmiumBoardsAt(c.Q, c.R, c.Level) != 0) return true;
+        var kind = Picked(world, p);
+        if (kind != BlockKind.None) return !kind.IsLoose() && kind.Material() is { Unbreakable: true };
+        return world.GroundAt(p.Q, p.R, p.Level) && world.CellKind(p.Q, p.R, p.Level) is TileKind.Aetherite or TileKind.Aetherroot;
     }
 
     /// <summary>

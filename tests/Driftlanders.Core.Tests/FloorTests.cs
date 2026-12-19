@@ -110,7 +110,7 @@ public class FloorTests
         // An area only charges for the pieces not already down: this patch has six, two of them on the tile just boarded.
         Assert.Equal(4, ItemUse.FloorCost(world, q, r, q + 2, r - 1, top));
         var none = new Inventory();
-        Assert.Equal("Needs 1 Oak Floor.", ItemUse.FloorPieceProblem(world, s, none, q, r - 1, top, 0));
+        Assert.Equal("Needs 1 Oak Floor B.", ItemUse.FloorPieceProblem(world, s, none, q, r - 1, top, 0));
         Assert.NotNull(ItemUse.FloorPieceProblem(world, s, inv, q, r - 1, top + 3, 1));   // nothing to lie on up there
         // Which piece a point is in: piece k is between neighbours k and k + 1.
         for (int k = 0; k < 6; k++)
@@ -177,7 +177,7 @@ public class FloorTests
         // Not enough for a whole tile: nothing is laid.
         var few = new Inventory();
         few.Add(ItemId.OakFloor, 5);
-        Assert.Equal("Needs 6 Oak Floor.", ItemUse.FloorPieceProblem(world, s, few, q, r - 1, top, ItemUse.WholeTile));
+        Assert.Equal("Needs 6 Oak Floor B.", ItemUse.FloorPieceProblem(world, s, few, q, r - 1, top, ItemUse.WholeTile));
     }
 
     [Fact]

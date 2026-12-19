@@ -130,7 +130,20 @@ public class BlockCatalogTests
         Assert.Equal(30, (int)Driftlanders.Core.Net.Msg.Equip);
         Assert.Equal(new[] { 0, 4, 6, 7, 8 }, new[] { EquipSlot.Head, EquipSlot.Back, EquipSlot.Ring1, EquipSlot.Ring2, EquipSlot.Neck }.Select(k => (int)k).ToArray());
         Assert.Equal(new[] { 69, 70 }, new[] { (int)ItemId.SporkDroppings, (int)ItemId.Fertilizer });   // 0.3.3
-        Assert.Equal(Enumerable.Range(0, 71).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
+        Assert.Equal(71, (int)ItemId.Aetherite);   // 0.4.2
+        Assert.Equal(13, (int)TileKind.Aetherite);
+        Assert.Equal(72, (int)ItemId.AetheritePillar);
+        Assert.Equal(92, (int)BlockKind.AetheritePillar);
+        Assert.Equal(26, (int)EditKind.Shimmer);
+        Assert.Equal(new[] { 73, 74 }, new[] { (int)ItemId.CosmiumPlatform, (int)ItemId.CosmiumFloor });
+        Assert.Equal(new[] { 93, 94 }, new[] { (int)BlockKind.CosmiumPlatform, (int)BlockKind.CosmiumPlatformLow });
+        Assert.Equal(0xC0, (int)WorldEdits.CosmiumFloorBits);
+        Assert.Equal(75, (int)ItemId.AetheriumBrazier);
+        Assert.Equal(new[] { 95, 102 }, new[] { (int)BlockKind.AetheriumBrazier0, (int)BlockKind.AetheriumBrazier7 });
+        Assert.Equal(new[] { 76, 77, 78, 79 }, new[] { (int)ItemId.OakFloorA, (int)ItemId.StoneFloorA, (int)ItemId.MarbleFloorA, (int)ItemId.CosmiumFloorA });
+        Assert.Equal(80, (int)ItemId.AetherCrystal);
+        Assert.Equal(103, (int)BlockKind.AetherCrystal);
+        Assert.Equal(Enumerable.Range(0, 81).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
     }
 
     [Fact]

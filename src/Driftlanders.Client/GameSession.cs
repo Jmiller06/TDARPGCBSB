@@ -1,3 +1,4 @@
+using Driftlanders.Core.Canvas;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -86,6 +87,8 @@ public sealed partial class GameSession : IDisposable
     public readonly Dictionary<(int, int, int), double> GroundHitUntil = new();
     /// <summary>Smoke from kilns (0.2.4): the kiln's cell and when a craft in it made it puff.</summary>
     public readonly List<(int Q, int R, int Level, double At)> KilnPuffs = new();
+    /// <summary>Things nothing breaks that a tool just struck (0.4.2): the cell and when, for the blue shimmer.</summary>
+    public readonly List<(int Q, int R, int Level, double At)> Shimmers = new();
     public double Now => _now;
     public const double SwingSeconds = 0.25;
     /// <summary>Weapon swings through the air: when each player's last one started, and which way (radians, world space).</summary>
@@ -136,6 +139,32 @@ public sealed partial class GameSession : IDisposable
         return s;
     }
 
+    /// <summary>
+    /// A Creator Canvas (Miller, 0.4.2): a flat patch of ground to design structures on, offline, at noon, with
+    /// every placeable in hand. <paramref name="start"/>, if given, is built on it to begin with.
+    /// </summary>
+    public static GameSession Canvas(LaunchOptions options, Blueprint? start, string name = "")
+    {
+        var s = new GameSession(options, null) { _myId = HostId, Status = "", _myName = name };
+        s.Clock.TimeOfDay = options.StartTime ?? 0.5f;
+        s.World = IslandWorld.CreateCanvas();
+        if (start != null) { var (oq, or) = s.World.CanvasOrigin; start.ApplyTo(s.World, oq, or); }
+        var host = s._host = new HostSim(s.World, s.Clock);
+        host.InventoryChanged += s.SendInventory;
+        host.NamesChanged += s.SendNames;
+        host.HeldChanged += s.SendHeld;
+        host.DropsChanged += () => s.SendDrops();
+        host.EditsApplied += s.OnHostEdits;
+        host.AddPlayer(HostId);
+        s.MyInventory = host.InventoryOf(HostId)!;
+        host.SetHostName(name);
+        Console.WriteLine($"[drift] creator canvas{(start is { IsEmpty: false } ? $", {start.Edits.Count} edits loaded" : "")}");
+        return s;
+    }
+
+    /// <summary>On a Creator Canvas: everything built on it, as a structure.</summary>
+    public Blueprint? CanvasBlueprint(string name = "") => World is { IsCanvas: true } w ? Blueprint.Capture(w, name) : null;
+
     public static (GameSession? Session, string? Error) Join(LaunchOptions options, string address, int port, string name = "")
     {
         var (link, error) = NetLink.Join(address, port);
@@ -152,10 +181,12 @@ public sealed partial class GameSession : IDisposable
         {
             if (_options.StartTime is { } tod) Clock.TimeOfDay = tod;
             World = new IslandWorld(seed);
+            if (!_options.NoAltar) Driftlanders.Core.Canvas.Landmarks.Raise(World, System.Array.Empty<EditOp>());
         }
-        else World = save.Restore(Clock);
+        else World = save.Restore(Clock, landmarks: true);
 
         var host = _host = new HostSim(World, Clock);
+        host.StructureByName = GameData.LoadStructure;
         host.ExtraStartItems.AddRange(_options.Give);
         if (_options.StartLogs > 0) host.ExtraStartItems.Add((ItemId.OakLog, _options.StartLogs));
         host.InventoryChanged += SendInventory;
@@ -295,6 +326,16 @@ public sealed partial class GameSession : IDisposable
         if (_host != null) { _host.Now = _now; _host.Use(HostId, item); }
         else _net!.Send(new UseItemMsg(item).Encode(), DeliveryMethod.ReliableOrdered);
         return true;
+    }
+
+    /// <summary>Creator Canvas: take away what is picked, whatever it is (Delete, 0.4.2). The canvas is always played alone.</summary>
+    public bool CanvasErase(Pick pick) => _host != null && World is { IsCanvas: true } && _host.CanvasErase(_myId, pick);
+
+    /// <summary>Creator Canvas: jump between noon and midnight (the canvas clock stands still, 0.4.2).</summary>
+    public void ToggleCanvasDayNight()
+    {
+        if (World is not { IsCanvas: true }) return;
+        Clock.TimeOfDay = Clock.IsNight ? 0.5f : 0f;
     }
 
     /// <summary>Use the selected item on the selected face: place a block against it, chop, or plant.</summary>
@@ -522,6 +563,12 @@ public sealed partial class GameSession : IDisposable
         else if (op.Kind == EditKind.DigHit)
         {
             GroundHitUntil[(op.Q, op.R, op.Level)] = _now + 0.1;
+            if (op.Peer != _myId) StartSwing(op.Peer, (ItemId)op.Data);
+        }
+        else if (op.Kind == EditKind.Shimmer)
+        {
+            Shimmers.RemoveAll(p => _now - p.At > WorldRenderer.ShimmerSeconds || (p.Q, p.R, p.Level) == (op.Q, op.R, op.Level));
+            Shimmers.Add((op.Q, op.R, op.Level, _now));
             if (op.Peer != _myId) StartSwing(op.Peer, (ItemId)op.Data);
         }
         else if (op.Kind == EditKind.Swing)

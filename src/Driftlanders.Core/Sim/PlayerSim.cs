@@ -287,7 +287,7 @@ public static class PlayerSim
     /// <summary>Back to the start island (the origin), fully healed, on top of whatever is there now.</summary>
     public static void Respawn(ref PlayerState s, IslandWorld world)
     {
-        var (tx, ty) = world.SpawnTile;
+        var (tx, ty) = world.ArrivalTile;
         var (cx, cy) = Hex.Center(tx, ty);
         var keep = s;
         s = PlayerState.SpawnAt(cx, cy);

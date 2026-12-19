@@ -50,6 +50,14 @@ public sealed partial class IslandWorld
     /// <summary>Hex where players first appear.</summary>
     public (int Q, int R) SpawnTile => Hex.FromPixel(StartIsland.CenterX * UnitSize, StartIsland.CenterY * UnitSize);
 
+    (int Q, int R)? _arrival;
+
+    /// <summary>
+    /// Hex where players are put when they arrive or respawn: the spawn hex, or, once the Altar of Serenity stands on
+    /// it (0.4.2, Canvas.Landmarks), the open ground just in front of the altar.
+    /// </summary>
+    public (int Q, int R) ArrivalTile { get => _arrival ?? SpawnTile; set => _arrival = value; }
+
     /// <summary>World-pixel centre of a hex.</summary>
     public static (float X, float Y) TileCenter(int q, int r) => Hex.Center(q, r);
 

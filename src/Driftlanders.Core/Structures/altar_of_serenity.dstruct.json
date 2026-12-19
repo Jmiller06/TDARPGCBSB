@@ -1,0 +1,574 @@
+{
+  "format": "Driftlanders structure",
+  "version": 1,
+  "name": "altar_of_serenity",
+  "materials": {
+    "Aetherite": 37,
+    "AetheritePillar": 21,
+    "CosmiumFloorA": 16,
+    "AetherCrystal": 7,
+    "CosmiumPlatform": 6,
+    "AetheriumBrazier": 2
+  },
+  "edits": [
+    {
+      "kind": "FillGround",
+      "q": -1,
+      "r": 0,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": 0,
+      "r": -1,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": 0,
+      "r": -1,
+      "level": 1,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": 1,
+      "r": -1,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": 0,
+      "r": 0,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": 0,
+      "r": 0,
+      "level": 1,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": -1,
+      "r": 1,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": -1,
+      "r": 1,
+      "level": 1,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": 0,
+      "r": 1,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": 0,
+      "r": 1,
+      "level": 1,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": 1,
+      "r": 0,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": 1,
+      "r": 0,
+      "level": 1,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": -2,
+      "r": 2,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": -1,
+      "r": 2,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": 0,
+      "r": 2,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": 1,
+      "r": 1,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": 2,
+      "r": 0,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": 2,
+      "r": -1,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": 2,
+      "r": -2,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": 1,
+      "r": -3,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": 1,
+      "r": -2,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": 1,
+      "r": -2,
+      "level": 1,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": 0,
+      "r": -2,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": -1,
+      "r": -2,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": -1,
+      "r": -1,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": -1,
+      "r": -1,
+      "level": 1,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": -2,
+      "r": 0,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": -2,
+      "r": 1,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": 3,
+      "r": -3,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": -3,
+      "r": 0,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": -3,
+      "r": 3,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": -2,
+      "r": 3,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": -1,
+      "r": 3,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": 0,
+      "r": 3,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": 1,
+      "r": 2,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": 2,
+      "r": 1,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "FillGround",
+      "q": 3,
+      "r": 0,
+      "level": 0,
+      "data": 13
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": 0,
+      "r": -1,
+      "level": 2,
+      "data": 92
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": 0,
+      "r": -1,
+      "level": 3,
+      "data": 92
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": 0,
+      "r": -1,
+      "level": 4,
+      "data": 92
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": 0,
+      "r": -1,
+      "level": 5,
+      "data": 103
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": 3,
+      "r": -3,
+      "level": 1,
+      "data": 92
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": 3,
+      "r": -3,
+      "level": 2,
+      "data": 92
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": 3,
+      "r": -3,
+      "level": 3,
+      "data": 92
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": 3,
+      "r": -3,
+      "level": 4,
+      "data": 103
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": 3,
+      "r": 0,
+      "level": 1,
+      "data": 92
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": 3,
+      "r": 0,
+      "level": 2,
+      "data": 92
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": 3,
+      "r": 0,
+      "level": 3,
+      "data": 92
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": 3,
+      "r": 0,
+      "level": 4,
+      "data": 103
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": -3,
+      "r": 0,
+      "level": 1,
+      "data": 92
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": -3,
+      "r": 0,
+      "level": 2,
+      "data": 92
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": -3,
+      "r": 0,
+      "level": 3,
+      "data": 92
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": -3,
+      "r": 0,
+      "level": 4,
+      "data": 103
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": -3,
+      "r": 3,
+      "level": 1,
+      "data": 92
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": -3,
+      "r": 3,
+      "level": 2,
+      "data": 92
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": -3,
+      "r": 3,
+      "level": 3,
+      "data": 92
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": -3,
+      "r": 3,
+      "level": 4,
+      "data": 103
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": -1,
+      "r": 1,
+      "level": 2,
+      "data": 92
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": -1,
+      "r": 1,
+      "level": 3,
+      "data": 92
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": -1,
+      "r": 1,
+      "level": 4,
+      "data": 92
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": -1,
+      "r": 1,
+      "level": 5,
+      "data": 103
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": 1,
+      "r": 0,
+      "level": 2,
+      "data": 92
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": 1,
+      "r": 0,
+      "level": 3,
+      "data": 92
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": 1,
+      "r": 0,
+      "level": 4,
+      "data": 92
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": 1,
+      "r": 0,
+      "level": 5,
+      "data": 103
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": 0,
+      "r": 0,
+      "level": 2,
+      "data": 94
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": -1,
+      "r": 2,
+      "level": 1,
+      "data": 94
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": 0,
+      "r": 2,
+      "level": 1,
+      "data": 94
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": 1,
+      "r": 1,
+      "level": 1,
+      "data": 94
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": 1,
+      "r": -1,
+      "level": 1,
+      "data": 94
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": -1,
+      "r": 0,
+      "level": 1,
+      "data": 94
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": -2,
+      "r": 3,
+      "level": 1,
+      "data": 96
+    },
+    {
+      "kind": "PlaceBlock",
+      "q": 2,
+      "r": 1,
+      "level": 1,
+      "data": 96
+    },
+    {
+      "kind": "PlaceFloor",
+      "q": 1,
+      "r": 2,
+      "level": 1,
+      "data": 204,
+      "extra": 1
+    },
+    {
+      "kind": "PlaceFloor",
+      "q": -1,
+      "r": 3,
+      "level": 1,
+      "data": 198,
+      "extra": 1
+    },
+    {
+      "kind": "PlaceFloor",
+      "q": -2,
+      "r": 2,
+      "level": 1,
+      "data": 199,
+      "extra": 1
+    },
+    {
+      "kind": "PlaceFloor",
+      "q": -2,
+      "r": 1,
+      "level": 1,
+      "data": 227,
+      "extra": 1
+    },
+    {
+      "kind": "PlaceFloor",
+      "q": 2,
+      "r": 0,
+      "level": 1,
+      "data": 220,
+      "extra": 1
+    },
+    {
+      "kind": "PlaceFloor",
+      "q": 2,
+      "r": -1,
+      "level": 1,
+      "data": 248,
+      "extra": 1
+    }
+  ]
+}

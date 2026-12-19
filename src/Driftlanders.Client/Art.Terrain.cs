@@ -65,6 +65,7 @@ public sealed partial class Art
         Icons[ItemId.Gravel] = TryLoad("icon_gravel.png") ?? MakeBlockIcon(gd, TileKind.Gravel);
         Icons[ItemId.StoneBlock] = TryLoad("icon_stone_block.png") ?? MakeBlockIcon(gd, TileKind.Stone);
         Icons[ItemId.MarbleBlock] = TryLoad("icon_marble_block.png") ?? MakeBlockIcon(gd, TileKind.Marble);
+        Icons[ItemId.Aetherite] = TryLoad("icon_aetherite.png") ?? MakeBlockIcon(gd, TileKind.Aetherite);
 
         Icons[ItemId.Incendium] = TryLoad("icon_incendium.png") ?? FromRows(gd, ChunkRows,
             new() { ['o'] = Ink, ['A'] = IncendiumHot, ['B'] = new Color(214, 84, 30), ['W'] = IncendiumCore });
@@ -139,15 +140,18 @@ public sealed partial class Art
         TileKind.Stone or TileKind.IncendiumOre or TileKind.FeroOre => new Color(112, 112, 122),
         TileKind.Aetherroot => AetherDark,
         TileKind.Marble => new Color(214, 212, 206),
+        TileKind.Aetherite => new Color(208, 214, 222),
         _ => new Color(126, 92, 62),   // earth under grass
     };
 
     /// <summary>
     /// One level of the three front sides of a kind of cell, each lit by the way it faces.
     /// </summary>
-    static Texture2D MakeCellWall(GraphicsDevice gd, TileKind kind)
+    Texture2D MakeCellWall(GraphicsDevice gd, TileKind kind)
     {
         int salt = (int)kind * 2;
+        var veins = kind == TileKind.Aetherite ? AetheriteVeins(Iso.HexW, LevelPx, 500) : null;
+        var stone = kind == TileKind.Aetherite ? _aetheriteStone : null;
         return Make(gd, Iso.HexW, Iso.HexW / 4 + LevelPx, (x, y) =>
         {
             int ry = y - WallTop(x, Iso.HexW), face = WallFace(x, Iso.HexW);
@@ -172,6 +176,11 @@ public sealed partial class Art
                     if (ry == LevelPx - 1) c = Shade(c, 0.86f);
                     else if (MarbleVein(x, ry + x / 3)) c = MarbleVeinColor;
                     break;
+                case TileKind.Aetherite:
+                    if (ry == LevelPx - 1) c = Shade(c, 0.86f);
+                    // Slanting veins, closer set than on top so a one-level side shows a few: blue one way, gold the other.
+                    else c = stone != null ? AetheriteStone(x + 19, ry + 27) : AetheriteAt(veins!, x, ry, c);
+                    break;
                 case TileKind.IncendiumOre:
                     if (blob < 0.24f) c = n < 0.4f ? IncendiumCore : IncendiumHot;
                     break;
@@ -189,8 +198,9 @@ public sealed partial class Art
             bool bright = c == IncendiumHot || c == IncendiumCore || c == AetherVein;
             if (!bright)
             {
-                if (n < 0.15f) c = Shade(c, 0.88f);
-                else if (n > 0.9f) c = Shade(c, 1.08f);
+                // The PixelLab Aetherite is polished: no grain.
+                if (stone == null && n < 0.15f) c = Shade(c, 0.88f);
+                else if (stone == null && n > 0.9f) c = Shade(c, 1.08f);
                 c = Shade(c, light);
             }
             else if (c == AetherVein) c = Shade(c, light);
@@ -209,7 +219,11 @@ public sealed partial class Art
     });
 
     /// <summary>A little hex block of ground for the inventory: its top over its side.</summary>
-    Texture2D MakeBlockIcon(GraphicsDevice gd, TileKind kind) => Make(gd, 16, 16, (x, y) =>
+    Texture2D MakeBlockIcon(GraphicsDevice gd, TileKind kind)
+    {
+        var veins = kind == TileKind.Aetherite ? AetheriteVeins(16, 16, 700) : null;
+        bool stone = kind == TileKind.Aetherite && _aetheriteStone != null;
+        return Make(gd, 16, 16, (x, y) =>
     {
         int part = IconBlockPart(x, y, out _);
         if (part == 0) return Color.Transparent;
@@ -219,14 +233,19 @@ public sealed partial class Art
         {
             var t = TileColor(kind);
             if (n < 0.2f) t = Shade(t, 0.86f); else if (n > 0.88f) t = Shade(t, 1.1f);
+            if (stone) t = AetheriteStone(x + 20, y * 2 + 14);
+            else if (veins != null) t = AetheriteAt(veins, x, y, t);
             return t;
         }
         var c = WallColor(kind);
         float lower = 5.5f + MathF.Min(3.5f, 7f - MathF.Abs(x + 0.5f - 8f));
         if (kind == TileKind.Grass && y + 0.5f < lower + 1.5f) c = new Color(70, 130, 60);
         if (n < 0.2f) c = Shade(c, 0.86f);
+        if (stone) c = AetheriteStone(x + 20, y + 30);
+        else if (veins != null) c = AetheriteAt(veins, x, y, c);
         return Shade(c, FaceLight[part - 2] + 0.14f);
     });
+    }
 
     static readonly string[] AxeRows =
     {

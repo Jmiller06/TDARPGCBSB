@@ -26,7 +26,7 @@ public class ItemTypeTests
         (ItemId.OakDoor, "Oak Door", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.OakFence, "Oak Fence", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.OakFenceGate, "Oak Fence Gate", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
-        (ItemId.OakFloor, "Oak Floor", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.OakFloor, "Oak Floor B", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.WoodWindowFrame, "Wood Window Frame", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.OakStairs, "Oak Stair Block", ItemCategory.Material, BlockKind.OakStairs0, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.OakWallStairs, "Oak Wall Stairs", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
@@ -37,7 +37,7 @@ public class ItemTypeTests
         (ItemId.StonePillar, "Stone Pillar", ItemCategory.Material, BlockKind.StonePillar, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.StoneBrick, "Stone Brick", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.StonePlatform, "Stone Platform", ItemCategory.Material, BlockKind.StonePlatform, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
-        (ItemId.StoneFloor, "Stone Floor", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.StoneFloor, "Stone Floor B", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.StoneWall, "Stone Wall", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.StoneStairs, "Stone Stair Block", ItemCategory.Material, BlockKind.StoneStairs0, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         // Added in 0.3 (railed stairs), in their place in the catalogue.
@@ -46,7 +46,7 @@ public class ItemTypeTests
         (ItemId.MarblePillar, "Marble Pillar", ItemCategory.Material, BlockKind.MarblePillar, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.MarbleBrick, "Marble Brick", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.MarblePlatform, "Marble Platform", ItemCategory.Material, BlockKind.MarblePlatform, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
-        (ItemId.MarbleFloor, "Marble Floor", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.MarbleFloor, "Marble Floor B", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.MarbleWall, "Marble Wall", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.MarbleStairs, "Marble Stair Block", ItemCategory.Material, BlockKind.MarbleStairs0, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.MarbleRailStairs, "Railed Marble Stair Block", ItemCategory.Material, BlockKind.MarbleRailStairs0, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
@@ -82,6 +82,18 @@ public class ItemTypeTests
         // 0.3.3
         (ItemId.SporkDroppings, "Spork Droppings", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.Fertilizer, "Fertilizer", ItemCategory.Seed, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        // Added since 0.2.4 (appended): Aetherite (0.4.2).
+        (ItemId.Aetherite, "Aetherite", ItemCategory.Material, BlockKind.None, true, false, TileKind.Aetherite, ToolKind.None, 1f, 0, 0),
+        (ItemId.AetheritePillar, "Aetherite Pillar", ItemCategory.Material, BlockKind.AetheritePillar, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.CosmiumPlatform, "Cosmium Platform", ItemCategory.Material, BlockKind.CosmiumPlatform, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.CosmiumFloor, "Cosmium Floor B", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.AetheriumBrazier, "Aetherium Brazier", ItemCategory.Furniture, BlockKind.AetheriumBrazier0, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        // Floor A (0.4.2); the floors above became Floor B.
+        (ItemId.OakFloorA, "Oak Floor A", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.StoneFloorA, "Stone Floor A", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.MarbleFloorA, "Marble Floor A", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.CosmiumFloorA, "Cosmium Floor A", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.AetherCrystal, "Aether Crystal", ItemCategory.Furniture, BlockKind.AetherCrystal, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
     };
 
     [Fact]

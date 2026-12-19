@@ -28,7 +28,7 @@ public sealed partial class IslandWorld
     (int Level, BlockKind Kind)? GrowFeature(int q, int r)
     {
         var gen = Gen(q, r);
-        if (!gen.Ground || (q, r) == SpawnTile) return null;
+        if (IsCanvas || !gen.Ground || (q, r) == SpawnTile) return null;
         bool stony = gen.Surface is TileKind.Stone or TileKind.Gravel or TileKind.Marble;
         float roll = Hash.Unit(Seed, q, r, salt: 60);
         float node = stony ? NodeOnStone : NodeOnGrass, rock = stony ? RockOnStone : RockOnGrass;
@@ -252,6 +252,7 @@ public sealed partial class IslandWorld
 
     ColumnGen Generate(int q, int r)
     {
+        if (IsCanvas) return CanvasColumn(q, r);
         var (u, v) = Units(q, r);
         if (IslandAtUnits(u, v) is not { } island) return default;
         float margin = CoastMargin(island, u, v);

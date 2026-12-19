@@ -29,6 +29,7 @@ public sealed partial class WorldRenderer
         .For<StairBlock>(b => new StairBlockView(this, b))
         .For<TorchBlock>(b => new TorchBlockView(this, b))
         .For<CotBlock>(b => new FurnitureBlockView(this, b, () => _art.Cots))
+        .For<OrnamentBlock>(b => b == BlockCatalog.AetherCrystal ? new CrystalView(this, b) : new BrazierView(this, b))
         .For<StationBlock>(b => b.Station switch
         {
             CraftStation.Kiln => new KilnView(this, b),
@@ -82,19 +83,21 @@ public sealed partial class WorldRenderer
         public PlatformBlockView(WorldRenderer r, PlatformBlock type) : base(r, type) { }
         bool Stone => Type.Material == BuildMaterial.Stone;
         bool Marble => Type.Material == BuildMaterial.Marble;
+        bool Cosmium => Type.Material == BuildMaterial.Cosmium;
 
         public override void Draw(Painter sb, in BlockSpot s)
         {
-            var deck = Marble ? Art.MarblePlatform : Stone ? Art.StonePlatform : Art.Platform;
+            var deck = Cosmium ? Art.CosmiumPlatform : Marble ? Art.MarblePlatform : Stone ? Art.StonePlatform : Art.Platform;
             // A low one (0.4.1) lies on the bottom of its cell, its top a quarter up; the others fill the top quarter of the cell below.
             float lift = s.Kind.IsLowPlatform() ? Art.PlatformThick : 0;
             var deckAt = new Vector2(s.C.X - Iso.HexW / 2, s.C.Y - s.Level * Art.LevelPx - lift - Iso.HexH / 2);
             if (sb.Recording && deck.Width == Iso.HexW)
             {
                 sb.Floor(s.Level, s.Row);
-                sb.Draw(Marble ? Art.MarblePlatformTop : Stone ? Art.StonePlatformTop : Art.PlatformTop, deckAt, s.Color);
+                sb.Draw(Cosmium ? Art.CosmiumPlatformTop : Marble ? Art.MarblePlatformTop : Stone ? Art.StonePlatformTop : Art.PlatformTop, deckAt, s.Color);
+                if (Cosmium) R.DrawTwinkles(sb, deckAt, Art.CosmiumTopSpots, Art.CosmiumTopStars, s, s.Color);
                 sb.Cell(s.Level - 1, s.Row + 0.99f);   // at the front edge of its hex: in front of whoever stands under it, behind the ground next door
-                sb.Draw(Marble ? Art.MarblePlatformEdge : Stone ? Art.StonePlatformEdge : Art.PlatformEdge, deckAt, s.Color);
+                sb.Draw(Cosmium ? Art.CosmiumPlatformEdge : Marble ? Art.MarblePlatformEdge : Stone ? Art.StonePlatformEdge : Art.PlatformEdge, deckAt, s.Color);
                 sb.Floor(s.Level, s.Row);
             }
             else
@@ -208,15 +211,64 @@ public sealed partial class WorldRenderer
         protected virtual Texture2D Picture(in BlockSpot s) => _turned!()[s.Kind.FurnitureAxis()];
         /// <summary>Anything more once it is drawn.</summary>
         protected virtual void After(in BlockSpot s) { }
+        /// <summary>Where the middle of the floor under it is in its picture.</summary>
+        protected virtual Vector2 Anchor => Art.FurnitureAnchor;
 
         public sealed override void Draw(Painter sb, in BlockSpot s)
         {
-            var at = new Vector2(s.C.X, s.C.Y - s.Level * Art.LevelPx) - Art.FurnitureAnchor;
+            var at = new Vector2(s.C.X, s.C.Y - s.Level * Art.LevelPx) - Anchor;
             if (sb.Recording) sb.Stand(s.Row, s.C.Y, s.Level);
             var pic = Picture(s);
             sb.Draw(pic, at, s.Color);
             R.Note(pic, at, null, s.Color, s.Seen);
             After(s);
+        }
+    }
+
+    /// <summary>
+    /// The Aetherium Brazier (0.4.2): its picture for the way it faces, the flame flickering between its frames, and a
+    /// purple light that lights the ground round it like a torch's.
+    /// </summary>
+    sealed class BrazierView : FurnitureBlockView
+    {
+        public BrazierView(WorldRenderer r, OrnamentBlock type) : base(r, type, null) { }
+
+        protected override Texture2D Picture(in BlockSpot s)
+        {
+            // Each brazier flickers on its own beat.
+            int seed = (int)(s.C.X * 3 + s.C.Y * 7) + s.Level * 31;
+            int frame = (int)(Hash.Mix(seed, (int)(R.Now * 7.0), 0, 59) % Art.BrazierFrames);
+            return Art.Braziers[s.Kind.FurnitureAxis() * Art.BrazierFrames + frame];
+        }
+
+        protected override void After(in BlockSpot s)
+        {
+            if (s.Color.A <= 200) return;
+            var flame = new Vector2(s.C.X, s.C.Y - s.Level * Art.LevelPx - 15f);
+            var w = Iso.ToWorld(s.C.X, s.C.Y);
+            R._lights.Add(new LightSource(R.WorldToView(flame), s.C.X * 0.37f + s.C.Y * 0.11f, w.X, w.Y, s.Level + LightHeight, Tint: LightTint.Arcane));
+        }
+    }
+
+    /// <summary>The Aether Crystal (0.4.2): bobbing up and down in its ring, slowly, each on its own beat, with a soft blue light.</summary>
+    sealed class CrystalView : FurnitureBlockView
+    {
+        public CrystalView(WorldRenderer r, OrnamentBlock type) : base(r, type, null) { }
+        protected override Vector2 Anchor => Art.CrystalAnchor;
+
+        protected override Texture2D Picture(in BlockSpot s)
+        {
+            int seed = (int)(s.C.X * 3 + s.C.Y * 7) + s.Level * 31;
+            double phase = R.Now / Art.CrystalPeriod + (seed & 255) / 256.0;
+            return Art.Crystals[(int)((phase - Math.Floor(phase)) * Art.CrystalFrames) % Art.CrystalFrames];
+        }
+
+        protected override void After(in BlockSpot s)
+        {
+            if (s.Color.A <= 200) return;
+            var glow = new Vector2(s.C.X, s.C.Y - s.Level * Art.LevelPx - 18f);
+            var w = Iso.ToWorld(s.C.X, s.C.Y);
+            R._lights.Add(new LightSource(R.WorldToView(glow), s.C.X * 0.37f + s.C.Y * 0.11f, w.X, w.Y, s.Level + LightHeight, Tint: LightTint.Aether));
         }
     }
 
