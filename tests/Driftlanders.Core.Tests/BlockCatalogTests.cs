@@ -135,7 +135,10 @@ public class BlockCatalogTests
         Assert.Equal(72, (int)ItemId.AetheritePillar);
         Assert.Equal(92, (int)BlockKind.AetheritePillar);
         Assert.Equal(26, (int)EditKind.Shimmer);
-        Assert.Equal(Enumerable.Range(0, 73).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
+        Assert.Equal(new[] { 73, 74 }, new[] { (int)ItemId.CosmiumPlatform, (int)ItemId.CosmiumFloor });
+        Assert.Equal(new[] { 93, 94 }, new[] { (int)BlockKind.CosmiumPlatform, (int)BlockKind.CosmiumPlatformLow });
+        Assert.Equal(0xC0, (int)WorldEdits.CosmiumFloorBits);
+        Assert.Equal(Enumerable.Range(0, 75).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
     }
 
     [Fact]

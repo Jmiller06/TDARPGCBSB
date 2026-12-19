@@ -74,6 +74,8 @@ public enum BlockKind : byte
     OakPlatformLow = 89, StonePlatformLow = 90, MarblePlatformLow = 91,
     /// <summary>An Aetherite Pillar (Miller, 0.4.2): a fluted column of Aetherite. Nothing breaks it.</summary>
     AetheritePillar = 92,
+    /// <summary>Cosmium Platforms (Miller, 0.4.2): high and low, like the other platforms. Nothing breaks them.</summary>
+    CosmiumPlatform = 93, CosmiumPlatformLow = 94,
 }
 
 /// <summary>How a block sits in its cell.</summary>
@@ -133,6 +135,7 @@ public static class BlockCatalog
     public static readonly PlatformBlock OakPlatform = new("Oak Platform", ItemId.OakPlatform, BlockKind.OakPlatform, BlockKind.OakPlatformLow);
     public static readonly PlatformBlock StonePlatform = new("Stone Platform", ItemId.StonePlatform, BlockKind.StonePlatform, BlockKind.StonePlatformLow) { Material = BuildMaterial.Stone };
     public static readonly PlatformBlock MarblePlatform = new("Marble Platform", ItemId.MarblePlatform, BlockKind.MarblePlatform, BlockKind.MarblePlatformLow) { Material = BuildMaterial.Marble };
+    public static readonly PlatformBlock CosmiumPlatform = new("Cosmium Platform", ItemId.CosmiumPlatform, BlockKind.CosmiumPlatform, BlockKind.CosmiumPlatformLow) { Material = BuildMaterial.Cosmium };
 
     // ---- Stair Blocks, turned eight ways: toward each neighbour, then due east and west (0.3)
     public static readonly StairBlock OakStairs = new("Oak Stair Block", ItemId.OakStairs, BlockKind.OakStairs0, BlockKind.OakStairs6);
@@ -165,7 +168,7 @@ public static class BlockCatalog
     static readonly Catalog<BlockKind, BlockType> Types = new(t => t.Kinds,
         OakLog, OakBeam, Torch, Rock, IncendiumNode, OakPlatform, TallGrass, OakPost, OakStairs, SimpleCot, Workbench,
         StonePillar, StonePlatform, StoneStairs, MasonrySlab, StoneKiln, GrubRoot, GrubSprout, OakRailStairs, StoneRailStairs,
-        MarblePillar, MarblePlatform, MarbleStairs, MarbleRailStairs, SporkDroppings, AetheritePillar);
+        MarblePillar, MarblePlatform, MarbleStairs, MarbleRailStairs, SporkDroppings, AetheritePillar, CosmiumPlatform);
 
     /// <summary>The type of a block, or null for None and for values this version doesn't know.</summary>
     public static BlockType? Find(BlockKind kind) => Types.Find(kind);

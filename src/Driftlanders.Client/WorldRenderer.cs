@@ -137,6 +137,14 @@ public sealed partial class WorldRenderer
             bool block = kind != BlockKind.None && kind.IsSolid();
             float across = block ? BlockCatalog.Get(kind).Radius * 2f : Iso.HexW - 6;
             if (block) { DrawLog(sb, c, level, wash, kind); DrawLog(sb, c, level, wash * 0.6f, kind); }   // twice: a white pillar takes a lot of blue
+            else if (!_world.GroundAt(q, r, level))
+            {
+                // A platform or floor slices (Cosmium): a wash over a hex lying on the floor of the cell (a low platform a quarter up).
+                float lift = kind.IsLowPlatform() ? Art.PlatformThick : 0;
+                var flat = new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - level * Art.LevelPx - lift);
+                var hex = _art.ShapeOf(_art.Tops[(int)TileKind.Grass, 0]);
+                sb.Draw(hex, flat, wash * 0.7f);
+            }
             else
             {
                 const int W = Iso.HexW, WallH = Iso.HexW / 4 + Art.LevelPx;

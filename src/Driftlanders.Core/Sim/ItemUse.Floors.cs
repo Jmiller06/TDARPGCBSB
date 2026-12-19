@@ -213,6 +213,7 @@ public static partial class ItemUse
         if (s.Mode != PlayerMode.Walking) return "You can't do that right now.";
         if (piece < 0 || piece > 5 || (world.Edits.BoardsAt(q, r, level) & 1 << piece) == 0) return "No floor there.";
         var made = world.Edits.BoardMaterial(q, r, level, piece);
+        if (made.Unbreakable) return "Nothing can break it.";
         if (ItemCatalog.ToolOf(tool) != made.TakenWith || !inv.Has(tool)) return $"Needs a {made.ToolName}.";
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
         if (Hex.Distance(pq, pr, q, r) > world.PlaceRange || MathF.Abs(level - s.Z) > world.PlaceRange) return "Out of reach.";

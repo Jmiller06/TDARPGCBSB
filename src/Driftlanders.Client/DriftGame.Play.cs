@@ -241,6 +241,7 @@ public sealed partial class DriftGame
             && session.World is { } fw && session.MyState is { Mode: PlayerMode.Walking } fst
             && !overStairs && ItemUse.FloorPicked(fw, fp) is { } boarded && ItemUse.Picked(fw, fp) == BlockKind.None
             && _renderer.FloorPieceAtLevel(m.ToVector2(), boarded.Level) is var fat
+            && !fw.Edits.BoardMaterial(fat.Q, fat.R, boarded.Level, fat.Piece).Unbreakable   // Cosmium (0.4.2): the blow just makes it shimmer
             && (ItemCatalog.ToolOf(item) == ToolKind.Axe || fat.Q == boarded.Q && fat.R == boarded.R && (fw.Edits.BoardsTakenWith(fat.Q, fat.R, boarded.Level, ToolKind.Pickaxe) & 1 << fat.Piece) != 0))
         {
             overFloor = true;

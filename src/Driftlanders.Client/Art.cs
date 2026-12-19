@@ -226,6 +226,7 @@ public sealed partial class Art : IDisposable
         BuildStoneArt(gd);
         BuildMarbleArt(gd);
         BuildAetheriteArt(gd);
+        BuildCosmiumArt(gd);
         BuildGrubArt(gd);
         DoorFace = TryLoad("door_oak.png") ?? Make(gd, DoorTexW, DoorTexH, DoorPixel);
         Icons[ItemId.OakDoor] = TryLoad("icon_oak_door.png") ?? MakeDoorIcon(gd);
@@ -922,6 +923,7 @@ public sealed partial class Art : IDisposable
         foreach (var t in Icons.Values) t.Dispose();
         DisposeTerrainArt();
         DisposeFenceArt();
+        DisposeCosmiumArt();
         DisposeFurniture();
         DisposeStoneArt();
         DisposeGrubArt();

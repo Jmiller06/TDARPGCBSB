@@ -82,3 +82,4 @@ frame: `player/shoes/survivor_boots[_<move>]_<direction>.png`, made by
 `tools/make_boots_art.py` (it recolours the bare feet and ankles as leather with a
 green fur cuff). `icon_survivor_boots.png` is the icon.
 - `terrain/aetherite.png` (64x64, tiles seamlessly; PixelLab 0.4.2): Aetherite's stone. Tops, sides and the block icon sample it; without it the game draws its own veins.
+- `terrain/cosmium.png` (64x64, tiles seamlessly; PixelLab 0.4.2): Cosmium. Platforms, floor slices and their icons sample it; the twinkling stars are drawn over it by the game. Without it the game draws its own violet.

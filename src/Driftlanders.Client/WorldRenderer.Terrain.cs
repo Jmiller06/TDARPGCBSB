@@ -298,6 +298,30 @@ public sealed partial class WorldRenderer
     public bool GhostFloorStone;
     /// <summary>The floor being previewed is Marble Floor (0.3.3).</summary>
     public bool GhostFloorMarble;
+    /// <summary>The preview is of Cosmium Floor (0.4.2).</summary>
+    public bool GhostFloorCosmium;
+
+    /// <summary>Cosmium's twinkling stars (0.4.2) over a piece drawn at <paramref name="at"/>: a bright pixel, a little cross at its peak.</summary>
+    internal void DrawTwinkles(Painter sb, Vector2 at, Point[] spots, int count, int seed, Color tint)
+    {
+        float a = tint.A / 255f;
+        if (a < 0.05f) return;
+        foreach (var (spot, bright) in _art.CosmiumStars(spots, count, seed, Now))
+        {
+            var star = new Color(236, 228, 255) * (bright * a);
+            int x = (int)at.X + spot.X, y = (int)at.Y + spot.Y;
+            sb.Draw(_art.Pixel, new Rectangle(x, y, 1, 1), star);
+            if (bright > 0.7f)
+            {
+                var arm = new Color(170, 200, 255) * ((bright - 0.7f) * 2.5f * a);
+                sb.Draw(_art.Pixel, new Rectangle(x - 1, y, 1, 1), arm); sb.Draw(_art.Pixel, new Rectangle(x + 1, y, 1, 1), arm);
+                sb.Draw(_art.Pixel, new Rectangle(x, y - 1, 1, 1), arm); sb.Draw(_art.Pixel, new Rectangle(x, y + 1, 1, 1), arm);
+            }
+        }
+    }
+
+    void DrawTwinkles(Painter sb, Vector2 at, Point[] spots, int count, in BlockSpot s, Color tint) =>
+        DrawTwinkles(sb, at, spots, count, (int)(s.C.X * 7 + s.C.Y * 13) + s.Level * 101, tint);
 
     /// <summary>
     /// Boards (and the preview of ones being laid) with nothing under them, in the levels from lo to hi of a hex:
@@ -345,13 +369,14 @@ public sealed partial class WorldRenderer
         // Which of the pieces are stone (0.2.4): the world's own for a real floor, all of them for a preview of Stone Floor.
         byte stone = cell is { } sc ? _world.Edits.StoneBoardsAt(sc.Q, sc.R, level) : GhostFloorStone ? mask : (byte)0;
         byte marble = cell is { } mc ? _world.Edits.MarbleBoardsAt(mc.Q, mc.R, level) : GhostFloorMarble ? mask : (byte)0;
-        Texture2D Piece(int k) => (marble & 1 << k) != 0 ? _art.MarbleFloorPieces[k] : (stone & 1 << k) != 0 ? _art.StoneFloorPieces[k] : _art.FloorPieces[k];
+        byte cosmium = cell is { } cc ? _world.Edits.CosmiumBoardsAt(cc.Q, cc.R, level) : GhostFloorCosmium ? mask : (byte)0;
+        Texture2D Piece(int k) => (cosmium & 1 << k) != 0 ? _art.CosmiumFloorPieces[k] : (marble & 1 << k) != 0 ? _art.MarbleFloorPieces[k] : (stone & 1 << k) != 0 ? _art.StoneFloorPieces[k] : _art.FloorPieces[k];
         var at = new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - level * Art.LevelPx);
         for (int k = 0; k < 6; k++)
             if ((mask & 1 << k) != 0)
             {
                 sb.Draw(Piece(k), at, color);
-                if (cell is { } bc) Note(Piece(k), at, null, color, new SeenTag(Seen.Boards, bc.Q, bc.R, level, k));
+                if ((cosmium & 1 << k) != 0) DrawTwinkles(sb, at, _art.CosmiumPieceSpots[k], Art.CosmiumPieceStars, (int)(c.X * 7 + c.Y * 13) + level * 101 + k * 17, color);                if (cell is { } bc) Note(Piece(k), at, null, color, new SeenTag(Seen.Boards, bc.Q, bc.R, level, k));
             }
         // The slice a hatchet is on (Miller, 0.2.3): a bright line round it and a wash over it.
         if (cell is { } fc && FloorPieceTarget is { } ft && ft.Q == fc.Q && ft.R == fc.R && ft.Level == level && (mask & 1 << ft.Piece) != 0)

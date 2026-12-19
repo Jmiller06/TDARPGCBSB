@@ -19,12 +19,16 @@ public sealed class BuildMaterial
     public static readonly BuildMaterial Marble = new("Marble", ToolKind.Pickaxe, "pickaxe", HitSound.Stone, ItemId.MarbleFloor);
 
     /// <summary>
-    /// Aetherite (Miller, 0.4.2): indestructible for now. No tool takes it back, so it is left out of <see cref="All"/>
-    /// (which pairs tools and floor items with makes).
+    /// Aetherite (Miller, 0.4.2): indestructible for now. No tool takes it back, and there is no Aetherite floor, so it is
+    /// left out of <see cref="All"/>.
     /// </summary>
     public static readonly BuildMaterial Aetherite = new("Aetherite", ToolKind.None, "nothing", HitSound.Stone, ItemId.None);
 
-    public static IReadOnlyList<BuildMaterial> All { get; } = new[] { Oak, Stone, Marble };
+    /// <summary>Cosmium (Miller, 0.4.2): a dark purple alloy full of stars, laid as platforms and floors. Indestructible.</summary>
+    public static readonly BuildMaterial Cosmium = new("Cosmium", ToolKind.None, "nothing", HitSound.Stone, ItemId.CosmiumFloor);
+
+    /// <summary>Every make that has a floor item (Aetherite has none, so it isn't listed).</summary>
+    public static IReadOnlyList<BuildMaterial> All { get; } = new[] { Oak, Stone, Marble, Cosmium };
 
     /// <summary>Nothing breaks what is made of it (a tool striking it only makes it shimmer).</summary>
     public bool Unbreakable => TakenWith == ToolKind.None;
@@ -54,7 +58,7 @@ public sealed class BuildMaterial
     /// <summary>The make a kind of tool takes back, or null for a tool that takes back nothing built.</summary>
     public static BuildMaterial? TakenBy(ToolKind tool)
     {
-        foreach (var m in All) if (m.TakenWith == tool) return m;
+        foreach (var m in All) if (m.TakenWith == tool && !m.Unbreakable) return m;
         return null;
     }
 

@@ -82,19 +82,21 @@ public sealed partial class WorldRenderer
         public PlatformBlockView(WorldRenderer r, PlatformBlock type) : base(r, type) { }
         bool Stone => Type.Material == BuildMaterial.Stone;
         bool Marble => Type.Material == BuildMaterial.Marble;
+        bool Cosmium => Type.Material == BuildMaterial.Cosmium;
 
         public override void Draw(Painter sb, in BlockSpot s)
         {
-            var deck = Marble ? Art.MarblePlatform : Stone ? Art.StonePlatform : Art.Platform;
+            var deck = Cosmium ? Art.CosmiumPlatform : Marble ? Art.MarblePlatform : Stone ? Art.StonePlatform : Art.Platform;
             // A low one (0.4.1) lies on the bottom of its cell, its top a quarter up; the others fill the top quarter of the cell below.
             float lift = s.Kind.IsLowPlatform() ? Art.PlatformThick : 0;
             var deckAt = new Vector2(s.C.X - Iso.HexW / 2, s.C.Y - s.Level * Art.LevelPx - lift - Iso.HexH / 2);
             if (sb.Recording && deck.Width == Iso.HexW)
             {
                 sb.Floor(s.Level, s.Row);
-                sb.Draw(Marble ? Art.MarblePlatformTop : Stone ? Art.StonePlatformTop : Art.PlatformTop, deckAt, s.Color);
+                sb.Draw(Cosmium ? Art.CosmiumPlatformTop : Marble ? Art.MarblePlatformTop : Stone ? Art.StonePlatformTop : Art.PlatformTop, deckAt, s.Color);
+                if (Cosmium) R.DrawTwinkles(sb, deckAt, Art.CosmiumTopSpots, Art.CosmiumTopStars, s, s.Color);
                 sb.Cell(s.Level - 1, s.Row + 0.99f);   // at the front edge of its hex: in front of whoever stands under it, behind the ground next door
-                sb.Draw(Marble ? Art.MarblePlatformEdge : Stone ? Art.StonePlatformEdge : Art.PlatformEdge, deckAt, s.Color);
+                sb.Draw(Cosmium ? Art.CosmiumPlatformEdge : Marble ? Art.MarblePlatformEdge : Stone ? Art.StonePlatformEdge : Art.PlatformEdge, deckAt, s.Color);
                 sb.Floor(s.Level, s.Row);
             }
             else

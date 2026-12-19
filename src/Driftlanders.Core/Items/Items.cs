@@ -82,6 +82,8 @@ public enum ItemId : byte
     // Aetherite (Miller, 0.4.2).
     Aetherite = 71,
     AetheritePillar = 72,
+    // Cosmium (Miller, 0.4.2).
+    CosmiumPlatform = 73, CosmiumFloor = 74,
 }
 
 /// <summary>
@@ -183,7 +185,9 @@ public static class ItemCatalog
         new MaterialItem(ItemId.SporkDroppings, "Spork Droppings", "What a Spork leaves behind after a Grub Root. Left lying, it grows into a Grub Root in a day. Craft it into a Grub Root Seed, or ten of them into Fertilizer."),
         new FertilizerItem(ItemId.Fertilizer, "Fertilizer", "Rich, dark muck from Spork Droppings. Work it into Tilled Soil to make it Fertile: Grub Roots grow 50% faster there."),
         new GroundItem(ItemId.Aetherite, "Aetherite", "Stone like marble, veined pale blue and gold. It is found nowhere in the Drift, and nothing can break it.", TileKind.Aetherite),
-        new CoreBlockItem(ItemId.AetheritePillar, "Aetherite Pillar", "A fluted column of Aetherite, grooved like the pillars of an old temple. Nothing can break it.", BlockCatalog.AetheritePillar));
+        new CoreBlockItem(ItemId.AetheritePillar, "Aetherite Pillar", "A fluted column of Aetherite, grooved like the pillars of an old temple. Nothing can break it.", BlockCatalog.AetheritePillar),
+        new PlatformItem(ItemId.CosmiumPlatform, "Cosmium Platform", "A slab of Cosmium, a dark purple alloy with stars twinkling deep inside it. Lay it like an Oak Platform. Nothing can break it.", BlockCatalog.CosmiumPlatform),
+        new FloorItem(ItemId.CosmiumFloor, "Cosmium Floor", "Slices of Cosmium, dark purple and full of stars. Lay them like Oak Floor. Nothing can break them.", BuildMaterial.Cosmium));
 
     public static Item Get(ItemId id) => Defs.Get(id);
 

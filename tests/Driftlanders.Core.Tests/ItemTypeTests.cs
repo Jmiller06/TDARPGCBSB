@@ -85,6 +85,8 @@ public class ItemTypeTests
         // Added since 0.2.4 (appended): Aetherite (0.4.2).
         (ItemId.Aetherite, "Aetherite", ItemCategory.Material, BlockKind.None, true, false, TileKind.Aetherite, ToolKind.None, 1f, 0, 0),
         (ItemId.AetheritePillar, "Aetherite Pillar", ItemCategory.Material, BlockKind.AetheritePillar, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.CosmiumPlatform, "Cosmium Platform", ItemCategory.Material, BlockKind.CosmiumPlatform, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.CosmiumFloor, "Cosmium Floor", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
     };
 
     [Fact]

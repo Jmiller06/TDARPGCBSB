@@ -215,4 +215,51 @@ public class CanvasTests
         Run(host, 30);
         Assert.Equal(had, shimmers.Count);
     }
+
+    [Fact]
+    public void CosmiumPlatformsAndFloorsGoDownAndNothingTakesThemUp()
+    {
+        var host = NewCanvas();
+        var w = host.World;
+        var (oq, or) = w.CanvasOrigin;
+        var shimmers = new List<EditOp>();
+        host.EditsApplied += ops => shimmers.AddRange(ops.Where(o => o.Kind == EditKind.Shimmer));
+        var inv = host.InventoryOf(HostSim.HostId)!;
+        Assert.True(inv.Has(ItemId.CosmiumPlatform) && inv.Has(ItemId.CosmiumFloor));   // in the canvas kit
+        Assert.Same(BuildMaterial.Cosmium, BuildMaterial.OfFloor(ItemId.CosmiumFloor));
+        Assert.Null(BuildMaterial.TakenBy(ToolKind.None));
+
+        // Floor slices: a whole tile of them on the grass, then a pickaxe and a hatchet at them.
+        host.PlaceFloor(HostSim.HostId, oq, or, 0, oq, or, ItemUse.WholeTile, ItemId.CosmiumFloor);
+        Run(host, 30);
+        Assert.Equal(WorldEdits.WholeFloor, w.Edits.CosmiumBoardsAt(oq, or, 0));
+        Assert.Same(BuildMaterial.Cosmium, w.Edits.BoardMaterial(oq, or, 0, 3));
+        Assert.Equal(0, w.Edits.BoardsTakenWith(oq, or, 0, ToolKind.Pickaxe));
+        Assert.Equal("Nothing can break it.", ItemUse.TakeFloorPieceProblem(w, host.States[HostSim.HostId], inv, ItemId.FeroAxe, oq, or, 0, 3));
+        foreach (var tool in new[] { ItemId.FeroPickaxe, ItemId.FeroAxe })
+        {
+            int before = shimmers.Count;
+            host.UseAt(HostSim.HostId, tool, new Pick(oq, or, -1));
+            Run(host, 30);
+            Assert.Equal(WorldEdits.WholeFloor, w.Edits.CosmiumBoardsAt(oq, or, 0));
+            Assert.Single(shimmers.Skip(before));
+        }
+        // Saved and loaded, the slices are still Cosmium.
+        var copy = new WorldEdits();
+        foreach (var op in w.Edits.ToOps()) copy.Apply(op);
+        Assert.Equal(WorldEdits.WholeFloor, copy.CosmiumBoardsAt(oq, or, 0));
+        Assert.Equal(0, copy.StoneBoardsAt(oq, or, 0) | copy.MarbleBoardsAt(oq, or, 0));
+
+        // A platform: placed on the grass a few tiles off, and struck.
+        var (pq, pr) = (oq + 3, or);
+        host.UseAt(HostSim.HostId, ItemId.CosmiumPlatform, new Pick(pq, pr, -1));
+        Run(host, 30);
+        var where = w.Edits.PlatformAt(pq, pr, 0) != BlockKind.None ? 0 : 1;
+        Assert.Equal(BuildMaterial.Cosmium, w.Edits.PlatformAt(pq, pr, where).Material());
+        int had = shimmers.Count;
+        host.UseAt(HostSim.HostId, ItemId.FeroPickaxe, new Pick(pq, pr, where, Pick.Floor));
+        Run(host, 30);
+        Assert.Equal(BuildMaterial.Cosmium, w.Edits.PlatformAt(pq, pr, where).Material());
+        Assert.Equal(had + 1, shimmers.Count);
+    }
 }
