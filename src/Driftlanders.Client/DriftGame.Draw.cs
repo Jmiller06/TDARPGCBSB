@@ -277,6 +277,7 @@ public sealed partial class DriftGame
         float darkness = 1f - brightness;
 
         _renderer.Mobs = session.MobVisuals(dt);
+        _renderer.WantGlow = darkness > 0.05f;
         DrawWorldFaded(worldTarget, players, brightness, time, (float)dt);
 
         // Day and night: build a light map (ambient colour plus each lantern),
@@ -314,6 +315,13 @@ public sealed partial class DriftGame
             _sb.Draw(_art.Light, g, null, ember, 0f, new Vector2(_art.Light.Width / 2f, _art.Light.Height / 2f), r * 2f / _art.Light.Width, SpriteEffects.None, 0f);
         }
         _sb.End();
+        // Cosmium always looks fully lit (Miller, 0.4.3): where it shows, the light map is lifted to full; it lights nothing else.
+        if (darkness > 0.05f && _renderer.GlowReady && _renderer.GlowMask is { } glow)
+        {
+            _sb.Begin(blendState: Brightest, samplerState: SamplerState.PointClamp);
+            _sb.Draw(glow, _light.Bounds, Color.White);
+            _sb.End();
+        }
 
         GraphicsDevice.SetRenderTarget(worldTarget);
         _sb.Begin(blendState: Multiply, samplerState: _bigWorld ? SamplerState.LinearClamp : SamplerState.PointClamp);

@@ -43,6 +43,17 @@ public sealed partial class DriftGame : Game
     readonly ChatBox _chat = new();
     MouseState _prevMouse;
 
+    /// <summary>Keeps the brighter of the two, colour by colour (the glow mask over the light map, 0.4.3).</summary>
+    static readonly BlendState Brightest = new()
+    {
+        ColorBlendFunction = BlendFunction.Max,
+        ColorSourceBlend = Blend.One,
+        ColorDestinationBlend = Blend.One,
+        AlphaBlendFunction = BlendFunction.Max,
+        AlphaSourceBlend = Blend.One,
+        AlphaDestinationBlend = Blend.One,
+    };
+
     static readonly BlendState Multiply = new()
     {
         ColorBlendFunction = BlendFunction.Add,
