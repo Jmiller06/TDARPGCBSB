@@ -25,8 +25,8 @@ public static partial class ItemUse
         bool half = dir >= Hex.East;
         var (eq, er) = half ? Hex.Between(q, r, dir).North : (q + dq, r + dr);
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
-        if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange || Hex.Distance(pq, pr, eq, er) > SimConfig.PlaceRange
-            || MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return "Out of reach.";
+        if (Hex.Distance(pq, pr, q, r) > world.PlaceRange || Hex.Distance(pq, pr, eq, er) > world.PlaceRange
+            || MathF.Abs(level - s.Z) > world.PlaceRange) return "Out of reach.";
         var cells = new List<(int, int)> { (q, r), (eq, er) };
         if (half) cells.Add(Hex.Between(q, r, dir).South);
         foreach (var (hq, hr) in cells)
@@ -106,14 +106,14 @@ public static partial class ItemUse
     }
 
     /// <summary>Can this player reach the door: its middle within PlaceRange hexes, and within PlaceRange levels?</summary>
-    public static bool CanReachDoor(in PlayerState s, Door d)
+    public static bool CanReachDoor(in PlayerState s, Door d, int range = SimConfig.PlaceRange)
     {
         if (s.Mode != PlayerMode.Walking) return false;
         var (a, b) = d.Ends;
         var (mq, mr) = Hex.FromPixel((a.X + b.X) / 2 + 0.01f, (a.Y + b.Y) / 2 + 0.01f);
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
-        if (Hex.Distance(pq, pr, mq, mr) > SimConfig.PlaceRange) return false;
-        return s.Z < d.Level + d.Tall + SimConfig.PlaceRange && s.Z > d.Level - SimConfig.PlaceRange;
+        if (Hex.Distance(pq, pr, mq, mr) > range) return false;
+        return s.Z < d.Level + d.Tall + range && s.Z > d.Level - range;
     }
 
     /// <summary>
@@ -122,7 +122,7 @@ public static partial class ItemUse
     /// </summary>
     public static bool UseDoor(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int dir, int level, bool take, List<EditOp> edits)
     {
-        if (world.Edits.DoorAt(q, r, dir, level) is not { } d || d.Level != level || !CanReachDoor(s, d)) return false;
+        if (world.Edits.DoorAt(q, r, dir, level) is not { } d || d.Level != level || !CanReachDoor(s, d, world.PlaceRange)) return false;
         if (take)
         {
             bool axe = false;

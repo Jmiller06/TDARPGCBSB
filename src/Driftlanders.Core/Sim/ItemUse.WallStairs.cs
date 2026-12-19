@@ -19,8 +19,8 @@ public static partial class ItemUse
         if (world.Edits.WallStairAt(q, r, dir, level) != null) return "There are stairs on that wall already.";
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
         int eq = q + Hex.Neighbors[dir].Dq, er = r + Hex.Neighbors[dir].Dr;
-        if (Math.Min(Hex.Distance(pq, pr, q, r), Hex.Distance(pq, pr, eq, er)) > SimConfig.PlaceRange
-            || MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return "Out of reach.";
+        if (Math.Min(Hex.Distance(pq, pr, q, r), Hex.Distance(pq, pr, eq, er)) > world.PlaceRange
+            || MathF.Abs(level - s.Z) > world.PlaceRange) return "Out of reach.";
         if (!inv.Has(ItemId.OakWallStairs)) return "Needs Oak Wall Stairs.";
         return null;
     }

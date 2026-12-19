@@ -1,0 +1,159 @@
+using System.Linq;
+using Driftlanders.Core.Canvas;
+using Driftlanders.Core.Items;
+using Driftlanders.Core.Sim;
+using Driftlanders.Core.World;
+using Xunit;
+
+namespace Driftlanders.Core.Tests;
+
+/// <summary>Creator Canvas (Miller, 0.4.2): the flat canvas world, the builder's kit, and structures exported from it.</summary>
+public class CanvasTests
+{
+    static HostSim NewCanvas()
+    {
+        var host = new HostSim(IslandWorld.CreateCanvas(), new DayNightClock { TimeOfDay = 0.5f });
+        host.AddPlayer(HostSim.HostId);
+        return host;
+    }
+
+    static void Run(HostSim host, int ticks)
+    {
+        for (int i = 0; i < ticks; i++) { host.Now += SimConfig.TickSeconds; host.Step(0, 0, false); }
+    }
+
+    [Fact]
+    public void TheCanvasIsFlatGrassAboutOneScreenAcrossWithNothingOnIt()
+    {
+        var w = IslandWorld.CreateCanvas();
+        var (oq, or) = w.CanvasOrigin;
+        var hexes = w.CanvasHexes();
+        Assert.InRange(hexes.Count, 300, 700);
+        foreach (var (q, r) in hexes)
+        {
+            Assert.Equal(0, w.NaturalHeight(q, r));
+            Assert.Equal(TileKind.Grass, w.CellKind(q, r, -1));
+            Assert.Equal(TileKind.Aetherroot, w.CellKind(q, r, -IslandWorld.CanvasDepth));
+            Assert.Null(w.TreeAt(q, r));
+            Assert.Null(w.NaturalFeature(q, r));
+        }
+        // Off its edges there is only sky.
+        Assert.False(w.IsGround(oq + 20, or));
+        Assert.False(w.IsGround(oq, or + 20));
+        Assert.False(new IslandWorld(5).IsCanvas);
+    }
+
+    [Fact]
+    public void TheBuilderHasNoBodyInTheWayAndHoldsEveryPlaceable()
+    {
+        var host = NewCanvas();
+        var me = host.States[HostSim.HostId];
+        Assert.True(me.Z > IslandWorld.MaxLevel);
+        var inv = host.InventoryOf(HostSim.HostId)!;
+        foreach (var item in ItemCatalog.All.Where(i => i.IsPlaceable)) Assert.True(inv.Count(item.Id) >= CanvasKit.Stock / 2, item.Name);
+        Assert.True(inv.Has(ItemId.FeroAxe) && inv.Has(ItemId.FeroPickaxe) && inv.Has(ItemId.FeroShovel));
+        Run(host, 60);
+        Assert.Equal(me.X, host.States[HostSim.HostId].X);
+        Assert.Equal(me.Z, host.States[HostSim.HostId].Z);   // nobody falls or walks
+        Assert.Equal(0.5f, host.Clock.TimeOfDay, 3);
+        Assert.Empty(host.World.Mobs.All);
+    }
+
+    [Fact]
+    public void AnythingOnTheCanvasCanBeReachedAndTakingThingsLeavesNoDrops()
+    {
+        var host = NewCanvas();
+        var w = host.World;
+        var (oq, or) = w.CanvasOrigin;
+        // A corner of the canvas, far further off than a player's three hexes.
+        var corner = w.CanvasHexes().OrderByDescending(h => Hex.Distance(h.Q, h.R, oq, or)).First();
+        host.UseAt(HostSim.HostId, ItemId.OakLog, new Pick(corner.Q, corner.R, -1));
+        Run(host, 30);
+        Assert.Equal(BlockKind.OakLog, w.Edits.BlockAt(corner.Q, corner.R, 0));
+        for (int i = 0; i < 20 && w.Edits.BlockAt(corner.Q, corner.R, 0) != BlockKind.None; i++)
+        {
+            host.UseAt(HostSim.HostId, ItemId.FeroAxe, new Pick(corner.Q, corner.R, 0));
+            Run(host, 30);
+        }
+        Assert.Equal(BlockKind.None, w.Edits.BlockAt(corner.Q, corner.R, 0));
+        Assert.Empty(w.Drops.All);
+        Assert.InRange(host.InventoryOf(HostSim.HostId)!.Count(ItemId.OakLog), CanvasKit.Stock / 2, CanvasKit.Stock);
+    }
+
+    static Blueprint SmallHut(out HostSim host)
+    {
+        host = NewCanvas();
+        var (oq, or) = host.World.CanvasOrigin;
+        host.UseAt(HostSim.HostId, ItemId.OakLog, new Pick(oq, or, -1));
+        Run(host, 30);
+        host.UseAt(HostSim.HostId, ItemId.OakBeam, new Pick(oq, or, 0));
+        Run(host, 30);
+        host.PlaceWall(HostSim.HostId, oq + 1, or, 0, 5, 3);
+        Run(host, 30);
+        for (int i = 0; i < 20 && host.World.GroundAt(oq - 3, or, -1); i++)
+        {
+            host.UseAt(HostSim.HostId, ItemId.FeroShovel, new Pick(oq - 3, or, -1));
+            Run(host, 30);
+        }
+        Assert.False(host.World.GroundAt(oq - 3, or, -1));
+        return Blueprint.Capture(host.World, "Hut");
+    }
+
+    [Fact]
+    public void AStructureIsWhatWasBuiltMeasuredFromTheMiddleOfTheCanvas()
+    {
+        var bp = SmallHut(out _);
+        Assert.Contains(bp.Edits, op => op.Kind == EditKind.PlaceBlock && op.Q == 0 && op.R == 0 && op.Level == 0 && (BlockKind)op.Data == BlockKind.OakLog);
+        Assert.Contains(bp.Edits, op => op.Kind == EditKind.PlaceBlock && op.Q == 0 && op.R == 0 && op.Level == 1 && (BlockKind)op.Data == BlockKind.OakBeam);
+        Assert.Equal(3, bp.Edits.Count(op => op.Kind == EditKind.PlaceWall));
+        var mats = bp.Materials().ToDictionary(m => m.Item, m => m.Count);
+        Assert.Equal(1, mats[ItemId.OakLog]);
+        Assert.Equal(1, mats[ItemId.OakBeam]);
+        Assert.Equal(3, mats[ItemId.OakWall]);
+    }
+
+    [Fact]
+    public void AStructureFileReadsBackTheSame()
+    {
+        var bp = SmallHut(out _);
+        string json = bp.ToJson();
+        Assert.Contains("\"OakWall\": 3", json);
+        var back = Blueprint.FromJson(json)!;
+        Assert.Equal("Hut", back.Name);
+        Assert.Equal(bp.Edits, back.Edits);
+        Assert.Null(Blueprint.FromJson("{ \"format\": \"something else\" }"));
+        Assert.Null(Blueprint.FromJson("not json"));
+    }
+
+    [Fact]
+    public void AStructureLaidIntoAWorldOrBackOntoACanvasStandsTheSame()
+    {
+        var bp = SmallHut(out var made);
+        // Onto a fresh canvas: the same world as the one it was built on.
+        var again = IslandWorld.CreateCanvas();
+        var (oq, or) = again.CanvasOrigin;
+        bp.ApplyTo(again, oq, or);
+        Assert.Equal(made.World.Edits.ToOps().OrderBy(o => o.ToString()), again.Edits.ToOps().OrderBy(o => o.ToString()));
+        // Into a world, two levels up and somewhere else: every piece moved by the same amount.
+        var world = new IslandWorld(42);
+        var placed = bp.ApplyTo(world, 10, -4, 2);
+        Assert.Equal(bp.Edits.Count, placed.Count);
+        Assert.Equal(BlockKind.OakLog, world.Edits.BlockAt(10, -4, 2));
+        Assert.Equal(BlockKind.OakBeam, world.Edits.BlockAt(10, -4, 3));
+        Assert.Equal(3, world.Edits.WallCount);
+    }
+
+    [Fact]
+    public void SlashStructureBuildsAnExportedStructureInFrontOfYou()
+    {
+        var bp = SmallHut(out _);
+        var host = new HostSim(new IslandWorld(42), new DayNightClock());
+        host.AddPlayer(HostSim.HostId);
+        host.StructureByName = name => name == "hut" ? bp : null;
+        host.Say(HostSim.HostId, "/structure nope", out var missing);
+        Assert.Contains("No structure", missing);
+        host.Say(HostSim.HostId, "/structure hut", out var reply);
+        Assert.Contains("Built Hut", reply);
+        Assert.Equal(3, host.World.Edits.WallCount);
+    }
+}

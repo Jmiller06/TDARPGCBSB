@@ -86,7 +86,15 @@ public sealed partial class DriftGame : Game
         _light = new RenderTarget2D(GraphicsDevice, WorldRenderer.ViewW, WorldRenderer.ViewH);
         Window.TextInput += OnTextInput;
 
-        if (_options.AutoStart)
+        if (_options.Canvas)
+        {
+            // Test aid: straight into the Creator Canvas, with a structure file on it if one is named.
+            StartCanvas(_options.CanvasFile is { } file ? GameData.ReadBlueprint(file) : null, fresh: _options.CanvasFile == null);
+            if (_options.CanvasLayer is { } layer) _layer = layer;
+            if (_options.CanvasPanel is { } panel && Enum.TryParse<CanvasPanel>(panel, true, out var cp)) { if (cp == CanvasPanel.Import) OpenImport(); else _canvasPanel = cp; }
+            if (_options.ExportAs is { } exportAs) { _exportName = exportAs; }
+        }
+        else if (_options.AutoStart)
         {
             if (_options.Solo || _options.Host) StartWorld(_options.Host, _options.Load);
             else { _address = _options.JoinAddress!; StartJoin(); }
@@ -196,6 +204,7 @@ public sealed partial class DriftGame : Game
             if (Pressed(keys, Keys.F1)) ChooseWorld(false);
             else if (Pressed(keys, Keys.F2)) ChooseWorld(true);
             else if (Pressed(keys, Keys.F3)) OpenJoin();
+            else if (Pressed(keys, Keys.F4)) StartCanvas();
         }
         else
         {
@@ -205,7 +214,17 @@ public sealed partial class DriftGame : Game
             // Test aids: lines said at the start, and a line left half typed.
             if (_options.Say is { } say && _elapsed > 0.4) { _options.Say = null; foreach (string line in say.Split('|')) _session.Say(line); }
             if (_options.ChatType is { } typing && _elapsed > 0.5) { _options.ChatType = null; _chat.Show(_elapsed); _chat.Paste(typing, _elapsed); }
-            if (_chat.Open)
+            if (OnCanvas && UpdateCanvasKeys(keys))
+            {
+                UpdatePlay(dt, default, mouse, pad);
+            }
+            else if (OnCanvas && Pressed(keys, Keys.Escape))
+            {
+                // No game menu on the canvas: Escape closes the inventory, or else asks about going back to the menu.
+                if (ui.Open || ui.CharacterOpen || ui.TalentsOpen) { ui.Open = false; ui.CharacterOpen = false; ui.TalentsOpen = false; }
+                else _canvasPanel = CanvasPanel.Exit;
+            }
+            else if (_chat.Open)
             {
                 // Typing a line: the keys go to the chat and to nothing else. Enter sends it, Escape drops it.
                 if (Pressed(keys, Keys.Enter)) { if (_chat.Submit(_elapsed) is { Length: > 0 } line) _session.Say(line); }
@@ -241,6 +260,7 @@ public sealed partial class DriftGame : Game
         _prevKeys = keys;
         _prevMouse = mouse;
 
+        if (_options.ExportAt > 0 && _elapsed >= _options.ExportAt && OnCanvas) { _options.ExportAt = 0; ExportCanvas(); SaveCanvas(); }
         if (_options.QuitAfter > 0 && _elapsed >= _options.QuitAfter)
         {
             _options.QuitAfter = 0;

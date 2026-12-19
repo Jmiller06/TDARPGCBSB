@@ -63,6 +63,14 @@ public sealed partial class DriftGame
             _renderer.Camera = Iso.HexCenter(sx, sy);
         }
         var players = session.Visuals(out var focus);
+        if (world.IsCanvas)
+        {
+            // The canvas has no one on it to draw or follow: the camera stays on its middle.
+            players = Array.Empty<PlayerVisual>();
+            focus = null;
+            _renderer.Camera = CanvasCamera(world);
+        }
+        _renderer.MaxShownLevel = world.IsCanvas && _layer < TopLayer ? _layer : int.MaxValue;
         if (focus is { } f)
         {
             var target = Iso.ToScreen(f.X, f.Y) + new Vector2(0, -8 - session.FocusZ * Art.LevelPx);
@@ -116,9 +124,9 @@ public sealed partial class DriftGame
             _renderer.TreeTarget = (fp.Q, fp.R, new Color(70, 255, 70));
             _renderer.Target = null;
         }
-        _renderer.Viewer = session.MyState is { Mode: PlayerMode.Walking } me ? (me.X, me.Y, me.Z) : null;
-        // Shading is measured from your feet, up on a hill as much as down a mine.
-        float shadeTarget = session.FocusZ;
+        _renderer.Viewer = !world.IsCanvas && session.MyState is { Mode: PlayerMode.Walking } me ? (me.X, me.Y, me.Z) : null;
+        // Shading is measured from your feet, up on a hill as much as down a mine (on the canvas, from its ground).
+        float shadeTarget = world.IsCanvas ? 0f : session.FocusZ;
         _renderer.ShadeRef += (shadeTarget - _renderer.ShadeRef) * (1f - MathF.Exp(-5f * (float)dt));
         if (_inHand is { } held && held != ItemId.None && ItemCatalog.Get(held).Places is var gk && gk != BlockKind.None)
             _renderer.GhostKind = gk.IsStairs() ? BlockKindExtensions.Stairs(gk, _stairDir) : gk.IsFurniture() ? BlockKindExtensions.Furniture(gk, _cotTurn)
@@ -455,9 +463,14 @@ public sealed partial class DriftGame
             float k = _sleepFade * _sleepFade * (3f - 2f * _sleepFade);
             _sb.Draw(_art.Pixel, new Rectangle(0, 0, WorldRenderer.ViewW, WorldRenderer.ViewH), new Color(4, 6, 16) * k);
         }
-        _sb.Draw(_art.Pixel, new Rectangle(0, 0, WorldRenderer.ViewW, 13), new Color(0, 0, 0, 110));
-        _font.Draw(_sb, status, new Vector2(4, 3), Color.White);
-        if (session.MyState is { } xs) DrawXpBar(xs);
+        bool canvas = session.World is { IsCanvas: true };
+        if (canvas) DrawCanvasHud(session);
+        else
+        {
+            _sb.Draw(_art.Pixel, new Rectangle(0, 0, WorldRenderer.ViewW, 13), new Color(0, 0, 0, 110));
+            _font.Draw(_sb, status, new Vector2(4, 3), Color.White);
+            if (session.MyState is { } xs) DrawXpBar(xs);
+        }
         _chat.Draw(_sb, _art.Pixel, _font, session.ChatLines, _elapsed, _mouseView);
 
         if (_debug && _renderer != null)
@@ -482,7 +495,7 @@ public sealed partial class DriftGame
             int w = _font.Measure(session.Status);
             _font.Draw(_sb, session.Status, new Vector2((WorldRenderer.ViewW - w) / 2, 170), Color.White);
         }
-        string help = session.IsHost ? "E interact  Click use  Right click place  Space jump  I items  T talents  Z zoom  Esc" : "E interact  Click use  Right click place  Space jump  I items  T talents  Z zoom  Esc";
+        string help = canvas ? "" : session.IsHost ? "E interact  Click use  Right click place  Space jump  I items  T talents  Z zoom  Esc" : "E interact  Click use  Right click place  Space jump  I items  T talents  Z zoom  Esc";
         _font.Draw(_sb, help, new Vector2(WorldRenderer.ViewW - _font.Measure(help) - 4, 3), Color.White * 0.6f);
         if (_wallNote.Length == 0 && session.World is { } hw && session.MyState is { } hs)
         {
@@ -496,6 +509,7 @@ public sealed partial class DriftGame
             _font.Draw(_sb, _wallNote, new Vector2((WorldRenderer.ViewW - nw) / 2, 296), Color.White);
         }
         _ui?.Draw(_sb, session.MyInventory);
+        if (canvas) DrawCanvasPanels();
         _sb.End();
     }
 

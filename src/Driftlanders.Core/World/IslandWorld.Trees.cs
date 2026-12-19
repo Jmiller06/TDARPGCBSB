@@ -57,7 +57,7 @@ public sealed partial class IslandWorld
     Tree? NaturalTreeAt(int q, int r)
     {
         // Decided by what the seed grew, not by what's there now, so digging nearby never conjures a tree.
-        if (!Gen(q, r).Surface.IsGrass()) return null;
+        if (IsCanvas || !Gen(q, r).Surface.IsGrass()) return null;
 
         var (sx, sy) = SpawnTile;
         if (Hex.Distance(q, r, sx, sy) <= SpawnClearing) return null;

@@ -143,7 +143,7 @@ public static partial class ItemUse
         if (s.Mode != PlayerMode.Walking) return "You can't build right now.";
         if (piece < 0 || piece > WholeTile) return "Pick a part of a tile.";
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
-        if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange || MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return "Out of reach.";
+        if (Hex.Distance(pq, pr, q, r) > world.PlaceRange || MathF.Abs(level - s.Z) > world.PlaceRange) return "Out of reach.";
         if (!FloorReach(world, q, r, level)) return "A floor needs something to start from.";
         int need = System.Numerics.BitOperations.PopCount((uint)FloorPieceMask(world, q, r, level, piece));
         if (need == 0 || piece < WholeTile && (world.Edits.BoardsAt(q, r, level) & 1 << piece) != 0) return "Floor is already there.";
@@ -169,8 +169,8 @@ public static partial class ItemUse
         if (!IsFloorItem(item)) return "That is not a floor.";
         if (s.Mode != PlayerMode.Walking) return "You can't build right now.";
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
-        if (Hex.Distance(pq, pr, aq, ar) > SimConfig.PlaceRange || Hex.Distance(pq, pr, bq, br) > SimConfig.PlaceRange
-            || MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return "Out of reach.";
+        if (Hex.Distance(pq, pr, aq, ar) > world.PlaceRange || Hex.Distance(pq, pr, bq, br) > world.PlaceRange
+            || MathF.Abs(level - s.Z) > world.PlaceRange) return "Out of reach.";
         var area = FloorArea(aq, ar, bq, br);
         if (area.Count == 0) return "Pick a corner that is not in line with the first.";
         int cost = FloorCost(world, aq, ar, bq, br, level);
@@ -215,7 +215,7 @@ public static partial class ItemUse
         var made = world.Edits.BoardMaterial(q, r, level, piece);
         if (ItemCatalog.ToolOf(tool) != made.TakenWith || !inv.Has(tool)) return $"Needs a {made.ToolName}.";
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
-        if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange || MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return "Out of reach.";
+        if (Hex.Distance(pq, pr, q, r) > world.PlaceRange || MathF.Abs(level - s.Z) > world.PlaceRange) return "Out of reach.";
         return null;
     }
 

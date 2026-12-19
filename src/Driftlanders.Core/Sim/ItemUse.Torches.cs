@@ -46,12 +46,12 @@ public static partial class ItemUse
             if (!world.Edits.BlockAt(q, r, level).IsSolid() || world.Edits.Has(q, r, level, kind) || world.IsSolid(q + dq, r + dr, level)
                 || world.Edits.HasWall(q, r, face, level)) return false;   // nor where a wall joins the block
             var (hq, hr) = Hex.FromPixel(s.X, s.Y);
-            return Hex.Distance(hq, hr, q, r) <= SimConfig.PlaceRange && MathF.Abs(level - s.Z) <= SimConfig.PlaceRange;
+            return Hex.Distance(hq, hr, q, r) <= world.PlaceRange && MathF.Abs(level - s.Z) <= world.PlaceRange;
         }
         if (level < IslandWorld.MinLevel || level >= IslandWorld.MaxLevel || world.IsSolid(q, r, level)) return false;
         if (world.Edits.BlockAt(q, r, level) is var there && there != BlockKind.None && !there.IsPlatform()) return false;
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
-        if (Hex.Distance(pq, pr, q, r) > SimConfig.PlaceRange || MathF.Abs(level - s.Z) > SimConfig.PlaceRange) return false;
+        if (Hex.Distance(pq, pr, q, r) > world.PlaceRange || MathF.Abs(level - s.Z) > world.PlaceRange) return false;
         int ground = world.NaturalHeight(q, r);
         bool inTreeSpace = ground != IslandWorld.NoGround && level >= ground && level < ground + IslandWorld.TreeSpan;
         return !(inTreeSpace && (world.TreeAt(q, r) != null || world.Edits.HasSapling(q, r)));

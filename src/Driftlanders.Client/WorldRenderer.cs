@@ -170,6 +170,9 @@ public sealed partial class WorldRenderer
     public bool IsGhost(int q, int r, int level) => _under.Ghost.Contains((q, r, level));
 
     public Vector2 Camera;   // iso screen position at the centre of the view
+
+    /// <summary>The highest level drawn (Creator Canvas layer selector, 0.4.2); everything above is left out, and can't be picked.</summary>
+    public int MaxShownLevel { get => _paint.MaxLevel; set => _paint.MaxLevel = value; }
     public float Zoom = 1f;
     public int TilesDrawn { get; private set; }
     /// <summary>How many pictures the last frame's world was made of.</summary>

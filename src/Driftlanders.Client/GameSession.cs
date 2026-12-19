@@ -1,3 +1,4 @@
+using Driftlanders.Core.Canvas;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -136,6 +137,32 @@ public sealed partial class GameSession : IDisposable
         return s;
     }
 
+    /// <summary>
+    /// A Creator Canvas (Miller, 0.4.2): a flat patch of ground to design structures on, offline, at noon, with
+    /// every placeable in hand. <paramref name="start"/>, if given, is built on it to begin with.
+    /// </summary>
+    public static GameSession Canvas(LaunchOptions options, Blueprint? start, string name = "")
+    {
+        var s = new GameSession(options, null) { _myId = HostId, Status = "", _myName = name };
+        s.Clock.TimeOfDay = 0.5f;
+        s.World = IslandWorld.CreateCanvas();
+        if (start != null) { var (oq, or) = s.World.CanvasOrigin; start.ApplyTo(s.World, oq, or); }
+        var host = s._host = new HostSim(s.World, s.Clock);
+        host.InventoryChanged += s.SendInventory;
+        host.NamesChanged += s.SendNames;
+        host.HeldChanged += s.SendHeld;
+        host.DropsChanged += () => s.SendDrops();
+        host.EditsApplied += s.OnHostEdits;
+        host.AddPlayer(HostId);
+        s.MyInventory = host.InventoryOf(HostId)!;
+        host.SetHostName(name);
+        Console.WriteLine($"[drift] creator canvas{(start is { IsEmpty: false } ? $", {start.Edits.Count} edits loaded" : "")}");
+        return s;
+    }
+
+    /// <summary>On a Creator Canvas: everything built on it, as a structure.</summary>
+    public Blueprint? CanvasBlueprint(string name = "") => World is { IsCanvas: true } w ? Blueprint.Capture(w, name) : null;
+
     public static (GameSession? Session, string? Error) Join(LaunchOptions options, string address, int port, string name = "")
     {
         var (link, error) = NetLink.Join(address, port);
@@ -156,6 +183,7 @@ public sealed partial class GameSession : IDisposable
         else World = save.Restore(Clock);
 
         var host = _host = new HostSim(World, Clock);
+        host.StructureByName = GameData.LoadStructure;
         host.ExtraStartItems.AddRange(_options.Give);
         if (_options.StartLogs > 0) host.ExtraStartItems.Add((ItemId.OakLog, _options.StartLogs));
         host.InventoryChanged += SendInventory;

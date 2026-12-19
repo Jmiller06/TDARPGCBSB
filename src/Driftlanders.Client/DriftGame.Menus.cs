@@ -175,6 +175,7 @@ public sealed partial class DriftGame
 
     void OnTextInput(object? sender, TextInputEventArgs e)
     {
+        if (CanvasTextInput(e)) return;
         if (_session != null && _chat.Open && !_menuOpen && !_optionsOpen)
         {
             var mods = Keyboard.GetState();
@@ -261,15 +262,16 @@ public sealed partial class DriftGame
         else
         {
             DrawCentered("DRIFTLANDERS", 70, Color.White, 3);
-            if (_updater.Status.Length > 0) DrawCentered(_updater.Status, 300, new Color(30, 70, 40), 1);
+            if (_updater.Status.Length > 0) DrawCentered(_updater.Status, 312, new Color(30, 70, 40), 1);
             Button(new Rectangle(cx - 90, 126, 180, 24), "Single player  (F1)", () => ChooseWorld(false), !_joinOpen);
             Button(new Rectangle(cx - 90, 160, 180, 24), "Host a world  (F2)", () => ChooseWorld(true), !_joinOpen);
             Button(new Rectangle(cx - 90, 194, 180, 24), "Join by IP  (F3)", OpenJoin, !_joinOpen);
-            Button(new Rectangle(cx - 90, 228, 180, 24), "Exit to Desktop", Exit, !_joinOpen);
+            Button(new Rectangle(cx - 90, 228, 180, 24), "Creator Canvas  (F4)", () => StartCanvas(), !_joinOpen);
+            Button(new Rectangle(cx - 90, 262, 180, 24), "Exit to Desktop", Exit, !_joinOpen);
             Button(new Rectangle(WorldRenderer.ViewW - 84, 8, 76, 20), "Options", OpenOptions, !_joinOpen);
             string who = PlayerName.Length > 0 ? $"Playing as {PlayerName}" : "No display name set";
             _font.Draw(_sb, who, new Vector2(WorldRenderer.ViewW - _font.Measure(who) - 8, 32), new Color(40, 60, 90));
-            if (_menuStatus.Length > 0 && !_joinOpen) DrawCentered(_menuStatus, 280, new Color(150, 30, 30), 1);
+            if (_menuStatus.Length > 0 && !_joinOpen) DrawCentered(_menuStatus, 300, new Color(150, 30, 30), 1);
             if (_joinOpen)
             {
                 // Over the title screen, whose buttons wait while it's up.

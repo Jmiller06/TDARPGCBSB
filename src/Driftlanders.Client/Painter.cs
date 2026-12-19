@@ -94,8 +94,12 @@ public sealed class Painter
 
     int LevelAt(float screenY) => Math.Clamp((int)MathF.Floor((_baseY - screenY) / Art.LevelPx), _minLevel, _maxLevel);
 
+    /// <summary>Nothing above this level is drawn or noted for the picker (the Creator Canvas's layer selector, 0.4.2).</summary>
+    public int MaxLevel = int.MaxValue;
+
     void Push(in Item item, int level)
     {
+        if (level > MaxLevel) return;
         var it = item;
         it.Key = DrawOrder.Key(level, _phase, _y, _items.Count);
         _items.Add(it);

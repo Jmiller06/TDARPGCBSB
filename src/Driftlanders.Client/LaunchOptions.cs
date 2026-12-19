@@ -182,6 +182,13 @@ public sealed class LaunchOptions
     /// <summary>Test aid: draw the CRAFT buttons as if Shift ("shift") or Ctrl+Shift ("all") were held.</summary>
     public string? CraftMod;
 
+    /// <summary>Test aids for the Creator Canvas (0.4.2): open it at the start (--canvas, or --canvas=FILE with a structure on it),
+    /// the layer shown, a panel open (export, import, reset, exit), a name typed for export, and when to export and save.</summary>
+    public bool Canvas;
+    public string? CanvasFile, CanvasPanel, ExportAs;
+    public int? CanvasLayer;
+    public float ExportAt;
+
     public bool AutoStart => Solo || Host || JoinAddress != null;
 
     public static LaunchOptions Parse(string[] args)
@@ -197,6 +204,11 @@ public sealed class LaunchOptions
             switch (key)
             {
                 case "solo": o.Solo = true; break;
+                case "canvas": o.Canvas = true; o.CanvasFile = string.IsNullOrWhiteSpace(val) ? null : val; break;
+                case "canvas-layer": if (int.TryParse(val, out var cl)) o.CanvasLayer = cl; break;
+                case "canvas-panel": o.CanvasPanel = val; break;
+                case "export-as": o.ExportAs = val; break;
+                case "export-at": if (float.TryParse(val, NumberStyles.Float, inv, out var ea)) o.ExportAt = ea; break;
                 case "host": o.Host = true; break;
                 case "join": o.JoinAddress = string.IsNullOrWhiteSpace(val) ? "127.0.0.1" : val; break;
                 case "port": if (int.TryParse(val, out var p)) o.Port = p; break;

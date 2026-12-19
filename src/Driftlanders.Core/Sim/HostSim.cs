@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Driftlanders.Core.Canvas;
 using Driftlanders.Core.Items;
 using Driftlanders.Core.Net;
 using Driftlanders.Core.Save;
@@ -104,7 +105,81 @@ public sealed class HostSim
         if (id != HostId) _queues[id] = new HostInputQueue();
         var inv = Inventory.Starter();
         foreach (var (give, n) in ExtraStartItems) inv.Add(give, n);
+        if (World.IsCanvas)
+        {
+            // On a Creator Canvas (0.4.2) the builder has no body: they wait up out of sight over the middle of it,
+            // where nothing built gets in their way, with the whole kit and nothing else.
+            inv = new Inventory();
+            CanvasKit.Fill(inv);
+            spawn = PlayerState.SpawnAt(cx, cy);
+            spawn.Z = CanvasPerch;
+            spawn.OnGround = false;
+            _states[id] = _prevStates[id] = spawn;
+        }
         _inventories[id] = inv;
+    }
+
+    /// <summary>The level the bodiless builder of a Creator Canvas waits at: above anything that can be built.</summary>
+    public const float CanvasPerch = IslandWorld.MaxLevel + 4;
+
+    /// <summary>
+    /// One tick on a Creator Canvas (0.4.2): nobody moves, the clock stands still, no creatures come and nothing grows;
+    /// what is taken down goes nowhere (the kit is filled back up instead). Loose gravel, torches, floors and wall stairs
+    /// still settle as anywhere else.
+    /// </summary>
+    void StepCanvas()
+    {
+        Tick++;
+        if (World.Drops.All.Count > 0)
+        {
+            foreach (var d in World.Drops.All.ToList()) World.Drops.Take(d.Id);
+            DropsChanged?.Invoke();
+        }
+        foreach (var (id, inv) in _inventories)
+            if (CanvasKit.Fill(inv)) InventoryChanged?.Invoke(id);
+        _settled.Clear();
+        for (int i = 0; i < _pendingEdits.Count; i++)
+        {
+            var op = _pendingEdits[i];
+            if (op.Kind is not (EditKind.DigGround or EditKind.FillGround or EditKind.RemoveBlock) || !_settled.Add((op.Q, op.R))) continue;
+            GravelFall.Settle(World, op.Q, op.R, _pendingEdits);
+            ItemUse.BreakLooseTorches(World, op.Q, op.R, _pendingEdits);
+        }
+        ItemUse.SettleFloors(World, _pendingEdits);
+        ItemUse.SettleWallStairs(World, _pendingEdits);
+        if (_pendingEdits.Count > 0)
+        {
+            EditsApplied?.Invoke(_pendingEdits);
+            _pendingEdits.Clear();
+        }
+    }
+
+    /// <summary>Finds an exported structure by name (the front end knows where the files are). Null: none by that name.</summary>
+    public Func<string, Blueprint?>? StructureByName;
+
+    /// <summary>
+    /// Builds a structure just in front of a player: its middle hex far enough off in the way they face that none of it
+    /// lands on them, on the ground there. Returns what to tell them.
+    /// </summary>
+    string PlaceStructure(int id, in PlayerState s, string name)
+    {
+        if (name.Length == 0) return "Which one? /structure NAME (the name it was exported under).";
+        if (StructureByName?.Invoke(name) is not { IsEmpty: false } bp) return $"No structure called {name}. Export one from the Creator Canvas first.";
+        var (pq, pr) = Hex.FromPixel(s.X, s.Y);
+        float fx = s.FaceX, fy = s.FaceY;
+        if (fx == 0 && fy == 0) fy = 1;
+        float away = (bp.Radius + 2) * Hex.Width;
+        var (q, r) = Hex.FromPixel(s.X + fx * away, s.Y + fy * away);
+        int top = World.NaturalHeight(q, r);
+        if (top == IslandWorld.NoGround) top = (int)MathF.Round(s.Z);
+        ApplyEdits(bp.Placed(q, r, top));
+        return $"Built {bp.Name} in front of you.";
+    }
+
+    /// <summary>Host: puts edits into the world as if players had made them (a structure laid in), and sends them out.</summary>
+    public void ApplyEdits(IEnumerable<EditOp> edits)
+    {
+        foreach (var op in edits) { World.Edits.Apply(op); _pendingEdits.Add(op); }
     }
 
     /// <summary>A player left. If they had a name, their place and items wait for them and go into the save.</summary>
@@ -262,8 +337,12 @@ public sealed class HostSim
                         : "Nothing comes: there is no ground behind you, or too many creatures about.";
                 }
                 break;
+            case "/structure":
+                // Lays a structure exported from the Creator Canvas into the world in front of whoever asks (0.4.2).
+                reply = PlaceStructure(id, s, line.Split(' ', 2) is { Length: 2 } parts ? parts[1].Trim() : "");
+                break;
             case "/help":
-                reply = "Commands: /doom calls a Doom Dropper down on you. /grablin sets a Night Grablin on you.";
+                reply = "Commands: /doom calls a Doom Dropper down on you. /grablin sets a Night Grablin on you. /structure NAME builds an exported structure in front of you.";
                 break;
             default:
                 reply = $"No such command: {command}. Try /help.";
@@ -556,6 +635,7 @@ public sealed class HostSim
     /// </summary>
     public void Step(float moveX, float moveY, bool jump, float clockScale = 1f, bool sprint = false, bool crouch = false)
     {
+        if (World.IsCanvas) { StepCanvas(); return; }
         foreach (var id in _states.Keys.ToList())
         {
             var s = _states[id];
