@@ -331,6 +331,13 @@ public sealed partial class GameSession : IDisposable
     /// <summary>Creator Canvas: take away what is picked, whatever it is (Delete, 0.4.2). The canvas is always played alone.</summary>
     public bool CanvasErase(Pick pick) => _host != null && World is { IsCanvas: true } && _host.CanvasErase(_myId, pick);
 
+    /// <summary>Creator Canvas: jump between noon and midnight (the canvas clock stands still, 0.4.2).</summary>
+    public void ToggleCanvasDayNight()
+    {
+        if (World is not { IsCanvas: true }) return;
+        Clock.TimeOfDay = Clock.IsNight ? 0.5f : 0f;
+    }
+
     /// <summary>Use the selected item on the selected face: place a block against it, chop, or plant.</summary>
     public bool UseItemAt(ItemId item, Pick pick)
     {

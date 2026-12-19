@@ -162,6 +162,7 @@ public sealed partial class DriftGame
         Bar("Import", 52, OpenImport);
         Bar("Reset", 44, () => _canvasPanel = CanvasPanel.Reset);
         Bar("Exit to Menu", 84, () => _canvasPanel = CanvasPanel.Exit);
+        Bar(session.Clock.IsNight ? "Day" : "Night", 44, () => session.ToggleCanvasDayNight());
 
         // The layer selector: the level shown, with arrows to go up and down a level.
         int lx = w - 118;
