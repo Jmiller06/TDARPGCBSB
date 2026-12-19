@@ -159,12 +159,24 @@ public static class Crafting
     }
 
     /// <summary>Makes the recipe up to <paramref name="times"/> times over, as far as the inputs go. Returns how many were made.</summary>
-    public static int Craft(Inventory inv, Recipe recipe, int times)
+    public static int Craft(Inventory inv, Recipe recipe, int times) => Craft(inv, recipe, times, 0f, null);
+
+    /// <summary>
+    /// As <see cref="Craft(Inventory, Recipe, int)"/>, and each craft has this chance of making its output twice
+    /// (the Craftiness talent, 0.4.1). <paramref name="extra"/> says how many crafts came out double.
+    /// </summary>
+    public static int Craft(Inventory inv, Recipe recipe, int times, float doubleChance, Random? rng) => Craft(inv, recipe, times, doubleChance, rng, out _);
+
+    public static int Craft(Inventory inv, Recipe recipe, int times, float doubleChance, Random? rng, out int extra)
     {
+        extra = 0;
         int n = Math.Min(times, MaxCrafts(inv, recipe));
         if (n <= 0) return 0;
         foreach (var i in recipe.Inputs) Take(inv, recipe, i, i.Count * n);
-        inv.Add(recipe.Output.Id, recipe.Output.Count * n);
+        if (doubleChance > 0f)
+            for (int k = 0; k < n; k++)
+                if (doubleChance >= 1f || (rng ?? Random.Shared).NextDouble() < doubleChance) extra++;
+        inv.Add(recipe.Output.Id, recipe.Output.Count * (n + extra));
         return n;
     }
 

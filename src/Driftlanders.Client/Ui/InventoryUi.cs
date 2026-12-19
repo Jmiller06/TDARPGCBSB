@@ -22,6 +22,7 @@ public sealed class InventoryUi
     readonly ItemDetailPanel _detail;
     readonly KilnPanel _kiln;
     readonly CharacterPanel _character;
+    readonly TalentPanel _talents;
     /// <summary>Every panel, in the order they are drawn: later ones lie over earlier ones.</summary>
     readonly UiPanel[] _panels;
 
@@ -33,13 +34,20 @@ public sealed class InventoryUi
         _detail = new ItemDetailPanel(_ui);
         _kiln = new KilnPanel(_ui);
         _character = new CharacterPanel(_ui);
-        _panels = new UiPanel[] { _bar, _character, _detail, _list, _kiln };
+        _talents = new TalentPanel(_ui);
+        _panels = new UiPanel[] { _bar, _character, _talents, _detail, _list, _kiln };
     }
 
     public Toolbar Toolbar => _ui.Toolbar;
     public bool Open { get => _ui.Open; set => _ui.Open = value; }
     /// <summary>Is the Character panel open (C, 0.3.3).</summary>
     public bool CharacterOpen { get => _ui.CharacterOpen; set => _ui.CharacterOpen = value; }
+    /// <summary>Does the inventory's search box have the keys (0.4.1)? Then typing goes to it and nothing else.</summary>
+    public bool SearchFocused { get => _ui.SearchFocused; set => _ui.SearchFocused = value; }
+    public void TypeSearch(char c) => _list.TypeSearch(c);
+    public void SetSearch(string text) => _list.SetSearch(text);
+    public bool TalentsOpen { get => _ui.TalentsOpen; set => _ui.TalentsOpen = value; }
+    public Action<Talent>? TalentRequested { get => _ui.TalentRequested; set => _ui.TalentRequested = value; }
     /// <summary>The player's own state, for the Character panel. Set by the game.</summary>
     public Func<PlayerState?>? Me { get => _ui.Me; set => _ui.Me = value; }
     /// <summary>The player's display name, for the Character panel. Set by the game.</summary>
@@ -105,7 +113,8 @@ public sealed class InventoryUi
         _ui.Mouse = m;
         if (pressed(Keys.I)) { Open = !Open; Sfx.Play("inventory_open", Open ? 0.5f : 0.35f, 0.05f); }
         if (pressed(Keys.C)) { CharacterOpen = !CharacterOpen; Sfx.Play("inventory_open", CharacterOpen ? 0.5f : 0.35f, 0.1f); }
-        if (!Open) _ui.Inspected = ItemId.None;
+        if (pressed(Keys.T)) { _ui.TalentsOpen = !_ui.TalentsOpen; Sfx.Play("inventory_open", _ui.TalentsOpen ? 0.5f : 0.35f, 0.15f); }
+        if (!Open) { _ui.Inspected = ItemId.None; _ui.SearchFocused = false; _ui.Search = ""; }
         // Each time it opens (I, or E on a station): the Craftable tab beside a crafting station, All elsewhere (Miller, 0.3.1).
         if (Open && !_wasOpen) _list.OpenOn(NearAnyStation());
         _wasOpen = Open;
@@ -146,12 +155,14 @@ public sealed class InventoryUi
         _ui.CraftMode = ForceCraftMode != 0 ? ForceCraftMode : shift && ctrl ? 2 : shift ? 1 : 0;
 
         if (down && !wasDown && _kiln.Contains(m)) _kiln.Click(m);
+        if (down && !wasDown && _talents.Contains(m)) _talents.Click(m);
         _detail.Update(inv, down, wasDown, m);
         _list.UpdateScrollbar(down, wasDown, m);
 
         if (down && !wasDown)
         {
             if (_character.Contains(m)) _characterPress = m;
+            _ui.SearchFocused = Open && _list.SearchRect.Contains(m);   // a click in the search box gives it the keys; anywhere else takes them away
             if (Open)
             {
                 _list.ClickTabs(m);
@@ -210,7 +221,7 @@ public sealed class InventoryUi
         }
         if (rightClick && ToolbarPanel.SlotAt(m) is >= 0 and var cleared) Toolbar.Clear(cleared);
         // Right click on something to wear in the list puts it on; on a worn slot, takes it off (0.3.3).
-        if (rightClick && Open && _list.Hovered is var hovered && ItemCatalog.Find(hovered) is WearableItem && inv.Has(hovered))
+        if (rightClick && Open && _list.Hovered is var hovered && (ItemCatalog.Find(hovered) is WearableItem or { IsHandEquipment: true }) && inv.Has(hovered))
             EquipRequested?.Invoke(hovered, null);
         if (rightClick && _character.SlotAt(m) is { } off && inv.Worn[off] != ItemId.None) UnequipRequested?.Invoke(off);
     }

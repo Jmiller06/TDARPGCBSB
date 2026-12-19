@@ -31,6 +31,12 @@ public sealed class Structures
         /// <summary>Wall sections, named from their home end.</summary>
         public readonly List<(int Q, int R, int Dir, int Level)> Walls = new();
         public readonly List<Door> Doors = new();
+        /// <summary>
+        /// Fence sections and gates with an end in one of its cells (Miller, 0.4.1): they don't join buildings
+        /// up or make one, but a fence inside a building is hidden with it.
+        /// </summary>
+        public readonly List<(int Q, int R, int Dir, int Level)> Fences = new();
+        public readonly List<Door> Gates = new();
         /// <summary>Everything that stands in a cell: core blocks, stairs, furniture, torches.</summary>
         public readonly List<(int Q, int R, int Level, BlockKind Kind)> Blocks = new();
         /// <summary>Platforms and floor boards, by the cell whose bottom they lie across.</summary>
@@ -141,6 +147,19 @@ public sealed class Structures
                 if (Builds(edits.WallKindAt(q, r, dir, level))) _all[_cells[(q, r, level)]].Walls.Add((q, r, dir, level));
         foreach (var d in edits.Doors)
             if (!d.IsGate) _all[_cells[(d.Q, d.R, d.Level)]].Doors.Add(d);
+
+        // Fences and gates go with a building they have an end in (0.4.1), so they are hidden with it.
+        Structure? Touched(int q, int r, int dir, int level)
+        {
+            foreach (var (eq, er) in WallEnds(q, r, dir))
+                if (At(eq, er, level) is { } s) return s;
+            return null;
+        }
+        foreach (var (q, r) in edits.WallHexes)
+            foreach (var (dir, level) in edits.WallsFrom(q, r))
+                if (!Builds(edits.WallKindAt(q, r, dir, level)) && Touched(q, r, dir, level) is { } s) s.Fences.Add((q, r, dir, level));
+        foreach (var d in edits.Doors)
+            if (d.IsGate && Touched(d.Q, d.R, d.Dir, d.Level) is { } s) s.Gates.Add(d);
 
         // Storeys, cut by the floors.
         // A floor much smaller than the building's biggest (under a quarter of its tiles) is a landing or a shelf,

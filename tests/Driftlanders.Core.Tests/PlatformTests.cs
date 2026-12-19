@@ -41,7 +41,7 @@ public class PlatformTests
     }
 
     [Fact]
-    public void ItGoesOnTopOfABlockAndYouStandNoHigherForIt()
+    public void ItGoesOnTopOfABlockAndYouStandAQuarterHigherForIt()
     {
         var (world, s, inv, q, r, top) = Start();
         var edits = new List<EditOp>();
@@ -49,10 +49,10 @@ public class PlatformTests
         int gq = q + 2, gr = r, gtop = world.ColumnTop(gq, gr);
         var res = ItemUse.UseAt(world, ItemId.OakPlatform, s, inv, new Pick(gq, gr, gtop - 1), 0, 1, new[] { s }, edits);
         Assert.Equal(UseOutcome.Placed, res.Outcome);
-        Assert.Equal(BlockKind.OakPlatform, world.Edits.BlockAt(gq, gr, gtop));
+        Assert.Equal(BlockKind.OakPlatformLow, world.Edits.BlockAt(gq, gr, gtop));   // lying on the bottom of the cell (0.4.1)
         Assert.Equal(19, inv.Count(ItemId.OakPlatform));
         var (cx, cy) = Hex.Center(gq, gr);
-        Assert.Equal(gtop, world.FloorBelowAtPixel(cx, cy, gtop + 0.5f));
+        Assert.Equal(gtop + 0.25f, PlayerSim.Footing(world, cx, cy, gtop + 0.5f, 0f));
         Assert.False(world.IsSolid(gq, gr, gtop));
     }
 
@@ -82,17 +82,45 @@ public class PlatformTests
     }
 
     [Fact]
-    public void PickingASidePutsItLevelWithThatBlocksTop()
+    public void PickingTheTopOrBottomHalfOfASideMakesItHighOrLow()
     {
         var (world, _, _, q, r, _) = Start();
         int g = world.ColumnTop(q + 2, r);
         Put(world, q + 2, r, g, BlockKind.OakBeam);
         var (dq, dr) = Hex.Neighbors[Hex.South];
-        Assert.Equal((q + 2 + dq, r + dr, g + 1), ItemUse.PlatformCell(world, new Pick(q + 2, r, g, (sbyte)Hex.South)));
-        Assert.Equal((q + 2, r, g + 1), ItemUse.PlatformCell(world, new Pick(q + 2, r, g)));
-        // From a platform's own side: on at the same height.
+        // The bottom half of a side: on the bottom of the space beside it. The top half: in the top quarter of it,
+        // kept in the cell above, so its top is level with the beam's (Miller, 0.4.1).
+        Assert.Equal((q + 2 + dq, r + dr, g, false), ItemUse.PlatformCell(world, new Pick(q + 2, r, g, (sbyte)Hex.South)));
+        Assert.Equal((q + 2 + dq, r + dr, g + 1, true), ItemUse.PlatformCell(world, new Pick(q + 2, r, g, (sbyte)Hex.South, High: true)));
+        // On top: on the bottom of the space above.
+        Assert.Equal((q + 2, r, g + 1, false), ItemUse.PlatformCell(world, new Pick(q + 2, r, g)));
+        // From a high platform's side, the side of the whole space it is in: high again carries on at the same height.
         Put(world, q + 2, r, g + 1, BlockKind.OakPlatform);
-        Assert.Equal((q + 2 + dq, r + dr, g + 1), ItemUse.PlatformCell(world, new Pick(q + 2, r, g + 1, (sbyte)Hex.South)));
+        Assert.Equal((q + 2 + dq, r + dr, g + 1, true), ItemUse.PlatformCell(world, new Pick(q + 2, r, g + 1, (sbyte)Hex.South, High: true)));
+        Assert.Equal((q + 2 + dq, r + dr, g, false), ItemUse.PlatformCell(world, new Pick(q + 2, r, g + 1, (sbyte)Hex.South)));
+        Assert.Null(ItemUse.PlatformCell(world, new Pick(q + 2, r, g + 1, Pick.Floor)));   // no room on top of a high one
+        // And from a low one's side, in its own cell.
+        var (eq, er) = Hex.Neighbors[Hex.SouthEast];
+        Put(world, q + 2 + eq, r + er, g, BlockKind.OakPlatformLow);
+        Assert.Equal((q + 2 + 2 * eq, r + 2 * er, g, false), ItemUse.PlatformCell(world, new Pick(q + 2 + eq, r + er, g, (sbyte)Hex.SouthEast)));
+        Assert.Equal((q + 2 + eq, r + er, g + 1, false), ItemUse.PlatformCell(world, new Pick(q + 2 + eq, r + er, g, Pick.Floor)));
+    }
+
+    [Fact]
+    public void ALowPlatformIsAQuarterUpAndWhatStandsOnItToo()
+    {
+        var (world, s, _, q, r, _) = Start();
+        int dq = q + 2, dr = r, g = world.ColumnTop(dq, dr);
+        var (cx, cy) = Hex.Center(dq, dr);
+        Put(world, dq, dr, g, BlockKind.OakPlatformLow);
+        Assert.True(BlockKind.OakPlatformLow.IsPlatform() && BlockKind.OakPlatformLow.IsLowPlatform() && !BlockKind.OakPlatform.IsLowPlatform());
+        Assert.Equal(ItemId.OakPlatform, BlockCatalog.Find(BlockKind.OakPlatformLow)!.Item);
+        // You stand a quarter up on it, and walk straight on from the ground beside it.
+        Assert.Equal(g + 0.25f, PlayerSim.Footing(world, cx, cy, g, SimConfig.StepUp));
+        Assert.False(world.BodyBlockedAtPixel(cx, cy, g, SimConfig.BodyRadius, SimConfig.BodyHeight, SimConfig.StepUp));
+        // A cot on it stands a quarter up too.
+        Put(world, dq, dr, g, BlockKind.SimpleCot0);
+        Assert.Equal(g + 0.25f + IslandWorld.CotTop, world.FurnitureBelowAtPixel(cx, cy, g + 1, 0f)!.Value, 3);
     }
 
     [Fact]
@@ -138,8 +166,9 @@ public class PlatformTests
         // In the player's own hex, a level over their feet: between feet and head.
         Put(world, q + 1, r, world.ColumnTop(q + 1, r), BlockKind.OakLog);
         Assert.False(ItemUse.CanPlacePlatformAt(world, s, q, r, top + 1, new[] { s }));
-        // Under their feet is fine.
-        Assert.True(ItemUse.CanPlacePlatformAt(world, s, q, r, top, new[] { s }));
+        Assert.False(ItemUse.CanPlacePlatformAt(world, s, q, r, top + 1, new[] { s }, BlockKind.OakPlatformLow));
+        // Under their feet is fine: a low one they step up onto.
+        Assert.True(ItemUse.CanPlacePlatformAt(world, s, q, r, top, new[] { s }, BlockKind.OakPlatformLow));
     }
 
     [Fact]
@@ -165,7 +194,7 @@ public class PlatformTests
 
         // Carrying on from an outer piece stays at the platform's height.
         var (dq, dr) = Hex.Neighbors[0];
-        Assert.Equal((aq + dq, ar + dr, atop + 1), ItemUse.PlatformCell(world, piece));
+        Assert.Equal((aq + dq, ar + dr, atop + 1, true), ItemUse.PlatformCell(world, piece with { High = true }));
 
         // The axe on the middle takes the platform from under the torch, which then has nothing to stand on.
         inv.Add(ItemId.SimpleAxe, 1);
@@ -258,7 +287,7 @@ public class PlatformTests
 
         // Taking: what stands in the cell goes first, the platform after it.
         world.Edits.Apply(new EditOp(EditKind.RemoveBlock, cq, cr, Level: ctop));
-        Assert.Equal(BlockKind.OakPlatform, world.Edits.BlockAt(cq, cr, ctop));
+        Assert.Equal(BlockKind.OakPlatformLow, world.Edits.BlockAt(cq, cr, ctop));
         world.Edits.Apply(new EditOp(EditKind.RemoveBlock, cq, cr, Level: ctop));
         Assert.Equal(BlockKind.None, world.Edits.BlockAt(cq, cr, ctop));
 

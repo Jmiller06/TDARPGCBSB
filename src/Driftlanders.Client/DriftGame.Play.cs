@@ -20,20 +20,22 @@ namespace Driftlanders.Client;
 public sealed partial class DriftGame
 {
     /// <summary>This frame's buttons, as the play code sees them (real ones or a scripted run's).</summary>
-    readonly record struct PlayInput(bool UsePressed, bool UseHeld, bool ClickPressed, bool ClickHeld, bool RightPressed, bool RightHeld);
+    /// <param name="Fake">The click came from a test aid (--click), not the mouse.</param>
+    readonly record struct PlayInput(bool UsePressed, bool UseHeld, bool ClickPressed, bool ClickHeld, bool RightPressed, bool RightHeld, bool Fake = false);
 
     PlayInput ReadPlayInput(KeyboardState keys, MouseState mouse, bool overUi)
     {
         bool clickHeld = IsActive && mouse.LeftButton == ButtonState.Pressed && !overUi;
         bool clickPressed = clickHeld && _prevMouse.LeftButton == ButtonState.Released;
+        bool fake = false;
         // Test aid: click at the (fake) mouse every so often.
         if (_options.ClickEvery > 0 && _elapsed - _lastFakeClick >= _options.ClickEvery && _elapsed > 1.5)
-        { _lastFakeClick = _elapsed; clickPressed = clickHeld = true; _fakeClicks++; }
+        { _lastFakeClick = _elapsed; clickPressed = clickHeld = fake = true; _fakeClicks++; }
         bool rightHeld = IsActive && mouse.RightButton == ButtonState.Pressed;
         bool rightPressed = rightHeld && !overUi && _prevMouse.RightButton == ButtonState.Released;
         // Test aid: one right click at a set time.
         if (_options.TakeAt > 0 && _elapsed >= _options.TakeAt) { _options.TakeAt = 0; rightPressed = true; }
-        return new PlayInput(Pressed(keys, Keys.E), keys.IsKeyDown(Keys.E), clickPressed, clickHeld, rightPressed, rightHeld);
+        return new PlayInput(Pressed(keys, Keys.E), keys.IsKeyDown(Keys.E), clickPressed, clickHeld, rightPressed, rightHeld, fake);
     }
 
     /// <summary>Where the mouse is in the 640x360 view (or where a scripted run says it is).</summary>
@@ -65,7 +67,7 @@ public sealed partial class DriftGame
         // A double tap of Ctrl (or B) locks the crouch on until the next double tap (Miller, 0.3.3).
         bool crouch = _crouchToggle.Update(keys.IsKeyDown(Keys.LeftControl) || keys.IsKeyDown(Keys.RightControl) || pad.IsButtonDown(Buttons.B),
             _playClock += dt) || _options.Crouch;
-        session.Update(dt, move, jump, fastTime: keys.IsKeyDown(Keys.T), sprint, crouch);
+        session.Update(dt, move, jump, fastTime: keys.IsKeyDown(Keys.F6), sprint, crouch);
         UpdateSleepFade(session, (float)dt);
 
         // Test aid: with --logs, hold the logs (or the --select item) once there are some.
@@ -77,7 +79,17 @@ public sealed partial class DriftGame
         // reach (3 hexes, 3 levels). Shown for every item; a click acts on it (blocks go
         // against it). Without one (mouse off the world, gamepad), tools act on what you face.
         var item = ui.Toolbar.SelectedItem;
-        session.SetHeld(session.MyInventory.Has(item) ? item : ItemId.None);
+        var inv = session.MyInventory;
+        // Left Alt (Miller, 0.4.1): the off hand's item is used instead of the toolbar's, and shows in that hand.
+        var offItem = inv.Worn[EquipSlot.OffHand];
+        bool offOut = (keys.IsKeyDown(Keys.LeftAlt) || _options.OffHand) && offItem != ItemId.None && inv.Has(offItem);
+        session.SetHeld(inv.Has(item) ? item : ItemId.None, offOut);
+        // The main hand's weapon is the one swung when the toolbar's item is no weapon (0.4.1); with nothing picked there, it is the item in hand.
+        var mainItem = inv.Worn[EquipSlot.MainHand];
+        var mainWeapon = mainItem != ItemId.None && inv.Has(mainItem) && ItemCatalog.Get(mainItem).Damage > 0 ? mainItem : ItemId.None;
+        if (offOut) item = offItem;
+        else if (!inv.Has(item) && mainWeapon != ItemId.None) item = mainWeapon;
+        _inHand = item;
         bool placing = item != ItemId.None && (ItemCatalog.Get(item).Places != BlockKind.None || ItemCatalog.Get(item).Fills != TileKind.Sky);
         bool overUi = ui.MouseOverUi(m);
         if (_options.Bot is not ("build" or "dig"))
@@ -89,8 +101,37 @@ public sealed partial class DriftGame
         if (placing && crouch && !overUi && _options.Bot == null && session.MyInventory.Has(item) && session.World is { } pw
             && session.MyState is { Mode: PlayerMode.Walking, OnGround: false } ps && ItemUse.UnderFeet(pw, ps) is { } under)
         { _placeTarget = under; pillaring = true; }
+        // Shift with a torch (or anything hung like one) in hand puts it on the mirrored back face of the block: the face
+        // straight behind the one under the mouse, on the same left, middle or right (Miller, 0.4.1).
+        if (!pillaring && TorchFlip(item) && _placeTarget is { IsTop: false, IsWall: false, IsHung: false, IsFloor: false } front)
+            _placeTarget = ItemUse.MirrorFace(front);
+        // A platform in hand (Miller, 0.4.1): a platform under the mouse is pointed at as the whole space it lies in, so
+        // platforms chain off each other, and on a side the top half puts the new one in the top quarter of the space beside.
+        bool platformInHand = ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsPlatform() && session.MyInventory.Has(item);
+        if (_renderer != null) _renderer.PlatformAsBlock = platformInHand;
+        if (platformInHand && !pillaring && !overUi && _renderer != null && session.World is { } deckW && session.MyState is { Mode: PlayerMode.Walking } deckS
+            && (_options.Bot == null && IsActive || _options.FakeMouse != null))
+        {
+            if (_renderer.PickPlatformSpace(m.ToVector2(), Nearby(deckS), p => ItemUse.InReach(deckW, deckS, p)) is { } space
+                && (_placeTarget is not { } cur || SpaceInFront(space, cur)))
+                _placeTarget = space;
+            if (_placeTarget is { IsTop: false, IsWall: false, IsHung: false, Side: >= 0 and < 6 } side)
+                _placeTarget = side with { High = _renderer.OnTopHalf(m.ToVector2(), side) };
+        }
 
-        var input = ReadPlayInput(keys, mouse, overUi);
+        var raw = ReadPlayInput(keys, mouse, overUi);
+        // Anything placeable goes down with a RIGHT click (Miller, 0.4.1): with one in hand the right button does what the
+        // left did (place, start and finish a wall, drag out a floor) and the left calls a wall or floor off, and swings
+        // the main hand's weapon if one is equipped (below). A test aid's click still places.
+        var input = placing
+            ? raw with
+            {
+                ClickPressed = raw.RightPressed || raw.Fake && raw.ClickPressed,
+                ClickHeld = raw.RightHeld && !overUi || raw.Fake && raw.ClickHeld,
+                RightPressed = raw.ClickPressed && !raw.Fake,
+                RightHeld = raw.ClickHeld && !raw.Fake,
+            }
+            : raw;
         bool wallStairs = item == ItemId.OakWallStairs && session.MyInventory.Has(item);
         if (_renderer != null) _renderer.PickWalls = ItemCatalog.ToolOf(item) is ToolKind.Axe or ToolKind.Pickaxe || wallStairs;   // (a pickaxe only ever picks Stone Walls: see HoveredFace)
         if (_renderer != null) _renderer.GroundRoundBlocks = ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsPlatform();
@@ -159,10 +200,13 @@ public sealed partial class DriftGame
 
         // Right click with torches in hand takes the torch under the mouse back.
         // A rock comes up with a right click whatever you hold.
-        if (input.RightPressed && _placeTarget is { } torch && session.World is { } tw && session.MyState is { } ts
+        if (raw.RightPressed && _placeTarget is { } torch && session.World is { } tw && session.MyState is { } ts
             && (item == ItemId.Torch || ItemUse.Picked(tw, torch) == BlockKind.Rock)
             && ItemUse.CanPickUpTorch(tw, ts, torch))
+        {
             session.TakeAt(torch);
+            input = input with { ClickPressed = false, ClickHeld = false };   // (taking it, not placing over it)
+        }
 
         // Use the selected item: left click on the world (not on the UI).
         // Blocks: one per press, so a held button doesn't build a tower by accident. Tools: keep going while held.
@@ -214,6 +258,8 @@ public sealed partial class DriftGame
             if (_placeTarget != null) act = false;   // (swinging at the air, or at a creature, goes on)
         }
         bool weapon = item != ItemId.None && ItemCatalog.Get(item).Damage > 0;
+        // What a swing at a creature, or at the air, is made with: the item in hand if it is a weapon, else the main hand's.
+        var swingWith = weapon ? item : mainWeapon;
         bool food = item != ItemId.None && ItemCatalog.Get(item).IsConsumable;
         // A Grub Root in hand (Miller, 0.2.4): a click on a grown Spork in reach feeds it, and it goes into mating mode.
         int feed = 0;
@@ -229,7 +275,7 @@ public sealed partial class DriftGame
                 ? _renderer.SporkAt(m.ToVector2(), mob => !mob.Baby && mob.RestDays > 0f) : 0;
         }
         // A weapon in hand and a creature under the mouse (Miller, 0.3.3): it is the target, and a click swings at it.
-        int aimMob = weapon && _renderer != null && !overUi && session.World != null && (_options.Bot == null && IsActive || _options.FakeMouse != null)
+        int aimMob = swingWith != ItemId.None && _renderer != null && !overUi && session.World != null && (_options.Bot == null && IsActive || _options.FakeMouse != null)
             ? _renderer.MobAt(m.ToVector2(), _ => true) : 0;
         if (ItemCatalog.Find(item) is WearableItem)
         {
@@ -244,9 +290,9 @@ public sealed partial class DriftGame
         }
         else if (act && item != ItemId.None)
         {
-            if (weapon && aimMob != 0 && input.ClickHeld && !_botWantsUse && session.MyState is { } me
+            if (aimMob != 0 && input.ClickHeld && !_botWantsUse && session.MyState is { } me
                 && session.World!.Mobs.All.FirstOrDefault(x => x.Id == aimMob) is { } aimed)
-                session.Attack(item, new Vector2(aimed.X - me.X, aimed.Y - me.Y), tryUse: false, target: aimMob);
+                session.Attack(swingWith, new Vector2(aimed.X - me.X, aimed.Y - me.Y), tryUse: false, target: aimMob);
             else if (_placeTarget is { } pt && WouldActHere(item, pt))
             {
                 // Stairs go down turned the way their preview shows.
@@ -254,14 +300,22 @@ public sealed partial class DriftGame
                 else if (ItemCatalog.Get(item).Places.IsFurniture() && session.World is { } cw2) { var cell = ItemUse.BlockCell(cw2, pt); session.PlaceStairs(cell.Q, cell.R, cell.Level, _cotTurn, item); }
                 else session.UseItemAt(item, pt);
             }
-            else if (weapon)
+            else if (swingWith != ItemId.None && (weapon || !placing))
             {
                 // Nothing to chop or take under the mouse: the weapon swings through the air. A click
                 // swings toward the mouse, a scripted run the way you face. With nothing selected at
                 // all, the host still tries the tree you face first, as before.
-                session.Attack(item, input.ClickHeld && !_botWantsUse ? AimFromMouse(session, m) : _botAim, tryUse: _placeTarget == null && _options.Bot != "fight");
+                session.Attack(swingWith, input.ClickHeld && !_botWantsUse ? AimFromMouse(session, m) : _botAim, tryUse: weapon && _placeTarget == null && _options.Bot != "fight");
             }
             else if (_placeTarget == null && !placing) session.UseItem(item);
+        }
+        // A left click with something placeable in hand (Miller, 0.4.1): the main hand's weapon swings, at a creature
+        // under the mouse or toward the mouse; with no weapon there, nothing happens.
+        if (placing && raw.ClickHeld && !raw.Fake && mainWeapon != ItemId.None && !doorUsed && session.MyState is { Mode: PlayerMode.Walking } swinger)
+        {
+            if (aimMob != 0 && session.World!.Mobs.All.FirstOrDefault(x => x.Id == aimMob) is { } aimedAt)
+                session.Attack(mainWeapon, new Vector2(aimedAt.X - swinger.X, aimedAt.Y - swinger.Y), tryUse: false, target: aimMob);
+            else session.Attack(mainWeapon, AimFromMouse(session, m), tryUse: false);
         }
 
         // Test aid: craft the first recipe in the book a few times.
@@ -352,7 +406,10 @@ public sealed partial class DriftGame
                 if (!ItemUse.FloorHeld(session.World, air.Q, air.R, feet) && ItemUse.FloorReach(session.World, air.Q, air.R, feet))
                     _floorHover = (air.Q, air.R, feet, air.Piece);
             }
-            if (_floorHover == null) return;
+            if (_floorHover is not { } hov) return;
+            // Shift: the whole tile, every piece of it still bare, at one floor a piece (Miller, 0.4.1).
+            var held = Keyboard.GetState();
+            if (held.IsKeyDown(Keys.LeftShift) || held.IsKeyDown(Keys.RightShift) || _options.Sprint) _floorHover = hov with { Piece = ItemUse.WholeTile };
             if (input.ClickPressed) _floorStart = _floorHover;
             return;
         }
@@ -394,11 +451,14 @@ public sealed partial class DriftGame
 
     Pick? _placeTarget;
 
+    /// <summary>The item being used this frame (0.4.1): the toolbar's, the off hand's while left Alt is held, or the main hand's weapon with nothing picked.</summary>
+    ItemId _inHand;
+
     /// <summary>What the wall item in hand runs: an Oak Wall or an Oak Fence.</summary>
-    WallKind HeldWallKind => _ui != null && ItemUse.WallKindOf(_ui.Toolbar.SelectedItem) is { } k ? k : WallKind.OakWall;
+    WallKind HeldWallKind => ItemUse.WallKindOf(_inHand) is { } k ? k : WallKind.OakWall;
 
     /// <summary>What the door item in hand hangs: an Oak Door or an Oak Fence Gate.</summary>
-    DoorKind HeldDoorKind => _ui != null && ItemUse.DoorKindOf(_ui.Toolbar.SelectedItem) is { } k ? k : DoorKind.OakDoor;
+    DoorKind HeldDoorKind => ItemUse.DoorKindOf(_inHand) is { } k ? k : DoorKind.OakDoor;
 
     /// <summary>Which neighbour (0 to 5) Oak Stairs in hand climb toward.</summary>
     int _stairDir = -1;
@@ -638,6 +698,22 @@ public sealed partial class DriftGame
         return (best, Math.Clamp((int)MathF.Round(steps), 1, ItemUse.MaxWallLength));
     }
 
+    /// <summary>Is a platform's space under the mouse in front of what the mouse would pick otherwise? Nearer the camera, or higher in the same row.</summary>
+    static bool SpaceInFront(Pick space, Pick other)
+    {
+        if (space.Q == other.Q && space.R == other.R) return true;
+        int hs = Iso.HalfRowOf(space.Q, space.R), ho = Iso.HalfRowOf(other.Q, other.R);
+        return hs > ho || hs == ho && space.Level >= other.Level;
+    }
+
+    /// <summary>Shift (or the --sprint test aid) held with a torch kind in hand: aim at the back face.</summary>
+    bool TorchFlip(ItemId item)
+    {
+        if (_options.Bot != null && _options.FakeMouse == null || !ItemCatalog.Exists(item) || !ItemCatalog.Get(item).Places.IsTorch()) return false;
+        var keys = Keyboard.GetState();
+        return keys.IsKeyDown(Keys.LeftShift) || keys.IsKeyDown(Keys.RightShift) || _options.Sprint;
+    }
+
     /// <summary>The face under the mouse, among those within reach.</summary>
     Pick? HoveredFace(Point mouseView)
     {
@@ -649,11 +725,11 @@ public sealed partial class DriftGame
         bool sightOnly = _renderer.Underground;
         const float Eye = UndergroundView.EyeHeight;
         // A pickaxe takes Stone Walls back and nothing else that stands as a wall: the rest it looks straight past.
-        bool pickaxe = _ui != null && ItemCatalog.ToolOf(_ui.Toolbar.SelectedItem) == ToolKind.Pickaxe;
+        bool pickaxe = ItemCatalog.ToolOf(_inHand) == ToolKind.Pickaxe;
         bool Ok(Pick p) => ItemUse.InReach(world, s, p) && !(pickaxe && p.IsWall && !world.Edits.WallKindAt(p.Q, p.R, p.WallDir, p.Level).IsStone()) && (!sightOnly || p.IsWall
             || (world.GroundAt(p.Q, p.R, p.Level) ? _renderer.InSight(p.Q, p.R, p.Level) : world.CanSeeCell(s.X, s.Y, s.Z + Eye, p.Q, p.R, p.Level)));
         _treeTarget = null;
-        bool axe = _ui != null && ItemCatalog.ToolOf(_ui.Toolbar.SelectedItem) == ToolKind.Axe;
+        bool axe = ItemCatalog.ToolOf(_inHand) == ToolKind.Axe;
         _ghostUnderMouse = !shift && _renderer.PickFace(mouseView.ToVector2(), Nearby(s), Ok, true) is { IsWall: false } g
             && _renderer.IsGhost(g.Q, g.R, g.Level);
         // What is selected is the front-most thing drawn under the mouse (Miller, 0.2.3). Before a frame has been drawn,

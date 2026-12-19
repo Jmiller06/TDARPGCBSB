@@ -202,6 +202,31 @@ public class TerrainTests
             Assert.Equal(ItemCategory.Material, ItemCatalog.Get(id).Category);
     }
 
+    [Theory]
+    [InlineData(4, 3)]   // front left -> back left
+    [InlineData(5, 2)]   // front middle -> back middle
+    [InlineData(0, 1)]   // front right -> back right
+    public void ShiftMirrorsAFrontFaceToTheBackFaceOnTheSameSide(int front, int back)
+    {
+        Assert.Equal(back, ItemUse.MirrorFace(new Pick(1, 2, 0, (sbyte)front)).Side);
+        Assert.Equal(front, ItemUse.MirrorFace(new Pick(1, 2, 0, (sbyte)back)).Side);
+        Assert.Equal(new Pick(1, 2, 0), ItemUse.MirrorFace(new Pick(1, 2, 0)));   // a top stays a top
+    }
+
+    [Fact]
+    public void ATorchAimedAtAFrontFaceWithShiftHangsOnTheBackFace()
+    {
+        var (world, s, q, r) = OnDeepGrass();
+        var inv = TestKit.Starter();
+        inv.Add(ItemId.Torch, 1);
+        var players = new[] { s };
+        var edits = new List<EditOp>();
+        world.Edits.Apply(new EditOp(EditKind.PlaceBlock, q, r + 1, Data: (byte)BlockKind.OakLog));
+        var aimed = ItemUse.MirrorFace(new Pick(q, r + 1, 0, (sbyte)Hex.South));
+        Assert.Equal(UseOutcome.Placed, ItemUse.UseAt(world, ItemId.Torch, s, inv, aimed, 0, 1, players, edits).Outcome);
+        Assert.True(world.Edits.Has(q, r + 1, 0, BlockKindExtensions.TorchOn(2)));   // the north face
+    }
+
     [Fact]
     public void ATorchHangsOnTheSideOfABlockAndComesBackWithARightClick()
     {

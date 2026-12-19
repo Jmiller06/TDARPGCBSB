@@ -40,6 +40,56 @@ public sealed class FacePicker
     /// <summary>No longer used: the ground showing round a log or beam is always picked as that ground now.</summary>
     public bool GroundRoundBlocks;
 
+    /// <summary>
+    /// With a platform in hand (Miller, 0.4.1): the space each platform lies in, picked as if it were a whole block a hex
+    /// wide, so another platform can be put against any side of it. Its top is the platform (Pick.Floor), its front sides
+    /// are sides; the picks name the platform's own cell. Front-most first; null if the mouse is on none.
+    /// </summary>
+    public Pick? PlatformSpacePick(Vector2 p, IEnumerable<(int Q, int R)> columns, Func<Pick, bool> accept)
+    {
+        Pick? best = null;
+        (int, int) bestKey = (int.MinValue, int.MinValue);
+        const float L = Art.LevelPx;
+        foreach (var (q, r) in columns)
+        {
+            var c = Iso.HexCenter(q, r);
+            float dx = p.X - c.X;
+            if (MathF.Abs(dx) > Iso.HexW / 2f) continue;
+            int h = Iso.HalfRowOf(q, r);
+            foreach (var (level, kind) in _world.Edits.BlocksIn(q, r))
+            {
+                if (!kind.IsPlatform() || _under.DeckHidden((q, r, level))) continue;
+                int space = kind.IsLowPlatform() ? level : level - 1;
+                float topY = c.Y - (space + 1) * L;
+                float edge = MathF.Max(0f, MathF.Min(Iso.HexH / 2f, Iso.HexW / 2f - MathF.Abs(dx)));
+                Pick? pick = null;
+                if (MathF.Abs(p.Y - topY) <= edge) pick = new Pick(q, r, level, Pick.Floor);
+                else if (p.Y >= topY + edge && p.Y < topY + edge + L)
+                    pick = new Pick(q, r, level, (sbyte)(dx < -Iso.HexW / 4f ? Hex.SouthWest : dx > Iso.HexW / 4f ? Hex.SouthEast : Hex.South));
+                if (pick is not { } pk || (h, space).CompareTo(bestKey) <= 0 || !accept(pk)) continue;
+                best = pk; bestKey = (h, space);
+            }
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// Is the point on the top half of the side that the pick names, or above it (Miller, 0.4.1: where a platform goes)?
+    /// The side of ground is a hex wide; of a log, beam or pillar as wide as that block; of a platform, the whole space it lies in.
+    /// </summary>
+    public bool OnTopHalf(Vector2 p, Pick pick)
+    {
+        const float L = Art.LevelPx;
+        var c = Iso.HexCenter(pick.Q, pick.R);
+        int space = pick.Level;
+        float hw = Iso.HexW / 2f, hh = Iso.HexH / 2f;
+        if (ItemUse.PicksFloor(_world, pick)) { if (!_world.Edits.PlatformAt(pick.Q, pick.R, pick.Level).IsLowPlatform()) space--; }
+        else if (!_world.GroundAt(pick.Q, pick.R, pick.Level)) { hw = Art.LogW / 2f; hh = Art.LogH / 2f; }
+        float dx = MathF.Abs(p.X - c.X);
+        float edge = MathF.Max(0f, MathF.Min(hh, hw - dx));
+        return p.Y < c.Y - (space + 1) * L + edge + L / 2f;
+    }
+
     public Pick? PickFace(Vector2 p, IEnumerable<(int Q, int R)> columns, Func<Pick, bool> accept, bool pickGhosts = false, bool pickWalls = false)
     {
         Pick? best = null;

@@ -11,10 +11,10 @@ public class ItemTypeTests
     static readonly (ItemId Id, string Name, ItemCategory Category, BlockKind Places, bool Placeable, bool Consumable, TileKind Fills, ToolKind Tool, float Speed, int Damage, int Heals)[] In024 =
     {
         (ItemId.SimpleAxe, "Worn Hatchet", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Axe, 1f, ItemCatalog.HatchetDamage, 0),
-        (ItemId.SimpleShovel, "Simple Shovel", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Shovel, 1f, 0, 0),
+        (ItemId.SimpleShovel, "Simple Spade", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Shovel, 1f, 0, 0),
         (ItemId.SimplePickaxe, "Simple Pickaxe", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Pickaxe, 1f, ItemCatalog.PickaxeDamage, 0),
         (ItemId.FeroAxe, "Fero Hatchet", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Axe, ItemCatalog.FeroSpeed, ItemCatalog.FeroHatchetDamage, 0),
-        (ItemId.FeroShovel, "Fero Shovel", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Shovel, ItemCatalog.FeroSpeed, 0, 0),
+        (ItemId.FeroShovel, "Fero Spade", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Shovel, ItemCatalog.FeroSpeed, 0, 0),
         (ItemId.StoneHoe, "Stone Hoe", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Hoe, 1f, 0, 0),   // 0.3.1
         (ItemId.FeroHoe, "Fero Hoe", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Hoe, 1f, 0, 0),
         (ItemId.FeroPickaxe, "Fero Pickaxe", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Pickaxe, ItemCatalog.FeroSpeed, ItemCatalog.FeroPickaxeDamage, 0),

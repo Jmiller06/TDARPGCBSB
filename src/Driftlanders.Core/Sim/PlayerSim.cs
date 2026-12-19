@@ -62,7 +62,7 @@ public static class PlayerSim
         // Sprint is decided on your feet and carried through a jump, so a running jump goes further.
         if (s.OnGround) s.Sprinting = input.Sprint && !s.Crouched && len > 0.01f;
         else if (s.Crouched) s.Sprinting = false;
-        float speed = SimConfig.WalkSpeed * (s.Sprinting ? SimConfig.SprintFactor : s.Crouched ? SimConfig.CrouchFactor : 1f) * speedFactor;
+        float speed = SimConfig.WalkSpeed * (s.Sprinting ? SimConfig.SprintFactor : s.Crouched ? SimConfig.CrouchFactor : 1f) * speedFactor * s.Talents.SpeedFactor;
         float height = s.Height;
 
         if (len > 0.01f)
@@ -174,6 +174,7 @@ public static class PlayerSim
         if (world.StairsBelowAtPixel(x, y, z, stepUp) is { } tread && tread > floor) floor = tread;
         if (world.WallStairsBelowAtPixel(x, y, z, stepUp) is { } step && step > floor) floor = step;
         if (world.FurnitureBelowAtPixel(x, y, z, stepUp) is { } top && top > floor) floor = top;
+        if (world.PlatformTopBelowAtPixel(x, y, z, stepUp) is { } deck && deck > floor) floor = deck;   // a low platform (0.4.1)
         // The top of a wall or fence holds you too, but it is too thin to walk up onto: only the small lip you clear in the air.
         int wallTop = world.WallTopBelowAtPixel(x, y, z, MathF.Min(stepUp, SimConfig.StepUp));
         if (wallTop != IslandWorld.NoGround && wallTop > floor) floor = wallTop;
@@ -256,10 +257,10 @@ public static class PlayerSim
         var (cx, cy) = Hex.Center(s.SpawnQ, s.SpawnR);
         var keep = s;
         s = PlayerState.SpawnAt(cx, cy);
-        s.Z = keep.SpawnLevel + IslandWorld.CotTop;
+        s.Z = keep.SpawnLevel + world.Edits.RiseAt(keep.SpawnQ, keep.SpawnR, keep.SpawnLevel) + IslandWorld.CotTop;
         s.OnGround = true;
         s.HasSpawn = true; s.SpawnQ = keep.SpawnQ; s.SpawnR = keep.SpawnR; s.SpawnLevel = keep.SpawnLevel;
-        s.Xp = keep.Xp; s.Health = s.MaxHealth;
+        s.Xp = keep.Xp; s.Talents = keep.Talents; s.Health = s.MaxHealth;
         return true;
     }
 
@@ -293,7 +294,7 @@ public static class PlayerSim
         int top = world.ColumnTop(tx, ty);
         if (top != IslandWorld.NoGround) s.Z = top;
         s.HasSpawn = keep.HasSpawn; s.SpawnQ = keep.SpawnQ; s.SpawnR = keep.SpawnR; s.SpawnLevel = keep.SpawnLevel;   // your cot is still yours
-        s.Xp = keep.Xp; s.Health = s.MaxHealth;   // and your experience
+        s.Xp = keep.Xp; s.Talents = keep.Talents; s.Health = s.MaxHealth;   // and your experience
     }
 
     public static bool IsSafeSpot(IslandWorld world, float x, float y)

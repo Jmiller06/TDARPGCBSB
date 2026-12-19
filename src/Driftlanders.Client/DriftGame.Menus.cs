@@ -183,6 +183,13 @@ public sealed partial class DriftGame
             else if (!char.IsControl(e.Character)) _chat.Type(e.Character, _elapsed);
             return;
         }
+        if (_session != null && _ui is { SearchFocused: true, Open: true } inv && !_menuOpen && !_optionsOpen)
+        {
+            var held2 = Keyboard.GetState();
+            if (held2.IsKeyDown(Keys.LeftControl) || held2.IsKeyDown(Keys.RightControl)) return;   // Ctrl+V is handled as a key
+            inv.TypeSearch(e.Key == Keys.Back ? '\b' : e.Character);
+            return;
+        }
         if (_optionsOpen)
         {
             if (e.Key == Keys.Back) { if (_nameEdit.Length > 0) _nameEdit = _nameEdit[..^1]; }

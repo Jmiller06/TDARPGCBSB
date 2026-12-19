@@ -149,8 +149,10 @@ public sealed class PlayerDoll : IDisposable
     /// </summary>
     /// <param name="rotation">Turns the whole doll about its feet, clockwise in radians (falling over when dying, 0.2.4).</param>
     /// <param name="size">Drawn this many times its size (the Character panel shows it at 3, 0.3.3).</param>
-    public void Draw(Painter sb, Vector2 feet, DollFacing facing, IReadOnlyDictionary<DollLayer, string>? worn, Color color, DollMove move = DollMove.Stand, float phase = 0f, float rotation = 0f, float size = 1f)
+    /// <param name="mirror">Flipped left for right about the feet (0.4.1: the south swing, so the right hand swings).</param>
+    public void Draw(Painter sb, Vector2 feet, DollFacing facing, IReadOnlyDictionary<DollLayer, string>? worn, Color color, DollMove move = DollMove.Stand, float phase = 0f, float rotation = 0f, float size = 1f, bool mirror = false)
     {
+        _fx = mirror ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
         int d = (int)facing;
         // Seen from behind, what hangs on the back is in front of everything else.
         // Crouched side on, the hunched back sticks out past where a cloak hangs: it drapes over the back instead,
@@ -164,6 +166,9 @@ public sealed class PlayerDoll : IDisposable
         }
         if (facing == DollFacing.North) DrawLayer(sb, feet, d, DollLayer.Back, worn, color, move, phase, rotation, size);
     }
+
+    /// <summary>Mirrored or not, for the doll being drawn now.</summary>
+    SpriteEffects _fx;
 
     /// <summary>How far down a crouch squashes a doll with no crouch art (its height times this).</summary>
     const float SquashCrouch = 0.62f;
@@ -186,7 +191,7 @@ public sealed class PlayerDoll : IDisposable
         int frames = Math.Max(1, strip.Width / sheet.Frame);
         // Crouching still: the strip goes from standing down to crouched, so it holds on the last frame.
         int frame = move == DollMove.Crouch ? frames - 1 : Math.Clamp((int)(phase * frames), 0, frames - 1);
-        sb.Draw(strip, feet, new Rectangle(frame * sheet.Frame, 0, sheet.Frame, sheet.Frame), color, rotation, Feet, scale * size, SpriteEffects.None, 0);
+        sb.Draw(strip, feet, new Rectangle(frame * sheet.Frame, 0, sheet.Frame, sheet.Frame), color, rotation, Flipped(Feet, sheet.Frame), scale * size, _fx, 0);
     }
 
     /// <summary>
@@ -196,7 +201,8 @@ public sealed class PlayerDoll : IDisposable
     /// stride, wider running, and is drawn up and through by a tool swing. X is toward the side
     /// the player faces on screen.
     /// </summary>
-    public Vector2 HandShift(DollFacing facing, DollMove move, float phase)
+    /// <param name="other">The other hand (0.4.1): it swings the opposite way to the stride.</param>
+    public Vector2 HandShift(DollFacing facing, DollMove move, float phase, bool other = false)
     {
         if (!_pieces.TryGetValue((DollLayer.Body, BodyPiece), out var body) || body[(int)facing] is not { } sheet) return Vector2.Zero;
         // Same fallbacks as drawing.
@@ -213,7 +219,7 @@ public sealed class PlayerDoll : IDisposable
         }
         else if (move is DollMove.Crouch or DollMove.CrouchWalk) drop = sheet.Frame * (1f - SquashCrouch) * 0.5f;
         bool side = facing is DollFacing.East or DollFacing.West;
-        float wave = MathF.Sin(phase * MathF.Tau);
+        float wave = MathF.Sin(phase * MathF.Tau) * (other ? -1f : 1f);
         var sway = move switch
         {
             // Side on, the arm swings fore and back; seen from the front or back it bobs a little.
@@ -376,7 +382,7 @@ public sealed class PlayerDoll : IDisposable
             bool still = own == gear.Crouch;
             int n = Math.Max(1, own.Width / gear.Frame);
             int k = still ? n - 1 : Math.Clamp((int)(phase * n), 0, n - 1);
-            sb.Draw(own, feet, new Rectangle(k * gear.Frame, 0, gear.Frame, gear.Frame), color, rotation, Feet, new Vector2(size, size), SpriteEffects.None, 0);
+            sb.Draw(own, feet, new Rectangle(k * gear.Frame, 0, gear.Frame, gear.Frame), color, rotation, Flipped(Feet, gear.Frame), new Vector2(size, size), _fx, 0);
             return;
         }
         if (sheet.Necks[0] is not { } standNecks) return;
@@ -405,9 +411,13 @@ public sealed class PlayerDoll : IDisposable
         // What sits on the head (a hat) follows the head itself, which leans out over the knees in a side crouch.
         var pin = squashes ? now.Neck : rest.Neck + (now.Head - rest.Head);
         var offset = (pin - Feet) * size;
+        if (_fx != SpriteEffects.None) offset.X = -offset.X;
         if (rotation != 0f) offset = Vector2.Transform(offset, Matrix.CreateRotationZ(rotation));
-        sb.Draw(strip, feet + offset, new Rectangle(f * gear.Frame, 0, gear.Frame, gear.Frame), color, rotation, rest.Neck, new Vector2(size, size * squash), SpriteEffects.None, 0);
+        sb.Draw(strip, feet + offset, new Rectangle(f * gear.Frame, 0, gear.Frame, gear.Frame), color, rotation, Flipped(rest.Neck, gear.Frame), new Vector2(size, size * squash), _fx, 0);
     }
+
+    /// <summary>A draw origin, given in the unflipped picture, for the picture as it is drawn now: mirrored across its frame when flipped.</summary>
+    Vector2 Flipped(Vector2 origin, int frame) => _fx == SpriteEffects.None ? origin : new Vector2(frame - origin.X, origin.Y);
 
     /// <summary>
     /// The neck in each frame: the narrowest row 6 to 12 rows under the top of the head, at the middle of the

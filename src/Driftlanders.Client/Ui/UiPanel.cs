@@ -23,6 +23,13 @@ public sealed class UiState
     public bool Open;
     /// <summary>Is the Character panel open (0.3.3). It opens and shuts apart from the inventory.</summary>
     public bool CharacterOpen;
+    /// <summary>Is the Talent panel open (0.4.1, T). Beside the Character panel when that is open.</summary>
+    public bool TalentsOpen;
+    /// <summary>What is typed in the inventory's search box (Miller, 0.4.1), and whether the box has the keys.</summary>
+    public string Search = "";
+    public bool SearchFocused;
+    /// <summary>Called to put a point in a talent (0.4.1).</summary>
+    public Action<Talent>? TalentRequested;
     /// <summary>The player's own state, for the Character panel. Set by the game.</summary>
     public Func<PlayerState?>? Me;
     /// <summary>The player's display name. Set by the game.</summary>
@@ -197,10 +204,10 @@ public abstract class UiPanel
         ['8'] = "111101111101111", ['9'] = "111101111001111", ['/'] = "001001010100100", ['x'] = "000101010101000",
     };
 
-    static int SmallWidth(string text) => text.Length * 4 - 1;
+    protected static int SmallWidth(string text) => text.Length * 4 - 1;
 
     /// <summary>Draws figures in the small font, with a drop shadow like the ordinary one.</summary>
-    void DrawSmall(SpriteBatch sb, string text, Vector2 at, Color color)
+    protected void DrawSmall(SpriteBatch sb, string text, Vector2 at, Color color)
     {
         foreach (var (shift, c) in new[] { (new Vector2(1, 1), new Color(0, 0, 0, 200)), (Vector2.Zero, color) })
         {

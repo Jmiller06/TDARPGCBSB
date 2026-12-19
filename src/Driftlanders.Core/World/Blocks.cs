@@ -67,6 +67,11 @@ public enum BlockKind : byte
     MarbleRailStairs0 = 80, MarbleRailStairs1 = 81, MarbleRailStairs2 = 82, MarbleRailStairs3 = 83, MarbleRailStairs4 = 84, MarbleRailStairs5 = 85, MarbleRailStairs6 = 86, MarbleRailStairs7 = 87,
     /// <summary>Spork Droppings (Miller, 0.3.3): left on the ground by a Spork; a Grub Root a day later.</summary>
     SporkDroppings = 88,
+    /// <summary>
+    /// Platforms lying on the bottom of their own cell, a quarter level thick (Miller, 0.4.1): you stand a quarter up.
+    /// OakPlatform, StonePlatform and MarblePlatform are the ones filling the top quarter of the cell below theirs.
+    /// </summary>
+    OakPlatformLow = 89, StonePlatformLow = 90, MarblePlatformLow = 91,
 }
 
 /// <summary>How a block sits in its cell.</summary>
@@ -122,9 +127,9 @@ public static class BlockCatalog
     public static readonly CoreBlock MarblePillar = new("Marble Pillar", ItemId.MarblePillar, BlockKind.MarblePillar) { Material = BuildMaterial.Marble };
 
     // ---- Platforms
-    public static readonly PlatformBlock OakPlatform = new("Oak Platform", ItemId.OakPlatform, BlockKind.OakPlatform);
-    public static readonly PlatformBlock StonePlatform = new("Stone Platform", ItemId.StonePlatform, BlockKind.StonePlatform) { Material = BuildMaterial.Stone };
-    public static readonly PlatformBlock MarblePlatform = new("Marble Platform", ItemId.MarblePlatform, BlockKind.MarblePlatform) { Material = BuildMaterial.Marble };
+    public static readonly PlatformBlock OakPlatform = new("Oak Platform", ItemId.OakPlatform, BlockKind.OakPlatform, BlockKind.OakPlatformLow);
+    public static readonly PlatformBlock StonePlatform = new("Stone Platform", ItemId.StonePlatform, BlockKind.StonePlatform, BlockKind.StonePlatformLow) { Material = BuildMaterial.Stone };
+    public static readonly PlatformBlock MarblePlatform = new("Marble Platform", ItemId.MarblePlatform, BlockKind.MarblePlatform, BlockKind.MarblePlatformLow) { Material = BuildMaterial.Marble };
 
     // ---- Stair Blocks, turned eight ways: toward each neighbour, then due east and west (0.3)
     public static readonly StairBlock OakStairs = new("Oak Stair Block", ItemId.OakStairs, BlockKind.OakStairs0, BlockKind.OakStairs6);
@@ -189,6 +194,16 @@ public static class BlockKindExtensions
 
     /// <summary>A thin floor across the bottom of its cell (see <see cref="PlatformBlock"/>).</summary>
     public static bool IsPlatform(this BlockKind kind) => BlockCatalog.Find(kind) is PlatformBlock;
+
+    /// <summary>
+    /// A platform lying on the bottom of its own cell, a quarter thick, so you stand a quarter up (0.4.1). The other
+    /// platforms are the top quarter of the cell below the one they are kept in: their top is that cell's floor.
+    /// </summary>
+    public static bool IsLowPlatform(this BlockKind kind) => BlockCatalog.Find(kind) is PlatformBlock p && kind == p.Low;
+
+    /// <summary>The same platform lying low (on the bottom of its space) or high (in the top quarter of it).</summary>
+    public static BlockKind AsPlatform(this BlockKind kind, bool high) =>
+        BlockCatalog.Find(kind) is PlatformBlock p ? high ? p.Kind : p.Low : kind;
 
     /// <summary>A loose thing that just lies there (a rock, an ore node), not a torch.</summary>
     public static bool LiesLoose(this BlockKind kind) => BlockCatalog.Find(kind) is LooseBlock;

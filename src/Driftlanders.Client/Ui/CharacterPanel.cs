@@ -8,16 +8,18 @@ namespace Driftlanders.Client;
 
 /// <summary>
 /// The Character panel (Miller, 0.3.3): C opens it on the left of the screen, on its own or beside the inventory.
-/// It shows the player drawn three times its size with what they wear, their level, health and armour, and nine equipment slots:
-/// Head, Neck, Body, Hands and a Ring down the left; Back, Legs, Feet and a Ring down the right. Drag a wearable
+/// It shows the player drawn three times its size with what they wear, their level, health and armour, and twelve equipment slots:
+/// Head, Neck, Body, Back and Hands down the left; Belt, Legs, Feet and both Rings down the right; Main and Off Hand under the doll. Drag a wearable
 /// from the inventory or the bar onto its slot to put it on; click a filled slot to take it off.
 /// </summary>
 public sealed class CharacterPanel : UiPanel
 {
-    const int X = 6, Y = PanelY, W = 156, H = 252, Slot = 20, RowStep = 31, SlotTop = Y + 48;
+    const int X = 6, Y = PanelY, W = 156, H = 284, Slot = 20, RowStep = 31, SlotTop = Y + 48;
 
-    static readonly EquipSlot[] Left = { EquipSlot.Head, EquipSlot.Neck, EquipSlot.Body, EquipSlot.Hands, EquipSlot.Ring1 };
-    static readonly EquipSlot[] Right = { EquipSlot.Back, EquipSlot.Legs, EquipSlot.Feet, EquipSlot.Ring2 };
+    // Miller (0.4.1): Back between Body and Hands, both rings and the Belt (over Legs) on the right, and Main and
+    // Off Hand side by side under the doll.
+    static readonly EquipSlot[] Left = { EquipSlot.Head, EquipSlot.Neck, EquipSlot.Body, EquipSlot.Back, EquipSlot.Hands };
+    static readonly EquipSlot[] Right = { EquipSlot.Belt, EquipSlot.Legs, EquipSlot.Feet, EquipSlot.Ring1, EquipSlot.Ring2 };
 
     readonly Painter _paint = new();
     /// <summary>Which way the doll in the panel faces; a click on it turns it.</summary>
@@ -33,7 +35,9 @@ public sealed class CharacterPanel : UiPanel
         int i = Array.IndexOf(Left, slot);
         if (i >= 0) return new Rectangle(X + 8, SlotTop + i * RowStep, Slot, Slot);
         i = Array.IndexOf(Right, slot);
-        return new Rectangle(X + W - 8 - Slot, SlotTop + i * RowStep, Slot, Slot);
+        if (i >= 0) return new Rectangle(X + W - 8 - Slot, SlotTop + i * RowStep, Slot, Slot);
+        int bottom = SlotTop + 5 * RowStep;   // the hands, under the doll in the middle
+        return new Rectangle(slot == EquipSlot.MainHand ? X + W / 2 - Slot - 6 : X + W / 2 + 6, bottom, Slot, Slot);
     }
 
     /// <summary>The slot under a point while the panel is open, or null.</summary>
@@ -60,9 +64,9 @@ public sealed class CharacterPanel : UiPanel
     /// <summary>Something dropped on the panel: on a slot it fits, it is put on there. False if it went nowhere.</summary>
     public bool Drop(Inventory inv, Point m, ItemId item)
     {
-        if (ItemCatalog.Find(item) is not WearableItem w || !inv.Has(item)) return false;
+        if (inv.Worn.SlotFor(item) == null || !inv.Has(item)) return false;
         var at = SlotAt(m);
-        if (at is { } slot && !w.Fits(slot)) return false;
+        if (at is { } slot && !Equipment.Fits(item, slot)) return false;
         if (at == null && !Rect.Contains(m)) return false;
         Ui.EquipRequested?.Invoke(item, at);   // dropped on the panel but not a slot: wherever it goes
         Sfx.Play("inventory_open", 0.5f, 0.1f);
@@ -82,7 +86,7 @@ public sealed class CharacterPanel : UiPanel
         if (name.Length > 0) Font.Draw(sb, name, new Vector2(r.X + 6, r.Y + 17), new Color(255, 230, 150));
         if (me is { } s)
         {
-            string stats = $"LV {s.Level}   HP {Math.Max(0, s.Health)}/{s.MaxHealth}";
+            string stats = $"LV {s.Level}   {PlayerClasses.Name(s.Class)}   HP {Math.Max(0, s.Health)}/{s.MaxHealth}";
             Font.Draw(sb, stats, new Vector2(r.X + 6, r.Y + 28), Color.White * 0.85f);
         }
 
@@ -99,12 +103,12 @@ public sealed class CharacterPanel : UiPanel
             Font.Draw(sb, "Click to turn", new Vector2(dr.Center.X - Font.Measure("Click to turn") / 2, dr.Bottom - 12), Color.White * 0.45f);
 
         // The slots: an icon where something is worn, the slot's name under each. Dragging something that fits lights its slot.
-        var dragged = Ui.Dragging ? ItemCatalog.Find(Ui.DragItem) as WearableItem : null;
+        var dragged = Ui.Dragging ? Ui.DragItem : ItemId.None;
         for (var slot = EquipSlot.Head; (int)slot < Equipment.Slots; slot++)
         {
             var box = SlotRect(slot);
             var worn = inv.Worn[slot];
-            bool fits = dragged != null && dragged.Fits(slot);
+            bool fits = dragged != ItemId.None && Equipment.Fits(dragged, slot);
             bool hot = box.Contains(Ui.Mouse);
             sb.Draw(Art.Pixel, box, fits ? new Color(62, 110, 66) * 0.9f : new Color(30, 38, 58) * 0.95f);
             Outline(sb, box, fits ? new Color(160, 230, 150) : hot ? new Color(220, 230, 255) : Line);

@@ -31,7 +31,7 @@ public sealed class ItemListPanel : UiPanel
     public ItemId Hovered => _hoverRow >= 0 ? _visible[_hoverRow].Id : ItemId.None;
 
     /// <summary>Tab: the next tab; Shift+Tab, the one before. The header arrows do the same (0.3.3).</summary>
-    public void NextFilter(int step = 1) { _filter = (_filter + step + Filters.Length) % Filters.Length; _scroll = 0; KeepTabInView(); }
+    public void NextFilter(int step = 1) { Ui.Search = ""; _filter = (_filter + step + Filters.Length) % Filters.Length; _scroll = 0; KeepTabInView(); }
 
     /// <summary>Test aid: the tab to open on, by label, in place of the usual one.</summary>
     public string? StartFilter { get; set; }
@@ -88,8 +88,46 @@ public sealed class ItemListPanel : UiPanel
         if (LeftArrow.Contains(m)) { NextFilter(-1); return; }
         if (RightArrow.Contains(m)) { NextFilter(1); return; }
         for (int i = _tabFirst; i < Filters.Length; i++)
-            if (TabShown(i) && FilterRect(i).Contains(m)) { _filter = i; _scroll = 0; KeepTabInView(); }
+            if (TabShown(i) && FilterRect(i).Contains(m)) { Ui.Search = ""; _filter = i; _scroll = 0; KeepTabInView(); }
     }
+
+    /// <summary>The search box, beside the INVENTORY header (Miller, 0.4.1).</summary>
+    public Rectangle SearchRect
+    {
+        get
+        {
+            int x = PanelX + 6 + Font.Measure("Inventory") + 8;
+            return new Rectangle(x, PanelY + 3, PanelX + PanelW - Font.Measure("I close") - 12 - x, 11);
+        }
+    }
+
+    public const int SearchMax = 24;
+
+    /// <summary>A key typed into the search box: a character, or '\b' to rub one out. Searching goes to the All tab (Miller).</summary>
+    public void TypeSearch(char c)
+    {
+        if (c == '\b') { if (Ui.Search.Length > 0) Ui.Search = Ui.Search[..^1]; }
+        else if (Ui.Search.Length < SearchMax && !char.IsControl(c)) Ui.Search += c;
+        if (Ui.Search.Length > 0) ToAll();
+        _scroll = 0;
+    }
+
+    /// <summary>Test aid and paste: the whole search at once.</summary>
+    public void SetSearch(string text)
+    {
+        Ui.Search = new string(text.Where(ch => !char.IsControl(ch)).Take(SearchMax).ToArray());
+        if (Ui.Search.Length > 0) ToAll();
+        _scroll = 0;
+    }
+
+    void ToAll()
+    {
+        int all = Array.FindIndex(Filters, f => f.Match == null && !f.Craftable);
+        if (all >= 0 && _filter != all) { _filter = all; KeepTabInView(); }
+    }
+
+    /// <summary>Does an item's name hold the search, anywhere in it and in any case ("hatch" finds both hatchets).</summary>
+    static bool Found(Item def, string search) => search.Length == 0 || def.Name.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// The tabs over the list. Craftable (Miller, 0.2.4): everything you hold the materials to make, those you
@@ -102,11 +140,11 @@ public sealed class ItemListPanel : UiPanel
     {
         ("Craftable", null, true),
         ("All", null, false),
-        ("Equipment", i => i is WearableItem, false),
+        ("Equipment", i => i is WearableItem || i.HandEquipment, false),   // the Torch is equipment too (0.4.1)
         ("Tools", i => i.Category == ItemCategory.Tool && i is not WearableItem, false),
-        ("Materials", i => i.Category == ItemCategory.Material && !i.IsConsumable && !i.IsPlaceable, false),
+        ("Materials", i => i.Category == ItemCategory.Material && !i.IsConsumable && !i.IsPlaceable && !i.HandEquipment, false),
         ("Consumables", i => i.IsConsumable, false),
-        ("Building", i => i.Category == ItemCategory.Material && !i.IsConsumable && i.IsPlaceable, false),
+        ("Building", i => i.Category == ItemCategory.Material && !i.IsConsumable && i.IsPlaceable && !i.HandEquipment, false),
         ("Seeds", i => i.Category == ItemCategory.Seed, false),
         ("Furniture", i => i.Category == ItemCategory.Furniture, false),
     };
@@ -181,10 +219,12 @@ public sealed class ItemListPanel : UiPanel
     public void Refresh(Inventory inv)
     {
         _visible.Clear();
+        string search = Ui.Search;
+        if (search.Length > 0) ToAll();
         var match = Filters[_filter].Match;
+        var byName = Comparer<ItemStack>.Create((x, y) => string.Compare(ItemCatalog.Get(x.Id).Name, ItemCatalog.Get(y.Id).Name, StringComparison.OrdinalIgnoreCase));
         if (Filters[_filter].Craftable)
         {
-            var byName = Comparer<ItemStack>.Create((x, y) => string.CompareOrdinal(ItemCatalog.Get(x.Id).Name, ItemCatalog.Get(y.Id).Name));
             foreach (var row in inv.Rows)
                 if (Craftable(inv, row.Id)) _visible.Add(row);
             _visible.Sort(byName);
@@ -195,13 +235,15 @@ public sealed class ItemListPanel : UiPanel
             _scroll = Math.Clamp(_scroll, 0, Math.Max(0, _visible.Count - ListRows));
             return;
         }
+        // What you hold, by name (Miller, 0.4.1), then everything you have none of, faded and by name, so its
+        // recipes are a click away (Miller, 0.2.3). The search box keeps only names with what is typed in them.
         foreach (var row in inv.Rows)
-            if (match == null || match(ItemCatalog.Get(row.Id))) _visible.Add(row);
-        // Then everything you have none of, faded and by name, so its recipes are a click away (Miller, 0.2.3).
+            if ((match == null || match(ItemCatalog.Get(row.Id))) && Found(ItemCatalog.Get(row.Id), search)) _visible.Add(row);
+        _visible.Sort(byName);
         int own = _visible.Count;
         foreach (var def in ItemCatalog.All)
-            if (!inv.Has(def.Id) && (match == null || match(def))) _visible.Add(new ItemStack(def.Id, 0));
-        _visible.Sort(own, _visible.Count - own, Comparer<ItemStack>.Create((x, y) => string.CompareOrdinal(ItemCatalog.Get(x.Id).Name, ItemCatalog.Get(y.Id).Name)));
+            if (!inv.Has(def.Id) && (match == null || match(def)) && Found(def, search)) _visible.Add(new ItemStack(def.Id, 0));
+        _visible.Sort(own, _visible.Count - own, byName);
         _scroll = Math.Clamp(_scroll, 0, Math.Max(0, _visible.Count - ListRows));
     }
 
@@ -221,6 +263,16 @@ public sealed class ItemListPanel : UiPanel
         sb.Draw(Art.Pixel, p, bg);
         Outline(sb, p, line);
         Font.Draw(sb, "Inventory", new Vector2(p.X + 6, p.Y + 5), Color.White);
+        // The search box: click it and type; what you type narrows the list to names with it in them.
+        var sr = SearchRect;
+        bool focus = Ui.SearchFocused;
+        sb.Draw(Art.Pixel, sr, focus ? new Color(34, 44, 68) : new Color(24, 30, 46));
+        Outline(sb, sr, focus ? new Color(200, 215, 255) : sr.Contains(Ui.Mouse) ? new Color(150, 165, 200) : line);
+        string shown = Ui.Search;
+        int fits = Math.Max(1, (sr.Width - 6) / PixelFont.Advance);
+        if (shown.Length > fits - 1) shown = shown[^(fits - 1)..];
+        if (shown.Length == 0 && !focus) Font.Draw(sb, "Search", new Vector2(sr.X + 3, sr.Y + 2), Color.White * 0.35f);
+        else Font.Draw(sb, shown + (focus && (int)(Ui.Now * 2) % 2 == 0 ? "_" : ""), new Vector2(sr.X + 3, sr.Y + 2), Color.White);
         Font.Draw(sb, "I close", new Vector2(p.Right - Font.Measure("I close") - 6, p.Y + 5), Color.White * 0.45f);
 
         DrawArrow(sb, LeftArrow, -1);
@@ -233,7 +285,7 @@ public sealed class ItemListPanel : UiPanel
         }
 
         if (_visible.Count == 0)
-            Font.Draw(sb, Filters[_filter].Craftable ? "Nothing you can craft yet." : "Nothing here yet.", new Vector2(p.X + 8, ListTop + 6), Color.White * 0.5f);
+            Font.Draw(sb, Ui.Search.Length > 0 ? "Nothing by that name." : Filters[_filter].Craftable ? "Nothing you can craft yet." : "Nothing here yet.", new Vector2(p.X + 8, ListTop + 6), Color.White * 0.5f);
 
         for (int row = 0; row < ListRows && row + _scroll < _visible.Count; row++)
         {

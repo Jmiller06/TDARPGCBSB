@@ -58,6 +58,8 @@ public sealed class LaunchOptions
     public bool Still;
     /// <summary>Test aids, --sprint and --crouch: hold Shift or Ctrl the whole time.</summary>
     public bool Sprint, Crouch;
+    /// <summary>Test aid, --offhand: hold left Alt the whole time (0.4.1).</summary>
+    public bool OffHand;
     /// <summary>--mute: no sound effects.</summary>
     public bool Mute;
     /// <summary>--sound-log: print every sound effect played.</summary>
@@ -82,6 +84,10 @@ public sealed class LaunchOptions
     public string[] Wear = System.Array.Empty<string>();
     /// <summary>Test aid, --character: the Character panel starts open (0.3.3).</summary>
     public bool OpenCharacter;
+    /// <summary>Test aid: open the Talent panel (0.4.1).</summary>
+    public bool OpenTalents;
+    /// <summary>Test aid: talent ranks to start with, "MightOfArms:5,Acclimation:2" (0.4.1). Needs the XP to pay for them.</summary>
+    public string? Learn;
     /// <summary>Test aid: a Doom Dropper at the start. "" = falling on you from the top, a number = that many seconds into its fall, "ground" = sitting near you, "dazed" = the same but stunned.</summary>
     public string? Doom;
     /// <summary>Test aid: start standing right behind ground this many levels higher (1 or 2).</summary>
@@ -171,6 +177,8 @@ public sealed class LaunchOptions
     public int CraftTimes;
     /// <summary>Test aids: lines to say in the chat at the start (split at |), and text to leave typed in the open chat line.</summary>
     public string? Say, ChatType;
+    /// <summary>Test aid: text typed in the inventory's search box (0.4.1).</summary>
+    public string? Search;
     /// <summary>Test aid: draw the CRAFT buttons as if Shift ("shift") or Ctrl+Shift ("all") were held.</summary>
     public string? CraftMod;
 
@@ -231,6 +239,7 @@ public sealed class LaunchOptions
                 case "craft": int.TryParse(val, out o.CraftTimes); break;
                 case "say": o.Say = val; break;
                 case "chat-type": o.ChatType = val ?? ""; break;
+                case "search": o.Search = val ?? ""; break;
                 case "craft-mod": o.CraftMod = val; break;
                 case "drops": int.TryParse(val, out o.StartDrops); break;
                 case "sporks": int.TryParse(val, out o.StartSporks); break;
@@ -238,6 +247,8 @@ public sealed class LaunchOptions
                 case "xp": int.TryParse(val, out o.StartXp); break;
                 case "wear": o.Wear = (val ?? "").Split(',', System.StringSplitOptions.RemoveEmptyEntries); break;
                 case "character": o.OpenCharacter = true; break;
+                case "talents": o.OpenTalents = true; break;
+                case "learn": o.Learn = val; break;
                 case "doom": o.Doom = val ?? ""; break;
                 case "demo-ledge": if (!int.TryParse(val, out o.DemoLedge)) o.DemoLedge = 1; break;
                 case "demo-walls": o.DemoWalls = true; o.DemoWallsOn = val == "on"; o.DemoWallsEast = val == "east"; break;
@@ -271,6 +282,7 @@ public sealed class LaunchOptions
                 case "still": o.Still = true; break;
                 case "sprint": o.Sprint = true; break;
                 case "crouch": o.Crouch = true; break;
+                case "offhand": o.OffHand = true; break;
                 case "mute": o.Mute = true; break;
                 case "sound-log": o.SoundLog = true; break;
                 case "doll-sheet": o.DollSheet = true; break;

@@ -124,6 +124,9 @@ public sealed partial class DriftGame : Game
         _ui.CharacterOpen = _options.OpenCharacter;
         _ui.EquipRequested = (item, slot) => _session?.Equip(item, slot);
         _ui.UnequipRequested = slot => _session?.Unequip(slot);
+        _ui.TalentsOpen = _options.OpenTalents;
+        if (_options.Search is { } search) _ui.SetSearch(search);
+        _ui.TalentRequested = t => _session?.LearnTalent(t);
         _ui.Me = () => _session?.MyState;
         _ui.MyName = () => _session?.MyName ?? "";
         _ui.StationNear = station => _session?.World is { } sw && _session.MyState is { } me && sw.StationNear(station, me.X, me.Y, me.Z);
@@ -210,8 +213,16 @@ public sealed partial class DriftGame : Game
                 else if (ctrl && Pressed(keys, Keys.V)) _chat.Paste(Clipboard.GetText(), _elapsed);
                 UpdatePlay(dt, default, mouse, pad);
             }
+            else if (ui.SearchFocused && ui.Open)
+            {
+                // Typing in the inventory's search box (Miller, 0.4.1): the keys go there. Enter keeps it, Escape clears it.
+                if (Pressed(keys, Keys.Enter)) ui.SearchFocused = false;
+                else if (Pressed(keys, Keys.Escape)) { ui.SetSearch(""); ui.SearchFocused = false; }
+                else if (ctrl && Pressed(keys, Keys.V)) ui.SetSearch(Clipboard.GetText());
+                UpdatePlay(dt, default, mouse, pad);
+            }
             else if (Pressed(keys, Keys.Enter)) _chat.Show(_elapsed);
-            else if (Pressed(keys, Keys.Escape) && (ui.Open || ui.CharacterOpen)) { ui.Open = false; ui.CharacterOpen = false; }
+            else if (Pressed(keys, Keys.Escape) && (ui.Open || ui.CharacterOpen || ui.TalentsOpen)) { ui.Open = false; ui.CharacterOpen = false; ui.TalentsOpen = false; }
             else if (Pressed(keys, Keys.Escape)) { _menuOpen = true; _menuNote = ""; }
             else UpdatePlay(dt, keys, mouse, pad);
         }

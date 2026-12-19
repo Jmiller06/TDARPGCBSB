@@ -120,6 +120,19 @@ public class InteriorViewTests
     }
 
     [Fact]
+    public void FencesInsideAHiddenHouseGoWithItButAFenceOutInTheFieldStays()
+    {
+        // Miller (0.4.1): a fence inside a structure is hidden with the rest of it. Fences still join nothing up.
+        _world.Edits.Apply(new EditOp(EditKind.PlaceWall, _q, _r, Data: (byte)(0 | (int)WallKind.OakFence << 2), Level: _lv));
+        _world.Edits.Apply(new EditOp(EditKind.PlaceWall, _q + 6, _r + 1, Data: (byte)(1 | (int)WallKind.OakFence << 2), Level: _world.NaturalHeight(_q + 6, _r + 1)));
+        var behind = From(0, -3, 0);
+        Assert.True(behind.LensHidesWall(_q, _r, 0, _lv));
+        Assert.False(behind.TouchedWall(_q, _r, 0, _lv));            // not drawn faintly: no foundation
+        Assert.False(behind.LensHidesWall(_q + 6, _r + 1, 1, _world.NaturalHeight(_q + 6, _r + 1)));
+        Assert.False(From(0, 4, 0).LensHidesWall(_q, _r, 0, _lv));   // in front of the house it is all there
+    }
+
+    [Fact]
     public void BehindTheHouseOnlyItsFoundationIsLeft()
     {
         var view = From(0, -3, 0);

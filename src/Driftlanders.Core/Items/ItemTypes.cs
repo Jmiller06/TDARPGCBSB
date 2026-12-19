@@ -58,6 +58,12 @@ public abstract class Item
     /// <summary>Health a swing of it takes off a creature; 0 for something that is no weapon.</summary>
     public int Damage { get; init; }
 
+    /// <summary>Equipment for a hand (Miller, 0.4.1: the Torch): it shows in the hand it is in, and a torch there gives light.</summary>
+    public bool HandEquipment { get; init; }
+
+    /// <summary>Goes in a hand slot and shows there: tagged hand equipment, or any tool (Miller, 0.4.1: tools are equipment too).</summary>
+    public bool IsHandEquipment => HandEquipment || (Category == ItemCategory.Tool && this is not WearableItem);
+
     /// <summary>The class of material it belongs to (0.3.3), which recipes may ask for in its place; None for most.</summary>
     public MaterialClass Class { get; init; }
 
@@ -261,10 +267,10 @@ public sealed class PlatformItem : BlockItem
     public PlatformItem(ItemId id, string name, string description, PlatformBlock block) : base(id, name, description, block) { }
 
     public override bool WouldActAt(in UseTarget t) =>
-        ItemUse.PlatformCell(t.World, t.Pick) is { } at && ItemUse.CanPlacePlatformAt(t.World, t.Player, at.Q, at.R, at.Level, t.Players);
+        ItemUse.PlatformCell(t.World, t.Pick) is { } at && ItemUse.CanPlacePlatformAt(t.World, t.Player, at.Q, at.R, at.Level, t.Players, Places.AsPlatform(at.High));
 
     public override UseResult UseAt(in UseTarget t, in UseAction a) =>
-        ItemUse.PlatformCell(t.World, t.Pick) is { } at ? ItemUse.Place(t.World, Id, t.Player, a.Inventory, at.Q, at.R, at.Level, t.Players, a.Edits) : default;
+        ItemUse.PlatformCell(t.World, t.Pick) is { } at ? ItemUse.Place(t.World, Id, t.Player, a.Inventory, at.Q, at.R, at.Level, t.Players, a.Edits, Places.AsPlatform(at.High)) : default;
 }
 
 /// <summary>A loose thing (a torch, a rock): set on top of something, or for a torch hung on its side.</summary>

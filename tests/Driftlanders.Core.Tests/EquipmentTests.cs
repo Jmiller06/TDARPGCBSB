@@ -31,9 +31,10 @@ public class EquipmentTests
     }
 
     [Fact]
-    public void ThereAreNineSlotsWithTwoForRings()
+    public void ThereAreTwelveSlotsWithTwoForRingsAndTwoHands()
     {
-        Assert.Equal(9, Equipment.Slots);
+        Assert.Equal(12, Equipment.Slots);
+        Assert.Equal(2, Enumerable.Range(0, Equipment.Slots).Count(i => Equipment.IsHand((EquipSlot)i)));
         Assert.Equal(2, Enumerable.Range(0, Equipment.Slots).Count(i => Equipment.SpotOf((EquipSlot)i) == WearSpot.Ring));
     }
 
@@ -245,5 +246,38 @@ public class EquipmentTests
             seen.Add(leather);
         }
         Assert.Equal(3, seen.Count);
+    }
+
+    [Fact]
+    public void HandsHoldAReferenceThatGoesWhenTheLastOneIsUsed()
+    {
+        var inv = new Inventory();
+        inv.Add(ItemId.Torch, 2);
+        Assert.True(Equipment.Fits(ItemId.Torch, EquipSlot.OffHand));
+        Assert.True(Equipment.Fits(ItemId.Torch, EquipSlot.MainHand));     // equipment goes in either hand
+        Assert.False(Equipment.Fits(ItemId.Torch, EquipSlot.Head));
+        Assert.True(inv.Equip(EquipSlot.OffHand, ItemId.Torch));
+        Assert.Equal(2, inv.Count(ItemId.Torch));                          // still in the pack
+        Assert.Equal(ItemId.Torch, inv.Worn[EquipSlot.OffHand]);
+        inv.Remove(ItemId.Torch, 1);
+        Assert.Equal(ItemId.Torch, inv.Worn[EquipSlot.OffHand]);
+        inv.Remove(ItemId.Torch, 1);
+        Assert.Equal(ItemId.None, inv.Worn[EquipSlot.OffHand]);            // used the last one
+    }
+
+    [Fact]
+    public void ToolsAreEquipmentForEitherHand()
+    {
+        foreach (var tool in new[] { ItemId.SimpleShovel, ItemId.SimplePickaxe, ItemId.SimpleAxe })
+        {
+            Assert.True(ItemCatalog.Get(tool).IsHandEquipment);
+            Assert.True(Equipment.Fits(tool, EquipSlot.MainHand));
+            Assert.True(Equipment.Fits(tool, EquipSlot.OffHand));
+            Assert.False(Equipment.Fits(tool, EquipSlot.Belt));
+        }
+        Assert.False(ItemCatalog.Get(ItemId.GrablinFurCloak).IsHandEquipment);
+        var inv = new Inventory();
+        inv.Add(ItemId.SimpleShovel);
+        Assert.Equal(EquipSlot.OffHand, inv.Worn.SlotFor(ItemId.SimpleShovel));
     }
 }
