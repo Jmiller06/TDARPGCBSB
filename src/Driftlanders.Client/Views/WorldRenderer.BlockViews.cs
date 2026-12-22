@@ -117,7 +117,9 @@ public sealed partial class WorldRenderer
             if (R.PlatformAsBlock)
             {
                 var top = low ? c : c + new Vector2(0, Art.LevelPx);   // the top of its space
-                R.DrawSpaceOutline(sb, top, p.Side, color);
+                if (R.OnPlanks && p.Side is >= 0 and < 6)
+                    R.DrawPlankOutline(sb, top, c + new Vector2(0, Art.LevelPx - (low ? Art.PlatformThick : 0)), p.Side, color);
+                else R.DrawSpaceOutline(sb, top, p.Side, color);
                 return true;
             }
             sb.Draw(Art.TileOutline, new Vector2(c.X - Iso.HexW / 2, c.Y + Art.LevelPx - (low ? Art.PlatformThick : 0) - Iso.HexH / 2), color);

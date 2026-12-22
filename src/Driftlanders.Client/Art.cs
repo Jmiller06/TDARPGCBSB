@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Driftlanders.Core.Items;
 using Driftlanders.Core.World;
 using Microsoft.Xna.Framework;
@@ -126,6 +127,8 @@ public sealed partial class Art : IDisposable
     public readonly Texture2D LogOutline;
     /// <summary>Outlines for one front side (0 south-west, 1 south, 2 south-east) of a cell of ground and of a log; placed like the wall textures.</summary>
     public readonly Texture2D[] FaceOutlines, LogFaceOutlines;
+    /// <summary>The outline of each outer plank of a platform, by the side it lies along (0 to 5): the size of a platform's top (0.4.4).</summary>
+    public readonly Texture2D[] PlankOutlines;
     /// <summary>
     /// The rim of a 32x16 hex top, one texture per side (indexed like Hex.Neighbors): drawn
     /// in black where the surface stops, so each level patch of ground gets one outline.
@@ -245,6 +248,7 @@ public sealed partial class Art : IDisposable
             return edge ? Color.White : new Color(255, 255, 255) * 0.18f;
         });
         FaceOutlines = new[] { MakeFaceOutline(gd, Iso.HexW, 0), MakeFaceOutline(gd, Iso.HexW, 1), MakeFaceOutline(gd, Iso.HexW, 2) };
+        PlankOutlines = Enumerable.Range(0, 6).Select(side => MakePlankOutline(gd, side)).ToArray();
         LogFaceOutlines = new[] { MakeFaceOutline(gd, LogW, 0), MakeFaceOutline(gd, LogW, 1), MakeFaceOutline(gd, LogW, 2) };
         TopEdges = new Texture2D[6];
         for (int side = 0; side < 6; side++)
@@ -728,6 +732,18 @@ public sealed partial class Art : IDisposable
         return new Color(214, 174, 114);
     });
 
+    /// <summary>The outline of the outer plank along one side (0 to 5) of a platform, with a faint fill, laid over the platform's top (0.4.4).</summary>
+    static Texture2D MakePlankOutline(GraphicsDevice gd, int side)
+    {
+        bool In(int x, int y) => InFlatHex(x, y, Iso.HexW) && FacePicker.PlankAt(x + 0.5f - Iso.HexW / 2f, y + 0.5f - Iso.HexH / 2f) == side;
+        return Make(gd, Iso.HexW, Iso.HexH, (x, y) =>
+        {
+            if (!In(x, y)) return Color.Transparent;
+            bool edge = !In(x - 1, y) || !In(x + 1, y) || !In(x, y - 1) || !In(x, y + 1);
+            return edge ? Color.White : new Color(255, 255, 255) * 0.3f;
+        });
+    }
+
     /// <summary>
     /// The outline of one front side (0 south-west, 1 south, 2 south-east) of one level of a
     /// hex block w wide, with a faint fill. Same size and placement as the wall textures.
@@ -927,7 +943,7 @@ public sealed partial class Art : IDisposable
         DisposeFurniture();
         DisposeStoneArt();
         DisposeGrubArt();
-        Sapling.Dispose(); TileOutline.Dispose(); LogOutline.Dispose(); foreach (var t in FaceOutlines) t.Dispose(); foreach (var t in LogFaceOutlines) t.Dispose(); LogShadow.Dispose(); foreach (var t in BlockOutlines) t?.Dispose(); foreach (var t in OakMasks) t.Dispose(); LogBlockOutline.Dispose(); foreach (var t in TopEdges) t.Dispose(); LogTop.Dispose(); BeamTop.Dispose(); BeamWalls.Dispose(); Platform.Dispose(); WallSouthEast.Dispose(); WallNorthEast.Dispose(); WallNorth.Dispose(); LogWalls.Dispose();
+        Sapling.Dispose(); TileOutline.Dispose(); LogOutline.Dispose(); foreach (var t in FaceOutlines) t.Dispose(); foreach (var t in LogFaceOutlines) t.Dispose(); foreach (var t in PlankOutlines) t.Dispose(); LogShadow.Dispose(); foreach (var t in BlockOutlines) t?.Dispose(); foreach (var t in OakMasks) t.Dispose(); LogBlockOutline.Dispose(); foreach (var t in TopEdges) t.Dispose(); LogTop.Dispose(); BeamTop.Dispose(); BeamWalls.Dispose(); Platform.Dispose(); WallSouthEast.Dispose(); WallNorthEast.Dispose(); WallNorth.Dispose(); LogWalls.Dispose();
         TreeShadow.Dispose();
         foreach (var t in _shapes.Values) t.Dispose();
         Pixel.Dispose(); Player.Dispose(); Doll.Dispose(); Shadow.Dispose(); Light.Dispose(); Cloud.Dispose(); Lantern.Dispose();

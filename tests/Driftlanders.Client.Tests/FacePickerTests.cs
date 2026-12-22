@@ -93,4 +93,49 @@ public class FacePickerTests
         Assert.True(wall?.IsWall);
         Assert.Equal((q, r, top, 0), (wall!.Value.Q, wall.Value.R, wall.Value.Level, wall.Value.WallDir));
     }
+
+    /// <summary>Miller, 0.4.4: the planks show which side of a platform is selected, the northern ones as much as the others.</summary>
+    [Theory]
+    [InlineData(BlockKind.OakPlatform)]
+    [InlineData(BlockKind.OakPlatformLow)]
+    [InlineData(BlockKind.StonePlatform)]
+    public void EachOuterPlankOfAPlatformIsTheSideItLiesAlong(BlockKind kind)
+    {
+        var (world, picker) = Make();
+        var (q, r) = world.SpawnTile;
+        int level = world.ColumnTop(q, r) + 3;
+        world.Edits.Apply(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)kind, Level: level));
+        var deck = Iso.HexCenter(q, r) - new Vector2(0, level * Art.LevelPx + (kind.IsLowPlatform() ? Art.PlatformThick : 0));
+
+        Assert.Equal(new Pick(q, r, level, Pick.Floor), picker.PickFace(deck, Around(q, r), _ => true));
+        for (sbyte side = 0; side < 6; side++)
+        {
+            // The middle of the plank: three quarters of the way out to the edge shared with that neighbour.
+            var (dq, dr) = Hex.Neighbors[side];
+            var toEdge = (Iso.HexCenter(q + dq, r + dr) - Iso.HexCenter(q, r)) / 2f;
+            var pick = picker.PickFace(deck + toEdge * 0.75f, Around(q, r), _ => true);
+            Assert.Equal(new Pick(q, r, level, side), pick);
+
+            // A platform put there goes on in that direction at the same height.
+            bool high = !kind.IsLowPlatform();
+            Assert.Equal((q + dq, r + dr, level, high), ItemUse.PlatformCell(world, pick!.Value with { High = high }));
+        }
+        // The thickness of the boards under the front rim is the front side.
+        Assert.Equal(new Pick(q, r, level, (sbyte)Hex.South), picker.PickFace(deck + new Vector2(0, Iso.HexH / 2f + 2), Around(q, r), _ => true));
+    }
+
+    [Fact]
+    public void TheEmptySpaceUnderAHighPlatformIsStillItsFrontSide()
+    {
+        var (world, picker) = Make();
+        var (q, r) = world.SpawnTile;
+        int level = world.ColumnTop(q, r) + 3;
+        world.Edits.Apply(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)BlockKind.OakPlatform, Level: level));
+        var deck = Iso.HexCenter(q, r) - new Vector2(0, level * Art.LevelPx);
+        var pick = picker.PlatformSpacePick(deck + new Vector2(0, Iso.HexH / 2f + 9), Around(q, r), _ => true);
+        Assert.Equal(new Pick(q, r, level, (sbyte)Hex.South), pick);
+        Assert.False(picker.OnTopHalf(deck + new Vector2(0, Iso.HexH / 2f + 9), pick!.Value));
+        // Its planks are not part of the empty space: they are picked as planks.
+        Assert.Null(picker.PlatformSpacePick(deck, Around(q, r), _ => true));
+    }
 }

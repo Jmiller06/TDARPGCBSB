@@ -42,8 +42,10 @@ public sealed class FacePicker
 
     /// <summary>
     /// With a platform in hand (Miller, 0.4.1): the space each platform lies in, picked as if it were a whole block a hex
-    /// wide, so another platform can be put against any side of it. Its top is the platform (Pick.Floor), its front sides
-    /// are sides; the picks name the platform's own cell. Front-most first; null if the mouse is on none.
+    /// wide. This is for the empty part of that space, where no planks are drawn: the planks themselves are picked by
+    /// PickFace, each outer one as its own side (Miller, 0.4.4). Its front sides are sides; the top of the space over a low
+    /// platform is that platform (Pick.Floor). A high one fills the top of its space, so that is planks. The picks name the
+    /// platform's own cell. Front-most first; null if the mouse is on none.
     /// </summary>
     public Pick? PlatformSpacePick(Vector2 p, IEnumerable<(int Q, int R)> columns, Func<Pick, bool> accept)
     {
@@ -63,7 +65,7 @@ public sealed class FacePicker
                 float topY = c.Y - (space + 1) * L;
                 float edge = MathF.Max(0f, MathF.Min(Iso.HexH / 2f, Iso.HexW / 2f - MathF.Abs(dx)));
                 Pick? pick = null;
-                if (MathF.Abs(p.Y - topY) <= edge) pick = new Pick(q, r, level, Pick.Floor);
+                if (MathF.Abs(p.Y - topY) <= edge) { if (kind.IsLowPlatform()) pick = new Pick(q, r, level, Pick.Floor); }
                 else if (p.Y >= topY + edge && p.Y < topY + edge + L)
                     pick = new Pick(q, r, level, (sbyte)(dx < -Iso.HexW / 4f ? Hex.SouthWest : dx > Iso.HexW / 4f ? Hex.SouthEast : Hex.South));
                 if (pick is not { } pk || (h, space).CompareTo(bestKey) <= 0 || !accept(pk)) continue;
@@ -169,12 +171,14 @@ public sealed class FacePicker
                 if (blockKind.IsPlatform())
                 {
                     if (_under.DeckHidden((q, r, level))) continue;   // a deck left out over your head: point at what is under it
-                    // A platform: the whole hex, at the height it lies at. Its middle is its top; the
-                    // six pieces round the middle are its sides, for carrying on in that direction.
-                    float py = p.Y - (c.Y - level * L);
-                    if (MathF.Abs(dx) > Iso.HexW / 2f || MathF.Abs(py) > MathF.Min(Iso.HexH / 2f, Iso.HexW / 2f - MathF.Abs(dx))) continue;
-                    bool middle = MathF.Abs(dx) <= Art.LogW / 2f && MathF.Abs(py) <= MathF.Min(Art.LogH / 2f, Art.LogW / 2f - MathF.Abs(dx));
-                    Consider(middle ? new Pick(q, r, level, Pick.Floor) : new Pick(q, r, level, SideToward(dx, py)), (h, q, level, middle ? 4 : 3));
+                    // A platform: the whole hex, where its planks are drawn. Its middle plank is its top; the
+                    // six round the middle are its sides, for carrying on in that direction.
+                    float py = p.Y - (c.Y - level * L - (blockKind.IsLowPlatform() ? Art.PlatformThick : 0));
+                    float rim = MathF.Min(Iso.HexH / 2f, Iso.HexW / 2f - MathF.Abs(dx));
+                    if (rim < 0 || py < -rim || py > rim + Art.PlatformThick) continue;
+                    // (Under the front rim is the thickness of the boards: the front sides.)
+                    sbyte plank = PlankAt(dx, MathF.Min(py, rim));
+                    Consider(new Pick(q, r, level, plank), (h, q, level, plank == Pick.Floor ? 4 : 3));
                     continue;
                 }
                 if (_under.LensHidesBlock(q, r, level)) continue;   // left out by the indoor lens: point at what is behind it
@@ -249,6 +253,19 @@ public sealed class FacePicker
             }
         }
         return best;
+    }
+
+    /// <summary>
+    /// Which plank of a platform lies at a screen offset from the middle of its top (Miller, 0.4.4: the planks show which side
+    /// is selected): Pick.Floor for the middle one, else the side (0 to 5) the outer one lies along. The seams are those of Art.MakePlatform.
+    /// </summary>
+    public static sbyte PlankAt(float dx, float dy)
+    {
+        if (MathF.Abs(dy) <= MathF.Min(Iso.HexH / 4f, Iso.HexW / 4f - MathF.Abs(dx))) return Pick.Floor;
+        float a = MathF.Atan2(dy * 2f, dx);   // clockwise on screen from due east; the seams are every 60 degrees
+        if (a < 0) a += MathF.Tau;
+        int piece = Math.Min(5, (int)(a / (MathF.Tau / 6f)));   // 0 is the south-east plank, then round by south
+        return (sbyte)((6 - piece) % 6);
     }
 
     /// <summary>Which of the six hex sides a screen offset from a hex's centre points at.</summary>

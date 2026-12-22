@@ -380,6 +380,9 @@ public sealed partial class WorldRenderer
     /// <summary>A platform in hand: a platform under the mouse is outlined as the whole space it lies in (0.4.1).</summary>
     public bool PlatformAsBlock;
 
+    /// <summary>...and the mouse is on its planks: the plank of the side pointed at is outlined, not the face of the space (0.4.4).</summary>
+    public bool OnPlanks;
+
     public Pick? PickFace(Vector2 viewPoint, IEnumerable<(int Q, int R)> columns, Func<Pick, bool> accept, bool pickGhosts = false) =>
         _picker.PickFace(Vector2.Transform(viewPoint, Matrix.Invert(CameraMatrix())), columns, accept, pickGhosts, PickWalls);
 

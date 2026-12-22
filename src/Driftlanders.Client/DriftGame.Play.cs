@@ -117,11 +117,15 @@ public sealed partial class DriftGame
         if (platformInHand && !pillaring && !overUi && _renderer != null && session.World is { } deckW && session.MyState is { Mode: PlayerMode.Walking } deckS
             && (_options.Bot == null && IsActive || _options.FakeMouse != null))
         {
-            if (_renderer.PickPlatformSpace(m.ToVector2(), Nearby(deckS), p => ItemUse.InReach(deckW, deckS, p)) is { } space
+            // The planks you see come first (Miller, 0.4.4): the middle one is the top, each outer one is the side it lies along,
+            // and the new platform goes on that way at the same height. Round them, the rest of the space as above.
+            bool onPlanks = _placeTarget is { } seen && ItemUse.PicksFloor(deckW, seen);
+            if (!onPlanks && _renderer.PickPlatformSpace(m.ToVector2(), Nearby(deckS), p => ItemUse.InReach(deckW, deckS, p)) is { } space
                 && (_placeTarget is not { } cur || SpaceInFront(space, cur)))
                 _placeTarget = space;
             if (_placeTarget is { IsTop: false, IsWall: false, IsHung: false, Side: >= 0 and < 6 } side)
-                _placeTarget = side with { High = _renderer.OnTopHalf(m.ToVector2(), side) };
+                _placeTarget = side with { High = onPlanks ? !deckW.Edits.PlatformAt(side.Q, side.R, side.Level).IsLowPlatform() : _renderer.OnTopHalf(m.ToVector2(), side) };
+            _renderer.OnPlanks = onPlanks;
         }
 
         var raw = ReadPlayInput(keys, mouse, overUi);

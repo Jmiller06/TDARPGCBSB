@@ -475,6 +475,13 @@ public sealed partial class WorldRenderer
         else sb.Draw(_art.TileOutline, new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2), color);
     }
 
+    /// <summary>The space a platform lies in, its top centred at <paramref name="c"/>, and the plank along one side of the platform, whose top is centred at <paramref name="deck"/>.</summary>
+    void DrawPlankOutline(Painter sb, Vector2 c, Vector2 deck, int side, Color color)
+    {
+        sb.Draw(_art.BlockOutlines[15], new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2), BlockYellow);
+        sb.Draw(_art.PlankOutlines[side], new Vector2(deck.X - Iso.HexW / 2, deck.Y - Iso.HexH / 2), color);
+    }
+
     /// <summary>Is the top of cell (q, r, level) the top of a wall that ends in that tile, with no block or ground there?</summary>
     bool IsWallTop(int q, int r, int level) => !_world.IsSolid(q, r, level) && _world.Edits.WallTouches(q, r, level);
 
