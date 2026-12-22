@@ -268,7 +268,16 @@ public sealed partial class GameSession : IDisposable
             var (hq, hr) = Hex.FromPixel(me.X, me.Y);
             void Node(int dq, int dr, BlockKind kind) { if (World.ColumnTop(hq + dq, hr + dr) is var top && top != IslandWorld.NoGround) host.ApplyEdit(new EditOp(EditKind.PlaceBlock, hq + dq, hr + dr, Data: (byte)kind, Level: top)); }
             Node(-2, 1, BlockKind.SmallHermitNode); Node(0, 1, BlockKind.StoneNode); Node(2, -1, BlockKind.BigHermitNode);
-            if (hermit != "nodes") World.Mobs.AddHermit(me.X + 40f, me.Y + 6f, me.Z, big: true, struckBy: HostId, damage: 8);
+            // (Where the ground between is level, so it has room to charge.)
+            for (int i = 0; hermit != "nodes" && i < 12; i++)
+            {
+                float a = i * MathF.PI / 6f, ux = MathF.Cos(a), uy = MathF.Sin(a);
+                bool level = true;
+                for (float d = 8f; d <= 56f; d += 8f) level &= World.ColumnTopAtPixel(me.X + ux * d, me.Y + uy * d) == (int)me.Z;
+                if (!level && i < 11) continue;
+                World.Mobs.AddHermit(me.X + ux * 44f, me.Y + uy * 44f, me.Z, big: true, struckBy: HostId, damage: 8);
+                break;
+            }
         }
         // Test aid: Sporks in a ring round the spawn point.
         for (int i = 0; i < _options.StartSporks; i++)

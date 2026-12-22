@@ -88,3 +88,8 @@ green fur cuff). `icon_survivor_boots.png` is the icon.
 - `mobs/herald_{south,east,north}.png`: 72x72 standing frames (west is east mirrored). PixelLab character c1673614-3d47-4a36-915c-a137b18c09e7.
 - `mobs/herald_idle_{south,east,north}.png`: 8-frame float strips, 72x72 frames, same registration as the standing frames; played at 5 frames a second.
 - `portraits/herald.png`: 64x64 speech-box portrait (Miller picked candidate 2). `portraits/herald_smile.png`: candidate 1, kept as a second expression.
+
+## Stone Node and Stone Hermit (0.4.4, PixelLab)
+- `stone_node.png` (16x13): a Stone Node. The game makes the two hermit sizes from it by leaving out or doubling a column and a row, so there is nothing else to draw.
+- `mobs/stone_hermit_{south,east,north}.png` (32x32, west is east mirrored) and `mobs/stone_hermit_walk_*.png` (4 frames): the hermit up on its legs. All feet touch down at row 30.
+- `icon_raw_hermit_meat.png`, `icon_cooked_hermit_meat.png` (16x16).
