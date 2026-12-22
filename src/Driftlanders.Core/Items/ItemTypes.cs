@@ -297,6 +297,17 @@ public sealed class LooseItem : BlockItem
     public override UseResult UseAt(in UseTarget t, in UseAction a) => ItemUse.PlaceTorch(t.World, Id, t.Player, a.Inventory, t.Pick, a.Edits);
 }
 
+/// <summary>A ladder (0.4.4): hung against the side picked, or under the ladder picked.</summary>
+public sealed class LadderItem : BlockItem
+{
+    public LadderItem(ItemId id, string name, string description, LadderBlock block) : base(id, name, description, block) { }
+
+    public override bool WouldActAt(in UseTarget t) =>
+        ItemUse.LadderSpot(t.World, t.Pick) is { } spot && ItemUse.CanPlaceLadder(t.World, t.Player, t.Pick, spot.Q, spot.R, spot.Level, spot.Kind);
+
+    public override UseResult UseAt(in UseTarget t, in UseAction a) => ItemUse.PlaceLadder(t.World, Id, t.Player, a.Inventory, t.Pick, a.Edits);
+}
+
 /// <summary>A block of ground (dirt, grass, gravel, stone) put back on top of the ground.</summary>
 public sealed class GroundItem : PlaceableItem
 {

@@ -230,6 +230,17 @@ public sealed class StationBlock : FurnitureBlock
 /// </summary>
 public sealed record BonusDrop(float One, float Two, params ItemId[] Items);
 
+/// <summary>
+/// A ladder (0.4.4) hanging in its cell against the side of the solid cell next door, six ways: turn N hangs against
+/// Hex.Neighbors[N]. One hangs from another over it too. You walk through it; pushing toward what it hangs on climbs it.
+/// </summary>
+public sealed class LadderBlock : BlockType
+{
+    public LadderBlock(string name, ItemId item, BlockKind first) : base(name, item, Run(first, 6)) { }
+    public override BlockForm Form => BlockForm.Ladder;
+    protected override HitSound FamilySound => HitSound.None;
+}
+
 /// <summary>A small thing lying on what is under it. You walk through it, and it comes away when its support goes.</summary>
 public class LooseBlock : BlockType
 {

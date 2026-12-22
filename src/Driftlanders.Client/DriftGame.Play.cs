@@ -110,6 +110,14 @@ public sealed partial class DriftGame
         // straight behind the one under the mouse, on the same left, middle or right (Miller, 0.4.1).
         if (!pillaring && TorchFlip(item) && _placeTarget is { IsTop: false, IsWall: false, IsHung: false, IsFloor: false } front)
             _placeTarget = ItemUse.MirrorFace(front);
+        // A ladder in hand (0.4.4): on a top, the edge nearest the mouse is the side it hangs down, so that one can be let
+        // down a cliff from above, also down a side you can't see from here.
+        if (!pillaring && _renderer != null && ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsLadder() && session.World is { } ladW
+            && _placeTarget is { IsTop: true, IsFloor: false } onTop && ladW.IsSolid(onTop.Q, onTop.R, onTop.Level))
+        {
+            sbyte edge = _renderer.EdgeOfTop(m.ToVector2(), onTop);
+            if (!ladW.IsSolid(onTop.Q + Hex.Neighbors[edge].Dq, onTop.R + Hex.Neighbors[edge].Dr, onTop.Level)) _placeTarget = onTop with { Side = edge };
+        }
         // A platform in hand (Miller, 0.4.1): a platform under the mouse is pointed at as the whole space it lies in, so
         // platforms chain off each other, and on a side the top half puts the new one in the top quarter of the space beside.
         bool platformInHand = ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsPlatform() && session.MyInventory.Has(item);
@@ -749,7 +757,7 @@ public sealed partial class DriftGame
     /// <summary>Shift (or the --sprint test aid) held with a torch kind in hand: aim at the back face.</summary>
     bool TorchFlip(ItemId item)
     {
-        if (_options.Bot != null && _options.FakeMouse == null || !ItemCatalog.Exists(item) || !ItemCatalog.Get(item).Places.IsTorch()) return false;
+        if (_options.Bot != null && _options.FakeMouse == null || !ItemCatalog.Exists(item) || !(ItemCatalog.Get(item).Places.IsTorch() || ItemCatalog.Get(item).Places.IsLadder())) return false;
         var keys = Keyboard.GetState();
         return keys.IsKeyDown(Keys.LeftShift) || keys.IsKeyDown(Keys.RightShift) || _options.Sprint;
     }

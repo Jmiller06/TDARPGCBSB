@@ -106,7 +106,8 @@ public static partial class ItemUse
             for (int b = blocks.Count - 1; b >= 0; b--)
             {
                 var (level, kind) = (blocks[b].Key, blocks[b].Value);
-                if (!kind.IsLoose() || TorchHeld(world, tq, tr, level, kind)) continue;
+                // (A ladder with nothing left to hang from comes down too, and then the ones that hung from it.)
+                if (kind.IsLadder() ? LadderHeld(world, tq, tr, level, kind) : !kind.IsLoose() || TorchHeld(world, tq, tr, level, kind)) continue;
                 var op = new EditOp(EditKind.RemoveBlock, tq, tr, Data: kind.TorchFace() >= 0 ? (byte)kind : (byte)0, Level: level);
                 world.Edits.Apply(op);
                 edits.Add(op);

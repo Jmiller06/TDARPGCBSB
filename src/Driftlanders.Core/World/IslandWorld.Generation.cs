@@ -248,11 +248,15 @@ public sealed partial class IslandWorld
             // Rocky ground is mostly rock to the top; dirt lies one cell thick, gravel two.
             soil = surface switch { TileKind.Dirt => 1, TileKind.Gravel => 2, _ => 0 };
             float inland = margin * island.Radius;
-            height = RockyHeight(island, u, v, inland);
+            height = RockyHeight(island, u, v, inland, out bool ravine);
+            // Every ravine has a way out (Miller, 0.4.4): a stepped gully through its wall.
+            int uncut = height;
+            if (Relief(island) > 0.4f) height = WithRavineExits(q, r, height);
+            bool keepFloor = ravine || height < uncut;
             // A ravine leaves some rock under it.
             depth = Math.Clamp(depth, Math.Min(MaxDepth, 3 - height), MaxDepth);
             int whole = height;
-            uint hollows = RockyHollows(island, u, v, inland, -depth, ref height);
+            uint hollows = RockyHollows(island, u, v, inland, -depth, ref height, keepFloor);
             // The floor of a tunnel that comes out into the open is bare rock, and gravel never lies straight over a cave (it would fall in).
             if (height < whole || surface == TileKind.Gravel && hollows >> Math.Max(0, height - 2 - soil + depth) != 0) { surface = TileKind.Stone; soil = 0; }
             return new ColumnGen(true, (sbyte)height, (sbyte)-depth, surface, (byte)soil, island.Biome, hollows);

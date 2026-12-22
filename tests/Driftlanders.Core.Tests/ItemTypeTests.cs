@@ -97,6 +97,7 @@ public class ItemTypeTests
         (ItemId.BloodQuartz, "Blood Quartz", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),   // 0.4.4
         (ItemId.RawHermitMeat, "Raw Hermit Meat", ItemCategory.Material, BlockKind.None, false, true, TileKind.Sky, ToolKind.None, 1f, 0, 3),
         (ItemId.CookedHermitMeat, "Cooked Hermit Meat", ItemCategory.Material, BlockKind.None, false, true, TileKind.Sky, ToolKind.None, 1f, 0, 15),
+        (ItemId.RopeLadder, "Rope Ladder", ItemCategory.Material, BlockKind.RopeLadder0, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
     };
 
     [Fact]

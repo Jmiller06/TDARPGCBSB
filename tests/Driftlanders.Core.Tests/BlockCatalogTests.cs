@@ -151,7 +151,10 @@ public class BlockCatalogTests
         Assert.Equal(new[] { 82, 83 }, new[] { (int)ItemId.RawHermitMeat, (int)ItemId.CookedHermitMeat });
         Assert.Equal(5, (int)Driftlanders.Core.Sim.MobKind.StoneHermit);
         Assert.Equal(new[] { 22, 23, 24 }, new[] { (int)Driftlanders.Core.Sim.MobAct.Rise, (int)Driftlanders.Core.Sim.MobAct.Scuttle, (int)Driftlanders.Core.Sim.MobAct.Snap });
-        Assert.Equal(Enumerable.Range(0, 84).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
+        // 0.4.4 Rope Ladder.
+        Assert.Equal(84, (int)ItemId.RopeLadder);
+        Assert.Equal(new[] { 108, 109, 110, 111, 112, 113 }, BlockCatalog.RopeLadder.Kinds.Select(k => (int)k).ToArray());
+        Assert.Equal(Enumerable.Range(0, 85).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
     }
 
     [Fact]

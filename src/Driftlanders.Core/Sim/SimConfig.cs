@@ -34,6 +34,8 @@ public static class SimConfig
     /// next to you that's no more than this much higher: one block.
     /// </summary>
     public const float WalkStepUp = 1f;
+    /// <summary>On a ladder (0.4.4): how fast you climb and how fast you slide down when you let go, in levels a second, and the step you can take off it onto a ledge.</summary>
+    public const float ClimbSpeed = 3.2f, LadderSlide = 4f, LadderStepUp = 0.75f;
     /// <summary>Over open sky, how far below level 0 you drop before the fall into the clouds starts.</summary>
     public const float SkyDropLevels = 1.5f;
     /// <summary>How many hexes away, and how many levels up or down, you can place a block.</summary>

@@ -115,7 +115,9 @@ public static class RecipeCatalog
         new(62, new[] { new ItemStack(ItemId.MarbleFloor, 1) }, new ItemStack(ItemId.MarbleFloorA, 1)),
         new(63, new[] { new ItemStack(ItemId.MarbleFloorA, 1) }, new ItemStack(ItemId.MarbleFloor, 1)),
         // Stone Hermit meat (Miller, 0.4.4).
-        new(64, new[] { new ItemStack(ItemId.RawHermitMeat, 1) }, new ItemStack(ItemId.CookedHermitMeat, 1), K));
+        new(64, new[] { new ItemStack(ItemId.RawHermitMeat, 1) }, new ItemStack(ItemId.CookedHermitMeat, 1), K),
+        // Rope Ladder (Miller, 0.4.4): 2 sticks and 4 fiber each. At a workbench, like everything made with fiber.
+        new(65, new[] { new ItemStack(ItemId.Stick, 2), new ItemStack(ItemId.Fiber, 4) }, new ItemStack(ItemId.RopeLadder, 1), W));
 
     public static IReadOnlyList<Recipe> All => Recipes.All;
 

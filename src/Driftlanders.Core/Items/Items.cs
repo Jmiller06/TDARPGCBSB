@@ -92,6 +92,8 @@ public enum ItemId : byte
     BloodQuartz = 81,
     /// <summary>Stone Hermit meat, raw and cooked (Miller, 0.4.4).</summary>
     RawHermitMeat = 82, CookedHermitMeat = 83,
+    /// <summary>Rope Ladder (Miller, 0.4.4).</summary>
+    RopeLadder = 84,
 }
 
 /// <summary>
@@ -205,7 +207,8 @@ public static class ItemCatalog
         new FurnitureItem(ItemId.AetherCrystal, "Aether Crystal", "A great faceted crystal of clear blue, floating gently up and down inside a ring of gold that never touches it. It gives off a soft blue light. Nothing can break it.", BlockCatalog.AetherCrystal),
         new MaterialItem(ItemId.BloodQuartz, "Blood Quartz", "A cloudy red crystal encrusted with Fero, found now and then in Fero Nodes, and once in a while in plain stone ones. No use for it yet."),
         new ConsumableItem(ItemId.RawHermitMeat, "Raw Hermit Meat", "A flaky white stick of Stone Hermit meat, red down one side. Eat it to get 3 health back, or cook it in a kiln.", heals: 3),
-        new ConsumableItem(ItemId.CookedHermitMeat, "Cooked Hermit Meat", "Stone Hermit meat, seared golden in a kiln. Eat it to get 15 health back.", heals: 15));
+        new ConsumableItem(ItemId.CookedHermitMeat, "Cooked Hermit Meat", "Stone Hermit meat, seared golden in a kiln. Eat it to get 15 health back.", heals: 15),
+        new LadderItem(ItemId.RopeLadder, "Rope Ladder", "Rungs of stick on fiber rope. Right click the side of a wall or block to hang it there, and click it again to hang another under it, as far down as there is room. Walk into it to climb; let go to slide down. Hold Shift to hang it on the far side of a block. A hatchet takes it down.", BlockCatalog.RopeLadder));
 
     public static Item Get(ItemId id) => Defs.Get(id);
 

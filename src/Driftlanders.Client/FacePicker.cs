@@ -168,6 +168,13 @@ public sealed class FacePicker
                         Consider(blockKind.TorchFace() is >= 0 and var face ? new Pick(q, r, level, (sbyte)(Pick.HungTorch + face)) : new Pick(q, r, level), (h, q, level, 5));
                     continue;
                 }
+                if (blockKind.IsLadder())
+                {
+                    // A ladder is picked by its own strip, ropes, rungs and the gaps between them.
+                    for (int slack = -1; slack <= 1; slack++)
+                        if (LadderLayout.At(blockKind.LadderSide(), dx + slack, p.Y - (c.Y - level * L)) != 0) { Consider(new Pick(q, r, level), (h, q, level, 5)); break; }
+                    continue;
+                }
                 if (blockKind.IsPlatform())
                 {
                     if (_under.DeckHidden((q, r, level))) continue;   // a deck left out over your head: point at what is under it

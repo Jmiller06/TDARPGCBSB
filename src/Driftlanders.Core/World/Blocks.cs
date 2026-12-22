@@ -92,6 +92,11 @@ public enum BlockKind : byte
     /// looks just like one but is a twentieth smaller or bigger: a pickaxe wakes it (see <see cref="Sim.StoneHermit"/>).
     /// </summary>
     StoneNode = 105, SmallHermitNode = 106, BigHermitNode = 107,
+    /// <summary>
+    /// A Rope Ladder (Miller, 0.4.4) hanging in its cell against the solid cell next door toward Hex.Neighbors[0] to [5],
+    /// or under another one. You climb it.
+    /// </summary>
+    RopeLadder0 = 108, RopeLadder1 = 109, RopeLadder2 = 110, RopeLadder3 = 111, RopeLadder4 = 112, RopeLadder5 = 113,
 }
 
 /// <summary>How a block sits in its cell.</summary>
@@ -106,6 +111,8 @@ public enum BlockForm : byte
     Loose,
     /// <summary>Loose, and either standing on what is under it or hung on the side of the cell next door.</summary>
     Torch,
+    /// <summary>A ladder hanging down one side of its cell (0.4.4). You walk through it and climb it.</summary>
+    Ladder,
     /// <summary>
     /// A thin floor a whole hex wide, lying across the bottom of its cell. You stand on it and
     /// can't pass up or down through it, but it takes up no room: you walk under it where there is height to.
@@ -190,6 +197,8 @@ public static class BlockCatalog
     /// <summary>Stone Node (Miller, 0.4.4): a pickaxe breaks it into 2 to 5 stone, and one time in six something finer.</summary>
     public static readonly LooseBlock StoneNode = new("Stone Node", ItemId.None, BlockKind.StoneNode, BlockKind.SmallHermitNode, BlockKind.BigHermitNode)
         { Hits = 3, BreaksInto = ItemId.StoneBlock, Pieces = (2, 5), Rocks = (0, 0), Bonus = new BonusDrop(One: 1f / 6f, Two: 0f, ItemId.Fero, ItemId.Incendium, ItemId.BloodQuartz), OnlyWith = ToolKind.Pickaxe, Sound = HitSound.Stone };
+    /// <summary>Rope Ladder (Miller, 0.4.4): hung against a wall or a block, and one under another as far down as there is room.</summary>
+    public static readonly LadderBlock RopeLadder = new("Rope Ladder", ItemId.RopeLadder, BlockKind.RopeLadder0);
     public static readonly LooseBlock TallGrass = new("Tall Grass", ItemId.None, BlockKind.TallGrass) { BreaksInto = ItemId.Fiber, Rocks = (0, 0) };
     public static readonly PlantBlock GrubRoot = new("Grub Root", ItemId.GrubRoot, BlockKind.GrubRoot);
     public static readonly PlantBlock GrubSprout = new("Grub Root Sprout", ItemId.GrubRootSeeds, BlockKind.GrubSprout);
@@ -198,7 +207,7 @@ public static class BlockCatalog
     static readonly Catalog<BlockKind, BlockType> Types = new(t => t.Kinds,
         OakLog, OakBeam, Torch, Rock, IncendiumNode, OakPlatform, TallGrass, OakPost, OakStairs, SimpleCot, Workbench,
         StonePillar, StonePlatform, StoneStairs, MasonrySlab, StoneKiln, GrubRoot, GrubSprout, OakRailStairs, StoneRailStairs,
-        MarblePillar, MarblePlatform, MarbleStairs, MarbleRailStairs, SporkDroppings, AetheritePillar, CosmiumPlatform, AetheriumBrazier, AetherCrystal, FeroNode, StoneNode);
+        MarblePillar, MarblePlatform, MarbleStairs, MarbleRailStairs, SporkDroppings, AetheritePillar, CosmiumPlatform, AetheriumBrazier, AetherCrystal, FeroNode, StoneNode, RopeLadder);
 
     /// <summary>The type of a block, or null for None and for values this version doesn't know.</summary>
     public static BlockType? Find(BlockKind kind) => Types.Find(kind);
@@ -252,6 +261,12 @@ public static class BlockKindExtensions
 
     /// <summary>Is this Stone Node really a Stone Hermit sitting still?</summary>
     public static bool HidesHermit(this BlockKind kind) => kind is BlockKind.SmallHermitNode or BlockKind.BigHermitNode;
+
+    /// <summary>A ladder hanging in its cell (0.4.4).</summary>
+    public static bool IsLadder(this BlockKind kind) => BlockCatalog.Find(kind) is LadderBlock;
+
+    /// <summary>For a ladder: the neighbour (0 to 5) whose side it hangs against. Else -1.</summary>
+    public static int LadderSide(this BlockKind kind) => BlockCatalog.Find(kind) is LadderBlock l ? l.TurnOf(kind) : -1;
 
     public static bool IsTorch(this BlockKind kind) => BlockCatalog.Find(kind) is TorchBlock;
 

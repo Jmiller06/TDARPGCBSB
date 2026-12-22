@@ -28,6 +28,7 @@ public sealed partial class WorldRenderer
         .For<PlatformBlock>(b => new PlatformBlockView(this, b))
         .For<StairBlock>(b => new StairBlockView(this, b))
         .For<TorchBlock>(b => new TorchBlockView(this, b))
+        .For<LadderBlock>(b => new LadderBlockView(this, b))
         .For<CotBlock>(b => new FurnitureBlockView(this, b, () => _art.Cots))
         .For<OrnamentBlock>(b => b == BlockCatalog.AetherCrystal ? new CrystalView(this, b) : new BrazierView(this, b))
         .For<StationBlock>(b => b.Station switch
@@ -123,6 +124,41 @@ public sealed partial class WorldRenderer
                 return true;
             }
             sb.Draw(Art.TileOutline, new Vector2(c.X - Iso.HexW / 2, c.Y + Art.LevelPx - (low ? Art.PlatformThick : 0) - Iso.HexH / 2), color);
+            return true;
+        }
+    }
+
+    /// <summary>A ladder (0.4.4): standing on the edge of its hex toward what it hangs against, so whoever is in the cell is in front of it or behind it as they should be.</summary>
+    sealed class LadderBlockView : BlockView
+    {
+        public LadderBlockView(WorldRenderer r, LadderBlock type) : base(r, type) { }
+
+        public override void Draw(Painter sb, in BlockSpot s)
+        {
+            int side = Math.Max(0, s.Kind.LadderSide());
+            float out_ = 0.49f * Iso.HalfRowOf(Hex.Neighbors[side].Dq, Hex.Neighbors[side].Dr);
+            if (sb.Recording) sb.Stand(s.Row + out_, s.C.Y + out_ * Iso.HalfRow, s.Level, levels: 1);
+            var at = new Vector2(s.C.X, s.C.Y - s.Level * Art.LevelPx) - LadderLayout.Anchor;
+            sb.Draw(Art.Ladders[side], at, s.Color);
+            R.Note(Art.Ladders[side], at, null, s.Color, s.Seen);
+            // The top one of a chain: its rope ends lie over the edge of what it hangs from, so you can tell from above
+            // that a ladder goes down there, also down a side you can't see.
+            var (dq, dr) = Hex.Neighbors[side];
+            int q = (int)MathF.Round(s.C.X / Iso.ColW), r = (int)MathF.Round((s.C.Y - Iso.HalfRow * q) / Iso.HexH);
+            if (R._world.Edits.BlockAt(q, r, s.Level + 1).IsLadder() || R._world.IsSolid(q + dq, r + dr, s.Level + 1) || !R._world.GroundAt(q + dq, r + dr, s.Level)) return;
+            var wall = Iso.HexCenter(q + dq, r + dr);
+            if (sb.Recording) sb.Floor(s.Level + 1, wall.Y / Iso.HalfRow);
+            sb.Draw(Art.LadderEnds[(side + 3) % 6], new Vector2(wall.X - Iso.HexW / 2, wall.Y - (s.Level + 1) * Art.LevelPx - Iso.HexH / 2), s.Color);
+        }
+
+        /// <summary>Its own shape, ringed.</summary>
+        public override bool Outline(Painter sb, Pick p, Vector2 c, Color color)
+        {
+            int side = Math.Max(0, ItemUse.Picked(R._world, p).LadderSide());
+            var at = new Vector2(c.X, c.Y + Art.LevelPx) - LadderLayout.Anchor;
+            var shape = Art.ShapeOf(Art.Ladders[side]);
+            foreach (var step in OutlineSteps) sb.Draw(shape, at + step, color);
+            sb.Draw(Art.Ladders[side], at, Color.White);
             return true;
         }
     }

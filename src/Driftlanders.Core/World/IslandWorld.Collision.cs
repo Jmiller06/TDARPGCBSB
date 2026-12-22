@@ -254,6 +254,32 @@ public sealed partial class IslandWorld
         kind.IsLowPlatform() ? (level, level + WorldEdits.PlatformThick) : (level - WorldEdits.PlatformThick, level);
 
     /// <summary>
+    /// The ladder someone with their feet at z at a point can hold on to (0.4.4): the side (0 to 5) it hangs against, or -1.
+    /// It is the one in their hex. Against a Core Block, which is a post you can walk up to, it is also the one hanging on
+    /// the side of the block they are nearest, once they are in the block's own hex.
+    /// </summary>
+    public int LadderAtPixel(float px, float py, float z)
+    {
+        var (q, r) = Hex.FromPixel(px, py);
+        int level = (int)MathF.Floor(z + 0.01f);
+        var here = Edits.BlockAt(q, r, level);
+        if (here.IsLadder()) return here.LadderSide();
+        if (!here.IsSolid()) return -1;
+        var (cx, cy) = Hex.Center(q, r);
+        int best = -1;
+        float nearest = 0f;
+        for (int side = 0; side < 6; side++)
+        {
+            var (dq, dr) = Hex.Neighbors[side];
+            if (Edits.BlockAt(q + dq, r + dr, level).LadderSide() != (side + 3) % 6) continue;
+            var (nx, ny) = Hex.Center(dq, dr);
+            float toward = (px - cx) * nx + (py - cy) * ny;
+            if (toward > nearest) { nearest = toward; best = (side + 3) % 6; }
+        }
+        return best;
+    }
+
+    /// <summary>
     /// The top of a low platform under a point (0.4.1), a quarter up from the bottom of its cell, no more than
     /// <paramref name="stepUp"/> above z; like <see cref="StairsBelowAtPixel"/>. (<see cref="FloorBelowAtPixel"/>
     /// counts it as the bottom of its cell.)

@@ -377,6 +377,14 @@ public sealed partial class WorldRenderer
     /// <summary>Is the mouse on the top half of the side the pick names (0.4.1)? See FacePicker.OnTopHalf.</summary>
     public bool OnTopHalf(Vector2 viewPoint, Pick pick) => _picker.OnTopHalf(Vector2.Transform(viewPoint, Matrix.Invert(CameraMatrix())), pick);
 
+    /// <summary>Which edge of the top the pick names the mouse is nearest: the side (0 to 5) a ladder hangs down from there (0.4.4).</summary>
+    public sbyte EdgeOfTop(Vector2 viewPoint, Pick top)
+    {
+        var p = Vector2.Transform(viewPoint, Matrix.Invert(CameraMatrix()));
+        var c = Iso.HexCenter(top.Q, top.R);
+        return FacePicker.SideToward(p.X - c.X, p.Y - (c.Y - (top.Level + 1) * Art.LevelPx));
+    }
+
     /// <summary>A platform in hand: a platform under the mouse is outlined as the whole space it lies in (0.4.1).</summary>
     public bool PlatformAsBlock;
 
@@ -494,8 +502,9 @@ public sealed partial class WorldRenderer
                 if (Target is { Pick.IsWall: false } tg)
                 {
                     var deckAt = GhostKind.IsPlatform() ? ItemUse.PlatformCell(_world, tg.Pick) : null;
-                    var ghostKind = deckAt is { } dk ? GhostKind.AsPlatform(dk.High) : GhostKind;   // high or low (0.4.1)
-                    var (gq, gr, gl) = deckAt is { } floor ? (floor.Q, floor.R, floor.Level) : GhostKind.TorchFace() >= 0 ? (tg.Pick.Q, tg.Pick.R, tg.Pick.Level) : ItemUse.BlockCell(_world, tg.Pick);
+                    var rungs = GhostKind.IsLadder() ? ItemUse.LadderSpot(_world, tg.Pick) : null;   // against that side, or under the chain (0.4.4)
+                    var ghostKind = deckAt is { } dk ? GhostKind.AsPlatform(dk.High) : rungs is { } hang ? hang.Kind : GhostKind;   // high or low (0.4.1)
+                    var (gq, gr, gl) = deckAt is { } floor ? (floor.Q, floor.R, floor.Level) : rungs is { } foot ? (foot.Q, foot.R, foot.Level) : GhostKind.TorchFace() >= 0 ? (tg.Pick.Q, tg.Pick.R, tg.Pick.Level) : ItemUse.BlockCell(_world, tg.Pick);
                     if (GhostFill != TileKind.Sky)
                     {
                         // A ground block in hand: a see-through cell of that ground where it would go (Miller, 0.2.3).

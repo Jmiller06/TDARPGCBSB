@@ -26,6 +26,36 @@ public class RockyTests
     static bool CanStand(IslandWorld world, int q, int r, int level) =>
         world.GroundAt(q, r, level - 1) && !world.GroundAt(q, r, level) && !world.GroundAt(q, r, level + 1);
 
+    /// <summary>Miller, 0.4.4: every ravine has a way out, a step up at a time.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(42)]
+    [InlineData(3)]
+    [InlineData(-77)]
+    [InlineData(90210)]
+    public void YouCanWalkOutOfEveryRavine(int seed)
+    {
+        var world = new IslandWorld(seed);
+        var hexes = HexesOf(world, world.NearRocky);
+        // Everywhere you can walk to from outside the ravines, backwards: from a hex to any neighbour no more than a step lower.
+        var free = new HashSet<(int, int)>();
+        var queue = new Queue<(int Q, int R)>();
+        int floors = 0;
+        foreach (var (q, r) in hexes)
+            if (world.IsRavine(q, r)) floors++;
+            else if (world.Gen(q, r).Height >= 0 && free.Add((q, r))) queue.Enqueue((q, r));
+        Assert.True(floors > 0, $"{floors} ravine floor hexes");
+        while (queue.Count > 0)
+        {
+            var (q, r) = queue.Dequeue();
+            int h = world.Gen(q, r).Height;
+            foreach (var (dq, dr) in Hex.Neighbors)
+                if (world.Gen(q + dq, r + dr) is { Ground: true } n && n.Height >= h - 1 && free.Add((q + dq, r + dr))) queue.Enqueue((q + dq, r + dr));
+        }
+        var stuck = hexes.Where(h => world.IsRavine(h.Item1, h.Item2) && !free.Contains(h)).ToList();
+        Assert.True(stuck.Count == 0, $"{stuck.Count} of {floors} ravine floor hexes have no way out, such as {(stuck.Count > 0 ? stuck[0] : default)}");
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(42)]

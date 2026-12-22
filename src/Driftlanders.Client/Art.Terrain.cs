@@ -37,6 +37,10 @@ public sealed partial class Art
 
     /// <summary>A plain Stone Node (0.4.4), then the same a twentieth smaller and a twentieth bigger: a Stone Hermit sitting still. Art: stone_node.png.</summary>
     public Texture2D[] StoneNodeSprites = null!, StoneNodeMasks = null!;
+    /// <summary>A Rope Ladder (0.4.4) hanging against each side, 0 to 5: laid out by LadderLayout.</summary>
+    public Texture2D[] Ladders = null!;
+    /// <summary>The rope ends of a ladder's top, lying on the top of what it hangs from, by the side of that hex they come up over: the size of a hex top.</summary>
+    public Texture2D[] LadderEnds = null!;
     /// <summary>The Stone Hermit up on its legs, in the size of a plain Stone Node. Art: art/mobs/stone_hermit_*.png.</summary>
     public MobSprites StoneHermit = null!;
 
@@ -130,6 +134,24 @@ public sealed partial class Art
             new() { ['o'] = Ink, ['P'] = new Color(248, 238, 230), ['p'] = new Color(226, 84, 58), ['W'] = new Color(255, 252, 248), ['f'] = new Color(232, 214, 206) });
         Icons[ItemId.CookedHermitMeat] = TryLoad("icon_cooked_hermit_meat.png") ?? FromRows(gd, SpamRows,
             new() { ['o'] = Ink, ['P'] = new Color(238, 198, 132), ['p'] = new Color(190, 62, 36), ['W'] = new Color(252, 226, 170), ['f'] = new Color(150, 94, 48) });
+        // Rope Ladder (0.4.4): fiber ropes and stick rungs; the ones on the sides away from the light a shade darker.
+        Color rope = new(212, 190, 138), rung = new(150, 106, 62);
+        Ladders = new Texture2D[6];
+        for (int side = 0; side < 6; side++)
+        {
+            int its = side;
+            float shade = side is 1 or 0 ? 0.86f : 1f;
+            Ladders[side] = TryLoad($"rope_ladder_{side}.png") ?? Make(gd, LadderLayout.W, LadderLayout.H, (x, y) =>
+                LadderLayout.At(its, x + 0.5f - LadderLayout.Anchor.X, y + 0.5f - LadderLayout.Anchor.Y) switch { 3 => Shade(rope, shade), 2 => Shade(rung, shade), _ => Color.Transparent });
+        }
+        LadderEnds = new Texture2D[6];
+        for (int side = 0; side < 6; side++)
+        {
+            int its = side;
+            LadderEnds[side] = Make(gd, Iso.HexW, Iso.HexH, (x, y) => LadderLayout.OnRopeEnd(its, x + 0.5f - Iso.HexW / 2f, y + 0.5f - Iso.HexH / 2f) ? rope : Color.Transparent);
+        }
+        Icons[ItemId.RopeLadder] = TryLoad("icon_rope_ladder.png") ?? Make(gd, 16, 16, (x, y) =>
+            x is 4 or 11 ? (y % 4 == 3 ? Shade(rope, 0.85f) : rope) : x > 4 && x < 11 && y % 4 == 1 ? (x is 5 or 10 ? Shade(rung, 0.8f) : rung) : Color.Transparent);
         Icons[ItemId.BloodQuartz] = TryLoad("icon_blood_quartz.png") ?? FromRows(gd, BloodQuartzRows,
             new() { ['o'] = Ink, ['R'] = new Color(176, 30, 48), ['r'] = new Color(118, 16, 38), ['L'] = new Color(222, 84, 92), ['W'] = new Color(250, 190, 188), ['A'] = FeroRust, ['B'] = FeroDark, ['C'] = new Color(214, 140, 92) });
     }
@@ -165,6 +187,7 @@ public sealed partial class Art
         Grablin.Dispose();
         TorchMask.Dispose();
         foreach (var t in RockSprites) t.Dispose(); foreach (var t in RockMasks) t.Dispose(); NodeSprite.Dispose(); NodeMask.Dispose(); FeroNodeSprite.Dispose(); FeroNodeMask.Dispose();
+        foreach (var t in Ladders) t.Dispose(); foreach (var t in LadderEnds) t.Dispose();
         foreach (var t in StoneNodeSprites) t.Dispose(); foreach (var t in StoneNodeMasks) t.Dispose(); StoneHermit.Dispose();
     }
 
