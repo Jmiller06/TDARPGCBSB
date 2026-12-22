@@ -118,8 +118,12 @@ public abstract class ToolItem : Item
     {
         // (A hoe on crops in tilled soil works the soil under them instead, 0.3.3.)
         if (!t.DiggingOut && !t.Pick.IsWall && ItemUse.Picked(t.World, t.Pick).IsLoose() && !(Tool == ToolKind.Hoe && ItemUse.CanTill(t.World, t.Pick)))
-            return BlockCatalog.Get(ItemUse.Picked(t.World, t.Pick)).GivesWayTo(Tool)
-                ? ItemUse.TakeBlock(t.World, t.Pick.Q, t.Pick.R, t.Pick.Level, a.Inventory, a.Edits, a.Peer) : default;
+        {
+            var kind = ItemUse.Picked(t.World, t.Pick);
+            if (!BlockCatalog.Get(kind).GivesWayTo(Tool)) return default;
+            if (kind.HidesHermit() && ItemUse.WakeHermit(t.World, t.Pick.Q, t.Pick.R, t.Pick.Level, kind, Damage, a.Peer, a.Edits)) return new UseResult(UseOutcome.DugHit, t.Pick.Q, t.Pick.R);
+            return ItemUse.TakeBlock(t.World, t.Pick.Q, t.Pick.R, t.Pick.Level, a.Inventory, a.Edits, a.Peer);
+        }
         var done = WorkAt(t, a);
         // Struck something nothing breaks (Miller, 0.4.2): it shimmers blue, so you can see it will never give.
         if (done.Outcome == UseOutcome.Nothing && !t.DiggingOut && ItemUse.StrikesUnbreakable(t.World, t.Pick))

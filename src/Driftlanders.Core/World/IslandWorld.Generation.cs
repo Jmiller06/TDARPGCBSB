@@ -10,7 +10,7 @@ public sealed partial class IslandWorld
     /// <summary>
     /// What the seed left lying on a hex: loose rocks (a few on grass and dirt,
     /// a lot on gravel and bare stone) and, far fewer, lumps of stone with
-    /// Incendium (or, on Rocky islands, Fero) in them. Never where a tree grows or on the spawn hex.
+    /// Incendium (on Rocky islands also Fero, or nothing) in them. Never where a tree grows or on the spawn hex.
     /// </summary>
     public (int Level, BlockKind Kind)? NaturalFeature(int q, int r)
     {
@@ -25,8 +25,25 @@ public sealed partial class IslandWorld
     public const float GrubOnDirt = 0.12f;
     public const float RockOnGrass = 0.02f, RockOnStone = 0.30f, NodeOnGrass = 0.004f, NodeOnStone = 0.03f;
 
-    /// <summary>Chance of a Fero Node on bare rock on a Rocky island (Miller, 0.4.4): as many as there are Incendium Nodes.</summary>
-    public const float FeroNodeOnStone = NodeOnStone, FeroNodeOnDirt = NodeOnGrass;
+    /// <summary>Chance of a node of any kind on a Rocky island, on bare rock and on dirt (Miller, 0.4.4; my numbers).</summary>
+    public const float RockyNodeOnStone = 2 * NodeOnStone, RockyNodeOnDirt = 2 * NodeOnGrass;
+    /// <summary>How the nodes of Rocky islands divide (Miller, 0.4.4: 50/33/16): the rest are Incendium.</summary>
+    public const float StoneNodeShare = 3f / 6f, FeroNodeShare = 2f / 6f;
+    /// <summary>How many Stone Nodes are really a Stone Hermit (Miller, 0.4.4).</summary>
+    public const float HermitShare = 0.16f;
+
+    /// <summary>Which node grows on a hex of a Rocky island that has one.</summary>
+    BlockKind RockyNode(int q, int r)
+    {
+        float roll = Hash.Unit(Seed, q, r, salt: 65);
+        return roll < StoneNodeShare ? StoneNodeOrHermit(Hash.Unit(Seed, q, r, salt: 68))
+            : roll < StoneNodeShare + FeroNodeShare ? BlockKind.FeroNode : BlockKind.IncendiumNode;
+    }
+
+    /// <summary>A Stone Node, or by its share a Stone Hermit passing for one: half of them small, half big.</summary>
+    /// <param name="roll">From 0 up to 1.</param>
+    public static BlockKind StoneNodeOrHermit(float roll) =>
+        roll >= HermitShare ? BlockKind.StoneNode : roll < HermitShare / 2f ? BlockKind.SmallHermitNode : BlockKind.BigHermitNode;
 
     (int Level, BlockKind Kind)? GrowFeature(int q, int r)
     {
@@ -34,20 +51,18 @@ public sealed partial class IslandWorld
         if (IsCanvas || !gen.Ground || (q, r) == SpawnTile) return null;
         bool stony = gen.Surface is TileKind.Stone or TileKind.Gravel or TileKind.Marble;
         float roll = Hash.Unit(Seed, q, r, salt: 60);
-        float node = stony ? NodeOnStone : NodeOnGrass, rock = stony ? RockOnStone : RockOnGrass;
+        bool rocky = gen.Biome == Biome.Rocky;
+        float node = rocky ? stony ? RockyNodeOnStone : RockyNodeOnDirt : stony ? NodeOnStone : NodeOnGrass, rock = stony ? RockOnStone : RockOnGrass;
         if (NaturalTreeAt(q, r) != null) return null;
-        if (roll < node + rock) return (gen.Height, roll < node ? BlockKind.IncendiumNode : BlockKind.Rock);
-        if (gen.Biome == Biome.Rocky)
+        if (roll < node + rock) return (gen.Height, roll >= node ? BlockKind.Rock : rocky ? RockyNode(q, r) : BlockKind.IncendiumNode);
+        if (rocky)
         {
-            float fero = Hash.Unit(Seed, q, r, salt: 65);
-            if (fero < (stony ? FeroNodeOnStone : FeroNodeOnDirt)) return (gen.Height, BlockKind.FeroNode);
             // Nothing on top: something may lie on the floor of a cave under it, by the same chances. (One thing to a hex.)
             if (gen.CaveFloor is { } floor)
             {
                 float cave = Hash.Unit(Seed, q, r, salt: 66);
-                if (cave < NodeOnStone) return (floor, BlockKind.IncendiumNode);
-                if (cave < NodeOnStone + FeroNodeOnStone) return (floor, BlockKind.FeroNode);
-                if (cave < NodeOnStone + FeroNodeOnStone + RockOnStone) return (floor, BlockKind.Rock);
+                if (cave < RockyNodeOnStone) return (floor, RockyNode(q, r));
+                if (cave < RockyNodeOnStone + RockOnStone) return (floor, BlockKind.Rock);
             }
             if (gen.Surface != TileKind.Dirt) return null;
         }

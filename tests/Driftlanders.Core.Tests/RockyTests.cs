@@ -122,7 +122,7 @@ public class RockyTests
         Assert.InRange(world.Drops.All.Count(d => d.Item == ItemId.Fero), 1, 3);
         Assert.InRange(world.Drops.All.Count(d => d.Item == ItemId.Rock), 2, 5);
         Assert.Equal(ItemUse.NodeYield(world, BlockCatalog.FeroNode, q, r).Bonus, world.Drops.All.Count(d => d.Item == ItemId.BloodQuartz));
-        // It never grows back, saved or sent.
+        // It is gone for the day, saved or sent (it may grow back at midnight: StoneHermitTests).
         var again = new IslandWorld(42);
         foreach (var op in world.Edits.ToOps()) again.Edits.Apply(op);
         Assert.Equal(BlockKind.None, again.Edits.BlockAt(q, r, level));

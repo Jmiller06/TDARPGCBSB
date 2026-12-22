@@ -146,7 +146,12 @@ public class BlockCatalogTests
         // 0.4.4 Fero Node, Blood Quartz.
         Assert.Equal(104, (int)BlockKind.FeroNode);
         Assert.Equal(81, (int)ItemId.BloodQuartz);
-        Assert.Equal(Enumerable.Range(0, 82).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
+        // 0.4.4 Stone Node, Stone Hermit and its meat.
+        Assert.Equal(new[] { 105, 106, 107 }, new[] { (int)BlockKind.StoneNode, (int)BlockKind.SmallHermitNode, (int)BlockKind.BigHermitNode });
+        Assert.Equal(new[] { 82, 83 }, new[] { (int)ItemId.RawHermitMeat, (int)ItemId.CookedHermitMeat });
+        Assert.Equal(5, (int)Driftlanders.Core.Sim.MobKind.StoneHermit);
+        Assert.Equal(new[] { 22, 23, 24 }, new[] { (int)Driftlanders.Core.Sim.MobAct.Rise, (int)Driftlanders.Core.Sim.MobAct.Scuttle, (int)Driftlanders.Core.Sim.MobAct.Snap });
+        Assert.Equal(Enumerable.Range(0, 84).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
     }
 
     [Fact]

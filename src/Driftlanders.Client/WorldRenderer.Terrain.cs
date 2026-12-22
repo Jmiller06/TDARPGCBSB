@@ -287,7 +287,7 @@ public sealed partial class WorldRenderer
     /// centred at c: its picture, that picture's shape, and where its top left
     /// goes. Rocks lie a little off centre, each hex its own way.
     /// </summary>
-    (Texture2D Sprite, Texture2D Mask, Vector2 At) LoosePose(Vector2 c, int level, BlockKind kind) => ((LooseBlockView)ViewOf(kind)).Pose(c, level);
+    (Texture2D Sprite, Texture2D Mask, Vector2 At) LoosePose(Vector2 c, int level, BlockKind kind) => ((LooseBlockView)ViewOf(kind)).Pose(c, level, kind);
 
 
     static Vector2 TorchTip(float lean) => TorchLayout.Tip(lean);

@@ -95,6 +95,8 @@ public class ItemTypeTests
         (ItemId.CosmiumFloorA, "Cosmium Floor A", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.AetherCrystal, "Aether Crystal", ItemCategory.Furniture, BlockKind.AetherCrystal, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.BloodQuartz, "Blood Quartz", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),   // 0.4.4
+        (ItemId.RawHermitMeat, "Raw Hermit Meat", ItemCategory.Material, BlockKind.None, false, true, TileKind.Sky, ToolKind.None, 1f, 0, 3),
+        (ItemId.CookedHermitMeat, "Cooked Hermit Meat", ItemCategory.Material, BlockKind.None, false, true, TileKind.Sky, ToolKind.None, 1f, 0, 15),
     };
 
     [Fact]

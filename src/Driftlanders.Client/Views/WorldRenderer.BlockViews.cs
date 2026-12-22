@@ -38,6 +38,7 @@ public sealed partial class WorldRenderer
         })
         .For<LooseBlock>(b => b == BlockCatalog.IncendiumNode ? new LooseBlockView(this, b, _ => (_art.NodeSprite, _art.NodeMask), lift: 3)
             : b == BlockCatalog.FeroNode ? new LooseBlockView(this, b, _ => (_art.FeroNodeSprite, _art.FeroNodeMask), lift: 3)
+            : b == BlockCatalog.StoneNode ? new LooseBlockView(this, b, v => (_art.StoneNodeSprites[v], _art.StoneNodeMasks[v]), lift: 3, byKind: true)
             : b == BlockCatalog.SporkDroppings ? new LooseBlockView(this, b, _ => (_art.Droppings, _art.DroppingsMask), lift: 2)
             : b == BlockCatalog.TallGrass ? new LooseBlockView(this, b, v => (_art.GrassSprites[v], _art.GrassMasks[v]), lift: 1, scattered: true)
             : new LooseBlockView(this, b, v => (_art.RockSprites[v], _art.RockMasks[v]), lift: 2, scattered: true))
@@ -294,21 +295,22 @@ public sealed partial class WorldRenderer
     {
         readonly Func<int, (Texture2D Sprite, Texture2D Mask)> _look;
         readonly int _lift;
-        readonly bool _scattered;
+        readonly bool _scattered, _byKind;
 
         /// <param name="look">The sprite and its outline mask, for look 0 or 1.</param>
         /// <param name="lift">How many pixels of the sprite's foot sit below the floor line.</param>
         /// <param name="scattered">Has two looks and lies off centre, by the hex.</param>
-        public LooseBlockView(WorldRenderer r, LooseBlock type, Func<int, (Texture2D, Texture2D)> look, int lift, bool scattered = false) : base(r, type)
-        { _look = look; _lift = lift; _scattered = scattered; }
+        /// <param name="byKind">Has a look for each of the type's kinds (a Stone Node, and the two sizes of Stone Hermit passing for one).</param>
+        public LooseBlockView(WorldRenderer r, LooseBlock type, Func<int, (Texture2D, Texture2D)> look, int lift, bool scattered = false, bool byKind = false) : base(r, type)
+        { _look = look; _lift = lift; _scattered = scattered; _byKind = byKind; }
 
         /// <summary>The sprite, its outline mask and where its top-left corner goes.</summary>
-        public (Texture2D Sprite, Texture2D Mask, Vector2 At) Pose(Vector2 c, int level)
+        public (Texture2D Sprite, Texture2D Mask, Vector2 At) Pose(Vector2 c, int level, BlockKind kind)
         {
             int q = (int)MathF.Round(c.X / Iso.ColW), r = (int)MathF.Round((c.Y - Iso.HalfRow * q) / Iso.HexH);
             uint roll = Hash.Mix(R._world.Seed, q, r, 62);
             var foot = new Vector2(MathF.Round(c.X), MathF.Round(c.Y - level * Art.LevelPx));
-            int v = 0;
+            int v = _byKind ? Math.Max(0, Type.TurnOf(kind)) : 0;
             if (_scattered)
             {
                 v = (int)(roll & 1);
@@ -338,7 +340,7 @@ public sealed partial class WorldRenderer
 
         public override void Draw(Painter sb, in BlockSpot s)
         {
-            var (sprite, _, at) = Pose(s.C, s.Level);
+            var (sprite, _, at) = Pose(s.C, s.Level, s.Kind);
             if (sb.Recording) sb.Stand(s.Row, s.C.Y, s.Level);
             foreach (var shift in PlantsAt(s.C, s.Level))
             {
@@ -351,7 +353,7 @@ public sealed partial class WorldRenderer
         public override bool Outline(Painter sb, Pick p, Vector2 c, Color color)
         {
             var centre = Iso.HexCenter(p.Q, p.R);
-            var (sprite, mask, at) = Pose(centre, p.Level);
+            var (sprite, mask, at) = Pose(centre, p.Level, R._world.Edits.BlockAt(p.Q, p.R, p.Level));
             var plants = new List<Vector2>(PlantsAt(centre, p.Level));
             foreach (var shift in plants) foreach (var step in OutlineSteps) sb.Draw(mask, at + shift + step, color);
             foreach (var shift in plants) sb.Draw(sprite, at + shift, Color.White);

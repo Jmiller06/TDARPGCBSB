@@ -35,6 +35,11 @@ public sealed partial class Art
     /// <summary>The same with Fero in it (0.4.4).</summary>
     public Texture2D FeroNodeSprite = null!, FeroNodeMask = null!;
 
+    /// <summary>A plain Stone Node (0.4.4), then the same a twentieth smaller and a twentieth bigger: a Stone Hermit sitting still. Art: stone_node.png.</summary>
+    public Texture2D[] StoneNodeSprites = null!, StoneNodeMasks = null!;
+    /// <summary>The Stone Hermit up on its legs, in the size of a plain Stone Node. Art: art/mobs/stone_hermit_*.png.</summary>
+    public MobSprites StoneHermit = null!;
+
     static readonly Color IncendiumHot = new(255, 150, 40), IncendiumCore = new(255, 226, 120);
     static readonly Color FeroRust = new(170, 92, 54), FeroDark = new(112, 66, 48);
     static readonly Color AetherDark = new(52, 48, 78), AetherVein = new(120, 214, 208);
@@ -117,8 +122,30 @@ public sealed partial class Art
         NodeMask = MaskOf(gd, NodeSprite);
         FeroNodeSprite = TryLoad("fero_node.png") ?? FromRows(gd, FeroNodeRows, new(stone) { ['A'] = new Color(196, 98, 50), ['C'] = new Color(236, 156, 98), ['B'] = FeroDark });
         FeroNodeMask = MaskOf(gd, FeroNodeSprite);
+        var lump = TryLoad("stone_node.png") ?? FromRows(gd, StoneNodeRows, stone);
+        StoneNodeSprites = new[] { lump, Resized(gd, lump, 1f - Core.Sim.StoneHermit.SizeOff), Resized(gd, lump, 1f + Core.Sim.StoneHermit.SizeOff) };
+        StoneNodeMasks = Array.ConvertAll(StoneNodeSprites, t => MaskOf(gd, t));
+        StoneHermit = new MobSprites(gd, "stone_hermit", TryLoad, FromRows(gd, StoneHermitRows, new(stone) { ['A'] = new Color(240, 132, 40), ['B'] = new Color(190, 84, 24) }));
+        Icons[ItemId.RawHermitMeat] = TryLoad("icon_raw_hermit_meat.png") ?? FromRows(gd, SpamRows,
+            new() { ['o'] = Ink, ['P'] = new Color(248, 238, 230), ['p'] = new Color(226, 84, 58), ['W'] = new Color(255, 252, 248), ['f'] = new Color(232, 214, 206) });
+        Icons[ItemId.CookedHermitMeat] = TryLoad("icon_cooked_hermit_meat.png") ?? FromRows(gd, SpamRows,
+            new() { ['o'] = Ink, ['P'] = new Color(238, 198, 132), ['p'] = new Color(190, 62, 36), ['W'] = new Color(252, 226, 170), ['f'] = new Color(150, 94, 48) });
         Icons[ItemId.BloodQuartz] = TryLoad("icon_blood_quartz.png") ?? FromRows(gd, BloodQuartzRows,
             new() { ['o'] = Ink, ['R'] = new Color(176, 30, 48), ['r'] = new Color(118, 16, 38), ['L'] = new Color(222, 84, 92), ['W'] = new Color(250, 190, 188), ['A'] = FeroRust, ['B'] = FeroDark, ['C'] = new Color(214, 140, 92) });
+    }
+
+    /// <summary>
+    /// The same picture that much smaller or bigger, to whole pixels and by at least one each way, so its pixels stay the size
+    /// of everyone else's. (Columns and rows are left out or doubled in the middle, where it doesn't show.)
+    /// </summary>
+    static Texture2D Resized(GraphicsDevice gd, Texture2D from, float scale)
+    {
+        var src = new Color[from.Width * from.Height];
+        from.GetData(src);
+        static int To(int n, float by) => n + Math.Sign(by - 1f) * Math.Max(1, (int)MathF.Round(n * MathF.Abs(by - 1f)));
+        int w = To(from.Width, scale), h = To(from.Height, scale);
+        static int At(int i, int now, int was) => i < Math.Min(now, was) / 2 ? i : Math.Max(Math.Min(now, was) / 2 - 1, i + was - now);
+        return Make(gd, w, h, (x, y) => src[At(y, h, from.Height) * from.Width + At(x, w, from.Width)]);
     }
 
     static Texture2D MaskOf(GraphicsDevice gd, Texture2D sprite)
@@ -138,6 +165,7 @@ public sealed partial class Art
         Grablin.Dispose();
         TorchMask.Dispose();
         foreach (var t in RockSprites) t.Dispose(); foreach (var t in RockMasks) t.Dispose(); NodeSprite.Dispose(); NodeMask.Dispose(); FeroNodeSprite.Dispose(); FeroNodeMask.Dispose();
+        foreach (var t in StoneNodeSprites) t.Dispose(); foreach (var t in StoneNodeMasks) t.Dispose(); StoneHermit.Dispose();
     }
 
     /// <summary>Colours of a kind of cell seen from the side.</summary>
@@ -547,6 +575,38 @@ public sealed partial class Art
         "oSSBBASSDABBADo",
         ".oDDDDDDDDBBDo.",
         "..ooooooooooo..",
+    };
+
+    /// <summary>A plain surface lump of stone (0.4.4).</summary>
+    static readonly string[] StoneNodeRows =
+    {
+        "....oooooo.....",
+        "...oWWWSSSoo...",
+        "..oWWSSSSSSSo..",
+        ".oWSSSSSSDSSDo.",
+        ".oSSSDSSSSSDDDo",
+        "oWSSDSSSSSDDDDo",
+        "oSSSSSSDSSSDDDo",
+        "oSSDSSSSDDSDDDo",
+        ".oDDDDDDDDDDDo.",
+        "..ooooooooooo..",
+    };
+
+    /// <summary>A stand-in for the Stone Hermit's art: the lump up on orange legs, claws in front.</summary>
+    static readonly string[] StoneHermitRows =
+    {
+        "....oooooo...o.o....",
+        "...oWWWSSSoo.A.A....",
+        "..oWWSSSSSSSoA.A....",
+        ".oWSSSSSSDSSDAAAoAA.",
+        ".oSSSDSSSSSDDDoAA.A.",
+        "oWSSDSSSSSDDDDoAAA..",
+        "oSSSSSSDSSSDDDoAA.A.",
+        "oSSDSSSSDDSDDDoAAA..",
+        ".oDDDDDDDDDDDo......",
+        "..ooooooooooo.......",
+        ".A..A....A..A.......",
+        "A...B....B...A......",
     };
 
     /// <summary>Blood Quartz (0.4.4): a cluster of cloudy red points on a crust of Fero.</summary>

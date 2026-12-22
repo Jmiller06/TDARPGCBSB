@@ -90,7 +90,7 @@ public class BlockTypeTests
             Assert.Equal(k is >= 30 and <= 32 or 68 ? CraftStation.Workbench : k is >= 41 and <= 43 or 69 ? CraftStation.MasonrySlab : k == 44 ? CraftStation.Kiln : CraftStation.None, kind.StationOf());
             Assert.Equal(k is 1 or 2 or 20 or 33 or 70 or 92, kind.IsSolid());   // 92: Aetherite Pillar, 0.4.2
             Assert.Equal(k is 12 or 34 or 71 or >= 89 and <= 91 or 93 or 94, kind.IsPlatform());   // 93, 94: Cosmium, 0.4.2   // 89 to 91: low platforms, 0.4.1
-            Assert.Equal(k is 10 or 11 or 19 or 45 or 46 or 88 or 104, kind.LiesLoose());   // 104: Fero Node, 0.4.4   // 88: Spork Droppings, 0.3.3
+            Assert.Equal(k is 10 or 11 or 19 or 45 or 46 or 88 or >= 104 and <= 107, kind.LiesLoose());   // 105 to 107: Stone Node, 0.4.4   // 104: Fero Node, 0.4.4   // 88: Spork Droppings, 0.3.3
             Assert.Equal(k >= 33 && k <= 44 || k >= 53 && k <= 58 || k is 61 or 62 or 65 or 66 or 69 || k >= 70 && k <= 87 || k is 90 or 91, kind.IsStone());   // marble counts as stone: a pickaxe takes it back
         }
         for (int d = -6; d < 12; d++)
@@ -132,7 +132,7 @@ public class BuildMaterialTests
         HitSound Old(BlockKind kind) => kind switch
         {
             BlockKind.OakLog or BlockKind.OakBeam or BlockKind.OakPlatform or BlockKind.OakPlatformLow => HitSound.Wood,
-            BlockKind.Rock or BlockKind.IncendiumNode or BlockKind.FeroNode => HitSound.Stone,
+            BlockKind.Rock or BlockKind.IncendiumNode or BlockKind.FeroNode or BlockKind.StoneNode or BlockKind.SmallHermitNode or BlockKind.BigHermitNode => HitSound.Stone,
             _ when BlockCatalog.Find(kind) is OrnamentBlock => HitSound.Stone,   // the Aetherium Brazier, 0.4.2
             _ when kind.IsStairs() && !kind.IsStone() || kind.IsFurniture() && !kind.IsStone() => HitSound.Wood,
             _ when kind.IsStone() || kind is BlockKind.AetheritePillar or BlockKind.CosmiumPlatform or BlockKind.CosmiumPlatformLow || BlockCatalog.Find(kind) is OrnamentBlock => HitSound.Stone,   // Aetherite Pillar, 0.4.2

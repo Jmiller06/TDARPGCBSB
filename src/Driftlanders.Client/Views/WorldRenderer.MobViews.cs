@@ -21,7 +21,8 @@ public sealed partial class WorldRenderer
         .For<Spork>(_ => new SporkView(this))
         .For<DoomDropper>(_ => new DoomDropperView(this))
         .For<Grablin>(_ => new GrablinView(this))
-        .For<Herald>(_ => new HeraldView(this));
+        .For<Herald>(_ => new HeraldView(this))
+        .For<StoneHermit>(_ => new StoneHermitView(this));
 
     /// <summary>The picture side of one kind of creature. One view draws every creature of its kind.</summary>
     abstract class MobView
@@ -193,6 +194,51 @@ public sealed partial class WorldRenderer
                 var c = mid + new Vector2(MathF.Cos(a), MathF.Sin(a) * 0.6f) * (6f + t * 16f);
                 sb.Draw(Art.Pixel, new Rectangle((int)c.X, (int)c.Y, 1, 1), new Color(220, 220, 228) * alpha);
             }
+        }
+    }
+
+    /// <summary>
+    /// A Stone Hermit (0.4.4): just struck, the stone it was passing for shakes and lifts; then it is up on its legs. It
+    /// keeps its size, a twentieth off a Stone Node's, and rears back a little as it snaps.
+    /// </summary>
+    sealed class StoneHermitView : MobView
+    {
+        public StoneHermitView(WorldRenderer r) : base(r) { }
+
+        /// <summary>When each one was first seen getting up: those who joined aren't sent how long an act has left.</summary>
+        readonly Dictionary<int, double> _risen = new();
+
+        public override void Draw(Painter sb, MobVisual v, Vector2 feet)
+        {
+            var m = (StoneHermit)v.Mob;
+            var facing = FacingOf(m);
+            sb.Draw(Art.Shadow, feet, null, Color.White * 0.9f, 0, new Vector2(7, 3), 1.2f, SpriteEffects.None, 0);
+            if (m.Act == MobAct.Rise)
+            {
+                if (_risen.Count > 100) _risen.Clear();
+                if (!_risen.TryGetValue(m.Id, out double since)) _risen[m.Id] = since = Now;
+                float t = (float)(Now - since) / StoneHermit.RiseSeconds;
+                if (t < 0.5f)
+                {
+                    // Still a stone, shaking.
+                    var lump = Art.StoneNodeSprites[m.Big ? 2 : 1];
+                    float shake = t < 0.12f ? 0f : MathF.Sin((float)Now * 60f) > 0f ? 1f : -1f;
+                    sb.Draw(lump, feet + new Vector2(shake - lump.Width / 2, 3 - lump.Height), Color.White);
+                    return;
+                }
+            }
+            else _risen.Remove(m.Id);
+            if (m.Act == MobAct.Snap)
+            {
+                // The claws go out at whoever is in front of it, and back.
+                var to = Iso.ToScreen(m.FaceX, m.FaceY);
+                float len = MathF.Max(to.Length(), 0.01f), reach = Math.Clamp(m.Hurt / StoneHermit.SnapSeconds, 0f, 1f);
+                feet += to / len * MathF.Round(MathF.Sin(reach * MathF.PI) * 4f);
+                feet = new Vector2(MathF.Round(feet.X), MathF.Round(feet.Y));
+            }
+            float phase = v.Walked > 0f ? v.Walked / MobSprites.Stride % 1f : -1f;
+            Art.StoneHermit.Draw(sb, feet, facing, phase >= 0 ? MobPose.Walk : MobPose.Stand, MathF.Max(phase, 0f), Color.White, m.Scale);
+            if (m.Hurt < 0.12f) Art.StoneHermit.DrawFlash(sb, feet, facing, Color.White * 0.8f, m.Scale);
         }
     }
 }

@@ -261,6 +261,15 @@ public sealed partial class GameSession : IDisposable
                 if (parts.Length > 1 && parts[1] == "poof") World.Mobs.Change<Grablin>(id, g => { g.Act = MobAct.Poof; g.ActTime = Grablin.PoofSeconds * (0.5f + 0.15f * i); });
             }
         }
+        // Test aid: a Stone Node and both sizes of Stone Hermit passing for one beside you ("nodes"), or a hermit just struck by you.
+        if (_options.Hermit is { } hermit)
+        {
+            var me = host.States[HostId];
+            var (hq, hr) = Hex.FromPixel(me.X, me.Y);
+            void Node(int dq, int dr, BlockKind kind) { if (World.ColumnTop(hq + dq, hr + dr) is var top && top != IslandWorld.NoGround) host.ApplyEdit(new EditOp(EditKind.PlaceBlock, hq + dq, hr + dr, Data: (byte)kind, Level: top)); }
+            Node(-2, 1, BlockKind.SmallHermitNode); Node(0, 1, BlockKind.StoneNode); Node(2, -1, BlockKind.BigHermitNode);
+            if (hermit != "nodes") World.Mobs.AddHermit(me.X + 40f, me.Y + 6f, me.Z, big: true, struckBy: HostId, damage: 8);
+        }
         // Test aid: Sporks in a ring round the spawn point.
         for (int i = 0; i < _options.StartSporks; i++)
         {
@@ -1001,6 +1010,7 @@ public sealed partial class GameSession : IDisposable
             // (Following, courting or going to a root it stops and starts: it walks only while it covers ground.)
             bool stopStart = m.Act is MobAct.Follow or MobAct.Court or MobAct.Eye;
             if (m.Kind == MobKind.Grablin) stopStart = m.Act != MobAct.Grab && m.Act != MobAct.Poof;   // a Grablin scurries whenever it moves
+            if (m.Kind == MobKind.StoneHermit) stopStart = m.Act is MobAct.Charge or MobAct.Scuttle;
             walked = m.Act is MobAct.Wander or MobAct.Flee or MobAct.Strike && m.Kind != MobKind.Grablin || stopStart && Vector2.Distance(target, pos) > 0.6f ? walked + Vector2.Distance(next, pos) : 0f;
             z += (m.Z - z) * ease;
             _mobShown[m.Id] = (next, z, walked);

@@ -315,6 +315,12 @@ public sealed partial class WorldEdits
     readonly Dictionary<(int, int), List<KeyValuePair<int, BlockKind>>> _merged = new();
     readonly Dictionary<(int, int), KeyValuePair<int, BlockKind>[]> _alone = new();
 
+    /// <summary>Every hex whose natural thing is gone from its place, and the level it lay at (something may have been put there since).</summary>
+    public IReadOnlyDictionary<(int Q, int R), int> Taken => _taken;
+
+    /// <summary>Hexes where a node grew back after it was taken (0.4.4), until that one is broken too.</summary>
+    public readonly HashSet<(int Q, int R)> Regrown = new();
+
     (int Level, BlockKind Kind)? NaturalAt(int q, int r)
     {
         if (Natural == null || _taken.ContainsKey((q, r)) || Natural(q, r) is not { } n) return null;
@@ -455,6 +461,7 @@ public sealed partial class WorldEdits
                     _taken[key] = grass.Level;
                     _alone.Remove(key);
                 }
+                if (((BlockKind)op.Data).IsNode()) Regrown.Add(key);
                 if (!_blocks.TryGetValue(key, out var col)) _blocks[key] = col = new();
                 // One platform and one other thing to a cell, the platform first; then any torches hung on that thing, one to a side.
                 var entry = new KeyValuePair<int, BlockKind>(op.Level, (BlockKind)op.Data);

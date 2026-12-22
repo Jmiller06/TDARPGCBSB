@@ -113,7 +113,9 @@ public static class RecipeCatalog
         new(60, new[] { new ItemStack(ItemId.StoneFloor, 1) }, new ItemStack(ItemId.StoneFloorA, 1)),
         new(61, new[] { new ItemStack(ItemId.StoneFloorA, 1) }, new ItemStack(ItemId.StoneFloor, 1)),
         new(62, new[] { new ItemStack(ItemId.MarbleFloor, 1) }, new ItemStack(ItemId.MarbleFloorA, 1)),
-        new(63, new[] { new ItemStack(ItemId.MarbleFloorA, 1) }, new ItemStack(ItemId.MarbleFloor, 1)));
+        new(63, new[] { new ItemStack(ItemId.MarbleFloorA, 1) }, new ItemStack(ItemId.MarbleFloor, 1)),
+        // Stone Hermit meat (Miller, 0.4.4).
+        new(64, new[] { new ItemStack(ItemId.RawHermitMeat, 1) }, new ItemStack(ItemId.CookedHermitMeat, 1), K));
 
     public static IReadOnlyList<Recipe> All => Recipes.All;
 

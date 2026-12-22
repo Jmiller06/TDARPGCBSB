@@ -66,6 +66,8 @@ public static class SimConfig
     /// </summary>
     public const float GrassSpreadChance = 0.16f;
     public const int GrassSpreadTicks = TicksPerSecond * 60, GrassSpreadRadius = 24;
+    /// <summary>The chance each broken node on a Rocky island has of being back, every midnight (Miller, 0.4.4).</summary>
+    public const double NodeRegrowChance = 0.16;
     /// <summary>Days from planting Grub Root Seeds to a full Grub Root (Miller, 0.2.4).</summary>
     public const double GrubGrowDays = 1.0;
 

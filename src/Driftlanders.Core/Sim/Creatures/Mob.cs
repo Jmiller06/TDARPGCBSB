@@ -7,7 +7,7 @@ using Driftlanders.Core.World;
 namespace Driftlanders.Core.Sim;
 
 /// <summary>Every kind of creature. Values go over the network: only append.</summary>
-public enum MobKind : byte { Spork = 1, DoomDropper = 2, Grablin = 3, Herald = 4 }
+public enum MobKind : byte { Spork = 1, DoomDropper = 2, Grablin = 3, Herald = 4, StoneHermit = 5 }
 
 /// <summary>What a creature is doing right now. Values go over the network: only append.</summary>
 public enum MobAct : byte
@@ -49,6 +49,12 @@ public enum MobAct : byte
     Poof = 20,
     /// <summary>Spork boar (0.3.3): charging back at whoever hit it.</summary>
     Charge = 21,
+    /// <summary>Stone Hermit (0.4.4): just struck, its legs, eyes and claws coming out from under the stone.</summary>
+    Rise = 22,
+    /// <summary>Stone Hermit: a short sideways burst, face to its foe.</summary>
+    Scuttle = 23,
+    /// <summary>Stone Hermit: snapping its claws at whoever just struck its face.</summary>
+    Snap = 24,
 }
 
 /// <summary>A creature hurt a player this tick: the host takes the health off and shoves them.</summary>
@@ -89,6 +95,8 @@ public struct Blow
     public int Counter;
     /// <summary>Which way those blows shove the swinger (summed; the herd makes it a unit vector).</summary>
     public float KnockX, KnockY;
+    /// <summary>How far they shove, where a creature shoves harder than a Spork does (the hardest counts).</summary>
+    public float KnockDistance;
 
     /// <summary>Away from the swinger; straight down the swing when they stand on top of the creature.</summary>
     public readonly (float X, float Y) Away => Dist > 0.5f ? (Dx / Dist, Dy / Dist) : (DirX, DirY);
@@ -163,6 +171,7 @@ public static class MobFactory
         [MobKind.DoomDropper] = () => new DoomDropper(),
         [MobKind.Grablin] = () => new Grablin(),
         [MobKind.Herald] = () => new Herald(),
+        [MobKind.StoneHermit] = () => new StoneHermit(),
     };
 
     /// <summary>Is this a kind of creature this version knows?</summary>

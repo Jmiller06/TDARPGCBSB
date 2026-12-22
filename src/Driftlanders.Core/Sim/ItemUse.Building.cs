@@ -42,20 +42,24 @@ public static partial class ItemUse
     }
 
     /// <summary>
-    /// How many chunks of ore, how many rocks and how many of its bonus (Blood Quartz) a thing that breaks holds on a
-    /// hex, fixed by the spot.
+    /// How many pieces, how many rocks and how many of its bonus (and of what) a thing that breaks holds on a hex, fixed
+    /// by the spot; for one that has grown back there, by <paramref name="again"/> too.
     /// </summary>
-    public static (int Ore, int Rocks, int Bonus) NodeYield(IslandWorld world, BlockType node, int q, int r)
+    public static (int Ore, int Rocks, int Bonus, ItemId BonusItem) NodeYield(IslandWorld world, BlockType node, int q, int r, int again = 0)
     {
-        uint roll = Hash.Mix(world.Seed, q, r, 61);
+        int seed = world.Seed ^ again;
+        uint roll = Hash.Mix(seed, q, r, 61);
         var (least, most) = node.Rocks;
+        var (few, many) = node.Pieces;
         int bonus = 0;
+        var item = ItemId.None;
         if (node.Bonus is { } b)
         {
-            float luck = Hash.Unit(world.Seed, q, r, salt: 67);
+            float luck = Hash.Unit(seed, q, r, salt: 67);
             bonus = luck < b.Two ? 2 : luck < b.Two + b.One ? 1 : 0;
+            if (bonus > 0) item = b.Items[(int)(Hash.Mix(seed, q, r, 69) % (uint)b.Items.Length)];
         }
-        return (1 + (int)(roll % 3), least + (int)((roll >> 8) % (uint)(most - least + 1)), bonus);
+        return (few + (int)(roll % (uint)(many - few + 1)), least + (int)((roll >> 8) % (uint)(most - least + 1)), bonus, item);
     }
 
     /// <summary>Drops what a block that just came away turns into: itself as an item, or for one that breaks (an ore node) its ore and rocks.</summary>
@@ -63,19 +67,62 @@ public static partial class ItemUse
     public static void SpillBlock(IslandWorld world, BlockKind kind, int q, int r, float level, int count = 1)
     {
         var (cx, cy) = Hex.Center(q, r);
+        // A Stone Hermit with the ground gone from under it comes out (0.4.4). In a world with no room for one it was just a stone.
+        if (kind.HidesHermit() && world.Mobs.AddHermit(cx, cy, level, kind == BlockKind.BigHermitNode) != 0) return;
         if (BlockCatalog.Find(kind) is { BreaksInto: not ItemId.None } breaking)
         {
-            var (ore, rocks, bonus) = NodeYield(world, breaking, q, r);
+            // One the seed grew always holds the same; one that grew back holds something new each time.
+            int again = kind.IsNode() && world.Edits.Regrown.Remove((q, r)) ? Random.Shared.Next(1, int.MaxValue) : 0;
+            var (ore, rocks, bonus, extra) = NodeYield(world, breaking, q, r, again);
             int all = ore + rocks + bonus;
             for (int i = 0; i < all; i++)
             {
                 float a = i * MathF.Tau / all + 0.4f;
-                world.Drops.Spawn(i < ore ? breaking.BreaksInto : i < ore + rocks ? ItemId.Rock : breaking.Bonus!.Item, 1, cx + MathF.Cos(a) * 5f, cy + MathF.Sin(a) * 5f, level + 0.2f, 4f + i % 3);
+                world.Drops.Spawn(i < ore ? breaking.BreaksInto : i < ore + rocks ? ItemId.Rock : extra, 1, cx + MathF.Cos(a) * 5f, cy + MathF.Sin(a) * 5f, level + 0.2f, 4f + i % 3);
             }
         }
         else if (ItemCatalog.ItemFor(kind) is var item && item != ItemId.None)
             world.Drops.Spawn(item, count, cx, cy, level + 0.2f, 3f);
     }
+
+    /// <summary>
+    /// Host: a pickaxe strikes a Stone Hermit that was passing for a Stone Node (Miller, 0.4.4). The blow counts, the
+    /// stone gets up, and it goes for whoever struck it. False when the world has no room for another creature: then it
+    /// is a stone like any other.
+    /// </summary>
+    internal static bool WakeHermit(IslandWorld world, int q, int r, int level, BlockKind kind, int damage, int peer, List<EditOp> edits)
+    {
+        var (cx, cy) = Hex.Center(q, r);
+        if (world.Mobs.AddHermit(cx, cy, level, kind == BlockKind.BigHermitNode, peer, damage) == 0) return false;
+        edits.Add(new EditOp(EditKind.DigHit, q, r, Peer: peer, Level: level));
+        var gone = new EditOp(EditKind.RemoveBlock, q, r, Level: level);
+        world.Edits.Apply(gone);
+        edits.Add(gone);
+        return true;
+    }
+
+    /// <summary>
+    /// Host, at midnight (Miller, 0.4.4): each node broken on a Rocky island has a 16% chance to be back, where its spot is
+    /// still free and has ground under it. The ore is what it was; a stone one may be a Stone Hermit this time.
+    /// </summary>
+    public static void RegrowNodes(IslandWorld world, Random rng, List<EditOp> edits)
+    {
+        List<EditOp>? back = null;
+        foreach (var ((q, r), level) in world.Edits.Taken)
+        {
+            if (world.NaturalFeature(q, r) is not { } was || !was.Kind.IsNode() || world.Gen(q, r).Biome != Biome.Rocky) continue;
+            if (!NodeSpotFree(world, q, r, level) || rng.NextDouble() >= SimConfig.NodeRegrowChance) continue;
+            var kind = was.Kind.IsStoneNode() ? IslandWorld.StoneNodeOrHermit((float)rng.NextDouble()) : was.Kind;
+            (back ??= new()).Add(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)kind, Level: level));
+        }
+        if (back == null) return;
+        foreach (var op in back) { world.Edits.Apply(op); edits.Add(op); }
+    }
+
+    /// <summary>Is the cell empty, with solid ground (not something built) under it, and no floor or wall in it?</summary>
+    static bool NodeSpotFree(IslandWorld world, int q, int r, int level) =>
+        world.GroundAt(q, r, level - 1) && !world.GroundAt(q, r, level) && world.Edits.BlockAt(q, r, level) == BlockKind.None
+        && !world.Edits.FloorAt(q, r, level) && !world.Edits.WallTouches(q, r, level);
 
     /// <summary>The axe takes one section of wall down; it drops as an Oak Wall.</summary>
     internal static UseResult TakeWall(IslandWorld world, Pick p, List<EditOp> edits)

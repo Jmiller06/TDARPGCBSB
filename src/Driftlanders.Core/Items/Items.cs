@@ -90,6 +90,8 @@ public enum ItemId : byte
     AetherCrystal = 80,
     /// <summary>Blood Quartz (Miller, 0.4.4): an uncommon gemstone out of Fero Nodes.</summary>
     BloodQuartz = 81,
+    /// <summary>Stone Hermit meat, raw and cooked (Miller, 0.4.4).</summary>
+    RawHermitMeat = 82, CookedHermitMeat = 83,
 }
 
 /// <summary>
@@ -201,7 +203,9 @@ public static class ItemCatalog
         new FloorItem(ItemId.MarbleFloorA, "Marble Floor A", "Polished marble tiles, cut in triangles on the edges of a tile. Lay them like Oak Floor A. A pickaxe takes them up.", BuildMaterial.Marble, FloorShape.Triangle),
         new FloorItem(ItemId.CosmiumFloorA, "Cosmium Floor A", "Slices of Cosmium, dark purple and full of stars, cut in triangles on the edges of a tile. Nothing can break them.", BuildMaterial.Cosmium, FloorShape.Triangle),
         new FurnitureItem(ItemId.AetherCrystal, "Aether Crystal", "A great faceted crystal of clear blue, floating gently up and down inside a ring of gold that never touches it. It gives off a soft blue light. Nothing can break it.", BlockCatalog.AetherCrystal),
-        new MaterialItem(ItemId.BloodQuartz, "Blood Quartz", "A cloudy red crystal encrusted with Fero, found now and then in Fero Nodes. No use for it yet."));
+        new MaterialItem(ItemId.BloodQuartz, "Blood Quartz", "A cloudy red crystal encrusted with Fero, found now and then in Fero Nodes, and once in a while in plain stone ones. No use for it yet."),
+        new ConsumableItem(ItemId.RawHermitMeat, "Raw Hermit Meat", "A flaky white stick of Stone Hermit meat, red down one side. Eat it to get 3 health back, or cook it in a kiln.", heals: 3),
+        new ConsumableItem(ItemId.CookedHermitMeat, "Cooked Hermit Meat", "Stone Hermit meat, seared golden in a kiln. Eat it to get 15 health back.", heals: 15));
 
     public static Item Get(ItemId id) => Defs.Get(id);
 

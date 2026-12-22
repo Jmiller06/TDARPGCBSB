@@ -426,7 +426,7 @@ public sealed class HostSim
             s.Health -= Blocked(id, counter);
             if (s.Health <= 0) PlayerSim.Die(ref s);
             else if (Canvas.Landmarks.Shelters(World, s)) { }   // safe on the altar: no shove either (0.4.3)
-            else PlayerSim.Knockback(ref s, World, knockX, knockY, Spork.CounterKnockback);
+            else PlayerSim.Knockback(ref s, World, knockX, knockY, World.Mobs.CounterKnockback);
             _states[id] = s;
         }
         int degrees = (int)MathF.Round(MathF.Atan2(dirY, dirX) * 180f / MathF.PI);
@@ -692,8 +692,11 @@ public sealed class HostSim
             _states[id] = s;
         }
 
+        float timeWas = Clock.TimeOfDay;
         if (clockScale > 0f) Clock.Advance(SimConfig.TickSeconds * clockScale);
         SleepThroughNight();
+        // Past midnight, waking or sleeping: some of the nodes broken on Rocky islands are back (0.4.4).
+        if (Clock.TimeOfDay < timeWas) ItemUse.RegrowNodes(World, _rng, _pendingEdits);
         Tick++;
 
         // Creatures turn up by day, amble, root and run.

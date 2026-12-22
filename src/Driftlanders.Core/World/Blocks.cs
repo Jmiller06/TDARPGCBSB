@@ -87,6 +87,11 @@ public enum BlockKind : byte
     AetherCrystal = 103,
     /// <summary>A lump of stone with Fero in it (Miller, 0.4.4), on Rocky islands. Only the seed grows these, and only a pickaxe breaks them.</summary>
     FeroNode = 104,
+    /// <summary>
+    /// A plain lump of stone (Miller, 0.4.4), on Rocky islands. The other two are a Stone Hermit sitting still, which
+    /// looks just like one but is a twentieth smaller or bigger: a pickaxe wakes it (see <see cref="Sim.StoneHermit"/>).
+    /// </summary>
+    StoneNode = 105, SmallHermitNode = 106, BigHermitNode = 107,
 }
 
 /// <summary>How a block sits in its cell.</summary>
@@ -181,7 +186,10 @@ public static class BlockCatalog
     public static readonly LooseBlock IncendiumNode = new("Incendium Node", ItemId.None, BlockKind.IncendiumNode) { Hits = 3, BreaksInto = ItemId.Incendium, Light = BlockLight.Glow, Sound = HitSound.Stone };
     /// <summary>Fero Node (Miller, 0.4.4): only a pickaxe breaks it, into 1 to 3 Fero, 2 to 5 rocks and now and then Blood Quartz.</summary>
     public static readonly LooseBlock FeroNode = new("Fero Node", ItemId.None, BlockKind.FeroNode)
-        { Hits = 3, BreaksInto = ItemId.Fero, Rocks = (2, 5), Bonus = new BonusDrop(ItemId.BloodQuartz, One: 0.20f, Two: 0.05f), OnlyWith = ToolKind.Pickaxe, Sound = HitSound.Stone };
+        { Hits = 3, BreaksInto = ItemId.Fero, Rocks = (2, 5), Bonus = new BonusDrop(One: 0.20f, Two: 0.05f, ItemId.BloodQuartz), OnlyWith = ToolKind.Pickaxe, Sound = HitSound.Stone };
+    /// <summary>Stone Node (Miller, 0.4.4): a pickaxe breaks it into 2 to 5 stone, and one time in six something finer.</summary>
+    public static readonly LooseBlock StoneNode = new("Stone Node", ItemId.None, BlockKind.StoneNode, BlockKind.SmallHermitNode, BlockKind.BigHermitNode)
+        { Hits = 3, BreaksInto = ItemId.StoneBlock, Pieces = (2, 5), Rocks = (0, 0), Bonus = new BonusDrop(One: 1f / 6f, Two: 0f, ItemId.Fero, ItemId.Incendium, ItemId.BloodQuartz), OnlyWith = ToolKind.Pickaxe, Sound = HitSound.Stone };
     public static readonly LooseBlock TallGrass = new("Tall Grass", ItemId.None, BlockKind.TallGrass) { BreaksInto = ItemId.Fiber, Rocks = (0, 0) };
     public static readonly PlantBlock GrubRoot = new("Grub Root", ItemId.GrubRoot, BlockKind.GrubRoot);
     public static readonly PlantBlock GrubSprout = new("Grub Root Sprout", ItemId.GrubRootSeeds, BlockKind.GrubSprout);
@@ -190,7 +198,7 @@ public static class BlockCatalog
     static readonly Catalog<BlockKind, BlockType> Types = new(t => t.Kinds,
         OakLog, OakBeam, Torch, Rock, IncendiumNode, OakPlatform, TallGrass, OakPost, OakStairs, SimpleCot, Workbench,
         StonePillar, StonePlatform, StoneStairs, MasonrySlab, StoneKiln, GrubRoot, GrubSprout, OakRailStairs, StoneRailStairs,
-        MarblePillar, MarblePlatform, MarbleStairs, MarbleRailStairs, SporkDroppings, AetheritePillar, CosmiumPlatform, AetheriumBrazier, AetherCrystal, FeroNode);
+        MarblePillar, MarblePlatform, MarbleStairs, MarbleRailStairs, SporkDroppings, AetheritePillar, CosmiumPlatform, AetheriumBrazier, AetherCrystal, FeroNode, StoneNode);
 
     /// <summary>The type of a block, or null for None and for values this version doesn't know.</summary>
     public static BlockType? Find(BlockKind kind) => Types.Find(kind);
@@ -235,6 +243,15 @@ public static class BlockKindExtensions
 
     /// <summary>A loose thing that just lies there (a rock, an ore node), not a torch.</summary>
     public static bool LiesLoose(this BlockKind kind) => BlockCatalog.Find(kind) is LooseBlock;
+
+    /// <summary>A lump of stone or ore the seed grows (0.4.4): on Rocky islands these grow back.</summary>
+    public static bool IsNode(this BlockKind kind) => kind is BlockKind.IncendiumNode or BlockKind.FeroNode || kind.IsStoneNode();
+
+    /// <summary>A Stone Node, or a Stone Hermit passing for one.</summary>
+    public static bool IsStoneNode(this BlockKind kind) => kind == BlockKind.StoneNode || kind.HidesHermit();
+
+    /// <summary>Is this Stone Node really a Stone Hermit sitting still?</summary>
+    public static bool HidesHermit(this BlockKind kind) => kind is BlockKind.SmallHermitNode or BlockKind.BigHermitNode;
 
     public static bool IsTorch(this BlockKind kind) => BlockCatalog.Find(kind) is TorchBlock;
 
