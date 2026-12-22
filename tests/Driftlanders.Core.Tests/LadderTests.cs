@@ -45,7 +45,7 @@ public class LadderTests
         var recipe = RecipeCatalog.Get(65)!;
         Assert.Equal(new ItemStack(ItemId.RopeLadder, 1), recipe.Output);
         Assert.Equal(new[] { new ItemStack(ItemId.Stick, 2), new ItemStack(ItemId.Fiber, 4) }, recipe.Inputs);
-        Assert.Equal(CraftStation.Workbench, recipe.Station);
+        Assert.Equal(CraftStation.None, recipe.Station);   // made anywhere (Miller)
         Assert.Equal(84, (int)ItemId.RopeLadder);
         Assert.Equal(new[] { 108, 113 }, new[] { (int)BlockKind.RopeLadder0, (int)BlockKind.RopeLadder5 });
     }
