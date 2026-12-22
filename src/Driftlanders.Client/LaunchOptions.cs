@@ -62,7 +62,7 @@ public sealed class LaunchOptions
     public double TalkAt;
     public int TalkSkip;
     /// <summary>Test aid (0.4.3): the host starts on the hex this far (axial q, r) from the spawn hex.</summary>
-    public (int Dq, int Dr)? StandAt;
+    public (int Dq, int Dr, float Under)? StandAt;
     /// <summary>Test aid (0.4.2): a new world without the Altar of Serenity at its origin, so the demo scenes built there show.</summary>
     public bool NoAltar;
     /// <summary>Test aids, --sprint and --crouch: hold Shift or Ctrl the whole time.</summary>
@@ -303,7 +303,7 @@ public sealed class LaunchOptions
                 case "still": o.Still = true; break;
                 case "talk-at": double.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.TalkAt); break;
                 case "talk-skip": int.TryParse(val, out o.TalkSkip); break;
-                case "stand-at": if (val?.Split(',') is [var sq, var sr] && int.TryParse(sq, out int dq) && int.TryParse(sr, out int dr)) o.StandAt = (dq, dr); break;
+                case "stand-at": if (val?.Split(',') is [var sq, var sr, .. var su] && int.TryParse(sq, out int dq) && int.TryParse(sr, out int dr)) o.StandAt = (dq, dr, su is [var un] && float.TryParse(un, NumberStyles.Float, inv, out float under) ? under : 20f); break;
                 case "camera-up": float.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.CameraUp); break;
                 case "no-altar": o.NoAltar = true; break;
                 case "sprint": o.Sprint = true; break;

@@ -57,6 +57,8 @@ public sealed partial class WorldRenderer
             int level = blocks[i].Key;
             // Underground, what is up on the surface is not drawn. Torches down in the ground are, wherever they stand: they mark the way (Miller, 2026-12-10).
             if (!_under.Shows((q, r, level)) && !(blocks[i].Value.IsTorch() && _under.ShowsTorch(q, r, level))) return;
+            // Nor are rocks and nodes lying on a floor you can't see from here: they would float in the dark (0.4.4).
+            if (_under.IsUnderground && blocks[i].Value.LiesLoose() && _tiles.GroundAt(col, q, r, level - 1) && !_under.SeesFace(q, r, level - 1, SightMap.Top)) return;
             // A log hanging over the ground shades it, straight down.
             if (i == 0 && col.Any && level > col.Hi && blocks[i].Value.IsSolid()) DrawDropShadow(sb, c, col.Hi, level);
             if (blocks[i].Value.IsPlatform())

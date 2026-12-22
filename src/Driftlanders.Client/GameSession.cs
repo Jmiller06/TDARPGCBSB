@@ -198,13 +198,14 @@ public sealed partial class GameSession : IDisposable
         host.AddPlayer(HostId);
         MyInventory = host.InventoryOf(HostId)!;
         _demo = DemoScenes.Start(host, _options);
-        // Test aid (0.4.3): stand on a hex this far from the spawn hex (on the altar, by the Herald), on top of what is there.
+        // Test aid (0.4.3): stand on a hex this far from the spawn hex (on the altar, by the Herald), on top of what is there
+        // (or, with a third number, on the highest floor no higher than that: in a cave).
         if (_options.StandAt is { } at)
         {
             var (sq, sr) = World.SpawnTile;
             var (sx, sy) = Hex.Center(sq + at.Dq, sr + at.Dr);
             var st = host.States[HostId];
-            st.X = sx; st.Y = sy + 4f; st.Z = World.FloorBelowAtPixel(sx, sy + 4f, 20f);
+            st.X = sx; st.Y = sy + 4f; st.Z = World.FloorBelowAtPixel(sx, sy + 4f, at.Under);
             st.SafeX = st.X; st.SafeY = st.Y;
             host.SetState(HostId, st);
         }

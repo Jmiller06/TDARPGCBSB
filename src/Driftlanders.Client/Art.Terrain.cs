@@ -32,6 +32,8 @@ public sealed partial class Art
     /// <summary>A loose rock (two shapes) and a surface lump of stone with Incendium in it, each with its shape in white for outlines.</summary>
     public Texture2D[] RockSprites = null!, RockMasks = null!;
     public Texture2D NodeSprite = null!, NodeMask = null!;
+    /// <summary>The same with Fero in it (0.4.4).</summary>
+    public Texture2D FeroNodeSprite = null!, FeroNodeMask = null!;
 
     static readonly Color IncendiumHot = new(255, 150, 40), IncendiumCore = new(255, 226, 120);
     static readonly Color FeroRust = new(170, 92, 54), FeroDark = new(112, 66, 48);
@@ -113,6 +115,10 @@ public sealed partial class Art
         NodeSprite = TryLoad("incendium_node.png") ?? FromRows(gd, NodeRows, stone);
         RockMasks = new[] { MaskOf(gd, RockSprites[0]), MaskOf(gd, RockSprites[1]) };
         NodeMask = MaskOf(gd, NodeSprite);
+        FeroNodeSprite = TryLoad("fero_node.png") ?? FromRows(gd, FeroNodeRows, new(stone) { ['A'] = new Color(196, 98, 50), ['C'] = new Color(236, 156, 98), ['B'] = FeroDark });
+        FeroNodeMask = MaskOf(gd, FeroNodeSprite);
+        Icons[ItemId.BloodQuartz] = TryLoad("icon_blood_quartz.png") ?? FromRows(gd, BloodQuartzRows,
+            new() { ['o'] = Ink, ['R'] = new Color(176, 30, 48), ['r'] = new Color(118, 16, 38), ['L'] = new Color(222, 84, 92), ['W'] = new Color(250, 190, 188), ['A'] = FeroRust, ['B'] = FeroDark, ['C'] = new Color(214, 140, 92) });
     }
 
     static Texture2D MaskOf(GraphicsDevice gd, Texture2D sprite)
@@ -131,7 +137,7 @@ public sealed partial class Art
         DoomDropper.Dispose();
         Grablin.Dispose();
         TorchMask.Dispose();
-        foreach (var t in RockSprites) t.Dispose(); foreach (var t in RockMasks) t.Dispose(); NodeSprite.Dispose(); NodeMask.Dispose();
+        foreach (var t in RockSprites) t.Dispose(); foreach (var t in RockMasks) t.Dispose(); NodeSprite.Dispose(); NodeMask.Dispose(); FeroNodeSprite.Dispose(); FeroNodeMask.Dispose();
     }
 
     /// <summary>Colours of a kind of cell seen from the side.</summary>
@@ -526,6 +532,42 @@ public sealed partial class Art
         ".oWSSSDo.",
         ".oSSDDDo.",
         "..ooooo..",
+    };
+
+    /// <summary>A surface lump of stone with Fero in it (0.4.4): blockier than the Incendium one, with rusty bands.</summary>
+    static readonly string[] FeroNodeRows =
+    {
+        "....oooooo.....",
+        "...oWWWSSSoo...",
+        "..oWWSAACSSSo..",
+        ".oWSSABBACSSDo.",
+        ".oSSSSBBASSSDDo",
+        "oWSACSSSSSDDDDo",
+        "oSABBACSSSACDDo",
+        "oSSBBASSDABBADo",
+        ".oDDDDDDDDBBDo.",
+        "..ooooooooooo..",
+    };
+
+    /// <summary>Blood Quartz (0.4.4): a cluster of cloudy red points on a crust of Fero.</summary>
+    static readonly string[] BloodQuartzRows =
+    {
+        "................",
+        ".......oo.......",
+        "......oWLo......",
+        "......oLRo.oo...",
+        "..oo.oWLRroLRo..",
+        ".oWLooLLRroLRo..",
+        ".oLRRoLRRroRro..",
+        "..oLRoLLRroRro..",
+        "..oLRrLRRrRRro..",
+        "...oRRLRWrRro...",
+        "..oAoRRRRrroAo..",
+        "..oACARRrrACBo..",
+        ".oBAAACABAABBBo.",
+        ".oBBABBAABBABBo.",
+        "..ooBBBoBBBooo..",
+        "....ooo.ooo.....",
     };
 
     static readonly string[] NodeRows =

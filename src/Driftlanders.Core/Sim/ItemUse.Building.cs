@@ -41,11 +41,21 @@ public static partial class ItemUse
         return new UseResult(UseOutcome.TookBlock, q, r);
     }
 
-    /// <summary>How many chunks of ore, and how many rocks, the node on a hex holds: 1 to 3 of each, fixed by the spot.</summary>
-    public static (int Ore, int Rocks) NodeYield(IslandWorld world, int q, int r)
+    /// <summary>
+    /// How many chunks of ore, how many rocks and how many of its bonus (Blood Quartz) a thing that breaks holds on a
+    /// hex, fixed by the spot.
+    /// </summary>
+    public static (int Ore, int Rocks, int Bonus) NodeYield(IslandWorld world, BlockType node, int q, int r)
     {
         uint roll = Hash.Mix(world.Seed, q, r, 61);
-        return (1 + (int)(roll % 3), 1 + (int)((roll >> 8) % 3));
+        var (least, most) = node.Rocks;
+        int bonus = 0;
+        if (node.Bonus is { } b)
+        {
+            float luck = Hash.Unit(world.Seed, q, r, salt: 67);
+            bonus = luck < b.Two ? 2 : luck < b.Two + b.One ? 1 : 0;
+        }
+        return (1 + (int)(roll % 3), least + (int)((roll >> 8) % (uint)(most - least + 1)), bonus);
     }
 
     /// <summary>Drops what a block that just came away turns into: itself as an item, or for one that breaks (an ore node) its ore and rocks.</summary>
@@ -55,12 +65,12 @@ public static partial class ItemUse
         var (cx, cy) = Hex.Center(q, r);
         if (BlockCatalog.Find(kind) is { BreaksInto: not ItemId.None } breaking)
         {
-            var (ore, rocks) = NodeYield(world, q, r);
-            if (!breaking.BreaksRocks) rocks = 0;
-            for (int i = 0; i < ore + rocks; i++)
+            var (ore, rocks, bonus) = NodeYield(world, breaking, q, r);
+            int all = ore + rocks + bonus;
+            for (int i = 0; i < all; i++)
             {
-                float a = i * MathF.Tau / (ore + rocks) + 0.4f;
-                world.Drops.Spawn(i < ore ? breaking.BreaksInto : ItemId.Rock, 1, cx + MathF.Cos(a) * 5f, cy + MathF.Sin(a) * 5f, level + 0.2f, 4f + i % 3);
+                float a = i * MathF.Tau / all + 0.4f;
+                world.Drops.Spawn(i < ore ? breaking.BreaksInto : i < ore + rocks ? ItemId.Rock : breaking.Bonus!.Item, 1, cx + MathF.Cos(a) * 5f, cy + MathF.Sin(a) * 5f, level + 0.2f, 4f + i % 3);
             }
         }
         else if (ItemCatalog.ItemFor(kind) is var item && item != ItemId.None)

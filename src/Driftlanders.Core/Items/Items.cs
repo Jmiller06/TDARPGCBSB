@@ -88,6 +88,8 @@ public enum ItemId : byte
     /// <summary>Floor A (Miller, 0.4.2): the same floors cut in triangles on the tile's edges. The older floor items are Floor B.</summary>
     OakFloorA = 76, StoneFloorA = 77, MarbleFloorA = 78, CosmiumFloorA = 79,
     AetherCrystal = 80,
+    /// <summary>Blood Quartz (Miller, 0.4.4): an uncommon gemstone out of Fero Nodes.</summary>
+    BloodQuartz = 81,
 }
 
 /// <summary>
@@ -198,7 +200,8 @@ public static class ItemCatalog
         new FloorItem(ItemId.StoneFloorA, "Stone Floor A", "Flagstones, cut in triangles on the edges of a tile. Lay them like Oak Floor A. A pickaxe takes them up.", BuildMaterial.Stone, FloorShape.Triangle),
         new FloorItem(ItemId.MarbleFloorA, "Marble Floor A", "Polished marble tiles, cut in triangles on the edges of a tile. Lay them like Oak Floor A. A pickaxe takes them up.", BuildMaterial.Marble, FloorShape.Triangle),
         new FloorItem(ItemId.CosmiumFloorA, "Cosmium Floor A", "Slices of Cosmium, dark purple and full of stars, cut in triangles on the edges of a tile. Nothing can break them.", BuildMaterial.Cosmium, FloorShape.Triangle),
-        new FurnitureItem(ItemId.AetherCrystal, "Aether Crystal", "A great faceted crystal of clear blue, floating gently up and down inside a ring of gold that never touches it. It gives off a soft blue light. Nothing can break it.", BlockCatalog.AetherCrystal));
+        new FurnitureItem(ItemId.AetherCrystal, "Aether Crystal", "A great faceted crystal of clear blue, floating gently up and down inside a ring of gold that never touches it. It gives off a soft blue light. Nothing can break it.", BlockCatalog.AetherCrystal),
+        new MaterialItem(ItemId.BloodQuartz, "Blood Quartz", "A cloudy red crystal encrusted with Fero, found now and then in Fero Nodes. No use for it yet."));
 
     public static Item Get(ItemId id) => Defs.Get(id);
 

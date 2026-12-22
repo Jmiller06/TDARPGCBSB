@@ -38,9 +38,18 @@ public abstract class BlockType
     /// <summary>Tool hits to knock it loose.</summary>
     public int Hits { get; init; } = 1;
 
-    /// <summary>Instead of coming back whole it breaks into 1 to 3 of this item and (with <see cref="BreaksRocks"/>) 1 to 3 rocks.</summary>
+    /// <summary>Instead of coming back whole it breaks into 1 to 3 of this item and some <see cref="Rocks"/>.</summary>
     public ItemId BreaksInto { get; init; } = ItemId.None;
-    public bool BreaksRocks { get; init; } = true;
+    /// <summary>The fewest and the most rocks that come out with what it breaks into.</summary>
+    public (int Least, int Most) Rocks { get; init; } = (1, 3);
+    /// <summary>Something more that now and then comes out with what it breaks into (0.4.4).</summary>
+    public BonusDrop? Bonus { get; init; }
+
+    /// <summary>The only kind of tool that breaks it (0.4.4: a pickaxe for a Fero Node); None if any will do.</summary>
+    public ToolKind OnlyWith { get; init; } = ToolKind.None;
+
+    /// <summary>Does a tool of this kind knock it loose, as far as the kind of tool goes?</summary>
+    public bool GivesWayTo(ToolKind tool) => OnlyWith == ToolKind.None || OnlyWith == tool;
 
     public BlockLight Light { get; init; } = BlockLight.None;
 
@@ -212,6 +221,9 @@ public sealed class StationBlock : FurnitureBlock
     public StationBlock(string name, ItemId item, CraftStation station, BlockKind first, int turns, BlockKind? fourth = null) : base(name, item, first, turns, fourth) => Station = station;
     public CraftStation Station { get; }
 }
+
+/// <summary>An item a block now and then breaks into besides the usual (0.4.4): the chance of one, and of two.</summary>
+public sealed record BonusDrop(ItemId Item, float One, float Two);
 
 /// <summary>A small thing lying on what is under it. You walk through it, and it comes away when its support goes.</summary>
 public class LooseBlock : BlockType

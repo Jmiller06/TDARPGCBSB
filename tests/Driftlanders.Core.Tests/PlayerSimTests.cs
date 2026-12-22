@@ -141,7 +141,7 @@ public class PlayerSimTests
         for (int y = -200; y < 200; y++)
             for (int x = -200; x < 200; x++)
             {
-                if (world.TreeAt(x, y) is not { } t) continue;
+                if (world.TreeAt(x, y) is not { } t || world.IslandAtTile(x, y) != world.StartIsland) continue;
                 bool open = true;
                 foreach (var (dq, dr) in Hex.Neighbors)
                     open &= world.TreeAt(x + dq, y + dr) == null && world.NaturalHeight(x + dq, y + dr) == world.NaturalHeight(x, y);

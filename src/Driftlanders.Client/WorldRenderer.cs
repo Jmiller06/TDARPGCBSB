@@ -34,6 +34,8 @@ public sealed partial class WorldRenderer
     const int FaceMargin = 8;      // extra half rows above the view, for cliff faces hanging into it
     const int LightMargin = 4;     // extra columns to each side at night, for torches whose light reaches into the view
     const int TallMargin = 12;     // extra half rows below the view, for trees reaching up into it
+    const int DeepMargin = 18;     // the same above the view underground, for the floors of deep caves (0.4.4)
+    const int HighMargin = (IslandWorld.MaxLevel * Art.LevelPx + Iso.HalfRow - 1) / Iso.HalfRow;   // and below it, for the hills of Rocky islands and towers (0.4.4)
 
     readonly IslandWorld _world;
     readonly TerrainCache _tiles;
@@ -390,8 +392,9 @@ public sealed partial class WorldRenderer
         float left = Camera.X - halfW, right = Camera.X + halfW, top = Camera.Y - halfH, bottom = Camera.Y + halfH;
 
         // Visible half rows, and the columns whose hexes can show in view.
-        int dMin = (int)MathF.Floor(top / Iso.HalfRow) - 2 - FaceMargin;
+        int dMin = (int)MathF.Floor(top / Iso.HalfRow) - 2 - (Viewer is { Z: < -1f } ? DeepMargin : FaceMargin);
         int dMax = (int)MathF.Ceiling(bottom / Iso.HalfRow) + 2 + TallMargin;
+        int dHigh = Math.Max(dMax, (int)MathF.Ceiling(bottom / Iso.HalfRow) + 2 + HighMargin);
         int qMin = (int)MathF.Floor((left - Iso.HexW) / Iso.ColW), qMax = (int)MathF.Ceiling((right + Iso.HexW) / Iso.ColW);
         // In the dark a torch just off the side of the view still lights ground inside it, so the
         // columns out to a light's reach are drawn too: otherwise its pool would pop out at the edge.
@@ -466,12 +469,13 @@ public sealed partial class WorldRenderer
         // order that decides what covers what (see DrawOrder), and only then is anything drawn.
         _paint.Begin();
         int drawn = 0;
-        for (int d = dMin; d <= dMax; d++)
+        for (int d = dMin; d <= dHigh; d++)
         {
             for (int tx = qMin; tx <= qMax; tx++)
             {
                 if (((d - tx) & 1) != 0) continue;
                 int ty = (d - tx) >> 1;
+                if (d > dMax && d * Iso.HalfRow - _tiles.ColumnTop(tx, ty) * Art.LevelPx > bottom + 2 * Iso.HexH) continue;   // so far down, only what is tall reaches into view
                 _noteCell = (tx, ty);
                 if (DrawTile(_paint, tx, ty)) drawn++;
                 _noteCell = null;

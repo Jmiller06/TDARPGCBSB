@@ -99,8 +99,8 @@ public sealed class ConsumableItem : Item
 // ---------------------------------------------------------------- tools
 
 /// <summary>
-/// A tool. Any tool knocks a loose thing (a torch, a rock, an ore node) off what it is on; past that each kind
-/// of tool has its own work.
+/// A tool. Any tool knocks a loose thing (a torch, a rock, an ore node) off what it is on, but for the few that only
+/// one kind breaks (a Fero Node); past that each kind of tool has its own work.
 /// </summary>
 public abstract class ToolItem : Item
 {
@@ -111,13 +111,15 @@ public abstract class ToolItem : Item
     public BuildMaterial? TakesBack => BuildMaterial.TakenBy(Tool);
 
     public sealed override bool WouldActAt(in UseTarget t) =>
-        !t.Pick.IsWall && ItemUse.Picked(t.World, t.Pick).IsLoose() || WouldWorkAt(t) || !t.DiggingOut && ItemUse.StrikesUnbreakable(t.World, t.Pick);
+        !t.Pick.IsWall && ItemUse.Picked(t.World, t.Pick) is var kind && kind.IsLoose() ? BlockCatalog.Get(kind).GivesWayTo(Tool) || t.DiggingOut && WouldWorkAt(t)
+            : WouldWorkAt(t) || !t.DiggingOut && ItemUse.StrikesUnbreakable(t.World, t.Pick);
 
     public sealed override UseResult UseAt(in UseTarget t, in UseAction a)
     {
         // (A hoe on crops in tilled soil works the soil under them instead, 0.3.3.)
         if (!t.DiggingOut && !t.Pick.IsWall && ItemUse.Picked(t.World, t.Pick).IsLoose() && !(Tool == ToolKind.Hoe && ItemUse.CanTill(t.World, t.Pick)))
-            return ItemUse.TakeBlock(t.World, t.Pick.Q, t.Pick.R, t.Pick.Level, a.Inventory, a.Edits, a.Peer);
+            return BlockCatalog.Get(ItemUse.Picked(t.World, t.Pick)).GivesWayTo(Tool)
+                ? ItemUse.TakeBlock(t.World, t.Pick.Q, t.Pick.R, t.Pick.Level, a.Inventory, a.Edits, a.Peer) : default;
         var done = WorkAt(t, a);
         // Struck something nothing breaks (Miller, 0.4.2): it shimmers blue, so you can see it will never give.
         if (done.Outcome == UseOutcome.Nothing && !t.DiggingOut && ItemUse.StrikesUnbreakable(t.World, t.Pick))

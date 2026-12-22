@@ -37,6 +37,7 @@ public sealed partial class WorldRenderer
             _ => new FurnitureBlockView(this, b, () => _art.Workbenches),
         })
         .For<LooseBlock>(b => b == BlockCatalog.IncendiumNode ? new LooseBlockView(this, b, _ => (_art.NodeSprite, _art.NodeMask), lift: 3)
+            : b == BlockCatalog.FeroNode ? new LooseBlockView(this, b, _ => (_art.FeroNodeSprite, _art.FeroNodeMask), lift: 3)
             : b == BlockCatalog.SporkDroppings ? new LooseBlockView(this, b, _ => (_art.Droppings, _art.DroppingsMask), lift: 2)
             : b == BlockCatalog.TallGrass ? new LooseBlockView(this, b, v => (_art.GrassSprites[v], _art.GrassMasks[v]), lift: 1, scattered: true)
             : new LooseBlockView(this, b, v => (_art.RockSprites[v], _art.RockMasks[v]), lift: 2, scattered: true))

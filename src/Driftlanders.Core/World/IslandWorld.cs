@@ -11,23 +11,21 @@ namespace Driftlanders.Core.World;
 /// hex, addressed by axial (q, r). Island shapes are laid out in "units" of
 /// 16 world pixels and then sampled at each hex's centre.
 ///
-/// The sky is split into square cells. Each cell holds at most one island,
-/// sized from tiny to large, and always kept inside its cell so islands never
-/// touch. That keeps lookups cheap: a tile only ever checks its own cell.
+/// Islands of every size are scattered over the sky and never touch (see
+/// IslandWorld.Layout.cs). To keep lookups cheap the islands near each square
+/// cell of sky are remembered: a tile only ever asks its own cell.
 /// </summary>
 public sealed partial class IslandWorld
 {
     public const float UnitSize = 16f;  // world pixels per island-layout unit
 
-    public const int CellSize = 48;     // units per island cell (each side)
+    public const int CellSize = 48;     // units per cell of sky (each side)
 
     public const int ChunkSize = 32;    // hexes per render cache chunk (each side, in q and r)
 
     const float EdgeWobble = 0.30f;     // how ragged coastlines are
 
     const float MaxReach = 0.85f + EdgeWobble; // furthest land can reach, in radii
-
-    const int CellMargin = 2;           // open sky kept around each cell's island
 
     public int Seed { get; }
 
@@ -73,6 +71,12 @@ public sealed partial class IslandWorld
     }
 
     /// <summary>
+    /// Is a column's ground all one piece from its lowest cell to its highest, so that there is no need to ask cell by
+    /// cell? Not where anyone has dug or filled it, nor over a natural cave (0.4.4).
+    /// </summary>
+    public bool IsWhole(int q, int r) => Edits.Cells(q, r) == null && Gen(q, r).Hollows == 0;
+
+    /// <summary>
     /// The levels a column's ground lies between as it is now: its lowest
     /// cell, and one past its highest. There can be holes in between. Lo equals
     /// Hi where there is no ground at all.
@@ -107,7 +111,7 @@ public sealed partial class IslandWorld
 
     /// <summary>
     /// The height of the ground on a hex as it is now, in levels (blocks): what
-    /// the seed grew (plateaus of 0, 1 or 2), less what was dug off, plus what
+    /// the seed grew (plateaus of 0, 1 or 2; far more on Rocky islands), less what was dug off, plus what
     /// was put back on. Placed blocks such as logs don't count.
     /// </summary>
     public int NaturalHeight(int q, int r)

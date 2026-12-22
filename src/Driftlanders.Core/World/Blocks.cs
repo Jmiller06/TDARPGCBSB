@@ -85,6 +85,8 @@ public enum BlockKind : byte
     AetheriumBrazier4 = 99, AetheriumBrazier5 = 100, AetheriumBrazier6 = 101, AetheriumBrazier7 = 102,
     /// <summary>Aether Crystal (Miller, 0.4.2): a floating blue crystal in a gold ring. Indestructible.</summary>
     AetherCrystal = 103,
+    /// <summary>A lump of stone with Fero in it (Miller, 0.4.4), on Rocky islands. Only the seed grows these, and only a pickaxe breaks them.</summary>
+    FeroNode = 104,
 }
 
 /// <summary>How a block sits in its cell.</summary>
@@ -177,7 +179,10 @@ public static class BlockCatalog
     // ---- Loose things and plants
     public static readonly LooseBlock Rock = new("Rock", ItemId.Rock, BlockKind.Rock) { Sound = HitSound.Stone };
     public static readonly LooseBlock IncendiumNode = new("Incendium Node", ItemId.None, BlockKind.IncendiumNode) { Hits = 3, BreaksInto = ItemId.Incendium, Light = BlockLight.Glow, Sound = HitSound.Stone };
-    public static readonly LooseBlock TallGrass = new("Tall Grass", ItemId.None, BlockKind.TallGrass) { BreaksInto = ItemId.Fiber, BreaksRocks = false };
+    /// <summary>Fero Node (Miller, 0.4.4): only a pickaxe breaks it, into 1 to 3 Fero, 2 to 5 rocks and now and then Blood Quartz.</summary>
+    public static readonly LooseBlock FeroNode = new("Fero Node", ItemId.None, BlockKind.FeroNode)
+        { Hits = 3, BreaksInto = ItemId.Fero, Rocks = (2, 5), Bonus = new BonusDrop(ItemId.BloodQuartz, One: 0.20f, Two: 0.05f), OnlyWith = ToolKind.Pickaxe, Sound = HitSound.Stone };
+    public static readonly LooseBlock TallGrass = new("Tall Grass", ItemId.None, BlockKind.TallGrass) { BreaksInto = ItemId.Fiber, Rocks = (0, 0) };
     public static readonly PlantBlock GrubRoot = new("Grub Root", ItemId.GrubRoot, BlockKind.GrubRoot);
     public static readonly PlantBlock GrubSprout = new("Grub Root Sprout", ItemId.GrubRootSeeds, BlockKind.GrubSprout);
     public static readonly LooseBlock SporkDroppings = new("Spork Droppings", ItemId.SporkDroppings, BlockKind.SporkDroppings);
@@ -185,7 +190,7 @@ public static class BlockCatalog
     static readonly Catalog<BlockKind, BlockType> Types = new(t => t.Kinds,
         OakLog, OakBeam, Torch, Rock, IncendiumNode, OakPlatform, TallGrass, OakPost, OakStairs, SimpleCot, Workbench,
         StonePillar, StonePlatform, StoneStairs, MasonrySlab, StoneKiln, GrubRoot, GrubSprout, OakRailStairs, StoneRailStairs,
-        MarblePillar, MarblePlatform, MarbleStairs, MarbleRailStairs, SporkDroppings, AetheritePillar, CosmiumPlatform, AetheriumBrazier, AetherCrystal);
+        MarblePillar, MarblePlatform, MarbleStairs, MarbleRailStairs, SporkDroppings, AetheritePillar, CosmiumPlatform, AetheriumBrazier, AetherCrystal, FeroNode);
 
     /// <summary>The type of a block, or null for None and for values this version doesn't know.</summary>
     public static BlockType? Find(BlockKind kind) => Types.Find(kind);

@@ -131,7 +131,7 @@ public sealed partial class GameSession
                 var gone = _goneBlock.GetValueOrDefault((op.Q, op.R, op.Level));
                 if (MaterialOf(gone) == Material.Wood) Sfx.Play("chop", at, ChopVolume);
                 else if (gone == BlockKind.Rock) Sfx.Play("tink", at, TinkVolume * 0.7f, 0.1f);
-                else if (gone == BlockKind.IncendiumNode) Sfx.Play("block_break", at, BreakVolume, 0.08f);
+                else if (gone is BlockKind.IncendiumNode or BlockKind.FeroNode) Sfx.Play("block_break", at, BreakVolume, 0.08f);
                 break;
             }
             case EditKind.RemoveWall:

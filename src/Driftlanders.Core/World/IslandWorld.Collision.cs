@@ -48,7 +48,7 @@ public sealed partial class IslandWorld
     int GroundFloor(int q, int r, float limit)
     {
         var g = Gen(q, r);
-        if (Edits.Cells(q, r) == null)
+        if (IsWhole(q, r))
         {
             if (!g.Ground) return NoGround;
             if (g.Height <= limit) return g.Height;
@@ -65,7 +65,7 @@ public sealed partial class IslandWorld
     bool GroundBetween(int q, int r, float from, float to)
     {
         var g = Gen(q, r);
-        if (Edits.Cells(q, r) == null) return g.Ground && g.Height > from && g.Bottom < to - 0.001f;
+        if (IsWhole(q, r)) return g.Ground && g.Height > from && g.Bottom < to - 0.001f;
         var (lo, hi) = GroundSpan(q, r);
         for (int level = Math.Max(lo, (int)MathF.Floor(from)); level < hi && level < to - 0.001f; level++)
             if (level + 1 > from && GroundAt(q, r, level)) return true;

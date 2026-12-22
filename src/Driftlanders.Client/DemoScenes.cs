@@ -90,10 +90,12 @@ public sealed class DemoScenes
         foreach (var s in Enum.GetValues<IslandSize>()) if (parts.Contains(s.ToString().ToLowerInvariant())) size = s;
         Island? best = null;
         float bestD = float.MaxValue;
-        for (int cy = -40; cy <= 40; cy++)
-            for (int cx = -40; cx <= 40; cx++)
+        const int far = 14;   // cells of sky each way
+        for (int cy = -far; cy <= far; cy++)
+            for (int cx = -far; cx <= far; cx++)
+            foreach (var i in World.IslandsAround(cx, cy))
             {
-                if (World.IslandInCell(cx, cy) is not { } i || i == World.StartIsland) continue;
+                if (i == World.StartIsland) continue;
                 if (biome != null && i.Biome != biome || size != null && i.Size != size) continue;
                 float d = MathF.Abs(i.CenterX) + MathF.Abs(i.CenterY);
                 if (d < bestD) { bestD = d; best = i; }

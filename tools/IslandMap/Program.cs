@@ -1,5 +1,5 @@
 // Draws the sky around the starting island as a picture (0.3.3): dotnet run -- <seed> <half-width in units> <pixels> <out.ppm>.
-// Green: Sky Meadows, grey: Rocky, darker: stepping stones, yellow: the starting island.
+// Green: Sky Meadows, grey: Rocky, darker: islets, yellow: the starting island, red: the Rocky island near it (0.4.4).
 using Driftlanders.Core.World;
 int seed = int.Parse(args[0]); float half = float.Parse(args[1]); int px = int.Parse(args[2]);
 var w = new IslandWorld(seed);
@@ -15,6 +15,7 @@ for (int j = 0; j < px; j++) {
     if (isl is { } k) {
       if (k.Biome == Biome.Rocky) { r=170;g=170;b=175; } else { r=90;g=160;b=80; }
       if (k.Radius < 6.5f) { r=(byte)(r*0.75); g=(byte)(g*0.75); b=(byte)(b*0.75);} 
+      if (k == w.NearRocky) { r=225;g=130;b=120; }
       if (k == w.StartIsland) { r=230;g=210;b=90; }
     }
     row[i*3]=r; row[i*3+1]=g; row[i*3+2]=b;

@@ -143,7 +143,10 @@ public class BlockCatalogTests
         Assert.Equal(new[] { 76, 77, 78, 79 }, new[] { (int)ItemId.OakFloorA, (int)ItemId.StoneFloorA, (int)ItemId.MarbleFloorA, (int)ItemId.CosmiumFloorA });
         Assert.Equal(80, (int)ItemId.AetherCrystal);
         Assert.Equal(103, (int)BlockKind.AetherCrystal);
-        Assert.Equal(Enumerable.Range(0, 81).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
+        // 0.4.4 Fero Node, Blood Quartz.
+        Assert.Equal(104, (int)BlockKind.FeroNode);
+        Assert.Equal(81, (int)ItemId.BloodQuartz);
+        Assert.Equal(Enumerable.Range(0, 82).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
     }
 
     [Fact]
