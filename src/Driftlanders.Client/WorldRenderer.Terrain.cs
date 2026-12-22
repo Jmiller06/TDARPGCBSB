@@ -214,7 +214,7 @@ public sealed partial class WorldRenderer
                             var n = side == Hex.SouthWest ? left : side == Hex.South ? mid : side == Hex.SouthEast ? right : _tiles.Span(nq, nr);
                             if (_tiles.GroundAt(n, nq, nr, level) && !_tiles.GroundAt(n, nq, nr, level + 1)) continue;
                             // A big drop past this edge, near you, is rimmed in amber or red (Miller, 0.4.4): a ravine you could walk into.
-                            float near = Viewer is { } me && Hex.FromPixel(me.X, me.Y) is var (vq, vr) ? Math.Clamp((DangerFar - Hex.Distance(q, r, vq, vr)) / (float)(DangerFar - DangerNear), 0f, 1f) : 0f;
+                            float near = EdgeSense && Viewer is { } me && Hex.FromPixel(me.X, me.Y) is var (vq, vr) ? Math.Clamp((DangerFar - Hex.Distance(q, r, vq, vr)) / (float)(DangerFar - DangerNear), 0f, 1f) : 0f;
                             int drop = near > 0f && pits ? DropPast(n, nq, nr, level) : 0;
                             if (drop < DangerDrop) { sb.Draw(_art.TopEdges[side], topAt, Color.Black * (RimAlpha * fade)); continue; }
                             var warn = Color.Lerp(Color.Black * RimAlpha, drop >= DeadlyDrop ? DangerRed : DangerAmber, near) * fade;

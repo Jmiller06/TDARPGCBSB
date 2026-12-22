@@ -124,6 +124,7 @@ public sealed partial class DriftGame
             _renderer.TreeTarget = (fp.Q, fp.R, new Color(70, 255, 70));
             _renderer.Target = null;
         }
+        _renderer.EdgeSense = session.MyState is { Mode: PlayerMode.Walking, Crouched: true };   // danger rims only while you crouch (Miller, 0.4.4)
         _renderer.Viewer = !world.IsCanvas && session.MyState is { Mode: PlayerMode.Walking } me ? (me.X, me.Y, me.Z) : null;
         // Shading is measured from your feet, up on a hill as much as down a mine (on the canvas, from its ground).
         float shadeTarget = world.IsCanvas ? 0f : session.FocusZ;

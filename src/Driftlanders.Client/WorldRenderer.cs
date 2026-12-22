@@ -210,6 +210,8 @@ public sealed partial class WorldRenderer
     /// behind cliffs.
     /// </summary>
     public (float X, float Y, float Z)? Viewer;
+    /// <summary>Edge sense (Miller, 0.4.4): big drops near you are rimmed in amber and red. Off by default; on while you crouch.</summary>
+    public bool EdgeSense;
     /// <summary>
     /// How much shows of a see-through cell: the ones right against the space
     /// you're in (its near wall and roof) enough to tell what they are, the
