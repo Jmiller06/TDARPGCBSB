@@ -7,7 +7,7 @@ using Microsoft.Xna.Framework.Graphics;
 
 namespace Driftlanders.Client;
 
-/// <summary>0.2.3 art: tall grass and Fiber, the Oak Fence and the Oak Post. All placeholders drawn in code.</summary>
+/// <summary>0.2.3 art: tall grass and Fiber, the Oak Fence and the Wooden Post. All placeholders drawn in code.</summary>
 public sealed partial class Art
 {
     /// <summary>Tufts of tall grass (two looks) and their shapes for outlines and picking.</summary>
@@ -16,7 +16,7 @@ public sealed partial class Art
     public Texture2D FenceSouthEast = null!, FenceNorthEast = null!, FenceNorth = null!;
     /// <summary>The sloped fence pictures without their end sticks, rails running to either end.</summary>
     public Texture2D FenceSouthEastBare = null!, FenceNorthEastBare = null!;
-    /// <summary>One level of an Oak Post: its three front sides and its top, laid out like a log's so it draws the same way.</summary>
+    /// <summary>One level of an Wooden Post: its three front sides and its top, laid out like a log's so it draws the same way.</summary>
     public Texture2D PostWalls = null!, PostTop = null!;
     /// <summary>Half of an Oak Fence Gate, hinge edge at the left: GateTexW along it, one level tall plus its top edge.</summary>
     /// <summary>A Wood Window Frame, laid out like a wall's three pictures.</summary>
@@ -458,7 +458,7 @@ public sealed partial class Art
     static Color FencePixel(int u, int v, float light, bool ends = true)
     {
         if (v < 0 || v >= WallTexH) return Color.Transparent;
-        // Without its end sticks the rails run right to either end: for an end at an Oak Post, or one sharing the next section's stick.
+        // Without its end sticks the rails run right to either end: for an end at an Wooden Post, or one sharing the next section's stick.
         bool post = u is 15 or 16 || (ends && u is <= 1 or >= 30);
         if (v < WallCap) return post ? (v == 0 ? new Color(244, 214, 160) : new Color(226, 190, 132)) : Color.Transparent;
         int f = v - WallCap;

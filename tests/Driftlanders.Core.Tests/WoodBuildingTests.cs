@@ -11,11 +11,11 @@ namespace Driftlanders.Core.Tests;
 /// <summary>Maple and pine counterparts of every oak building piece (Miller, 0.4.4).</summary>
 public class WoodBuildingTests
 {
-    static readonly string[] Pieces = { "Planks", "Wall", "Platform", "Door", "Fence", "Post", "FenceGate", "Floor", "FloorA", "Stairs", "WallStairs", "RailStairs" };
+    static readonly string[] Pieces = { "Planks", "Wall", "Platform", "Door", "Fence", "FenceGate", "Floor", "FloorA", "Stairs", "WallStairs", "RailStairs" };
 
     [Theory]
     [InlineData("Maple", 91)]
-    [InlineData("Pine", 103)]
+    [InlineData("Pine", 102)]
     public void EveryOakBuildingPieceHasOneInThisWoodWithARecipe(string wood, int first)
     {
         for (int i = 0; i < Pieces.Length; i++)
@@ -37,8 +37,8 @@ public class WoodBuildingTests
     [Fact]
     public void TheNumbersAreFixed()
     {
-        Assert.Equal(new[] { 118, 119, 120, 121, 128, 129, 136 }, new[] { BlockKind.MaplePlatform, BlockKind.MaplePlatformLow, BlockKind.MaplePost, BlockKind.MapleStairs0, BlockKind.MapleStairs7, BlockKind.MapleRailStairs0, BlockKind.MapleRailStairs7 }.Select(k => (int)k));
-        Assert.Equal(new[] { 137, 138, 139, 140, 147, 148, 155 }, new[] { BlockKind.PinePlatform, BlockKind.PinePlatformLow, BlockKind.PinePost, BlockKind.PineStairs0, BlockKind.PineStairs7, BlockKind.PineRailStairs0, BlockKind.PineRailStairs7 }.Select(k => (int)k));
+        Assert.Equal(new[] { 118, 119, 120, 127, 128, 135 }, new[] { BlockKind.MaplePlatform, BlockKind.MaplePlatformLow, BlockKind.MapleStairs0, BlockKind.MapleStairs7, BlockKind.MapleRailStairs0, BlockKind.MapleRailStairs7 }.Select(k => (int)k));
+        Assert.Equal(new[] { 136, 137, 138, 145, 146, 153 }, new[] { BlockKind.PinePlatform, BlockKind.PinePlatformLow, BlockKind.PineStairs0, BlockKind.PineStairs7, BlockKind.PineRailStairs0, BlockKind.PineRailStairs7 }.Select(k => (int)k));
         Assert.Equal(new[] { 5, 6, 7, 8 }, new[] { WallKind.MapleWall, WallKind.MapleFence, WallKind.PineWall, WallKind.PineFence }.Select(k => (int)k));
         Assert.Equal(new[] { 2, 3, 4, 5 }, new[] { DoorKind.MapleDoor, DoorKind.MapleFenceGate, DoorKind.PineDoor, DoorKind.PineFenceGate }.Select(k => (int)k));
         Assert.Equal(new[] { 0, 1, 2 }, new[] { (int)Wood.Oak, (int)Wood.Maple, (int)Wood.Pine });
@@ -130,5 +130,52 @@ public class WoodBuildingTests
         Assert.Equal(0b001000, e.BoardsOf(q - 2, r, lv, BuildMaterial.Maple));
         Assert.Equal(0b110000, e.BoardsOf(q - 2, r, lv, BuildMaterial.Pine));
         Assert.Equal(0b000011, e.BoardsOf(q - 2, r, lv, BuildMaterial.Oak));
+    }
+
+    [Fact]
+    public void ThereIsOneWoodenPostForAllWoods()
+    {
+        Assert.Equal("Wooden Post", ItemCatalog.Get(ItemId.OakPost).Name);   // Miller, 0.4.4: the Oak Post, renamed
+        Assert.Equal("Wooden Post", BlockCatalog.Get(BlockKind.OakPost).Name);
+        Assert.DoesNotContain(Enum.GetNames<ItemId>(), n => n is "MaplePost" or "PinePost");
+        Assert.DoesNotContain(Enum.GetNames<BlockKind>(), n => n is "MaplePost" or "PinePost");
+    }
+
+    [Fact]
+    public void PlanksLogsAndBeamsOfEveryWoodShareAClass()
+    {
+        foreach (var w in new[] { "Oak", "Maple", "Pine" })
+        {
+            Assert.Equal(MaterialClass.WoodPlanks, ItemCatalog.Get(Enum.Parse<ItemId>(w + "Planks")).Class);
+            Assert.Equal(MaterialClass.WoodLog, ItemCatalog.Get(Enum.Parse<ItemId>(w + "Log")).Class);
+            Assert.Equal(MaterialClass.WoodBeam, ItemCatalog.Get(Enum.Parse<ItemId>(w + "Beam")).Class);
+        }
+        Assert.Equal(new[] { 2, 3, 4 }, new[] { (int)MaterialClass.WoodPlanks, (int)MaterialClass.WoodLog, (int)MaterialClass.WoodBeam });
+    }
+
+    [Theory]
+    [InlineData(ItemId.Workbench, 8)]
+    [InlineData(ItemId.MasonrySlab, 7)]
+    public void FurnitureMadeOfPlanksTakesPlanksOfAnyWood(ItemId furniture, int planks)
+    {
+        var recipe = RecipeCatalog.Making(furniture).Single();
+        Assert.Equal(MaterialClass.WoodPlanks, recipe.ClassOf(recipe.Inputs.Single(i => i.Id == ItemId.OakPlanks)));
+        Assert.Contains(recipe, RecipeCatalog.UsedIn(ItemId.MaplePlanks));
+        Assert.Contains(recipe, RecipeCatalog.UsedIn(ItemId.PinePlanks));
+
+        // A mix of woods, one plank short, then enough.
+        var inv = new Inventory();
+        foreach (var i in recipe.Inputs) if (i.Id != ItemId.OakPlanks) inv.Add(i.Id, i.Count);
+        inv.Add(ItemId.MaplePlanks, 3);
+        inv.Add(ItemId.PinePlanks, planks - 4);
+        Assert.False(Crafting.CanCraft(inv, recipe));
+        inv.Add(ItemId.OakPlanks, 1);
+        Assert.Equal(1, Crafting.Craft(inv, recipe, 1));
+        Assert.Equal(1, inv.Count(furniture));
+        Assert.Equal(0, inv.Count(ItemId.MaplePlanks) + inv.Count(ItemId.PinePlanks) + inv.Count(ItemId.OakPlanks));
+
+        // A wood's own pieces still take only that wood.
+        Assert.False(RecipeCatalog.Making(ItemId.OakWall).Single().ByClass);
+        Assert.DoesNotContain(RecipeCatalog.Making(ItemId.OakWall).Single(), RecipeCatalog.UsedIn(ItemId.MaplePlanks));
     }
 }

@@ -101,14 +101,14 @@ public enum BlockKind : byte
     MapleLog = 114, MapleBeam = 115,
     /// <summary>Pine wood (Miller, 0.4.4): paler and less saturated than oak.</summary>
     PineLog = 116, PineBeam = 117,
-    /// <summary>Maple building pieces (Miller, 0.4.4), like the oak ones: platform high and low, post, stair block and railed stair block turned eight ways.</summary>
-    MaplePlatform = 118, MaplePlatformLow = 119, MaplePost = 120,
-    MapleStairs0 = 121, MapleStairs1 = 122, MapleStairs2 = 123, MapleStairs3 = 124, MapleStairs4 = 125, MapleStairs5 = 126, MapleStairs6 = 127, MapleStairs7 = 128,
-    MapleRailStairs0 = 129, MapleRailStairs1 = 130, MapleRailStairs2 = 131, MapleRailStairs3 = 132, MapleRailStairs4 = 133, MapleRailStairs5 = 134, MapleRailStairs6 = 135, MapleRailStairs7 = 136,
+    /// <summary>Maple building pieces (Miller, 0.4.4), like the oak ones: platform high and low, stair block and railed stair block turned eight ways.</summary>
+    MaplePlatform = 118, MaplePlatformLow = 119,
+    MapleStairs0 = 120, MapleStairs1 = 121, MapleStairs2 = 122, MapleStairs3 = 123, MapleStairs4 = 124, MapleStairs5 = 125, MapleStairs6 = 126, MapleStairs7 = 127,
+    MapleRailStairs0 = 128, MapleRailStairs1 = 129, MapleRailStairs2 = 130, MapleRailStairs3 = 131, MapleRailStairs4 = 132, MapleRailStairs5 = 133, MapleRailStairs6 = 134, MapleRailStairs7 = 135,
     /// <summary>Pine building pieces (Miller, 0.4.4), the same.</summary>
-    PinePlatform = 137, PinePlatformLow = 138, PinePost = 139,
-    PineStairs0 = 140, PineStairs1 = 141, PineStairs2 = 142, PineStairs3 = 143, PineStairs4 = 144, PineStairs5 = 145, PineStairs6 = 146, PineStairs7 = 147,
-    PineRailStairs0 = 148, PineRailStairs1 = 149, PineRailStairs2 = 150, PineRailStairs3 = 151, PineRailStairs4 = 152, PineRailStairs5 = 153, PineRailStairs6 = 154, PineRailStairs7 = 155,
+    PinePlatform = 136, PinePlatformLow = 137,
+    PineStairs0 = 138, PineStairs1 = 139, PineStairs2 = 140, PineStairs3 = 141, PineStairs4 = 142, PineStairs5 = 143, PineStairs6 = 144, PineStairs7 = 145,
+    PineRailStairs0 = 146, PineRailStairs1 = 147, PineRailStairs2 = 148, PineRailStairs3 = 149, PineRailStairs4 = 150, PineRailStairs5 = 151, PineRailStairs6 = 152, PineRailStairs7 = 153,
 }
 
 /// <summary>How a block sits in its cell.</summary>
@@ -165,9 +165,7 @@ public static class BlockCatalog
     public static readonly CoreBlock MapleBeam = new("Maple Beam", ItemId.MapleBeam, BlockKind.MapleBeam) { Material = BuildMaterial.Maple };
     public static readonly CoreBlock PineLog = new("Pine Log", ItemId.PineLog, BlockKind.PineLog) { Material = BuildMaterial.Pine };
     public static readonly CoreBlock PineBeam = new("Pine Beam", ItemId.PineBeam, BlockKind.PineBeam) { Material = BuildMaterial.Pine };
-    public static readonly CoreBlock MaplePost = new("Maple Post", ItemId.MaplePost, BlockKind.MaplePost) { Radius = 2.5f, Material = BuildMaterial.Maple };
-    public static readonly CoreBlock PinePost = new("Pine Post", ItemId.PinePost, BlockKind.PinePost) { Radius = 2.5f, Material = BuildMaterial.Pine };
-    public static readonly CoreBlock OakPost = new("Oak Post", ItemId.OakPost, BlockKind.OakPost) { Radius = 2.5f, Sound = HitSound.None };   // silent in 0.2.4 (probably an oversight; kept so nothing changes)
+    public static readonly CoreBlock OakPost = new("Wooden Post", ItemId.OakPost, BlockKind.OakPost) { Radius = 2.5f, Sound = HitSound.None };   // silent in 0.2.4 (probably an oversight; kept so nothing changes)
     public static readonly CoreBlock StonePillar = new("Stone Pillar", ItemId.StonePillar, BlockKind.StonePillar) { Material = BuildMaterial.Stone };
     public static readonly CoreBlock MarblePillar = new("Marble Pillar", ItemId.MarblePillar, BlockKind.MarblePillar) { Material = BuildMaterial.Marble };
     public static readonly CoreBlock AetheritePillar = new("Aetherite Pillar", ItemId.AetheritePillar, BlockKind.AetheritePillar) { Material = BuildMaterial.Aetherite };
@@ -234,7 +232,7 @@ public static class BlockCatalog
         OakLog, OakBeam, Torch, Rock, IncendiumNode, OakPlatform, TallGrass, OakPost, OakStairs, SimpleCot, Workbench,
         StonePillar, StonePlatform, StoneStairs, MasonrySlab, StoneKiln, GrubRoot, GrubSprout, OakRailStairs, StoneRailStairs,
         MarblePillar, MarblePlatform, MarbleStairs, MarbleRailStairs, SporkDroppings, AetheritePillar, CosmiumPlatform, AetheriumBrazier, AetherCrystal, FeroNode, StoneNode, RopeLadder, MapleLog, MapleBeam, PineLog, PineBeam,
-        MaplePlatform, MaplePost, MapleStairs, MapleRailStairs, PinePlatform, PinePost, PineStairs, PineRailStairs);
+        MaplePlatform, MapleStairs, MapleRailStairs, PinePlatform, PineStairs, PineRailStairs);
 
     /// <summary>The type of a block, or null for None and for values this version doesn't know.</summary>
     public static BlockType? Find(BlockKind kind) => Types.Find(kind);

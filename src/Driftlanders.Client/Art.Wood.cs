@@ -14,7 +14,7 @@ public sealed class WoodArt
     public Texture2D WallSouthEast = null!, WallNorthEast = null!, WallNorth = null!, WallEast = null!;
     public Texture2D FenceSouthEast = null!, FenceNorthEast = null!, FenceNorth = null!, FenceEast = null!;
     public Texture2D FenceSouthEastBare = null!, FenceNorthEastBare = null!, FenceEastBare = null!;
-    public Texture2D PostWalls = null!, PostTop = null!, GateFace = null!, DoorFace = null!;
+    public Texture2D GateFace = null!, DoorFace = null!;
     public Texture2D[] Stairs = new Texture2D[8], FloorPieces = new Texture2D[12];
     public Texture2D[,] StairRails = new Texture2D[8, 2];
     public Texture2D[,,] WallStairSteps = new Texture2D[3, 4, 4];
@@ -40,7 +40,7 @@ public sealed partial class Art
             WallSouthEast = WallSouthEast, WallNorthEast = WallNorthEast, WallNorth = WallNorth, WallEast = WallEast,
             FenceSouthEast = FenceSouthEast, FenceNorthEast = FenceNorthEast, FenceNorth = FenceNorth, FenceEast = FenceEast,
             FenceSouthEastBare = FenceSouthEastBare, FenceNorthEastBare = FenceNorthEastBare, FenceEastBare = FenceEastBare,
-            PostWalls = PostWalls, PostTop = PostTop, GateFace = GateFace, DoorFace = DoorFace,
+            GateFace = GateFace, DoorFace = DoorFace,
             Stairs = Stairs, FloorPieces = FloorPieces, StairRails = StairRails, WallStairSteps = WallStairSteps,
         };
         var woods = new (Wood Wood, string Name, Func<Color, Color> Of, Func<int, int, Color> Floor)[]
@@ -56,7 +56,7 @@ public sealed partial class Art
                 WallSouthEast = Re(oak.WallSouthEast), WallNorthEast = Re(oak.WallNorthEast), WallNorth = Re(oak.WallNorth), WallEast = Re(oak.WallEast),
                 FenceSouthEast = Re(oak.FenceSouthEast), FenceNorthEast = Re(oak.FenceNorthEast), FenceNorth = Re(oak.FenceNorth), FenceEast = Re(oak.FenceEast),
                 FenceSouthEastBare = Re(oak.FenceSouthEastBare), FenceNorthEastBare = Re(oak.FenceNorthEastBare), FenceEastBare = Re(oak.FenceEastBare),
-                PostWalls = Re(oak.PostWalls), PostTop = Re(oak.PostTop), GateFace = Re(oak.GateFace), DoorFace = Re(oak.DoorFace),
+                GateFace = Re(oak.GateFace), DoorFace = Re(oak.DoorFace),
             };
             for (int d = 0; d < 8; d++)
             {
@@ -70,10 +70,10 @@ public sealed partial class Art
 
             // Icons: oak's in the wood's colours; the floors show their own pattern.
             var items = wood == Wood.Maple
-                ? new[] { ItemId.MaplePlanks, ItemId.MapleWall, ItemId.MaplePlatform, ItemId.MapleDoor, ItemId.MapleFence, ItemId.MaplePost, ItemId.MapleFenceGate, ItemId.MapleStairs, ItemId.MapleWallStairs, ItemId.MapleRailStairs }
-                : new[] { ItemId.PinePlanks, ItemId.PineWall, ItemId.PinePlatform, ItemId.PineDoor, ItemId.PineFence, ItemId.PinePost, ItemId.PineFenceGate, ItemId.PineStairs, ItemId.PineWallStairs, ItemId.PineRailStairs };
-            var oaks = new[] { ItemId.OakPlanks, ItemId.OakWall, ItemId.OakPlatform, ItemId.OakDoor, ItemId.OakFence, ItemId.OakPost, ItemId.OakFenceGate, ItemId.OakStairs, ItemId.OakWallStairs, ItemId.OakRailStairs };
-            string[] files = { "planks", "wall", "platform", "door", "fence", "post", "fence_gate", "stairs", "wall_stairs", "rail_stairs" };
+                ? new[] { ItemId.MaplePlanks, ItemId.MapleWall, ItemId.MaplePlatform, ItemId.MapleDoor, ItemId.MapleFence, ItemId.MapleFenceGate, ItemId.MapleStairs, ItemId.MapleWallStairs, ItemId.MapleRailStairs }
+                : new[] { ItemId.PinePlanks, ItemId.PineWall, ItemId.PinePlatform, ItemId.PineDoor, ItemId.PineFence, ItemId.PineFenceGate, ItemId.PineStairs, ItemId.PineWallStairs, ItemId.PineRailStairs };
+            var oaks = new[] { ItemId.OakPlanks, ItemId.OakWall, ItemId.OakPlatform, ItemId.OakDoor, ItemId.OakFence, ItemId.OakFenceGate, ItemId.OakStairs, ItemId.OakWallStairs, ItemId.OakRailStairs };
+            string[] files = { "planks", "wall", "platform", "door", "fence", "fence_gate", "stairs", "wall_stairs", "rail_stairs" };
             for (int i = 0; i < items.Length; i++) Icons[items[i]] = TryLoad($"icon_{name}_{files[i]}.png") ?? Re(Icons[oaks[i]]);
             var under = of(new Color(96, 68, 42));
             Icons[wood == Wood.Maple ? ItemId.MapleFloor : ItemId.PineFloor] = TryLoad($"icon_{name}_floor.png") ?? MakeFloorIcon(gd, triangle: false, floor, under);

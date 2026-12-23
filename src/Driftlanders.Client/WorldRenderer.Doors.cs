@@ -63,10 +63,10 @@ public sealed partial class WorldRenderer
             yield return new DoorLeaf(Iso.ToScreen(hx, hy) - lift, Iso.ToScreen(fx, fy) - lift, Gate: d.IsGate, Parts: d.IsGate ? 2 : 4, Level: d.Level, Wood: d.Kind.Wood());
     }
 
-    /// <summary>A block wide enough to take up a leaf's end piece: any solid one but the thin Oak Post, which the leaf runs right up to.</summary>
+    /// <summary>A block wide enough to take up a leaf's end piece: any solid one but the thin Wooden Post, which the leaf runs right up to.</summary>
     static bool Thick(BlockKind b) => b.IsSolid() && !IsPost(b);
     /// <summary>A thin post, of any wood.</summary>
-    internal static bool IsPost(BlockKind b) => b is BlockKind.OakPost or BlockKind.MaplePost or BlockKind.PinePost;
+    internal static bool IsPost(BlockKind b) => b is BlockKind.OakPost;
 
     /// <summary>Queues a door for drawing a piece at a time along each leaf, hinge first: a door in four, each half of a gate in two.</summary>
     void AddDoor(Door d, Color color, float bias, float? swing = null, bool glow = false, bool real = false)

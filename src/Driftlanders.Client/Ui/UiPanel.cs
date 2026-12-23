@@ -71,7 +71,7 @@ public sealed class UiState
     public bool Cold(Recipe recipe) => recipe.Station == CraftStation.Kiln && AtStation(recipe.Station) && (KilnCrafts?.Invoke() ?? 0) <= 0;
 
     /// <summary>"Low Quality Leather" for a material class (0.3.3).</summary>
-    public static string ClassName(MaterialClass c) => c switch { MaterialClass.LowQualityLeather => "Low Quality Leather", _ => c.ToString() };
+    public static string ClassName(MaterialClass c) => c switch { MaterialClass.LowQualityLeather => "Low Quality Leather", MaterialClass.WoodPlanks => "Wood Planks", MaterialClass.WoodLog => "Wood Log", MaterialClass.WoodBeam => "Wood Beam", _ => c.ToString() };
 
     public static string NeedsText(Recipe recipe) => StationItem(recipe.Station) is var st && st != ItemId.None ? $"Needs a {ItemCatalog.Get(st).Name}" : "";
 

@@ -225,7 +225,7 @@ public sealed class DemoScenes
             var wood = (Wood)w;
             var made = BuildMaterial.Of(wood);
             int q = sq - 9 + w * 7, r = sr + 12 - (w * 7) / 2;   // each set a little east of the last, on the same row of the screen
-            var (log, beam, post) = w == 0 ? (BlockKind.OakLog, BlockKind.OakBeam, BlockKind.OakPost) : w == 1 ? (BlockKind.MapleLog, BlockKind.MapleBeam, BlockKind.MaplePost) : (BlockKind.PineLog, BlockKind.PineBeam, BlockKind.PinePost);
+            var (log, beam, post) = w == 0 ? (BlockKind.OakLog, BlockKind.OakBeam, BlockKind.OakPost) : w == 1 ? (BlockKind.MapleLog, BlockKind.MapleBeam, BlockKind.OakPost) : (BlockKind.PineLog, BlockKind.PineBeam, BlockKind.OakPost);
             var (wall, fence) = w == 0 ? (WallKind.OakWall, WallKind.OakFence) : w == 1 ? (WallKind.MapleWall, WallKind.MapleFence) : (WallKind.PineWall, WallKind.PineFence);
             var platform = w == 0 ? BlockCatalog.OakPlatform : w == 1 ? BlockCatalog.MaplePlatform : BlockCatalog.PinePlatform;
             var stairs = w == 0 ? BlockCatalog.OakStairs : w == 1 ? BlockCatalog.MapleStairs : BlockCatalog.PineStairs;
@@ -575,7 +575,7 @@ public sealed class DemoScenes
         Run(sq - 3, sr - 2, 0, 5, 2, back ? -1 : FarHinges && open ? 1 : 0);           // behind you, running south-east
         Run(sq + 2, sr + 1, 1, 4, 1, open ? way : 0);          // to the right, running north-east
         Run(sq - 3, sr + 3, 2, 4, 1, open ? -way : 0);         // to the left, running north (seen end on)
-        // A door, then an Oak Post, then a one-storey wall on from it, in front of you: how the three meet.
+        // A door, then an Wooden Post, then a one-storey wall on from it, in front of you: how the three meet.
         {
             int q = sq - 1, r = sr + 2;
             var door = new Door(q, r, 0, lv, true, 0);
@@ -833,7 +833,7 @@ public sealed class DemoScenes
         int lv = World.NaturalHeight(sq, sr);
         if (corner)
         {
-            // A tall Oak Post with walls leaving it north-west and south-east, and boards on the tops of those walls right up to the post.
+            // A tall Wooden Post with walls leaving it north-west and south-east, and boards on the tops of those walls right up to the post.
             int pq = sq + 1, pr = sr - 2;
             _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, pq, pr, Data: (byte)BlockKind.OakPost, Level: lv));
             _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, pq, pr, Data: (byte)BlockKind.OakPost, Level: lv + 1));
@@ -928,7 +928,7 @@ public sealed class DemoScenes
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.OakPlatform, 2);
     }
 
-    /// <summary>Oak Fences between Oak Posts in each wall direction, a row of posts and a log to compare, and some to build with.</summary>
+    /// <summary>Oak Fences between Wooden Posts in each wall direction, a row of posts and a log to compare, and some to build with.</summary>
     void Fences()
     {
         var (sq, sr) = World.SpawnTile;

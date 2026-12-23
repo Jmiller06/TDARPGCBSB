@@ -29,7 +29,7 @@ public sealed partial class WorldRenderer
         if (_under.LensHidesWall(q, r, dir, level) && !faint) return;   // indoors: in the lens in front of you, or joined to a wall or beam that is
         bool blockA = _world.Edits.BlockAt(q, r, level).IsSolid(), blockB = !half && _world.Edits.BlockAt(q + dq, r + dr, level).IsSolid();
         bool postA = IsPost(_world.Edits.BlockAt(q, r, level)), postB = !half && IsPost(_world.Edits.BlockAt(q + dq, r + dr, level));
-        // A fence's end stick is left off where the fence runs on to an Oak Post, and where another fence
+        // A fence's end stick is left off where the fence runs on to an Wooden Post, and where another fence
         // section met there draws the stick they share (Miller, 0.2.3): the first of them, counting round the hex.
         bool FenceBefore(int hq, int hr, int upTo)
         {
@@ -59,7 +59,7 @@ public sealed partial class WorldRenderer
             // Each quarter stands where it stands: at its middle, north to south. That alone puts it behind a block it
             // leaves northward and in front of one it comes up to from the south, and under any floor laid over it.
             float depth = h + dh * (i + 0.5f) / 4f + bias;
-            // An Oak Post is thinner than a quarter: the end quarter runs on to it (Miller, 0.2.3), and counts as just behind
+            // An Wooden Post is thinner than a quarter: the end quarter runs on to it (Miller, 0.2.3), and counts as just behind
             // the post whichever way it leaves, so the post stands in front of the wall's end and the wall reads as joined to it.
             if (i == 0 && postA) depth = h - 0.01f + bias;
             if (i == 3 && postB) depth = h + dh - 0.01f + bias;

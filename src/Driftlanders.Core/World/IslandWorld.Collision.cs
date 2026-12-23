@@ -78,7 +78,7 @@ public sealed partial class IslandWorld
     /// </summary>
     public const float BlockRadius = 5f;
 
-    /// <summary>How far a solid block's post reaches: a log or beam BlockRadius, an Oak Post less.</summary>
+    /// <summary>How far a solid block's post reaches: a log or beam BlockRadius, an Wooden Post less.</summary>
     public static float RadiusOf(BlockKind kind) => BlockCatalog.Find(kind)?.Radius ?? BlockRadius;
 
     /// <summary>

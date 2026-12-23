@@ -117,8 +117,6 @@ public sealed partial class Art : IDisposable
         Driftlanders.Core.World.BlockKind.PineLog => (PineLogWalls, PineLogTop),
         Driftlanders.Core.World.BlockKind.PineBeam => (PineBeamWalls, PineBeamTop),
         Driftlanders.Core.World.BlockKind.OakPost => (PostWalls, PostTop),
-        Driftlanders.Core.World.BlockKind.MaplePost => (Woods[1].PostWalls, Woods[1].PostTop),
-        Driftlanders.Core.World.BlockKind.PinePost => (Woods[2].PostWalls, Woods[2].PostTop),
         Driftlanders.Core.World.BlockKind.StonePillar => (PillarWalls, PillarTop),
         Driftlanders.Core.World.BlockKind.MarblePillar => (MarblePillarWalls, MarblePillarTop),
         Driftlanders.Core.World.BlockKind.AetheritePillar => (AetheritePillarWalls, AetheritePillarTop),
