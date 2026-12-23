@@ -30,6 +30,8 @@ public enum Biome : byte
     SkyMeadows = 0,
     /// <summary>Bare stone, gravel and a little dirt, no grass and no trees; marble in the rock.</summary>
     Rocky = 1,
+    /// <summary>Woodlands (Miller, 0.4.4): thick woods, mostly maple, over a lot of lush grass; deep soil and only a thin layer of rock.</summary>
+    Woodlands = 2,
 }
 
 public static class BiomeExtensions
@@ -37,6 +39,7 @@ public static class BiomeExtensions
     public static string DisplayName(this Biome biome) => biome switch
     {
         Biome.Rocky => "Rocky",
+        Biome.Woodlands => "Woodlands",
         _ => "Sky Meadows",
     };
 }

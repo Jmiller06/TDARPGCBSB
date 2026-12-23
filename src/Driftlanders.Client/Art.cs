@@ -29,8 +29,14 @@ public sealed partial class Art : IDisposable
     public readonly Texture2D Light;
     public readonly Texture2D Cloud;
     public readonly Texture2D Lantern;
-    /// <summary>Oak trees by TreeSize (small, medium, tall). Trunk base at the bottom centre.</summary>
+    /// <summary>Trees by kind and TreeSize (see <see cref="TreeIndex"/>): oaks small, medium and tall, then maples (0.4.4). Trunk base at the bottom centre.</summary>
     public readonly Texture2D[] Oaks;
+    /// <summary>Where a tree's picture, mask and shape are in <see cref="Oaks"/>, OakMasks and OakSolid.</summary>
+    public static int TreeIndex(Driftlanders.Core.World.Tree t) => (int)t.Kind * 3 + (int)t.Size;
+    /// <summary>Maple wood (Miller, 0.4.4): a log's end and bark, and a beam's, richer and darker than oak.</summary>
+    public Texture2D MapleLogTop = null!, MapleLogWalls = null!, MapleBeamTop = null!, MapleBeamWalls = null!;
+    /// <summary>A maple sapling.</summary>
+    public Texture2D MapleSapling = null!;
     public readonly Texture2D TreeShadow;
     /// <summary>16x16 item icons.</summary>
     public readonly System.Collections.Generic.Dictionary<ItemId, Texture2D> Icons = new();
@@ -102,6 +108,8 @@ public sealed partial class Art : IDisposable
     public (Texture2D Walls, Texture2D Top) SolidBlockLook(Driftlanders.Core.World.BlockKind kind) => kind switch
     {
         Driftlanders.Core.World.BlockKind.OakBeam => (BeamWalls, BeamTop),
+        Driftlanders.Core.World.BlockKind.MapleLog => (MapleLogWalls, MapleLogTop),
+        Driftlanders.Core.World.BlockKind.MapleBeam => (MapleBeamWalls, MapleBeamTop),
         Driftlanders.Core.World.BlockKind.OakPost => (PostWalls, PostTop),
         Driftlanders.Core.World.BlockKind.StonePillar => (PillarWalls, PillarTop),
         Driftlanders.Core.World.BlockKind.MarblePillar => (MarblePillarWalls, MarblePillarTop),
@@ -196,10 +204,10 @@ public sealed partial class Art : IDisposable
             a = MathF.Round(a * 4f) / 4f;
             return new Color(1f, 1f, 1f) * a;
         });
-        Oaks = new Texture2D[3];
-        string[] oakFiles = { "oak_small.png", "oak_medium.png", "oak_tall.png" };
-        for (int i = 0; i < 3; i++)
-            Oaks[i] = TryLoad(oakFiles[i]) ?? MakeOak(gd, OakSizes[i].W, OakSizes[i].H, i);
+        Oaks = new Texture2D[6];
+        string[] oakFiles = { "oak_small.png", "oak_medium.png", "oak_tall.png", "maple_small.png", "maple_medium.png", "maple_tall.png" };
+        for (int i = 0; i < 6; i++)
+            Oaks[i] = TryLoad(oakFiles[i]) ?? MakeOak(gd, OakSizes[i % 3].W, OakSizes[i % 3].H, i % 3, maple: i >= 3);
         TreeShadow = Make(gd, 28, 12, (x, y) =>
         {
             float dx = (x + 0.5f - 14f) / 14f, dy = (y + 0.5f - 6f) / 6f;
@@ -215,6 +223,13 @@ public sealed partial class Art : IDisposable
         BeamTop = TryLoad("block_oak_beam_top.png") ?? MakeBeamTop(gd);
         BeamWalls = MakeLogWall(gd, planed: true);
         Icons[ItemId.OakBeam] = TryLoad("icon_oak_beam.png") ?? MakeLogIcon(gd, planed: true);
+        // Maple wood (Miller, 0.4.4): oak's shapes in a richer, darker red-brown.
+        MapleLogTop = TryLoad("block_maple_log_top.png") ?? Recolor(gd, LogTop, MapleOf);
+        MapleLogWalls = Recolor(gd, LogWalls, MapleOf);
+        MapleBeamTop = TryLoad("block_maple_beam_top.png") ?? Recolor(gd, BeamTop, MapleOf);
+        MapleBeamWalls = Recolor(gd, BeamWalls, MapleOf);
+        Icons[ItemId.MapleLog] = TryLoad("icon_maple_log.png") ?? Recolor(gd, Icons[ItemId.OakLog], MapleOf);
+        Icons[ItemId.MapleBeam] = TryLoad("icon_maple_beam.png") ?? Recolor(gd, Icons[ItemId.OakBeam], MapleOf);
         Platform = TryLoad("block_oak_platform.png") ?? MakePlatform(gd, Iso.HexW, PlatformThick, 0);
         Icons[ItemId.OakPlatform] = TryLoad("icon_oak_platform.png") ?? MakePlatform(gd, 16, 1, 4);
         WallSouthEast = MakeSlopedWall(gd, rising: false);
@@ -235,6 +250,8 @@ public sealed partial class Art : IDisposable
         Icons[ItemId.OakDoor] = TryLoad("icon_oak_door.png") ?? MakeDoorIcon(gd);
         Icons[ItemId.OakAcorn] = TryLoad("icon_oak_acorn.png") ?? MakeAcornIcon(gd);
         Sapling = TryLoad("oak_sapling.png") ?? MakeSapling(gd);
+        MapleSapling = TryLoad("maple_sapling.png") ?? Recolor(gd, Sapling, c => c.G > c.R && c.G > 100 ? new Color((byte)Math.Min(255, c.G + 40), (byte)(c.R * 0.6f), (byte)(c.B * 0.45f), c.A) : c);
+        Icons[ItemId.MapleSeed] = TryLoad("icon_maple_seed.png") ?? MakeMapleSeedIcon(gd);
         TileOutline = Make(gd, Iso.HexW, Iso.HexH, (x, y) =>
         {
             if (!InHex(x, y)) return Color.Transparent;
@@ -487,7 +504,7 @@ public sealed partial class Art : IDisposable
     /// rounded corners and a rough, leafy edge, lit from the upper left, on a
     /// short trunk.
     /// </summary>
-    static Texture2D MakeOak(GraphicsDevice gd, int w, int h, int variant)
+    static Texture2D MakeOak(GraphicsDevice gd, int w, int h, int variant, bool maple = false)
     {
         float cx = w / 2f;
         float baseY = h - 2;                        // trunk base
@@ -502,6 +519,12 @@ public sealed partial class Art : IDisposable
         var leafLight = new Color(86, 148, 64); var leafHi = new Color(126, 178, 82);
         var bark = new Color(96, 66, 44); var barkDark = new Color(66, 44, 30);
         var outline = new Color(22, 36, 24);
+        if (maple)
+        {
+            // A maple (0.4.4), until its PixelLab picture is in: the same hex crown in deep reds and amber, on a darker trunk.
+            leafDark = new Color(110, 28, 30); leafMid = new Color(164, 44, 32); leafLight = new Color(212, 84, 36); leafHi = new Color(240, 148, 58);
+            bark = new Color(72, 44, 38); barkDark = new Color(48, 28, 26); outline = new Color(48, 16, 22);
+        }
 
         // Rough edge: a bumpy offset that varies around the crown, smoothly.
         float Rough(float angle)
@@ -872,6 +895,41 @@ public sealed partial class Art : IDisposable
         "................",
     }, new() { ['o'] = Ink, ['S'] = new Color(96, 66, 40), ['C'] = new Color(120, 86, 52), ['c'] = new Color(96, 66, 40), ['N'] = new Color(196, 144, 74), ['n'] = new Color(160, 110, 52), ['W'] = new Color(232, 196, 128) });
 
+    /// <summary>A winged maple key: two seeds joined at the stalk, each with a papery wing.</summary>
+    static Texture2D MakeMapleSeedIcon(GraphicsDevice gd) => FromRows(gd, new[]
+    {
+        "................",
+        "................",
+        ".......oo.......",
+        ".......oSo......",
+        "......oSSo......",
+        "....ooNNNNoo....",
+        "...oWWNnnNWWo...",
+        "..oWwWNooNWwWo..",
+        ".oWwWWo..oWWwWo.",
+        ".oWWwWo..oWwWWo.",
+        "oWwWWo....oWWwWo",
+        "oWWwo......owWWo",
+        "oWwo........owWo",
+        ".oo..........oo.",
+        "................",
+        "................",
+    }, new() { ['o'] = Ink, ['S'] = new Color(96, 60, 40), ['N'] = new Color(150, 84, 48), ['n'] = new Color(112, 58, 36), ['W'] = new Color(226, 170, 96), ['w'] = new Color(190, 124, 66) });
+
+    /// <summary>A picture with every colour changed by a rule.</summary>
+    static Texture2D Recolor(GraphicsDevice gd, Texture2D from, Func<Color, Color> rule)
+    {
+        var data = new Color[from.Width * from.Height];
+        from.GetData(data);
+        for (int i = 0; i < data.Length; i++) if (data[i].A != 0) data[i] = rule(data[i]);
+        var t = new Texture2D(gd, from.Width, from.Height);
+        t.SetData(data);
+        return t;
+    }
+
+    /// <summary>Oak wood's colour as maple: a richer, darker red-brown (Miller, 0.4.4). Ink lines stay as they are.</summary>
+    static Color MapleOf(Color c) => c.R + c.G + c.B < 90 ? c : new Color((byte)(c.R * 0.72f), (byte)(c.G * 0.5f), (byte)(c.B * 0.44f), c.A);
+
     static Texture2D MakeSapling(GraphicsDevice gd) => FromRows(gd, new[]
     {
         "............",
@@ -943,7 +1001,7 @@ public sealed partial class Art : IDisposable
         DisposeFurniture();
         DisposeStoneArt();
         DisposeGrubArt();
-        Sapling.Dispose(); TileOutline.Dispose(); LogOutline.Dispose(); foreach (var t in FaceOutlines) t.Dispose(); foreach (var t in LogFaceOutlines) t.Dispose(); foreach (var t in PlankOutlines) t.Dispose(); LogShadow.Dispose(); foreach (var t in BlockOutlines) t?.Dispose(); foreach (var t in OakMasks) t.Dispose(); LogBlockOutline.Dispose(); foreach (var t in TopEdges) t.Dispose(); LogTop.Dispose(); BeamTop.Dispose(); BeamWalls.Dispose(); Platform.Dispose(); WallSouthEast.Dispose(); WallNorthEast.Dispose(); WallNorth.Dispose(); LogWalls.Dispose();
+        Sapling.Dispose(); TileOutline.Dispose(); LogOutline.Dispose(); foreach (var t in FaceOutlines) t.Dispose(); foreach (var t in LogFaceOutlines) t.Dispose(); foreach (var t in PlankOutlines) t.Dispose(); LogShadow.Dispose(); foreach (var t in BlockOutlines) t?.Dispose(); foreach (var t in OakMasks) t.Dispose(); LogBlockOutline.Dispose(); foreach (var t in TopEdges) t.Dispose(); MapleLogTop.Dispose(); MapleLogWalls.Dispose(); MapleBeamTop.Dispose(); MapleBeamWalls.Dispose(); MapleSapling.Dispose(); LogTop.Dispose(); BeamTop.Dispose(); BeamWalls.Dispose(); Platform.Dispose(); WallSouthEast.Dispose(); WallNorthEast.Dispose(); WallNorth.Dispose(); LogWalls.Dispose();
         TreeShadow.Dispose();
         foreach (var t in _shapes.Values) t.Dispose();
         Pixel.Dispose(); Player.Dispose(); Doll.Dispose(); Shadow.Dispose(); Light.Dispose(); Cloud.Dispose(); Lantern.Dispose();

@@ -69,7 +69,7 @@ public static partial class ItemUse
         float turn = (roll >> 16) / 65536f * MathF.Tau;
         for (int i = 0; i < total; i++)
         {
-            var item = i < logs ? ItemId.OakLog : i < logs + acorns ? ItemId.OakAcorn : ItemId.Stick;
+            var item = i < logs ? tree.Kind.Log() : i < logs + acorns ? tree.Kind.Seed() : ItemId.Stick;
             float a = turn + i * MathF.Tau / total, d = i % 2 == 0 ? DropScatter : DropScatter + 6f;
             float x = tree.X + MathF.Cos(a) * d, y = tree.Y + MathF.Sin(a) * d;
             if (world.FloorBelowAtPixel(x, y, ground + 1f) == IslandWorld.NoGround) { x = tree.X; y = tree.Y; }
@@ -78,16 +78,16 @@ public static partial class ItemUse
         return new UseResult(UseOutcome.Felled, tree.Q, tree.R, logs, acorns);
     }
 
-    internal static UseResult Plant(IslandWorld world, in PlayerState s, Inventory inv, double nowDays, List<EditOp> edits)
+    internal static UseResult Plant(IslandWorld world, in PlayerState s, Inventory inv, double nowDays, List<EditOp> edits, TreeKind kind = TreeKind.Oak)
     {
         var (tx, ty) = PlantTile(s);
-        return PlantAt(world, tx, ty, inv, nowDays, edits);
+        return PlantAt(world, tx, ty, inv, nowDays, edits, kind);
     }
 
-    internal static UseResult PlantAt(IslandWorld world, int q, int r, Inventory inv, double nowDays, List<EditOp> edits)
+    internal static UseResult PlantAt(IslandWorld world, int q, int r, Inventory inv, double nowDays, List<EditOp> edits, TreeKind kind = TreeKind.Oak)
     {
-        if (!world.CanPlantAt(q, r) || !inv.Remove(ItemId.OakAcorn)) return default;
-        var op = new EditOp(EditKind.PlantSapling, q, r, nowDays);
+        if (!world.CanPlantAt(q, r) || !inv.Remove(kind.Seed())) return default;
+        var op = new EditOp(EditKind.PlantSapling, q, r, nowDays, Data: (byte)kind);
         world.Edits.Apply(op);
         edits.Add(op);
         return new UseResult(UseOutcome.Planted, q, r);

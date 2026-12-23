@@ -185,7 +185,7 @@ public class IslandWorldTests
         const int far = 22;
         var islands = Islands(world, far);
         Assert.Equal(5, islands.Select(i => i.Size).Distinct().Count());   // Tiny, Small, Medium, Large and Huge (Miller, 0.3.3)
-        Assert.Equal(2, islands.Select(i => i.Biome).Distinct().Count());
+        Assert.Equal(3, islands.Select(i => i.Biome).Distinct().Count());   // Sky Meadows, Rocky and Woodlands (0.4.4)
         // Large is twice the starting island across, Huge twice a Large.
         float large = islands.First(i => i.Size == IslandSize.Large).Radius, huge = islands.First(i => i.Size == IslandSize.Huge).Radius;
         Assert.InRange(large / IslandWorld.StartRadius, 1.7f, 2.3f);

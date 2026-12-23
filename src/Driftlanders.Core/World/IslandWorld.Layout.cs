@@ -132,7 +132,7 @@ public sealed partial class IslandWorld
         float busy = MathF.Max(Smooth(0.47f, 0.61f, ValueNoise.Fbm(Seed + 91, u / 130f, v / 130f, 2)), 1f - Smooth(BusyStart, BusyStart * 2f, fromStart));
         if (Hash.Unit(Seed, x, y, salt + 2) >= Lerp(s.Quiet, s.Busy, busy)) return null;
         float size = Hash.Unit(Seed, x, y, salt + 3);
-        var biome = Hash.Unit(Seed, x, y, salt + 4) < RockyChance ? Biome.Rocky : Biome.SkyMeadows;
+        var biome = BiomeFor(Hash.Unit(Seed, x, y, salt + 4));
         return new Island(1000 * (kind + 1) + x, 1000 * (kind + 1) + y, u, v, Lerp(s.Lo, s.Hi, size), biome);
     }
 
@@ -347,7 +347,7 @@ public sealed partial class IslandWorld
                 float wander = (Hash.Unit(Seed, hx, hy, salt + 1) - 0.5f) * (anyWay ? MathF.Tau : 1.5f);
                 float angle = MathF.Atan2(to.CenterY - prev.CenterY, to.CenterX - prev.CenterX) + wander;
                 float want = attempt < 20 ? Lerp(LeastGap + 1f, SightGap - 1.5f, Hash.Unit(Seed, hx, hy, salt + 2)) : LeastGap + 1f;
-                var biome = Hash.Unit(Seed, hx, hy, salt + 3) < RockyChance ? Biome.Rocky : Biome.SkyMeadows;
+                var biome = BiomeFor(Hash.Unit(Seed, hx, hy, salt + 3));
                 for (float d = prev.Radius * 0.5f + radius * 0.5f; d < (prev.Radius + radius) * MaxReach + SightGap; d += 0.75f)
                 {
                     var stone = new Island(7000 + n, 7000 + attempt, prev.CenterX + MathF.Cos(angle) * d, prev.CenterY + MathF.Sin(angle) * d, radius, biome);

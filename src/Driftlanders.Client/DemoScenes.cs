@@ -85,7 +85,7 @@ public sealed class DemoScenes
     void ToIsland(string what)
     {
         var parts = new System.Collections.Generic.List<string>(what.ToLowerInvariant().Split((char)45));
-        Biome? biome = parts.Contains("rocky") ? Biome.Rocky : parts.Contains("meadows") ? Biome.SkyMeadows : null;
+        Biome? biome = parts.Contains("rocky") ? Biome.Rocky : parts.Contains("woodlands") ? Biome.Woodlands : parts.Contains("meadows") ? Biome.SkyMeadows : null;
         IslandSize? size = null;
         foreach (var s in Enum.GetValues<IslandSize>()) if (parts.Contains(s.ToString().ToLowerInvariant())) size = s;
         Island? best = null;

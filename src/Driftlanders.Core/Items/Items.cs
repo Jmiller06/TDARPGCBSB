@@ -94,6 +94,8 @@ public enum ItemId : byte
     RawHermitMeat = 82, CookedHermitMeat = 83,
     /// <summary>Rope Ladder (Miller, 0.4.4).</summary>
     RopeLadder = 84,
+    /// <summary>Maple (Miller, 0.4.4): the Woodlands' tree. Its log, the beam cut from it, and the seed it grows from.</summary>
+    MapleLog = 85, MapleBeam = 86, MapleSeed = 87,
 }
 
 /// <summary>
@@ -208,7 +210,10 @@ public static class ItemCatalog
         new MaterialItem(ItemId.BloodQuartz, "Blood Quartz", "A cloudy red crystal encrusted with Fero, found now and then in Fero Nodes, and once in a while in plain stone ones. No use for it yet."),
         new ConsumableItem(ItemId.RawHermitMeat, "Raw Hermit Meat", "A flaky white stick of Stone Hermit meat, red down one side. Eat it to get 3 health back, or cook it in a kiln.", heals: 3),
         new ConsumableItem(ItemId.CookedHermitMeat, "Cooked Hermit Meat", "Stone Hermit meat, seared golden in a kiln. Eat it to get 15 health back.", heals: 15),
-        new LadderItem(ItemId.RopeLadder, "Rope Ladder", "Rungs of stick on fiber rope. Right click the side of a wall or block to hang it there, and click it again to hang another under it, as far down as there is room. Walk into it to climb; let go to slide down. Hold Shift to hang it on the far side of a block. A hatchet takes it down.", BlockCatalog.RopeLadder));
+        new LadderItem(ItemId.RopeLadder, "Rope Ladder", "Rungs of stick on fiber rope. Right click the side of a wall or block to hang it there, and click it again to hang another under it, as far down as there is room. Walk into it to climb; let go to slide down. Hold Shift to hang it on the far side of a block. A hatchet takes it down.", BlockCatalog.RopeLadder),
+        new CoreBlockItem(ItemId.MapleLog, "Maple Log", "Dark, close-grained wood from a maple of the Woodlands. Place it as a block to build up.", BlockCatalog.MapleLog),
+        new CoreBlockItem(ItemId.MapleBeam, "Maple Beam", "A maple log cut square: rich red-brown wood, darker than oak. Place it as a block to build with.", BlockCatalog.MapleBeam),
+        new AcornItem(ItemId.MapleSeed, "Maple Seed", "A winged maple key. Plant on grass. Grows into a maple in a day.", TreeKind.Maple));
 
     public static Item Get(ItemId id) => Defs.Get(id);
 

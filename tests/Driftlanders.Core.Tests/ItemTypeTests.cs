@@ -98,6 +98,9 @@ public class ItemTypeTests
         (ItemId.RawHermitMeat, "Raw Hermit Meat", ItemCategory.Material, BlockKind.None, false, true, TileKind.Sky, ToolKind.None, 1f, 0, 3),
         (ItemId.CookedHermitMeat, "Cooked Hermit Meat", ItemCategory.Material, BlockKind.None, false, true, TileKind.Sky, ToolKind.None, 1f, 0, 15),
         (ItemId.RopeLadder, "Rope Ladder", ItemCategory.Material, BlockKind.RopeLadder0, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.MapleLog, "Maple Log", ItemCategory.Material, BlockKind.MapleLog, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.MapleBeam, "Maple Beam", ItemCategory.Material, BlockKind.MapleBeam, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.MapleSeed, "Maple Seed", ItemCategory.Seed, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
     };
 
     [Fact]

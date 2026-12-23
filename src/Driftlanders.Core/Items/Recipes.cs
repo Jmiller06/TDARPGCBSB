@@ -117,7 +117,11 @@ public static class RecipeCatalog
         // Stone Hermit meat (Miller, 0.4.4).
         new(64, new[] { new ItemStack(ItemId.RawHermitMeat, 1) }, new ItemStack(ItemId.CookedHermitMeat, 1), K),
         // Rope Ladder (Miller, 0.4.4): 2 sticks and 4 fiber each, made anywhere, so you can get out of where you are.
-        new(65, new[] { new ItemStack(ItemId.Stick, 2), new ItemStack(ItemId.Fiber, 4) }, new ItemStack(ItemId.RopeLadder, 1)));
+        new(65, new[] { new ItemStack(ItemId.Stick, 2), new ItemStack(ItemId.Fiber, 4) }, new ItemStack(ItemId.RopeLadder, 1)),
+        // Maple (Miller, 0.4.4): a log cuts into a beam, and both burn down to charcoal like oak.
+        new(66, new[] { new ItemStack(ItemId.MapleLog, 1) }, new ItemStack(ItemId.MapleBeam, 1)),
+        new(67, new[] { new ItemStack(ItemId.MapleLog, 1) }, new ItemStack(ItemId.Charcoal, 1), K),
+        new(68, new[] { new ItemStack(ItemId.MapleBeam, 1) }, new ItemStack(ItemId.Charcoal, 1), K));
 
     public static IReadOnlyList<Recipe> All => Recipes.All;
 

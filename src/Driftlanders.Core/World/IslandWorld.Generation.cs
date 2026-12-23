@@ -153,6 +153,11 @@ public sealed partial class IslandWorld
 
     /// <summary>How likely an island away from the start is Rocky rather than Sky Meadows (my number).</summary>
     public const float RockyChance = 0.35f;
+    /// <summary>How likely it is Woodlands (0.4.4; my number). The rest are Sky Meadows.</summary>
+    public const float WoodlandsChance = 0.25f;
+
+    /// <summary>The biome of an island away from the start, by its roll (0 up to 1). Rocky islands keep the rolls they had.</summary>
+    public static Biome BiomeFor(float roll) => roll < RockyChance ? Biome.Rocky : roll < RockyChance + WoodlandsChance ? Biome.Woodlands : Biome.SkyMeadows;
 
     static int CellOf(float u) => (int)MathF.Floor(u / CellSize);
 
@@ -219,6 +224,15 @@ public sealed partial class IslandWorld
             else if (n < 0.3f) surface = TileKind.Dirt;
             else surface = TileKind.Stone;
         }
+        else if (island.Biome == Biome.Woodlands)
+        {
+            // Woodlands (Miller, 0.4.4): a lot of lush grass under the trees, glades of plain grass and flowers, and hardly any bare rock.
+            if (n > 0.9f) surface = TileKind.Stone;
+            else if (n > 0.86f) surface = TileKind.Dirt;
+            else if (n < 0.62f) surface = Hash.Unit(Seed, q, r, salt: 9) < 0.03f ? TileKind.Flowers : TileKind.GrassDark;
+            else if (Hash.Unit(Seed, q, r, salt: 9) < 0.08f) surface = TileKind.Flowers;
+            else surface = TileKind.Grass;
+        }
         else if (n > 0.74f) surface = TileKind.Stone;
         else if (n > 0.67f) surface = TileKind.Dirt;
         else if (ValueNoise.Fbm(Seed + 13, u / 3f, v / 3f, 2) > 0.76f) surface = TileKind.Gravel;
@@ -261,8 +275,14 @@ public sealed partial class IslandWorld
             if (height < whole || surface == TileKind.Gravel && hollows >> Math.Max(0, height - 2 - soil + depth) != 0) { surface = TileKind.Stone; soil = 0; }
             return new ColumnGen(true, (sbyte)height, (sbyte)-depth, surface, (byte)soil, island.Biome, hollows);
         }
+        // Woodlands (Miller, 0.4.4): a thinner rock layer. Deep soil all the way down to one or two cells of rock over the Aetherroot.
+        if (island.Biome == Biome.Woodlands && surface != TileKind.Stone)
+            soil = Math.Max(soil, height + depth - 2 - WoodlandsRock - (int)(Hash.Mix(Seed, q, r, 41) & 1));
         return new ColumnGen(true, (sbyte)height, (sbyte)-depth, surface, (byte)soil, island.Biome);
     }
+
+    /// <summary>How many cells of rock lie under a Woodlands island's soil at least (one more in places).</summary>
+    public const int WoodlandsRock = 1;
 
     /// <summary>The kind of cell the seed grows at a level of a column (Sky outside it, and in a natural cave).</summary>
     public TileKind GeneratedCell(int q, int r, int level)

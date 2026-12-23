@@ -176,6 +176,8 @@ public sealed partial class WorldEdits
     public KilnFuel KilnAt(int q, int r, int level) => _kilns.TryGetValue((q, r, level), out var f) ? f : default;
     readonly Dictionary<(int, int), double> _saplings = new();
     readonly HashSet<(int, int)> _grown = new();
+    /// <summary>The kind of each sapling and planted tree that is not an oak (0.4.4).</summary>
+    readonly Dictionary<(int, int), TreeKind> _treeKinds = new();
     readonly Dictionary<(int, int), List<KeyValuePair<int, BlockKind>>> _blocks = new();   // sorted by level
 
     /// <summary>
@@ -291,6 +293,8 @@ public sealed partial class WorldEdits
     public bool IsRemoved(int q, int r) => _removed.Contains((q, r));
     public bool IsGrown(int q, int r) => _grown.Contains((q, r));
     public bool HasSapling(int q, int r) => _saplings.ContainsKey((q, r));
+    /// <summary>The kind of the sapling or planted tree on a hex (an oak, if there is neither).</summary>
+    public TreeKind TreeKindAt(int q, int r) => _treeKinds.GetValueOrDefault((q, r));
     public IReadOnlyDictionary<(int, int), double> Saplings => _saplings;
 
     /// <summary>How many blocks are in a hex column, at any height.</summary>
@@ -435,11 +439,13 @@ public sealed partial class WorldEdits
         {
             case EditKind.RemoveTree:
                 _grown.Remove(key);
+                _treeKinds.Remove(key);
                 _removed.Add(key);
                 ChopHits.Remove(key);
                 break;
             case EditKind.PlantSapling:
                 _saplings[key] = op.Day;
+                if (op.Data != 0) _treeKinds[key] = (TreeKind)op.Data; else _treeKinds.Remove(key);   // (Data: the kind of tree, 0.4.4)
                 break;
             case EditKind.GrowTree:
                 if (!_saplings.Remove(key)) return;
@@ -559,10 +565,10 @@ public sealed partial class WorldEdits
     {
         var ops = new List<EditOp>();
         foreach (var (x, y) in _removed) ops.Add(new EditOp(EditKind.RemoveTree, x, y));
-        foreach (var ((x, y), day) in _saplings) ops.Add(new EditOp(EditKind.PlantSapling, x, y, day));
+        foreach (var ((x, y), day) in _saplings) ops.Add(new EditOp(EditKind.PlantSapling, x, y, day, Data: (byte)TreeKindAt(x, y)));
         foreach (var (x, y) in _grown)
         {
-            ops.Add(new EditOp(EditKind.PlantSapling, x, y));
+            ops.Add(new EditOp(EditKind.PlantSapling, x, y, Data: (byte)TreeKindAt(x, y)));
             ops.Add(new EditOp(EditKind.GrowTree, x, y));
         }
         foreach (var ((x, y), c) in _cells)

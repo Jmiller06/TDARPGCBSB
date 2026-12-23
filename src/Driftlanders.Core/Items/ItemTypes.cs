@@ -380,15 +380,18 @@ public abstract class SeedItem : PlaceableItem
 /// <summary>An acorn: planted on open inland grass, it grows into an oak.</summary>
 public sealed class AcornItem : SeedItem
 {
-    public AcornItem(ItemId id, string name, string description) : base(id, name, description) { }
+    public AcornItem(ItemId id, string name, string description, TreeKind grows = TreeKind.Oak) : base(id, name, description) => Grows = grows;
+
+    /// <summary>The kind of tree it grows into (0.4.4: a Maple Seed grows a maple).</summary>
+    public TreeKind Grows { get; }
 
     public override bool WouldActAt(in UseTarget t) =>
         t.Pick.IsTop && ItemUse.IsGroundTop(t.World, t.Pick) && t.World.CanPlantAt(t.Pick.Q, t.Pick.R);
 
     public override UseResult UseAt(in UseTarget t, in UseAction a) =>
-        t.Pick.IsTop && ItemUse.IsGroundTop(t.World, t.Pick) ? ItemUse.PlantAt(t.World, t.Pick.Q, t.Pick.R, a.Inventory, a.NowDays, a.Edits) : default;
+        t.Pick.IsTop && ItemUse.IsGroundTop(t.World, t.Pick) ? ItemUse.PlantAt(t.World, t.Pick.Q, t.Pick.R, a.Inventory, a.NowDays, a.Edits, Grows) : default;
 
-    public override UseResult UseFacing(IslandWorld world, in PlayerState s, in UseAction a) => ItemUse.Plant(world, s, a.Inventory, a.NowDays, a.Edits);
+    public override UseResult UseFacing(IslandWorld world, in PlayerState s, in UseAction a) => ItemUse.Plant(world, s, a.Inventory, a.NowDays, a.Edits, Grows);
 }
 
 /// <summary>Fertilizer (Miller, 0.3.3): worked into Tilled Soil it makes Fertile Tilled Soil. Kept with the seeds.</summary>

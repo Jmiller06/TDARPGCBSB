@@ -8,6 +8,9 @@ public sealed partial class IslandWorld
     /// <summary>Levels above its ground that a tree takes up: no blocks go there.</summary>
     public const int TreeSpan = 6;
 
+    /// <summary>In the Woodlands (0.4.4): the chance of a tree on a grass hex in the thick of the woods and at their thinner edges, and how many of the trees are maples (my numbers).</summary>
+    public const float WoodsDense = 0.5f, WoodsThin = 0.2f, MapleShare = 0.75f;
+
     /// <summary>Trees stay this many tiles away from the spawn point, so arrivals have room.</summary>
     public const int SpawnClearing = 5;
 
@@ -21,7 +24,7 @@ public sealed partial class IslandWorld
         if (Edits.IsGrown(q, r))
         {
             var (cx, cy) = Hex.Center(q, r);
-            return new Tree(q, r, cx, cy, PlantedTreeSize(q, r));
+            return new Tree(q, r, cx, cy, PlantedTreeSize(q, r), Edits.TreeKindAt(q, r));
         }
         if (Edits.IsRemoved(q, r) || BlocksInTreeSpace(q, r)) return null;
         return NaturalTreeAt(q, r);
@@ -57,14 +60,17 @@ public sealed partial class IslandWorld
     Tree? NaturalTreeAt(int q, int r)
     {
         // Decided by what the seed grew, not by what's there now, so digging nearby never conjures a tree.
-        if (IsCanvas || !Gen(q, r).Surface.IsGrass()) return null;
+        var gen = Gen(q, r);
+        if (IsCanvas || !gen.Surface.IsGrass()) return null;
+        bool woods = gen.Biome == Biome.Woodlands;
 
         var (sx, sy) = SpawnTile;
         if (Hex.Distance(q, r, sx, sy) <= SpawnClearing) return null;
 
         var (u, v) = Units(q, r);
         float grove = ValueNoise.Fbm(Seed + 101, u / 9f, v / 9f, 2);
-        float chance = grove > 0.62f ? 0.45f : grove > 0.5f ? 0.12f : 0.025f;
+        // The Woodlands (0.4.4) are thick with trees everywhere, with a clearing here and there.
+        float chance = woods ? (grove > 0.4f ? WoodsDense : grove > 0.3f ? WoodsThin : 0.04f) : grove > 0.62f ? 0.45f : grove > 0.5f ? 0.12f : 0.025f;
         if (Hash.Unit(Seed, q, r, salt: 20) >= chance) return null;
 
         // Keep a full ring of ground around the trunk so trees never hang off cliffs.
@@ -76,7 +82,9 @@ public sealed partial class IslandWorld
         float roll = Hash.Unit(Seed, q, r, salt: 23);
         var size = roll < 0.3f ? TreeSize.Small : roll < 0.75f ? TreeSize.Medium : TreeSize.Tall;
         var (cx, cy) = Hex.Center(q, r);
-        return new Tree(q, r, cx + jx, cy + jy, size);
+        // Mostly maples there, with some oaks among them.
+        var kind = woods && Hash.Unit(Seed, q, r, salt: 24) < MapleShare ? TreeKind.Maple : TreeKind.Oak;
+        return new Tree(q, r, cx + jx, cy + jy, size, kind);
     }
 
     /// <summary>
