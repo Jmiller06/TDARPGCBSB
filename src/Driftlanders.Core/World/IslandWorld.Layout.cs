@@ -63,6 +63,10 @@ public sealed partial class IslandWorld
     /// <summary>The Rocky island every world has near its starting island (Miller, 0.4.4): Medium, its coast within 50 hexes of the starting island's.</summary>
     public Island NearRocky => StartArea[1 + StartNeighbours.Count];
 
+    int _nearWoodlands;
+    /// <summary>The Woodlands island every world has near its starting island, like the Rocky one (Miller, 0.4.4).</summary>
+    public Island NearWoodlands => StartArea[_nearWoodlands];
+
     /// <summary>The island whose land covers a point given in island-layout units, if any.</summary>
     public Island? IslandAt(float u, float v)
     {
@@ -226,21 +230,31 @@ public sealed partial class IslandWorld
     {
         var area = new List<Island> { StartIsland };
         area.AddRange(StartNeighbours);
+        PlaceNear(area, Biome.Rocky, 200, 780);
+        // A Woodlands island the same way (Miller, 0.4.4), clear of the Rocky one and the stones laid to it.
+        _nearWoodlands = area.Count;
+        PlaceNear(area, Biome.Woodlands, 201, 790);
+        return area.ToArray();
+    }
+
+    /// <summary>Adds a Medium island of a biome near the starting island, and the stones on the way to it, clear of everything in <paramref name="area"/>.</summary>
+    void PlaceNear(List<Island> area, Biome biome, int id, int salt)
+    {
         // All the ways round, each as near as the island can come; one of the nearer ways, by the seed.
-        float radius = Lerp(42f, 60f, Hash.Unit(Seed, 0, 0, salt: 780));
+        float radius = Lerp(42f, 60f, Hash.Unit(Seed, 0, 0, salt: salt));
         var spots = new List<(float Gap, Island Island)>();
         for (int a = 0; a < 24; a++)
         {
-            float angle = (a + Hash.Unit(Seed, a, 0, salt: 781)) * MathF.Tau / 24f;
-            float want = Lerp(5f, 16f, Hash.Unit(Seed, a, 0, salt: 782));
+            float angle = (a + Hash.Unit(Seed, a, 0, salt: salt + 1)) * MathF.Tau / 24f;
+            float want = Lerp(5f, 16f, Hash.Unit(Seed, a, 0, salt: salt + 2));
             for (float d = StartRadius + radius * 0.5f; d < StartRadius * 2f + radius * 2f; d += 2f)
             {
-                var island = new Island(200, 200, StartIsland.CenterX + MathF.Cos(angle) * d, StartIsland.CenterY + MathF.Sin(angle) * d, radius, Biome.Rocky);
+                var island = new Island(id, id, StartIsland.CenterX + MathF.Cos(angle) * d, StartIsland.CenterY + MathF.Sin(angle) * d, radius, biome);
                 if (InGuard(island)) continue;
                 float gap = Gap(island, StartIsland, 80f);
                 if (gap < want) continue;
                 bool clear = true;
-                foreach (var n in StartNeighbours) clear &= Clear(island, n);
+                foreach (var n in area) if (n != StartIsland) clear &= Clear(island, n);
                 if (!clear) continue;
                 spots.Add((gap, island));
                 break;
@@ -248,7 +262,7 @@ public sealed partial class IslandWorld
         }
         spots.Sort((m, n) => m.Gap.CompareTo(n.Gap));
         // The guarded area may leave no room for stones on some ways: then the next spot is tried.
-        int first = (int)(Hash.Mix(Seed, 0, 0, 783) % (uint)Math.Min(8, spots.Count)), mains = area.Count;
+        int first = (int)(Hash.Mix(Seed, 0, 0, salt + 3) % (uint)Math.Min(8, spots.Count)), mains = area.Count;
         for (int n = 0; n < spots.Count; n++)
         {
             area.RemoveRange(mains, area.Count - mains);
@@ -256,11 +270,11 @@ public sealed partial class IslandWorld
             area.Add(rocky);
             // Toward the starting island, or a neighbour of it if one is nearer.
             var goal = StartIsland;
-            foreach (var i in StartNeighbours) if (Gap(rocky, i, 80f) < Gap(rocky, goal, 80f)) goal = i;
+            // (For a second such island that is anything already placed: it can all be reached.)
+            for (int i = 1; i < mains; i++) if (Gap(rocky, area[i], 80f) < Gap(rocky, goal, 80f)) goal = area[i];
             LayStones(rocky, goal, area, area);
             if (Gap(area[^1], goal, SightGap + 2f) < SightGap + 2f) break;
         }
-        return area.ToArray();
     }
 
     // ---------------------------------------------------------------- stepping stones

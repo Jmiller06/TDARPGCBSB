@@ -92,7 +92,8 @@ public class WoodlandsTests
         // Rocky islands keep the rolls they had before there were Woodlands.
         Assert.Equal(Biome.Rocky, IslandWorld.BiomeFor(0.34f));
         Assert.Equal(Biome.Woodlands, IslandWorld.BiomeFor(0.36f));
-        Assert.Equal(Biome.SkyMeadows, IslandWorld.BiomeFor(0.61f));
+        Assert.Equal(Biome.Woodlands, IslandWorld.BiomeFor(0.69f));
+        Assert.Equal(Biome.SkyMeadows, IslandWorld.BiomeFor(0.71f));
     }
 
     static (IslandWorld World, Tree Tree, PlayerState S) FacingAMaple()

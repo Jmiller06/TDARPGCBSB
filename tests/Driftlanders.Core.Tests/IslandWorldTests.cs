@@ -94,6 +94,11 @@ public class IslandWorldTests
         {
             var world = new IslandWorld(seed);
             _coasts.Clear();   // the starting island is named alike in every world
+            // And a Woodlands island the same way (Miller, 0.4.4).
+            var woods = world.NearWoodlands;
+            Assert.Equal(Biome.Woodlands, woods.Biome);
+            Assert.Equal(IslandSize.Medium, woods.Size);
+            Assert.True(Gap(world, world.StartIsland, woods) / 1.25f <= 50f, $"seed {seed}: woodlands {Gap(world, world.StartIsland, woods) / 1.25f:0} hexes away");
             var rocky = world.NearRocky;
             Assert.Equal(Biome.Rocky, rocky.Biome);
             Assert.Equal(IslandSize.Medium, rocky.Size);
@@ -111,6 +116,7 @@ public class IslandWorldTests
                     if (!reached.Contains(next) && Gap(world, here, next) <= 12f) { reached.Add(next); queue.Enqueue(next); }
             }
             Assert.True(reached.Contains(rocky), $"seed {seed}: no way to the Rocky island");
+            Assert.True(reached.Contains(woods), $"seed {seed}: no way to the Woodlands island");
         }
     }
 

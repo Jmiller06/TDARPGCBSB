@@ -16,6 +16,7 @@ for (int j = 0; j < px; j++) {
       if (k.Biome == Biome.Rocky) { r=170;g=170;b=175; } else { r=90;g=160;b=80; }
       if (k.Radius < 6.5f) { r=(byte)(r*0.75); g=(byte)(g*0.75); b=(byte)(b*0.75);} 
       if (k == w.NearRocky) { r=225;g=130;b=120; }
+      if (k == w.NearWoodlands) { r=40;g=110;b=50; }
       if (k == w.StartIsland) { r=230;g=210;b=90; }
     }
     row[i*3]=r; row[i*3+1]=g; row[i*3+2]=b;

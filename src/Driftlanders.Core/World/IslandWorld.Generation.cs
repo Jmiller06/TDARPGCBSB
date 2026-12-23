@@ -153,8 +153,8 @@ public sealed partial class IslandWorld
 
     /// <summary>How likely an island away from the start is Rocky rather than Sky Meadows (my number).</summary>
     public const float RockyChance = 0.35f;
-    /// <summary>How likely it is Woodlands (0.4.4; my number). The rest are Sky Meadows.</summary>
-    public const float WoodlandsChance = 0.25f;
+    /// <summary>How likely it is Woodlands: as common as Rocky (Miller, 0.4.4). The rest are Sky Meadows.</summary>
+    public const float WoodlandsChance = 0.35f;
 
     /// <summary>The biome of an island away from the start, by its roll (0 up to 1). Rocky islands keep the rolls they had.</summary>
     public static Biome BiomeFor(float roll) => roll < RockyChance ? Biome.Rocky : roll < RockyChance + WoodlandsChance ? Biome.Woodlands : Biome.SkyMeadows;
