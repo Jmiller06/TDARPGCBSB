@@ -149,22 +149,33 @@ public enum WallKind : byte
     StoneWall = 3,
     /// <summary>A marble brick wall (Miller, 0.3.3): a Stone Wall of marble.</summary>
     MarbleWall = 4,
+    /// <summary>Maple and Pine (Miller, 0.4.4): an Oak Wall and an Oak Fence of each.</summary>
+    MapleWall = 5, MapleFence = 6, PineWall = 7, PineFence = 8,
 }
 
 public static class WallKindExtensions
 {
     /// <summary>Do light and sight pass through it? Through a fence's rails and an empty window frame, yes.</summary>
-    public static bool LetsLightThrough(this WallKind kind) => kind is WallKind.OakFence or WallKind.WoodWindowFrame;
+    public static bool LetsLightThrough(this WallKind kind) => kind.IsFence() || kind == WallKind.WoodWindowFrame;
+
+    /// <summary>A low rail fence, of any wood.</summary>
+    public static bool IsFence(this WallKind kind) => kind is WallKind.OakFence or WallKind.MapleFence or WallKind.PineFence;
+
+    /// <summary>A plank wall, of any wood.</summary>
+    public static bool IsPlankWall(this WallKind kind) => kind is WallKind.OakWall or WallKind.MapleWall or WallKind.PineWall;
+
+    /// <summary>The wood a wall or fence is of (oak for anything else).</summary>
+    public static Wood Wood(this WallKind kind) => kind is WallKind.MapleWall or WallKind.MapleFence ? World.Wood.Maple : kind is WallKind.PineWall or WallKind.PineFence ? World.Wood.Pine : World.Wood.Oak;
 
     /// <summary>Stone or marble: a pickaxe takes it down.</summary>
     public static bool IsStone(this WallKind kind) => kind is WallKind.StoneWall or WallKind.MarbleWall;
 
     /// <summary>What a wall section is made of: that settles which tool takes it down.</summary>
     public static BuildMaterial Material(this WallKind kind) =>
-        kind == WallKind.StoneWall ? BuildMaterial.Stone : kind == WallKind.MarbleWall ? BuildMaterial.Marble : BuildMaterial.Oak;
+        kind == WallKind.StoneWall ? BuildMaterial.Stone : kind == WallKind.MarbleWall ? BuildMaterial.Marble : BuildMaterial.Of(kind.Wood());
 
     /// <summary>The last wall kind there is: anything higher off the wire is clamped to it.</summary>
-    public const WallKind Last = WallKind.MarbleWall;
+    public const WallKind Last = WallKind.PineFence;
 }
 
 public sealed partial class WorldEdits

@@ -69,7 +69,7 @@ public sealed class Structures
         kind.IsSolid() || kind.IsPlatform() || kind.IsStairs() || kind.IsFurniture() || kind.IsTorch();
 
     /// <summary>Is this wall part of a building? Fences are not.</summary>
-    public static bool Builds(WallKind kind) => kind != WallKind.OakFence;
+    public static bool Builds(WallKind kind) => !kind.IsFence();
 
     /// <summary>The cells a wall section (named from its home end) has an end in. An east or west half ends on the edge between two hexes: both.</summary>
     public static IEnumerable<(int Q, int R)> WallEnds(int q, int r, int dir)

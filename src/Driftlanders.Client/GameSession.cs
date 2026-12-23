@@ -483,11 +483,11 @@ public sealed partial class GameSession : IDisposable
     }
 
     /// <summary>Build Oak Wall Stairs into the wall section from home hex (q, r) toward dir (0 to 2) at this level.</summary>
-    public void PlaceWallStairs(int q, int r, int dir, int level, bool up, bool left)
+    public void PlaceWallStairs(int q, int r, int dir, int level, bool up, bool left, Wood wood = Wood.Oak)
     {
         if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
-        if (_host != null) _host.PlaceWallStairs(HostId, q, r, dir, level, up, left);
-        else _net!.Send(new PlaceWallStairsMsg(q, r, level, (byte)dir, (byte)((up ? 1 : 0) | (left ? 2 : 0))).Encode(), DeliveryMethod.ReliableOrdered);
+        if (_host != null) _host.PlaceWallStairs(HostId, q, r, dir, level, up, left, wood);
+        else _net!.Send(new PlaceWallStairsMsg(q, r, level, (byte)dir, (byte)((up ? 1 : 0) | (left ? 2 : 0) | (int)wood << 2)).Encode(), DeliveryMethod.ReliableOrdered);
     }
 
     /// <summary>Put Oak Stairs in cell (q, r, level), climbing toward neighbour dir (0 to 5); or a Simple Cot turned dir sixths.</summary>
@@ -761,13 +761,13 @@ public sealed partial class GameSession : IDisposable
         .On<PlaceWallMsg>((c, m) => c.Host.PlaceWall(c.From, m.Q, m.R, m.Level, m.Dir, m.Length, (WallKind)Math.Min(m.Kind, (byte)WallKindExtensions.Last)))
         .On<TakeFloorPieceMsg>((c, m) => c.Host.TakeFloorPiece(c.From, (ItemId)m.Tool, m.Q, m.R, m.Level, m.Piece))
         .On<SwapWallsMsg>((c, m) => c.Host.SwapWalls(c.From, m.Q, m.R, m.Level, m.Dir, m.Length, (WallKind)Math.Min(m.Kind, (byte)WallKindExtensions.Last)))
-        .On<PlaceWallStairsMsg>((c, m) => c.Host.PlaceWallStairs(c.From, m.Q, m.R, m.Dir, m.Level, (m.Flags & 1) != 0, (m.Flags & 2) != 0))
+        .On<PlaceWallStairsMsg>((c, m) => c.Host.PlaceWallStairs(c.From, m.Q, m.R, m.Dir, m.Level, (m.Flags & 1) != 0, (m.Flags & 2) != 0, (Wood)Math.Min((m.Flags >> 2) & 3, 2)))
         .On<PlaceStairsMsg>((c, m) => c.Host.PlaceStairs(c.From, m.Q, m.R, m.Level, m.Dir, m.Item))
         .On<RespawnMsg>((c, m) => c.Host.Respawn(c.From, m.AtCot))
         .On<SleepMsg>((c, m) => c.Host.Sleep(c.From, m.Q, m.R, m.Level))
         .On<PlaceFloorMsg>((c, m) => c.Host.PlaceFloor(c.From, m.Q, m.R, m.Level, m.Q2, m.R2, m.Piece, m.Item))
         .On<KilnMsg>((c, m) => c.Host.UseKiln(c.From, m.Q, m.R, m.Level, m.Action))
-        .On<PlaceDoorMsg>((c, m) => c.Host.PlaceDoor(c.From, m.Q, m.R, m.Level, m.Dir, (DoorKind)Math.Min(m.Kind, (byte)DoorKind.OakFenceGate)))
+        .On<PlaceDoorMsg>((c, m) => c.Host.PlaceDoor(c.From, m.Q, m.R, m.Level, m.Dir, (DoorKind)Math.Min(m.Kind, (byte)DoorKindExtensions.Last)))
         .On<DoorMsg>((c, m) => c.Host.UseDoor(c.From, m.Q, m.R, m.Level, m.Dir, m.Take))
         .On<CraftMsg>((c, m) => c.Host.Craft(c.From, m.RecipeId, m.Times))
         .On<HelloMsg>((c, m) =>

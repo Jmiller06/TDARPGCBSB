@@ -98,6 +98,10 @@ public enum ItemId : byte
     MapleLog = 85, MapleBeam = 86, MapleSeed = 87,
     /// <summary>Pine (Miller, 0.4.4): its log, the beam cut from it, and the Pinecone it grows from.</summary>
     PineLog = 88, PineBeam = 89, Pinecone = 90,
+    /// <summary>Maple building pieces (Miller, 0.4.4): every oak one again.</summary>
+    MaplePlanks = 91, MapleWall = 92, MaplePlatform = 93, MapleDoor = 94, MapleFence = 95, MaplePost = 96, MapleFenceGate = 97, MapleFloor = 98, MapleFloorA = 99, MapleStairs = 100, MapleWallStairs = 101, MapleRailStairs = 102,
+    /// <summary>Pine building pieces (Miller, 0.4.4): every oak one again.</summary>
+    PinePlanks = 103, PineWall = 104, PinePlatform = 105, PineDoor = 106, PineFence = 107, PinePost = 108, PineFenceGate = 109, PineFloor = 110, PineFloorA = 111, PineStairs = 112, PineWallStairs = 113, PineRailStairs = 114,
 }
 
 /// <summary>
@@ -218,7 +222,31 @@ public static class ItemCatalog
         new AcornItem(ItemId.MapleSeed, "Maple Seed", "A winged maple key. Plant on grass. Grows into a maple in a day.", TreeKind.Maple),
         new CoreBlockItem(ItemId.PineLog, "Pine Log", "Pale, light wood from a pine of the Woodlands. Place it as a block to build up.", BlockCatalog.PineLog),
         new CoreBlockItem(ItemId.PineBeam, "Pine Beam", "A pine log cut square: pale, cool wood, lighter than oak. Place it as a block to build with.", BlockCatalog.PineBeam),
-        new AcornItem(ItemId.Pinecone, "Pinecone", "A scaly cone full of seeds. Plant on grass. Grows into a pine in a day.", TreeKind.Pine));
+        new AcornItem(ItemId.Pinecone, "Pinecone", "A scaly cone full of seeds. Plant on grass. Grows into a pine in a day.", TreeKind.Pine),
+        new MaterialItem(ItemId.MaplePlanks, "Maple Planks", "Boards sawn from a maple beam."),
+        new RunItem(ItemId.MapleWall, "Maple Wall", "A plank wall of rich red-brown maple. Run it like an Oak Wall: pick a tile, then a second one in line with it.", WallKind.MapleWall),
+        new PlatformItem(ItemId.MaplePlatform, "Maple Platform", "A flat floor of maple planks, a hex wide. Lay it like an Oak Platform.", BlockCatalog.MaplePlatform),
+        new DoorItem(ItemId.MapleDoor, "Maple Door", "A plank door of rich red-brown maple, two blocks tall. Hang it like an Oak Door; press E on it to open or close it.", DoorKind.MapleDoor),
+        new RunItem(ItemId.MapleFence, "Maple Fence", "A low rail fence of maple. Run it like a wall.", WallKind.MapleFence),
+        new CoreBlockItem(ItemId.MaplePost, "Maple Post", "A slim post of maple. Place it like a log; it takes up less room.", BlockCatalog.MaplePost),
+        new DoorItem(ItemId.MapleFenceGate, "Maple Fence Gate", "A gate for a fence, of maple, one block high, in two halves that part in the middle. Hang it like a door; press E on it to open or close it.", DoorKind.MapleFenceGate),
+        new FloorItem(ItemId.MapleFloor, "Maple Floor B", "Maple flooring, a parquet of short blocks, cut in kites so a floor's edges line up with walls. Lay it like Oak Floor. Crafts into Maple Floor A one for one.", BuildMaterial.Maple),
+        new FloorItem(ItemId.MapleFloorA, "Maple Floor A", "Maple flooring, a parquet of short blocks, cut in triangles on the edges of a tile. Lay it like Oak Floor A. Crafts into Maple Floor B one for one.", BuildMaterial.Maple, FloorShape.Triangle),
+        new StairsItem(ItemId.MapleStairs, "Maple Stair Block", "A solid flight of maple stairs that fills a tile and climbs one block. Press R to turn it before you put it down.", BlockCatalog.MapleStairs),
+        new WallStairsItem(ItemId.MapleWallStairs, "Maple Wall Stairs", "Maple plank steps built into the side of any wall, window frame or fence. Point at a wall, press R to turn them, right click to build.", Wood.Maple),
+        new StairsItem(ItemId.MapleRailStairs, "Railed Maple Stair Block", "A Maple Stair Block with a fence rail along each side, so you can't walk off its edges. Press R to turn it before you put it down.", BlockCatalog.MapleRailStairs),
+        new MaterialItem(ItemId.PinePlanks, "Pine Planks", "Boards sawn from a pine beam."),
+        new RunItem(ItemId.PineWall, "Pine Wall", "A plank wall of pale pine. Run it like an Oak Wall: pick a tile, then a second one in line with it.", WallKind.PineWall),
+        new PlatformItem(ItemId.PinePlatform, "Pine Platform", "A flat floor of pine planks, a hex wide. Lay it like an Oak Platform.", BlockCatalog.PinePlatform),
+        new DoorItem(ItemId.PineDoor, "Pine Door", "A plank door of pale pine, two blocks tall. Hang it like an Oak Door; press E on it to open or close it.", DoorKind.PineDoor),
+        new RunItem(ItemId.PineFence, "Pine Fence", "A low rail fence of pine. Run it like a wall.", WallKind.PineFence),
+        new CoreBlockItem(ItemId.PinePost, "Pine Post", "A slim post of pine. Place it like a log; it takes up less room.", BlockCatalog.PinePost),
+        new DoorItem(ItemId.PineFenceGate, "Pine Fence Gate", "A gate for a fence, of pine, one block high, in two halves that part in the middle. Hang it like a door; press E on it to open or close it.", DoorKind.PineFenceGate),
+        new FloorItem(ItemId.PineFloor, "Pine Floor B", "Pine flooring, long, wide boards, cut in kites so a floor's edges line up with walls. Lay it like Oak Floor. Crafts into Pine Floor A one for one.", BuildMaterial.Pine),
+        new FloorItem(ItemId.PineFloorA, "Pine Floor A", "Pine flooring, long, wide boards, cut in triangles on the edges of a tile. Lay it like Oak Floor A. Crafts into Pine Floor B one for one.", BuildMaterial.Pine, FloorShape.Triangle),
+        new StairsItem(ItemId.PineStairs, "Pine Stair Block", "A solid flight of pine stairs that fills a tile and climbs one block. Press R to turn it before you put it down.", BlockCatalog.PineStairs),
+        new WallStairsItem(ItemId.PineWallStairs, "Pine Wall Stairs", "Pine plank steps built into the side of any wall, window frame or fence. Point at a wall, press R to turn them, right click to build.", Wood.Pine),
+        new StairsItem(ItemId.PineRailStairs, "Railed Pine Stair Block", "A Pine Stair Block with a fence rail along each side, so you can't walk off its edges. Press R to turn it before you put it down.", BlockCatalog.PineRailStairs));
 
     public static Item Get(ItemId id) => Defs.Get(id);
 

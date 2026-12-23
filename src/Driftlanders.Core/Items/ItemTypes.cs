@@ -367,7 +367,9 @@ public sealed class FloorItem : PlaceableItem
 /// <summary>Steps built into the side of a wall (see ItemUse.PlaceWallStairs).</summary>
 public sealed class WallStairsItem : PlaceableItem
 {
-    public WallStairsItem(ItemId id, string name, string description) : base(id, name, description) { }
+    public WallStairsItem(ItemId id, string name, string description, Wood wood = Wood.Oak) : base(id, name, description) => Wood = wood;
+    /// <summary>What they are made of (0.4.4).</summary>
+    public Wood Wood { get; }
 }
 
 /// <summary>A seed: planted in the right ground, it grows after a day.</summary>

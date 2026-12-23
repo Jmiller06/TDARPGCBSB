@@ -90,17 +90,18 @@ public sealed partial class WorldRenderer
 
         public override void Draw(Painter sb, in BlockSpot s)
         {
-            var deck = Cosmium ? Art.CosmiumPlatform : Marble ? Art.MarblePlatform : Stone ? Art.StonePlatform : Art.Platform;
+            var wood = Art.Of(Type.Material.Wood);
+            var deck = Cosmium ? Art.CosmiumPlatform : Marble ? Art.MarblePlatform : Stone ? Art.StonePlatform : wood.Platform;
             // A low one (0.4.1) lies on the bottom of its cell, its top a quarter up; the others fill the top quarter of the cell below.
             float lift = s.Kind.IsLowPlatform() ? Art.PlatformThick : 0;
             var deckAt = new Vector2(s.C.X - Iso.HexW / 2, s.C.Y - s.Level * Art.LevelPx - lift - Iso.HexH / 2);
             if (sb.Recording && deck.Width == Iso.HexW)
             {
                 sb.Floor(s.Level, s.Row);
-                sb.Draw(Cosmium ? Art.CosmiumPlatformTop : Marble ? Art.MarblePlatformTop : Stone ? Art.StonePlatformTop : Art.PlatformTop, deckAt, s.Color);
+                sb.Draw(Cosmium ? Art.CosmiumPlatformTop : Marble ? Art.MarblePlatformTop : Stone ? Art.StonePlatformTop : wood.PlatformTop, deckAt, s.Color);
                 if (Cosmium) R.DrawTwinkles(sb, deckAt, Art.CosmiumTopSpots, Art.CosmiumTopStars, s, s.Color);
                 sb.Cell(s.Level - 1, s.Row + 0.99f);   // at the front edge of its hex: in front of whoever stands under it, behind the ground next door
-                sb.Draw(Cosmium ? Art.CosmiumPlatformEdge : Marble ? Art.MarblePlatformEdge : Stone ? Art.StonePlatformEdge : Art.PlatformEdge, deckAt, s.Color);
+                sb.Draw(Cosmium ? Art.CosmiumPlatformEdge : Marble ? Art.MarblePlatformEdge : Stone ? Art.StonePlatformEdge : wood.PlatformEdge, deckAt, s.Color);
                 sb.Floor(s.Level, s.Row);
             }
             else
@@ -171,7 +172,7 @@ public sealed partial class WorldRenderer
         public override void Draw(Painter sb, in BlockSpot s)
         {
             int dir = s.Kind.StairDir();
-            var flight = (Type.Material == BuildMaterial.Marble ? Art.MarbleStairs : Type.Stone ? Art.StoneStairs : Art.Stairs)[dir];
+            var flight = (Type.Material == BuildMaterial.Marble ? Art.MarbleStairs : Type.Stone ? Art.StoneStairs : Art.Of(Type.Material.Wood).Stairs)[dir];
             var at = new Vector2(s.C.X - Iso.HexW / 2, s.C.Y - (s.Level + 1) * Art.LevelPx - Iso.HexH / 2);
             sb.Draw(flight, at, s.Color);
             R.Note(flight, at, null, s.Color, s.Seen);
@@ -185,7 +186,7 @@ public sealed partial class WorldRenderer
                 float across = (side == 0 ? -1f : 1f) * IslandWorld.StairHalfWidth;
                 float off = Iso.Depth(-ny / len * across, nx / len * across);
                 if (sb.Recording) sb.Stand(s.Row + off, s.C.Y + off * Iso.HalfRow, s.Level, levels: 3);
-                var rail = Art.StairRails[dir, side];
+                var rail = Art.Of(Type.Stone ? Wood.Oak : Type.Material.Wood).StairRails[dir, side];
                 sb.Draw(rail, railAt, s.Color);
                 R.Note(rail, railAt, null, s.Color, s.Seen);
             }

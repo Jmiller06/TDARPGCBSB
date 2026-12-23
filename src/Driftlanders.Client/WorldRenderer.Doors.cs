@@ -12,7 +12,7 @@ namespace Driftlanders.Client;
 /// its foot level), and how much light its face catches. A wall piece that carries one draws a
 /// quarter of this leaf in place of a wall quarter.
 /// </summary>
-public readonly record struct DoorLeaf(Vector2 Hinge, Vector2 Free, bool Glow = false, bool Gate = false, int Parts = 4, int Level = 0);
+public readonly record struct DoorLeaf(Vector2 Hinge, Vector2 Free, bool Glow = false, bool Gate = false, int Parts = 4, int Level = 0, Wood Wood = Wood.Oak);
 
 /// <summary>Oak Doors (0.2.3): drawn a quarter at a time, like walls, so players sort in front of or behind each part.</summary>
 public sealed partial class WorldRenderer
@@ -60,11 +60,13 @@ public sealed partial class WorldRenderer
     {
         var lift = new Vector2(0, d.Level * Art.LevelPx);
         foreach (var (hx, hy, fx, fy) in d.Leaves(swing))
-            yield return new DoorLeaf(Iso.ToScreen(hx, hy) - lift, Iso.ToScreen(fx, fy) - lift, Gate: d.IsGate, Parts: d.IsGate ? 2 : 4, Level: d.Level);
+            yield return new DoorLeaf(Iso.ToScreen(hx, hy) - lift, Iso.ToScreen(fx, fy) - lift, Gate: d.IsGate, Parts: d.IsGate ? 2 : 4, Level: d.Level, Wood: d.Kind.Wood());
     }
 
     /// <summary>A block wide enough to take up a leaf's end piece: any solid one but the thin Oak Post, which the leaf runs right up to.</summary>
-    static bool Thick(BlockKind b) => b.IsSolid() && b != BlockKind.OakPost;
+    static bool Thick(BlockKind b) => b.IsSolid() && !IsPost(b);
+    /// <summary>A thin post, of any wood.</summary>
+    internal static bool IsPost(BlockKind b) => b is BlockKind.OakPost or BlockKind.MaplePost or BlockKind.PinePost;
 
     /// <summary>Queues a door for drawing a piece at a time along each leaf, hinge first: a door in four, each half of a gate in two.</summary>
     void AddDoor(Door d, Color color, float bias, float? swing = null, bool glow = false, bool real = false)
@@ -136,7 +138,7 @@ public sealed partial class WorldRenderer
         bool noting = !shape && !leaf.Glow;
         // Selected: a flat glow over its shape, so it shows on wood.
         if (leaf.Glow) shape = true;
-        var face = leaf.Gate ? _art.GateFace : _art.DoorFace;
+        var face = leaf.Gate ? _art.Of(leaf.Wood).GateFace : _art.Of(leaf.Wood).DoorFace;
         var tex = shape ? _art.ShapeOf(face) : face;
         float t0 = quarter / (float)leaf.Parts, t1 = (quarter + 1) / (float)leaf.Parts;
         Vector2 h = leaf.Hinge, f = leaf.Free;

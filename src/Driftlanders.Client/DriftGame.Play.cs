@@ -149,7 +149,7 @@ public sealed partial class DriftGame
                 RightHeld = raw.ClickHeld && !raw.Fake,
             }
             : raw;
-        bool wallStairs = item == ItemId.OakWallStairs && session.MyInventory.Has(item);
+        bool wallStairs = ItemUse.WallStairsWood(item) != null && session.MyInventory.Has(item);
         if (_renderer != null) _renderer.PickWalls = ItemCatalog.ToolOf(item) is ToolKind.Axe or ToolKind.Pickaxe || wallStairs;   // (a pickaxe only ever picks Stone Walls: see HoveredFace)
         if (_renderer != null) _renderer.GroundRoundBlocks = ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsPlatform();
         bool walling = ItemUse.WallKindOf(item) != null && session.MyInventory.Has(item);
@@ -172,7 +172,7 @@ public sealed partial class DriftGame
         if (_wallStairTurn < 0) _wallStairTurn = _options.DemoStairsMode is { } wsm && wsm.StartsWith("wall-") && int.TryParse(wsm[5..], out int wt) ? wt & 3 : 0;
         if (wallStairs && Pressed(keys, Keys.R)) _wallStairTurn = (_wallStairTurn + 1) % 4;
         // Wall stairs only fit the three hex-axis lines so far: an east-west wall crashed the aim (Miller, 0.3.1).
-        _wallStairsAim = wallStairs && _placeTarget is { IsWall: true, WallDir: < 3 } onWall && session.MyState is { } builder ? WallStairsFor(onWall, builder) : null;
+        _wallStairsAim = wallStairs && _placeTarget is { IsWall: true, WallDir: < 3 } onWall && session.MyState is { } builder ? WallStairsFor(onWall, builder) with { Wood = ItemUse.WallStairsWood(item) ?? Wood.Oak } : null;
         bool flooring = ItemUse.IsFloorItem(item) && session.MyInventory.Has(item);
         _floorItem = flooring ? item : ItemId.OakFloor;
         UpdateFloorPlacing(session, flooring, input, m);
@@ -242,7 +242,7 @@ public sealed partial class DriftGame
         // Use the selected item: left click on the world (not on the UI).
         // Blocks: one per press, so a held button doesn't build a tower by accident. Tools: keep going while held.
         if (_wallStairsAim is { } build && input.ClickPressed && !doorUsed)
-            session.PlaceWallStairs(build.Q, build.R, build.Dir, build.Level, build.Up, build.Left);
+            session.PlaceWallStairs(build.Q, build.R, build.Dir, build.Level, build.Up, build.Left, build.Wood);
         // A hatchet over Oak Wall Stairs points at the stairs themselves, by their drawn shape, not at the wall or the
         // ground seen behind them (Miller, 0.2.3). A click takes them off the wall.
         _stairsTarget = null;

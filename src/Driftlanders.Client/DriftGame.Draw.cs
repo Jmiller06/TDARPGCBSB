@@ -140,6 +140,7 @@ public sealed partial class DriftGame
         _renderer.GhostFloor = null;
         var ghostMade = BuildMaterial.OfFloor(_floorItem);
         _renderer.GhostFloorStone = ghostMade == BuildMaterial.Stone;
+        _renderer.GhostFloorWood = ghostMade?.Wood ?? Wood.Oak;
         _renderer.GhostFloorMarble = ghostMade == BuildMaterial.Marble;
         _renderer.GhostFloorCosmium = ghostMade == BuildMaterial.Cosmium;
         _renderer.GhostFloorShape = ItemUse.ShapeOf(_floorItem);
@@ -251,13 +252,13 @@ public sealed partial class DriftGame
             _wallNote = $"{ItemCatalog.Get(stairItem).Name}: R turns it. Right click to put it down.";
         else if (_inHand is { } fi && fi != ItemId.None && ItemCatalog.Get(fi).Places.IsFurniture() && session.MyInventory.Has(fi) && _cotTarget == null)
             _wallNote = ItemCatalog.Get(fi).Places.FurnitureTurns() > 1 ? $"{ItemCatalog.Get(fi).Name}: R turns it. Right click to put it down on a floor." : $"{ItemCatalog.Get(fi).Name}: right click to put it down on a floor.";
-        else if (_inHand == ItemId.OakWallStairs && session.MyInventory.Has(ItemId.OakWallStairs))
+        else if (ItemUse.WallStairsWood(_inHand) != null && session.MyInventory.Has(_inHand))
         {
             _wallNote = _placeTarget is { IsWall: true, WallDir: >= Hex.East } ? "Wall stairs don't fit an east-west wall yet."
-                : "Oak Wall Stairs: point at an Oak Wall. R turns them. Right click to build.";
+                : $"{ItemCatalog.Get(_inHand).Name}: point at a wall. R turns them. Right click to build.";
             if (_wallStairsAim is { } aim && session.MyState is { } wst)
             {
-                string? problem = ItemUse.WallStairsProblem(world, wst, session.MyInventory, aim.Q, aim.R, aim.Dir, aim.Level);
+                string? problem = ItemUse.WallStairsProblem(world, wst, session.MyInventory, aim.Q, aim.R, aim.Dir, aim.Level, aim.Wood);
                 _renderer.GhostWallStairs = (aim, problem == null ? new Color(140, 255, 140) : new Color(255, 110, 110));
                 if (problem != null) _wallNote = problem;
             }
@@ -413,7 +414,7 @@ public sealed partial class DriftGame
         if (_ui == null || session.MyState is not { Mode: PlayerMode.Walking } s) return null;
         var item = _inHand;
         bool placing = item != ItemId.None && (ItemCatalog.Get(item).Places != BlockKind.None || ItemCatalog.Get(item).Fills != TileKind.Sky);
-        if (item is ItemId.OakWall or ItemId.OakDoor or ItemId.OakFence or ItemId.OakFenceGate && session.MyInventory.Has(item)) return null;   // walls and doors show their own marker and ghost
+        if ((ItemUse.WallKindOf(item) is { } heldWall && (heldWall.IsPlankWall() || heldWall.IsFence()) || ItemUse.DoorKindOf(item) != null) && session.MyInventory.Has(item)) return null;   // walls and doors show their own marker and ghost
         // Buried: a digging tool goes for the ground around your feet, wherever you point.
         if (ItemCatalog.ToolOf(item) is ToolKind.Shovel or ToolKind.Pickaxe && GravelFall.BuriedCell(world, s) is { } feet)
             return (new Pick(feet.Q, feet.R, feet.Level), ItemUse.CanDig(world, item, feet.Q, feet.R, feet.Level) ? new Color(140, 255, 140) : new Color(255, 110, 110), false);

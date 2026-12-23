@@ -357,6 +357,8 @@ public sealed partial class WorldRenderer
     public (int Level, Dictionary<(int Q, int R), byte> Tiles, Color Color)? GhostFloor;
     /// <summary>The floor being previewed is Stone Floor.</summary>
     public bool GhostFloorStone;
+    /// <summary>The wood of the floor being laid, when it is wood (0.4.4).</summary>
+    public Wood GhostFloorWood;
     /// <summary>The floor being previewed is Marble Floor (0.3.3).</summary>
     public bool GhostFloorMarble;
     /// <summary>The preview is of Cosmium Floor (0.4.2).</summary>
@@ -433,8 +435,10 @@ public sealed partial class WorldRenderer
         byte stone = cell is { } sc ? _world.Edits.StoneBoardsAt(sc.Q, sc.R, level) : GhostFloorStone ? mask : (byte)0;
         byte marble = cell is { } mc ? _world.Edits.MarbleBoardsAt(mc.Q, mc.R, level) : GhostFloorMarble ? mask : (byte)0;
         byte cosmium = cell is { } cc ? _world.Edits.CosmiumBoardsAt(cc.Q, cc.R, level) : GhostFloorCosmium ? mask : (byte)0;
+        byte maple = cell is { } wc ? _world.Edits.MapleBoardsAt(wc.Q, wc.R, level) : GhostFloorWood == Wood.Maple ? mask : (byte)0;
+        byte pine = cell is { } pc ? _world.Edits.PineBoardsAt(pc.Q, pc.R, level) : GhostFloorWood == Wood.Pine ? mask : (byte)0;
         int at6 = Art.FloorPieceBase(cell is { } shc ? _world.Edits.ShapeAt(shc.Q, shc.R, level) : GhostFloorShape);   // kites or triangles (0.4.2)
-        Texture2D Piece(int k) => (cosmium & 1 << k) != 0 ? _art.CosmiumFloorPieces[k + at6] : (marble & 1 << k) != 0 ? _art.MarbleFloorPieces[k + at6] : (stone & 1 << k) != 0 ? _art.StoneFloorPieces[k + at6] : _art.FloorPieces[k + at6];
+        Texture2D Piece(int k) => (cosmium & 1 << k) != 0 ? _art.CosmiumFloorPieces[k + at6] : (marble & 1 << k) != 0 ? _art.MarbleFloorPieces[k + at6] : (stone & 1 << k) != 0 ? _art.StoneFloorPieces[k + at6] : (maple & 1 << k) != 0 ? _art.Woods[1].FloorPieces[k + at6] : (pine & 1 << k) != 0 ? _art.Woods[2].FloorPieces[k + at6] : _art.FloorPieces[k + at6];
         var at = new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - level * Art.LevelPx);
         for (int k = 0; k < 6; k++)
             if ((mask & 1 << k) != 0)

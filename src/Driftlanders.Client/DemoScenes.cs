@@ -27,6 +27,7 @@ public sealed class DemoScenes
         if (options.DemoIsland != null) demo.ToIsland(options.DemoIsland);
         if (options.DemoCave != null) demo.Cave(options.DemoCave, options.DemoGravel);
         if (options.DemoTorches) demo.Torches();
+        if (options.DemoWoods) demo.Woods();
         if (options.DemoWalls && options.DemoWallsEast) demo.EastWalls();
         else if (options.DemoWalls) demo.Walls(options.DemoWallsOn);
         if (options.DemoFences) demo.Fences();
@@ -201,6 +202,51 @@ public sealed class DemoScenes
         spawn.Z = floor;
         if (kind == "tunnel" && gravel == 0) (spawn.X, spawn.Y) = Hex.Center(sq + 2, sr);
         _host.SetState(HostSim.HostId, spawn);
+    }
+
+    /// <summary>Every building piece in oak, maple and pine (0.4.4), one set beside the next, south of the start.</summary>
+    void Woods()
+    {
+        var (sq, sr) = World.SpawnTile;
+        int lv = World.NaturalHeight(sq, sr);
+        void Put(int q, int r, BlockKind kind, int up = 0) => _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)kind, Level: lv + up));
+        void Wall(int q, int r, int line, WallKind kind, int up = 0)
+        {
+            var (hq, hr, hd) = WorldEdits.WallHome(q, r, line);
+            _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)(WorldEdits.WallData(hd) | (int)kind << 2), Level: lv + up));
+        }
+        void Hang(int q, int r, int line, DoorKind kind)
+        {
+            var (hq, hr, hd) = WorldEdits.WallHome(q, r, line);
+            _host.ApplyEdit(new EditOp(EditKind.PlaceDoor, hq, hr, Data: new Door(hq, hr, (byte)hd, lv, false, 0, kind).PlaceData, Level: lv));
+        }
+        for (int w = 0; w < 3; w++)
+        {
+            var wood = (Wood)w;
+            var made = BuildMaterial.Of(wood);
+            int q = sq - 9 + w * 7, r = sr + 12 - (w * 7) / 2;   // each set a little east of the last, on the same row of the screen
+            var (log, beam, post) = w == 0 ? (BlockKind.OakLog, BlockKind.OakBeam, BlockKind.OakPost) : w == 1 ? (BlockKind.MapleLog, BlockKind.MapleBeam, BlockKind.MaplePost) : (BlockKind.PineLog, BlockKind.PineBeam, BlockKind.PinePost);
+            var (wall, fence) = w == 0 ? (WallKind.OakWall, WallKind.OakFence) : w == 1 ? (WallKind.MapleWall, WallKind.MapleFence) : (WallKind.PineWall, WallKind.PineFence);
+            var platform = w == 0 ? BlockCatalog.OakPlatform : w == 1 ? BlockCatalog.MaplePlatform : BlockCatalog.PinePlatform;
+            var stairs = w == 0 ? BlockCatalog.OakStairs : w == 1 ? BlockCatalog.MapleStairs : BlockCatalog.PineStairs;
+            var railed = w == 0 ? BlockCatalog.OakRailStairs : w == 1 ? BlockCatalog.MapleRailStairs : BlockCatalog.PineRailStairs;
+            // A wall two high running east with a door in it, then a fence with a gate.
+            for (int up = 0; up < 2; up++) { Wall(q, r, Hex.East, wall, up); Wall(q + 2, r - 1, Hex.West, wall, up); }
+            _host.ApplyEdit(new EditOp(EditKind.PlaceWallStairs, q, r - 1, Data: (byte)(0 | 4 | w << 4), Level: lv));
+            for (int up = 0; up < 2; up++) Wall(q, r - 1, 0, wall, up);
+            Hang(q + 2, r - 1, Hex.East, (DoorKind)(w * 2));
+            Wall(q + 4, r - 2, Hex.West, wall); Wall(q + 4, r - 2, Hex.West, wall, 1);
+            Wall(q, r + 2, Hex.East, fence); Wall(q + 2, r + 1, Hex.West, fence);
+            Hang(q + 2, r + 1, Hex.East, (DoorKind)(w * 2 + 1));
+            // A log, a beam and a post; a platform on the post and a low one beside it.
+            Put(q - 1, r + 3, log); Put(q, r + 3, beam); Put(q + 1, r + 3, post);
+            Put(q + 1, r + 3, platform.Kind, 2); Put(q + 2, r + 2, platform.Low);
+            // A stair block and a railed one.
+            Put(q + 3, r + 2, stairs.Turned(0)); Put(q + 4, r + 1, railed.Turned(1));
+            // Floor: two tiles of Floor B and one of Floor A.
+            foreach (var (fq, fr, shape) in new[] { (q + 1, r + 4, FloorShape.Kite), (q + 2, r + 4, FloorShape.Kite), (q + 3, r + 3, FloorShape.Triangle), (q + 2, r + 3, FloorShape.Kite) })
+                _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, fq, fr, Peer: WorldEdits.FloorPeer(made, shape), Data: WorldEdits.WholeFloor, Level: World.NaturalHeight(fq, fr)));
+        }
     }
 
     /// <summary>A log with a sconce on each side, a two-beam post with sconces up high and a torch on top, and one on the ground.</summary>

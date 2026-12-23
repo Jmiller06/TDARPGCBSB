@@ -101,6 +101,14 @@ public enum BlockKind : byte
     MapleLog = 114, MapleBeam = 115,
     /// <summary>Pine wood (Miller, 0.4.4): paler and less saturated than oak.</summary>
     PineLog = 116, PineBeam = 117,
+    /// <summary>Maple building pieces (Miller, 0.4.4), like the oak ones: platform high and low, post, stair block and railed stair block turned eight ways.</summary>
+    MaplePlatform = 118, MaplePlatformLow = 119, MaplePost = 120,
+    MapleStairs0 = 121, MapleStairs1 = 122, MapleStairs2 = 123, MapleStairs3 = 124, MapleStairs4 = 125, MapleStairs5 = 126, MapleStairs6 = 127, MapleStairs7 = 128,
+    MapleRailStairs0 = 129, MapleRailStairs1 = 130, MapleRailStairs2 = 131, MapleRailStairs3 = 132, MapleRailStairs4 = 133, MapleRailStairs5 = 134, MapleRailStairs6 = 135, MapleRailStairs7 = 136,
+    /// <summary>Pine building pieces (Miller, 0.4.4), the same.</summary>
+    PinePlatform = 137, PinePlatformLow = 138, PinePost = 139,
+    PineStairs0 = 140, PineStairs1 = 141, PineStairs2 = 142, PineStairs3 = 143, PineStairs4 = 144, PineStairs5 = 145, PineStairs6 = 146, PineStairs7 = 147,
+    PineRailStairs0 = 148, PineRailStairs1 = 149, PineRailStairs2 = 150, PineRailStairs3 = 151, PineRailStairs4 = 152, PineRailStairs5 = 153, PineRailStairs6 = 154, PineRailStairs7 = 155,
 }
 
 /// <summary>How a block sits in its cell.</summary>
@@ -153,10 +161,12 @@ public static class BlockCatalog
     // ---- Core Blocks
     public static readonly CoreBlock OakLog = new("Oak Log", ItemId.OakLog, BlockKind.OakLog);
     public static readonly CoreBlock OakBeam = new("Oak Beam", ItemId.OakBeam, BlockKind.OakBeam);
-    public static readonly CoreBlock MapleLog = new("Maple Log", ItemId.MapleLog, BlockKind.MapleLog);
-    public static readonly CoreBlock MapleBeam = new("Maple Beam", ItemId.MapleBeam, BlockKind.MapleBeam);
-    public static readonly CoreBlock PineLog = new("Pine Log", ItemId.PineLog, BlockKind.PineLog);
-    public static readonly CoreBlock PineBeam = new("Pine Beam", ItemId.PineBeam, BlockKind.PineBeam);
+    public static readonly CoreBlock MapleLog = new("Maple Log", ItemId.MapleLog, BlockKind.MapleLog) { Material = BuildMaterial.Maple };
+    public static readonly CoreBlock MapleBeam = new("Maple Beam", ItemId.MapleBeam, BlockKind.MapleBeam) { Material = BuildMaterial.Maple };
+    public static readonly CoreBlock PineLog = new("Pine Log", ItemId.PineLog, BlockKind.PineLog) { Material = BuildMaterial.Pine };
+    public static readonly CoreBlock PineBeam = new("Pine Beam", ItemId.PineBeam, BlockKind.PineBeam) { Material = BuildMaterial.Pine };
+    public static readonly CoreBlock MaplePost = new("Maple Post", ItemId.MaplePost, BlockKind.MaplePost) { Radius = 2.5f, Material = BuildMaterial.Maple };
+    public static readonly CoreBlock PinePost = new("Pine Post", ItemId.PinePost, BlockKind.PinePost) { Radius = 2.5f, Material = BuildMaterial.Pine };
     public static readonly CoreBlock OakPost = new("Oak Post", ItemId.OakPost, BlockKind.OakPost) { Radius = 2.5f, Sound = HitSound.None };   // silent in 0.2.4 (probably an oversight; kept so nothing changes)
     public static readonly CoreBlock StonePillar = new("Stone Pillar", ItemId.StonePillar, BlockKind.StonePillar) { Material = BuildMaterial.Stone };
     public static readonly CoreBlock MarblePillar = new("Marble Pillar", ItemId.MarblePillar, BlockKind.MarblePillar) { Material = BuildMaterial.Marble };
@@ -168,6 +178,9 @@ public static class BlockCatalog
     public static readonly PlatformBlock MarblePlatform = new("Marble Platform", ItemId.MarblePlatform, BlockKind.MarblePlatform, BlockKind.MarblePlatformLow) { Material = BuildMaterial.Marble };
     public static readonly PlatformBlock CosmiumPlatform = new("Cosmium Platform", ItemId.CosmiumPlatform, BlockKind.CosmiumPlatform, BlockKind.CosmiumPlatformLow) { Material = BuildMaterial.Cosmium };
 
+    public static readonly PlatformBlock MaplePlatform = new("Maple Platform", ItemId.MaplePlatform, BlockKind.MaplePlatform, BlockKind.MaplePlatformLow) { Material = BuildMaterial.Maple };
+    public static readonly PlatformBlock PinePlatform = new("Pine Platform", ItemId.PinePlatform, BlockKind.PinePlatform, BlockKind.PinePlatformLow) { Material = BuildMaterial.Pine };
+
     // ---- Stair Blocks, turned eight ways: toward each neighbour, then due east and west (0.3)
     public static readonly StairBlock OakStairs = new("Oak Stair Block", ItemId.OakStairs, BlockKind.OakStairs0, BlockKind.OakStairs6);
     public static readonly StairBlock StoneStairs = new("Stone Stair Block", ItemId.StoneStairs, BlockKind.StoneStairs0, BlockKind.StoneStairs6) { Material = BuildMaterial.Stone };
@@ -175,6 +188,11 @@ public static class BlockCatalog
     public static readonly StairBlock StoneRailStairs = new("Railed Stone Stair Block", ItemId.StoneRailStairs, BlockKind.StoneRailStairs0, BlockKind.StoneRailStairs6) { Material = BuildMaterial.Stone, Railed = true };
     public static readonly StairBlock MarbleStairs = new("Marble Stair Block", ItemId.MarbleStairs, BlockKind.MarbleStairs0, BlockKind.MarbleStairs6) { Material = BuildMaterial.Marble };
     public static readonly StairBlock MarbleRailStairs = new("Railed Marble Stair Block", ItemId.MarbleRailStairs, BlockKind.MarbleRailStairs0, BlockKind.MarbleRailStairs6) { Material = BuildMaterial.Marble, Railed = true };
+
+    public static readonly StairBlock MapleStairs = new("Maple Stair Block", ItemId.MapleStairs, BlockKind.MapleStairs0, BlockKind.MapleStairs6) { Material = BuildMaterial.Maple };
+    public static readonly StairBlock MapleRailStairs = new("Railed Maple Stair Block", ItemId.MapleRailStairs, BlockKind.MapleRailStairs0, BlockKind.MapleRailStairs6) { Material = BuildMaterial.Maple, Railed = true };
+    public static readonly StairBlock PineStairs = new("Pine Stair Block", ItemId.PineStairs, BlockKind.PineStairs0, BlockKind.PineStairs6) { Material = BuildMaterial.Pine };
+    public static readonly StairBlock PineRailStairs = new("Railed Pine Stair Block", ItemId.PineRailStairs, BlockKind.PineRailStairs0, BlockKind.PineRailStairs6) { Material = BuildMaterial.Pine, Railed = true };
 
     // ---- Torches
     public static readonly TorchBlock Torch = new("Torch", ItemId.Torch, BlockKind.Torch, BlockKind.TorchSide0, BlockKind.TorchOn0) { Light = BlockLight.Lamp };
@@ -215,7 +233,8 @@ public static class BlockCatalog
     static readonly Catalog<BlockKind, BlockType> Types = new(t => t.Kinds,
         OakLog, OakBeam, Torch, Rock, IncendiumNode, OakPlatform, TallGrass, OakPost, OakStairs, SimpleCot, Workbench,
         StonePillar, StonePlatform, StoneStairs, MasonrySlab, StoneKiln, GrubRoot, GrubSprout, OakRailStairs, StoneRailStairs,
-        MarblePillar, MarblePlatform, MarbleStairs, MarbleRailStairs, SporkDroppings, AetheritePillar, CosmiumPlatform, AetheriumBrazier, AetherCrystal, FeroNode, StoneNode, RopeLadder, MapleLog, MapleBeam, PineLog, PineBeam);
+        MarblePillar, MarblePlatform, MarbleStairs, MarbleRailStairs, SporkDroppings, AetheritePillar, CosmiumPlatform, AetheriumBrazier, AetherCrystal, FeroNode, StoneNode, RopeLadder, MapleLog, MapleBeam, PineLog, PineBeam,
+        MaplePlatform, MaplePost, MapleStairs, MapleRailStairs, PinePlatform, PinePost, PineStairs, PineRailStairs);
 
     /// <summary>The type of a block, or null for None and for values this version doesn't know.</summary>
     public static BlockType? Find(BlockKind kind) => Types.Find(kind);

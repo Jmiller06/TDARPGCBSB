@@ -539,11 +539,11 @@ public sealed class HostSim
     }
 
     /// <summary>One player builds Oak Wall Stairs into a wall section.</summary>
-    public void PlaceWallStairs(int id, int q, int r, int dir, int level, bool up, bool left)
+    public void PlaceWallStairs(int id, int q, int r, int dir, int level, bool up, bool left, Wood wood = Wood.Oak)
     {
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
         int before = inv.Version;
-        ItemUse.PlaceWallStairs(World, s, inv, q, r, dir, level, up, left, _pendingEdits);
+        ItemUse.PlaceWallStairs(World, s, inv, q, r, dir, level, up, left, _pendingEdits, wood);
         if (inv.Version != before) InventoryChanged?.Invoke(id);
     }
 

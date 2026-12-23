@@ -117,6 +117,8 @@ public sealed partial class Art : IDisposable
         Driftlanders.Core.World.BlockKind.PineLog => (PineLogWalls, PineLogTop),
         Driftlanders.Core.World.BlockKind.PineBeam => (PineBeamWalls, PineBeamTop),
         Driftlanders.Core.World.BlockKind.OakPost => (PostWalls, PostTop),
+        Driftlanders.Core.World.BlockKind.MaplePost => (Woods[1].PostWalls, Woods[1].PostTop),
+        Driftlanders.Core.World.BlockKind.PinePost => (Woods[2].PostWalls, Woods[2].PostTop),
         Driftlanders.Core.World.BlockKind.StonePillar => (PillarWalls, PillarTop),
         Driftlanders.Core.World.BlockKind.MarblePillar => (MarblePillarWalls, MarblePillarTop),
         Driftlanders.Core.World.BlockKind.AetheritePillar => (AetheritePillarWalls, AetheritePillarTop),
@@ -261,6 +263,7 @@ public sealed partial class Art : IDisposable
         BuildGrubArt(gd);
         DoorFace = TryLoad("door_oak.png") ?? Make(gd, DoorTexW, DoorTexH, DoorPixel);
         Icons[ItemId.OakDoor] = TryLoad("icon_oak_door.png") ?? MakeDoorIcon(gd);
+        BuildWoodArt(gd);
         Icons[ItemId.OakAcorn] = TryLoad("icon_oak_acorn.png") ?? MakeAcornIcon(gd);
         Sapling = TryLoad("oak_sapling.png") ?? MakeSapling(gd);
         MapleSapling = TryLoad("maple_sapling.png") ?? Recolor(gd, Sapling, c => c.G > c.R && c.G > 100 ? new Color((byte)Math.Min(255, c.G + 40), (byte)(c.R * 0.6f), (byte)(c.B * 0.45f), c.A) : c);

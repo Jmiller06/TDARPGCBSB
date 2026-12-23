@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace Driftlanders.Core.World;
@@ -45,14 +46,25 @@ public sealed partial class WorldEdits
         material == BuildMaterial.Stone ? StoneFloorBit : material == BuildMaterial.Marble ? MarbleFloorBit
         : material == BuildMaterial.Cosmium ? CosmiumFloorBits : (byte)0;
 
-    /// <summary>The make a PlaceFloor's bits say its pieces are.</summary>
-    public static BuildMaterial FloorMaterialOf(byte data) => (data & CosmiumFloorBits) switch
+    /// <summary>The make a PlaceFloor says its pieces are: by its Data bits, and for wood by bits 1 and 2 of its Peer (0.4.4: maple, pine).</summary>
+    public static BuildMaterial FloorMaterialOf(EditOp op) => (op.Data & CosmiumFloorBits) switch
     {
         CosmiumFloorBits => BuildMaterial.Cosmium,
         StoneFloorBit => BuildMaterial.Stone,
         MarbleFloorBit => BuildMaterial.Marble,
-        _ => BuildMaterial.Oak,
+        _ => BuildMaterial.Of((Wood)Math.Min((op.Peer >> 1) & 3, 2)),
     };
+
+    /// <summary>What a PlaceFloor carries in Peer: the shape in bit 0, the wood in bits 1 and 2.</summary>
+    public static int FloorPeer(BuildMaterial material, FloorShape shape) => (int)shape | (int)material.Wood << 1;
+
+    /// <summary>Which pieces are maple or pine boards (0.4.4).</summary>
+    readonly Dictionary<(int Q, int R, int Level), byte> _mapleBoards = new(), _pineBoards = new();
+    public byte MapleBoardsAt(int q, int r, int level) => _mapleBoards.TryGetValue((q, r, level), out var m) ? m : (byte)0;
+    public byte PineBoardsAt(int q, int r, int level) => _pineBoards.TryGetValue((q, r, level), out var m) ? m : (byte)0;
+    /// <summary>Which pieces are anything but oak.</summary>
+    byte NotOakAt(int q, int r, int level) =>
+        (byte)(StoneBoardsAt(q, r, level) | MarbleBoardsAt(q, r, level) | CosmiumBoardsAt(q, r, level) | MapleBoardsAt(q, r, level) | PineBoardsAt(q, r, level));
 
     readonly Dictionary<(int Q, int R, int Level), byte> _boards = new();
     /// <summary>Which pieces of each boarded cell are flagstones (Stone Floor) rather than oak boards.</summary>
@@ -78,7 +90,9 @@ public sealed partial class WorldEdits
         material == BuildMaterial.Stone ? StoneBoardsAt(q, r, level)
         : material == BuildMaterial.Marble ? MarbleBoardsAt(q, r, level)
         : material == BuildMaterial.Cosmium ? CosmiumBoardsAt(q, r, level)
-        : (byte)(BoardsAt(q, r, level) & ~StoneBoardsAt(q, r, level) & ~MarbleBoardsAt(q, r, level) & ~CosmiumBoardsAt(q, r, level));
+        : material == BuildMaterial.Maple ? MapleBoardsAt(q, r, level)
+        : material == BuildMaterial.Pine ? PineBoardsAt(q, r, level)
+        : (byte)(BoardsAt(q, r, level) & ~NotOakAt(q, r, level));
 
     /// <summary>The pieces of a cell's floor that this kind of tool takes up (a pickaxe: stone and marble).</summary>
     public byte BoardsTakenWith(int q, int r, int level, Driftlanders.Core.Items.ToolKind tool)
@@ -92,7 +106,9 @@ public sealed partial class WorldEdits
     public BuildMaterial BoardMaterial(int q, int r, int level, int piece) =>
         (StoneBoardsAt(q, r, level) & 1 << piece) != 0 ? BuildMaterial.Stone
         : (MarbleBoardsAt(q, r, level) & 1 << piece) != 0 ? BuildMaterial.Marble
-        : (CosmiumBoardsAt(q, r, level) & 1 << piece) != 0 ? BuildMaterial.Cosmium : BuildMaterial.Oak;
+        : (CosmiumBoardsAt(q, r, level) & 1 << piece) != 0 ? BuildMaterial.Cosmium
+        : (MapleBoardsAt(q, r, level) & 1 << piece) != 0 ? BuildMaterial.Maple
+        : (PineBoardsAt(q, r, level) & 1 << piece) != 0 ? BuildMaterial.Pine : BuildMaterial.Oak;
 
     /// <summary>Which pieces of the floor of cell (q, r, level) have boards on: bit k for piece k. 0 for none.</summary>
     public byte BoardsAt(int q, int r, int level) => _boards.TryGetValue((q, r, level), out var m) ? m : (byte)0;
@@ -162,6 +178,8 @@ public sealed partial class WorldEdits
             _stoneBoards.Remove(key);
             _marbleBoards.Remove(key);
             _cosmiumBoards.Remove(key);
+            _mapleBoards.Remove(key);
+            _pineBoards.Remove(key);
             _triangles.Remove(key);
             if (!_boards.Remove(key)) return false;
             if (_boardLevels.TryGetValue((op.Q, op.R), out var gone)) { gone.Remove(op.Level); if (gone.Count == 0) _boardLevels.Remove((op.Q, op.R)); }
@@ -175,10 +193,12 @@ public sealed partial class WorldEdits
         if (shape == FloorShape.Triangle) _triangles.Add(key); else _triangles.Remove(key);
         _boards[key] = now;
         byte fresh = (byte)(now & ~had);
-        var made = FloorMaterialOf(op.Data);
+        var made = FloorMaterialOf(op);
         Mark(_stoneBoards, made == BuildMaterial.Stone);
         Mark(_marbleBoards, made == BuildMaterial.Marble);
         Mark(_cosmiumBoards, made == BuildMaterial.Cosmium);
+        Mark(_mapleBoards, made == BuildMaterial.Maple);
+        Mark(_pineBoards, made == BuildMaterial.Pine);
         void Mark(Dictionary<(int Q, int R, int Level), byte> of, bool these)
         {
             byte m = of.TryGetValue(key, out var was) ? was : (byte)0;
@@ -199,12 +219,15 @@ public sealed partial class WorldEdits
         {
             // Oak pieces as they always were, then any flagstones (so a save with none is unchanged).
             byte stone = StoneBoardsAt(q, r, level), marble = MarbleBoardsAt(q, r, level), cosmium = CosmiumBoardsAt(q, r, level);
-            byte oak = (byte)(mask & ~stone & ~marble & ~cosmium);
+            byte maple = MapleBoardsAt(q, r, level), pine = PineBoardsAt(q, r, level);
+            byte oak = (byte)(mask & ~NotOakAt(q, r, level));
             int shape = (int)ShapeAt(q, r, level);   // 0, kites, for every floor laid before Floor A: their saves are unchanged
             if (oak != 0) ops.Add(new EditOp(EditKind.PlaceFloor, q, r, Peer: shape, Data: oak, Level: level));
             if (stone != 0) ops.Add(new EditOp(EditKind.PlaceFloor, q, r, Peer: shape, Data: (byte)(stone | StoneFloorBit), Level: level));
             if (marble != 0) ops.Add(new EditOp(EditKind.PlaceFloor, q, r, Peer: shape, Data: (byte)(marble | MarbleFloorBit), Level: level));
             if (cosmium != 0) ops.Add(new EditOp(EditKind.PlaceFloor, q, r, Peer: shape, Data: (byte)(cosmium | CosmiumFloorBits), Level: level));
+            if (maple != 0) ops.Add(new EditOp(EditKind.PlaceFloor, q, r, Peer: shape | (int)Wood.Maple << 1, Data: maple, Level: level));
+            if (pine != 0) ops.Add(new EditOp(EditKind.PlaceFloor, q, r, Peer: shape | (int)Wood.Pine << 1, Data: pine, Level: level));
         }
     }
 }

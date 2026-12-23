@@ -12,7 +12,13 @@ public static partial class ItemUse
     /// Why wall stairs can't go on the section from home hex (q, r) toward dir (0 to 2) at this level, or null if they can:
     /// a wall has to stand there with no stairs on it yet, in reach, and you need the item.
     /// </summary>
-    public static string? WallStairsProblem(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int dir, int level)
+    /// <summary>The Wall Stairs item of a wood.</summary>
+    public static ItemId WallStairsItemOf(Wood wood) => wood == Wood.Maple ? ItemId.MapleWallStairs : wood == Wood.Pine ? ItemId.PineWallStairs : ItemId.OakWallStairs;
+
+    /// <summary>The wood of a Wall Stairs item, if it is one.</summary>
+    public static Wood? WallStairsWood(ItemId item) => (ItemCatalog.Find(item) as WallStairsItem)?.Wood;
+
+    public static string? WallStairsProblem(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int dir, int level, Wood wood = Wood.Oak)
     {
         if (s.Mode != PlayerMode.Walking) return "You can't build right now.";
         if (dir < 0 || dir > 2 || !world.Edits.HasWall(q, r, dir, level)) return "Wall stairs go on the side of a wall.";
@@ -21,16 +27,16 @@ public static partial class ItemUse
         int eq = q + Hex.Neighbors[dir].Dq, er = r + Hex.Neighbors[dir].Dr;
         if (Math.Min(Hex.Distance(pq, pr, q, r), Hex.Distance(pq, pr, eq, er)) > world.PlaceRange
             || MathF.Abs(level - s.Z) > world.PlaceRange) return "Out of reach.";
-        if (!inv.Has(ItemId.OakWallStairs)) return "Needs Oak Wall Stairs.";
+        if (!inv.Has(WallStairsItemOf(wood))) return $"Needs {ItemCatalog.Get(WallStairsItemOf(wood)).Name}.";
         return null;
     }
 
     /// <summary>Host: builds wall stairs into a wall section. up: climbing from the home hex to the neighbour; left: on that walker's left.</summary>
-    public static UseResult PlaceWallStairs(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int dir, int level, bool up, bool left, List<EditOp> edits)
+    public static UseResult PlaceWallStairs(IslandWorld world, in PlayerState s, Inventory inv, int q, int r, int dir, int level, bool up, bool left, List<EditOp> edits, Wood wood = Wood.Oak)
     {
-        if (WallStairsProblem(world, s, inv, q, r, dir, level) != null) return default;
-        inv.Remove(ItemId.OakWallStairs);
-        var op = new EditOp(EditKind.PlaceWallStairs, q, r, Data: (byte)(dir | (up ? 4 : 0) | (left ? 8 : 0)), Level: level);
+        if (WallStairsProblem(world, s, inv, q, r, dir, level, wood) != null) return default;
+        inv.Remove(WallStairsItemOf(wood));
+        var op = new EditOp(EditKind.PlaceWallStairs, q, r, Data: (byte)(dir | (up ? 4 : 0) | (left ? 8 : 0) | (int)wood << 4), Level: level);
         world.Edits.Apply(op);
         edits.Add(op);
         return new UseResult(UseOutcome.Placed, q, r);
@@ -44,7 +50,7 @@ public static partial class ItemUse
         edits.Add(op);
         var (ax, ay) = Hex.Center(st.Q, st.R);
         var (bx, by) = Hex.Center(st.Q + Hex.Neighbors[st.Dir].Dq, st.R + Hex.Neighbors[st.Dir].Dr);
-        world.Drops.Spawn(ItemId.OakWallStairs, 1, (ax + bx) / 2, (ay + by) / 2, st.Level + 0.3f, 3f);
+        world.Drops.Spawn(WallStairsItemOf(st.Wood), 1, (ax + bx) / 2, (ay + by) / 2, st.Level + 0.3f, 3f);
         return new UseResult(UseOutcome.TookBlock, st.Q, st.R);
     }
 
