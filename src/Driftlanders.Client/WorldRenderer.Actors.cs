@@ -29,7 +29,7 @@ public sealed partial class WorldRenderer
         {
             var b = Iso.HexCenter(sp.Q, sp.R) - new Vector2(0, _tiles.NaturalHeight(sp.Q, sp.R) * Art.LevelPx);
             sb.Stand(a.Depth, Iso.HexCenter(sp.Q, sp.R).Y, _tiles.NaturalHeight(sp.Q, sp.R));
-            var young = _world.Edits.TreeKindAt(sp.Q, sp.R) == TreeKind.Maple ? _art.MapleSapling : _art.Sapling;
+            var young = _art.SaplingOf(_world.Edits.TreeKindAt(sp.Q, sp.R));
             sb.Draw(young, new Vector2(MathF.Round(b.X) - young.Width / 2, MathF.Round(b.Y) - young.Height + 1), Color.White);
         }
     }

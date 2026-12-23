@@ -101,6 +101,9 @@ public class ItemTypeTests
         (ItemId.MapleLog, "Maple Log", ItemCategory.Material, BlockKind.MapleLog, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.MapleBeam, "Maple Beam", ItemCategory.Material, BlockKind.MapleBeam, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.MapleSeed, "Maple Seed", ItemCategory.Seed, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.PineLog, "Pine Log", ItemCategory.Material, BlockKind.PineLog, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.PineBeam, "Pine Beam", ItemCategory.Material, BlockKind.PineBeam, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.Pinecone, "Pinecone", ItemCategory.Seed, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
     };
 
     [Fact]

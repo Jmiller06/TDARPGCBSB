@@ -8,14 +8,16 @@ public enum TreeKind : byte
     Oak = 0,
     /// <summary>Maple (Miller, 0.4.4): grows in the Woodlands. Its wood is richer and darker than oak.</summary>
     Maple = 1,
+    /// <summary>Pine (Miller, 0.4.4): a triangular tree of the Woodlands. Its wood is paler and less saturated than oak.</summary>
+    Pine = 2,
 }
 
 public static class TreeKindExtensions
 {
     /// <summary>The log a tree of this kind falls into.</summary>
-    public static Items.ItemId Log(this TreeKind kind) => kind == TreeKind.Maple ? Items.ItemId.MapleLog : Items.ItemId.OakLog;
+    public static Items.ItemId Log(this TreeKind kind) => kind switch { TreeKind.Maple => Items.ItemId.MapleLog, TreeKind.Pine => Items.ItemId.PineLog, _ => Items.ItemId.OakLog };
     /// <summary>The seed a tree of this kind drops and grows from.</summary>
-    public static Items.ItemId Seed(this TreeKind kind) => kind == TreeKind.Maple ? Items.ItemId.MapleSeed : Items.ItemId.OakAcorn;
+    public static Items.ItemId Seed(this TreeKind kind) => kind switch { TreeKind.Maple => Items.ItemId.MapleSeed, TreeKind.Pine => Items.ItemId.Pinecone, _ => Items.ItemId.OakAcorn };
 }
 
 /// <summary>

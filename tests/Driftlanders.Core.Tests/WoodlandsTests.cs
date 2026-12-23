@@ -37,16 +37,16 @@ public class WoodlandsTests
         return hexes;
     }
 
-    (int Lush, int Grass, int Trees, int Maples, int Rock, int Soil, int Hexes) Survey(IslandWorld world, Island island)
+    (int Lush, int Grass, int Trees, int Maples, int Pines, int Rock, int Soil, int Hexes) Survey(IslandWorld world, Island island)
     {
-        int lush = 0, grass = 0, trees = 0, maples = 0, rock = 0, soil = 0;
+        int lush = 0, grass = 0, trees = 0, maples = 0, pines = 0, rock = 0, soil = 0;
         var hexes = HexesOf(world, island);
         foreach (var (q, r) in hexes)
         {
             var top = world.GeneratedCell(q, r, world.NaturalHeight(q, r) - 1);
             if (top == TileKind.GrassDark) lush++;
             if (top.IsGrass()) grass++;
-            if (world.TreeAt(q, r) is { } t) { trees++; if (t.Kind == TreeKind.Maple) maples++; }
+            if (world.TreeAt(q, r) is { } t) { trees++; if (t.Kind == TreeKind.Maple) maples++; if (t.Kind == TreeKind.Pine) pines++; }
             for (int level = world.NaturalHeight(q, r) - 2; level > -IslandWorld.MaxDepth - 1; level--)
             {
                 var cell = world.GeneratedCell(q, r, level);
@@ -54,7 +54,7 @@ public class WoodlandsTests
                 else if (cell is TileKind.Stone or TileKind.FeroOre or TileKind.IncendiumOre) rock++;
             }
         }
-        return (lush, grass, trees, maples, rock, soil, hexes.Count);
+        return (lush, grass, trees, maples, pines, rock, soil, hexes.Count);
     }
 
     [Theory]
@@ -69,10 +69,12 @@ public class WoodlandsTests
 
         // A lot of lush grass: most of the ground.
         Assert.True(woods.Lush > woods.Hexes * 0.5f, $"lush {woods.Lush} of {woods.Hexes}");
-        // More densely wooded: at least twice the meadows' trees for the same ground, and mostly maples.
+        // More densely wooded: at least twice the meadows' trees for the same ground; oaks, maples and pines in about even shares.
         float woodsTrees = woods.Trees / (float)woods.Hexes, meadowTrees = meadow.Trees / (float)meadow.Hexes;
         Assert.True(woodsTrees > meadowTrees * 2f, $"trees {woodsTrees:0.000} against {meadowTrees:0.000}");
-        Assert.True(woods.Maples > woods.Trees / 2 && woods.Maples < woods.Trees, $"maples {woods.Maples} of {woods.Trees}");
+        foreach (int n in new[] { woods.Maples, woods.Pines, woods.Trees - woods.Maples - woods.Pines })
+            Assert.InRange(n / (float)woods.Trees, 0.27f, 0.40f);
+        Assert.Equal(0, meadow.Maples + meadow.Pines);
         // A thinner rock layer: far less rock under a hex than in the meadows, but some everywhere there is soil.
         float woodsRock = woods.Rock / (float)woods.Hexes, meadowRock = meadow.Rock / (float)meadow.Hexes;
         Assert.True(woodsRock < meadowRock * 0.5f, $"rock {woodsRock:0.00} against {meadowRock:0.00}");
@@ -154,6 +156,11 @@ public class WoodlandsTests
         Assert.Equal(new[] { 85, 86, 87 }, new[] { (int)ItemId.MapleLog, (int)ItemId.MapleBeam, (int)ItemId.MapleSeed });
         Assert.Equal(2, (int)Biome.Woodlands);
         Assert.Equal(1, (int)TreeKind.Maple);
+        Assert.Equal(2, (int)TreeKind.Pine);
+        Assert.Equal(new[] { 116, 117, 88, 89, 90 }, new[] { (int)BlockKind.PineLog, (int)BlockKind.PineBeam, (int)ItemId.PineLog, (int)ItemId.PineBeam, (int)ItemId.Pinecone });
+        Assert.Equal(new ItemStack(ItemId.PineBeam, 1), RecipeCatalog.Get(69)!.Output);
+        Assert.Equal(ItemId.PineLog, TreeKind.Pine.Log());
+        Assert.Equal(ItemId.Pinecone, TreeKind.Pine.Seed());
         Assert.Equal(BlockKind.MapleLog, ItemCatalog.Get(ItemId.MapleLog).Places);
         Assert.Equal(BlockKind.MapleBeam, ItemCatalog.Get(ItemId.MapleBeam).Places);
         var beam = RecipeCatalog.Get(66)!;

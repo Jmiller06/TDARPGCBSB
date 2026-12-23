@@ -8,8 +8,8 @@ public sealed partial class IslandWorld
     /// <summary>Levels above its ground that a tree takes up: no blocks go there.</summary>
     public const int TreeSpan = 6;
 
-    /// <summary>In the Woodlands (0.4.4): the chance of a tree on a grass hex in the thick of the woods and at their thinner edges, and how many of the trees are maples (my numbers).</summary>
-    public const float WoodsDense = 0.5f, WoodsThin = 0.2f, MapleShare = 0.75f;
+    /// <summary>In the Woodlands (0.4.4): the chance of a tree on a grass hex in the thick of the woods and at their thinner edges (my numbers).</summary>
+    public const float WoodsDense = 0.5f, WoodsThin = 0.2f;
 
     /// <summary>Trees stay this many tiles away from the spawn point, so arrivals have room.</summary>
     public const int SpawnClearing = 5;
@@ -82,8 +82,8 @@ public sealed partial class IslandWorld
         float roll = Hash.Unit(Seed, q, r, salt: 23);
         var size = roll < 0.3f ? TreeSize.Small : roll < 0.75f ? TreeSize.Medium : TreeSize.Tall;
         var (cx, cy) = Hex.Center(q, r);
-        // Mostly maples there, with some oaks among them.
-        var kind = woods && Hash.Unit(Seed, q, r, salt: 24) < MapleShare ? TreeKind.Maple : TreeKind.Oak;
+        // Oaks, maples and pines there in about even shares (Miller, 0.4.4).
+        var kind = woods ? (TreeKind)Math.Min(2, (int)(Hash.Unit(Seed, q, r, salt: 24) * 3f)) : TreeKind.Oak;
         return new Tree(q, r, cx + jx, cy + jy, size, kind);
     }
 

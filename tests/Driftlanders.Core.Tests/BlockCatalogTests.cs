@@ -154,7 +154,7 @@ public class BlockCatalogTests
         // 0.4.4 Rope Ladder.
         Assert.Equal(84, (int)ItemId.RopeLadder);
         Assert.Equal(new[] { 108, 109, 110, 111, 112, 113 }, BlockCatalog.RopeLadder.Kinds.Select(k => (int)k).ToArray());
-        Assert.Equal(Enumerable.Range(0, 88).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
+        Assert.Equal(Enumerable.Range(0, 91).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
     }
 
     [Fact]

@@ -99,6 +99,8 @@ public enum BlockKind : byte
     RopeLadder0 = 108, RopeLadder1 = 109, RopeLadder2 = 110, RopeLadder3 = 111, RopeLadder4 = 112, RopeLadder5 = 113,
     /// <summary>Maple wood (Miller, 0.4.4): the log and the beam cut from it, richer and darker than oak.</summary>
     MapleLog = 114, MapleBeam = 115,
+    /// <summary>Pine wood (Miller, 0.4.4): paler and less saturated than oak.</summary>
+    PineLog = 116, PineBeam = 117,
 }
 
 /// <summary>How a block sits in its cell.</summary>
@@ -153,6 +155,8 @@ public static class BlockCatalog
     public static readonly CoreBlock OakBeam = new("Oak Beam", ItemId.OakBeam, BlockKind.OakBeam);
     public static readonly CoreBlock MapleLog = new("Maple Log", ItemId.MapleLog, BlockKind.MapleLog);
     public static readonly CoreBlock MapleBeam = new("Maple Beam", ItemId.MapleBeam, BlockKind.MapleBeam);
+    public static readonly CoreBlock PineLog = new("Pine Log", ItemId.PineLog, BlockKind.PineLog);
+    public static readonly CoreBlock PineBeam = new("Pine Beam", ItemId.PineBeam, BlockKind.PineBeam);
     public static readonly CoreBlock OakPost = new("Oak Post", ItemId.OakPost, BlockKind.OakPost) { Radius = 2.5f, Sound = HitSound.None };   // silent in 0.2.4 (probably an oversight; kept so nothing changes)
     public static readonly CoreBlock StonePillar = new("Stone Pillar", ItemId.StonePillar, BlockKind.StonePillar) { Material = BuildMaterial.Stone };
     public static readonly CoreBlock MarblePillar = new("Marble Pillar", ItemId.MarblePillar, BlockKind.MarblePillar) { Material = BuildMaterial.Marble };
@@ -211,7 +215,7 @@ public static class BlockCatalog
     static readonly Catalog<BlockKind, BlockType> Types = new(t => t.Kinds,
         OakLog, OakBeam, Torch, Rock, IncendiumNode, OakPlatform, TallGrass, OakPost, OakStairs, SimpleCot, Workbench,
         StonePillar, StonePlatform, StoneStairs, MasonrySlab, StoneKiln, GrubRoot, GrubSprout, OakRailStairs, StoneRailStairs,
-        MarblePillar, MarblePlatform, MarbleStairs, MarbleRailStairs, SporkDroppings, AetheritePillar, CosmiumPlatform, AetheriumBrazier, AetherCrystal, FeroNode, StoneNode, RopeLadder, MapleLog, MapleBeam);
+        MarblePillar, MarblePlatform, MarbleStairs, MarbleRailStairs, SporkDroppings, AetheritePillar, CosmiumPlatform, AetheriumBrazier, AetherCrystal, FeroNode, StoneNode, RopeLadder, MapleLog, MapleBeam, PineLog, PineBeam);
 
     /// <summary>The type of a block, or null for None and for values this version doesn't know.</summary>
     public static BlockType? Find(BlockKind kind) => Types.Find(kind);

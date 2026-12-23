@@ -121,7 +121,11 @@ public static class RecipeCatalog
         // Maple (Miller, 0.4.4): a log cuts into a beam, and both burn down to charcoal like oak.
         new(66, new[] { new ItemStack(ItemId.MapleLog, 1) }, new ItemStack(ItemId.MapleBeam, 1)),
         new(67, new[] { new ItemStack(ItemId.MapleLog, 1) }, new ItemStack(ItemId.Charcoal, 1), K),
-        new(68, new[] { new ItemStack(ItemId.MapleBeam, 1) }, new ItemStack(ItemId.Charcoal, 1), K));
+        new(68, new[] { new ItemStack(ItemId.MapleBeam, 1) }, new ItemStack(ItemId.Charcoal, 1), K),
+        // Pine (Miller, 0.4.4), the same.
+        new(69, new[] { new ItemStack(ItemId.PineLog, 1) }, new ItemStack(ItemId.PineBeam, 1)),
+        new(70, new[] { new ItemStack(ItemId.PineLog, 1) }, new ItemStack(ItemId.Charcoal, 1), K),
+        new(71, new[] { new ItemStack(ItemId.PineBeam, 1) }, new ItemStack(ItemId.Charcoal, 1), K));
 
     public static IReadOnlyList<Recipe> All => Recipes.All;
 
