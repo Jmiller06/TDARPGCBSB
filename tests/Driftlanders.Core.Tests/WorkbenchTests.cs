@@ -28,7 +28,7 @@ public class WorkbenchTests
     {
         // Fiber (0.2.4), and the Fero tools since they take ingots; stone is cut at a Masonry Slab and the kiln cooks.
         foreach (var r in RecipeCatalog.All)
-            if (r.Station is not (CraftStation.MasonrySlab or CraftStation.Kiln))
+            if (r.Station is not (CraftStation.MasonrySlab or CraftStation.Kiln) && r.Output.Id != ItemId.RopeLadder)   // (a Rope Ladder is made anywhere: Miller, 0.4.4)
                 Assert.Equal(r.Uses(ItemId.Fiber) || r.Uses(ItemId.FeroIngot) ? CraftStation.Workbench : CraftStation.None, r.Station);
         Assert.Equal(CraftStation.Workbench, RecipeCatalog.Get(10)!.Station);   // shovel
         Assert.Equal(CraftStation.Workbench, RecipeCatalog.Get(11)!.Station);   // pickaxe

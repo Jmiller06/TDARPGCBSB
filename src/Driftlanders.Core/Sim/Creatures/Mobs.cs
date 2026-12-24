@@ -38,6 +38,9 @@ public sealed class Mobs
     /// <summary>The experience the creatures the last <see cref="Attack"/> killed are worth, in all (a boar is worth more than a sow).</summary>
     public int KillExperience { get; private set; }
 
+    /// <summary>How far the blows that came back in the last <see cref="Attack"/> shove the player, in world pixels.</summary>
+    public float CounterKnockback { get; private set; }
+
     readonly List<MobHit> _hits = new();
     /// <summary>The players creatures hurt in the last <see cref="Step"/>.</summary>
     public IReadOnlyList<MobHit> Hits => _hits;
@@ -204,6 +207,17 @@ public sealed class Mobs
         return id;
     }
 
+    /// <summary>
+    /// A Stone Hermit gets up where it was passing for a stone (0.4.4). Struck by a player, it goes for them, and that
+    /// blow has already told; with the ground dug from under it, for whoever is nearest. Its id, or 0 when the world is full.
+    /// </summary>
+    public int AddHermit(float x, float y, float z, bool big, int struckBy = 0, int damage = 0)
+    {
+        int id = Add(MobKind.StoneHermit, x, y, z);
+        if (id != 0) Find<StoneHermit>(id)!.Rise(big, struckBy, damage);
+        return id;
+    }
+
     /// <summary>Leaves a Doom Dropper sitting dazed, as after a miss (tests and set-up).</summary>
     public void Daze(int id) => Find<DoomDropper>(id)?.Daze();
 
@@ -248,6 +262,7 @@ public sealed class Mobs
             hits++;
             if (result == BlowResult.Killed) { _kills.Add(m.Kind); KillExperience += m.Experience; _list.RemoveAt(i); }
         }
+        CounterKnockback = MathF.Max(blow.KnockDistance, Spork.CounterKnockback);
         counter = blow.Counter; knockX = blow.KnockX; knockY = blow.KnockY;
         float knock = MathF.Sqrt(knockX * knockX + knockY * knockY);
         if (knock > 0.001f) { knockX /= knock; knockY /= knock; } else { knockX = 0; knockY = 0; }

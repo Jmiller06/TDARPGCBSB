@@ -198,13 +198,14 @@ public sealed partial class GameSession : IDisposable
         host.AddPlayer(HostId);
         MyInventory = host.InventoryOf(HostId)!;
         _demo = DemoScenes.Start(host, _options);
-        // Test aid (0.4.3): stand on a hex this far from the spawn hex (on the altar, by the Herald), on top of what is there.
+        // Test aid (0.4.3): stand on a hex this far from the spawn hex (on the altar, by the Herald), on top of what is there
+        // (or, with a third number, on the highest floor no higher than that: in a cave).
         if (_options.StandAt is { } at)
         {
             var (sq, sr) = World.SpawnTile;
             var (sx, sy) = Hex.Center(sq + at.Dq, sr + at.Dr);
             var st = host.States[HostId];
-            st.X = sx; st.Y = sy + 4f; st.Z = World.FloorBelowAtPixel(sx, sy + 4f, 20f);
+            st.X = sx; st.Y = sy + 4f; st.Z = World.FloorBelowAtPixel(sx, sy + 4f, at.Under);
             st.SafeX = st.X; st.SafeY = st.Y;
             host.SetState(HostId, st);
         }
@@ -258,6 +259,24 @@ public sealed partial class GameSession : IDisposable
                 int id = World.Mobs.AddGrablin(x, y, top, parts.Length > 1 && parts[1] == "stalk" ? HostId : 0);
                 if (i == 0 && parts.Length > 1 && parts[1] == "joy") World.Mobs.Change<Grablin>(id, g => { g.Held = Driftlanders.Core.Items.ItemId.Torch; g.HeldCount = 1; g.Act = MobAct.Joy; g.CircleX = x + 16; g.CircleY = y; });
                 if (parts.Length > 1 && parts[1] == "poof") World.Mobs.Change<Grablin>(id, g => { g.Act = MobAct.Poof; g.ActTime = Grablin.PoofSeconds * (0.5f + 0.15f * i); });
+            }
+        }
+        // Test aid: a Stone Node and both sizes of Stone Hermit passing for one beside you ("nodes"), or a hermit just struck by you.
+        if (_options.Hermit is { } hermit)
+        {
+            var me = host.States[HostId];
+            var (hq, hr) = Hex.FromPixel(me.X, me.Y);
+            void Node(int dq, int dr, BlockKind kind) { if (World.ColumnTop(hq + dq, hr + dr) is var top && top != IslandWorld.NoGround) host.ApplyEdit(new EditOp(EditKind.PlaceBlock, hq + dq, hr + dr, Data: (byte)kind, Level: top)); }
+            Node(-2, 1, BlockKind.SmallHermitNode); Node(0, 1, BlockKind.StoneNode); Node(2, -1, BlockKind.BigHermitNode);
+            // (Where the ground between is level, so it has room to charge.)
+            for (int i = 0; hermit != "nodes" && i < 12; i++)
+            {
+                float a = i * MathF.PI / 6f, ux = MathF.Cos(a), uy = MathF.Sin(a);
+                bool level = true;
+                for (float d = 8f; d <= 56f; d += 8f) level &= World.ColumnTopAtPixel(me.X + ux * d, me.Y + uy * d) == (int)me.Z;
+                if (!level && i < 11) continue;
+                World.Mobs.AddHermit(me.X + ux * 44f, me.Y + uy * 44f, me.Z, big: true, struckBy: HostId, damage: 8);
+                break;
             }
         }
         // Test aid: Sporks in a ring round the spawn point.
@@ -464,11 +483,11 @@ public sealed partial class GameSession : IDisposable
     }
 
     /// <summary>Build Oak Wall Stairs into the wall section from home hex (q, r) toward dir (0 to 2) at this level.</summary>
-    public void PlaceWallStairs(int q, int r, int dir, int level, bool up, bool left)
+    public void PlaceWallStairs(int q, int r, int dir, int level, bool up, bool left, Wood wood = Wood.Oak)
     {
         if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
-        if (_host != null) _host.PlaceWallStairs(HostId, q, r, dir, level, up, left);
-        else _net!.Send(new PlaceWallStairsMsg(q, r, level, (byte)dir, (byte)((up ? 1 : 0) | (left ? 2 : 0))).Encode(), DeliveryMethod.ReliableOrdered);
+        if (_host != null) _host.PlaceWallStairs(HostId, q, r, dir, level, up, left, wood);
+        else _net!.Send(new PlaceWallStairsMsg(q, r, level, (byte)dir, (byte)((up ? 1 : 0) | (left ? 2 : 0) | (int)wood << 2)).Encode(), DeliveryMethod.ReliableOrdered);
     }
 
     /// <summary>Put Oak Stairs in cell (q, r, level), climbing toward neighbour dir (0 to 5); or a Simple Cot turned dir sixths.</summary>
@@ -742,13 +761,13 @@ public sealed partial class GameSession : IDisposable
         .On<PlaceWallMsg>((c, m) => c.Host.PlaceWall(c.From, m.Q, m.R, m.Level, m.Dir, m.Length, (WallKind)Math.Min(m.Kind, (byte)WallKindExtensions.Last)))
         .On<TakeFloorPieceMsg>((c, m) => c.Host.TakeFloorPiece(c.From, (ItemId)m.Tool, m.Q, m.R, m.Level, m.Piece))
         .On<SwapWallsMsg>((c, m) => c.Host.SwapWalls(c.From, m.Q, m.R, m.Level, m.Dir, m.Length, (WallKind)Math.Min(m.Kind, (byte)WallKindExtensions.Last)))
-        .On<PlaceWallStairsMsg>((c, m) => c.Host.PlaceWallStairs(c.From, m.Q, m.R, m.Dir, m.Level, (m.Flags & 1) != 0, (m.Flags & 2) != 0))
+        .On<PlaceWallStairsMsg>((c, m) => c.Host.PlaceWallStairs(c.From, m.Q, m.R, m.Dir, m.Level, (m.Flags & 1) != 0, (m.Flags & 2) != 0, (Wood)Math.Min((m.Flags >> 2) & 3, 2)))
         .On<PlaceStairsMsg>((c, m) => c.Host.PlaceStairs(c.From, m.Q, m.R, m.Level, m.Dir, m.Item))
         .On<RespawnMsg>((c, m) => c.Host.Respawn(c.From, m.AtCot))
         .On<SleepMsg>((c, m) => c.Host.Sleep(c.From, m.Q, m.R, m.Level))
         .On<PlaceFloorMsg>((c, m) => c.Host.PlaceFloor(c.From, m.Q, m.R, m.Level, m.Q2, m.R2, m.Piece, m.Item))
         .On<KilnMsg>((c, m) => c.Host.UseKiln(c.From, m.Q, m.R, m.Level, m.Action))
-        .On<PlaceDoorMsg>((c, m) => c.Host.PlaceDoor(c.From, m.Q, m.R, m.Level, m.Dir, (DoorKind)Math.Min(m.Kind, (byte)DoorKind.OakFenceGate)))
+        .On<PlaceDoorMsg>((c, m) => c.Host.PlaceDoor(c.From, m.Q, m.R, m.Level, m.Dir, (DoorKind)Math.Min(m.Kind, (byte)DoorKindExtensions.Last)))
         .On<DoorMsg>((c, m) => c.Host.UseDoor(c.From, m.Q, m.R, m.Level, m.Dir, m.Take))
         .On<CraftMsg>((c, m) => c.Host.Craft(c.From, m.RecipeId, m.Times))
         .On<HelloMsg>((c, m) =>
@@ -1000,6 +1019,7 @@ public sealed partial class GameSession : IDisposable
             // (Following, courting or going to a root it stops and starts: it walks only while it covers ground.)
             bool stopStart = m.Act is MobAct.Follow or MobAct.Court or MobAct.Eye;
             if (m.Kind == MobKind.Grablin) stopStart = m.Act != MobAct.Grab && m.Act != MobAct.Poof;   // a Grablin scurries whenever it moves
+            if (m.Kind == MobKind.StoneHermit) stopStart = m.Act is MobAct.Charge or MobAct.Scuttle;
             walked = m.Act is MobAct.Wander or MobAct.Flee or MobAct.Strike && m.Kind != MobKind.Grablin || stopStart && Vector2.Distance(target, pos) > 0.6f ? walked + Vector2.Distance(next, pos) : 0f;
             z += (m.Z - z) * ease;
             _mobShown[m.Id] = (next, z, walked);

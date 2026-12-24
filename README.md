@@ -183,7 +183,7 @@ subclass.
 
 ```
 BlockType                         World/BlockTypes.cs; one shared object per kind, the world still stores a byte per cell
-  CoreBlock                       solid blocks: Oak Log, Oak Beam, Oak Post, Stone Pillar
+  CoreBlock                       solid blocks: Oak Log, Oak Beam, Wooden Post, Stone Pillar
   PlatformBlock                   Oak Platform, Stone Platform
   StairBlock                      stair blocks, six turns
   TorchBlock                      standing, on a ground face, hung on a block

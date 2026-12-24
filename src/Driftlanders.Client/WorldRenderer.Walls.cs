@@ -20,7 +20,7 @@ public sealed partial class WorldRenderer
     {
         var tag = real ? new SeenTag(Seen.Wall, q, r, level, dir) : default;
         var made = kind ?? _world.Edits.WallKindAt(q, r, dir, level);
-        bool isFence = made == WallKind.OakFence, isWindow = made == WallKind.WoodWindowFrame, isStone = made == WallKind.StoneWall, isMarble = made == WallKind.MarbleWall;
+        bool isFence = made.IsFence(), isWindow = made == WallKind.WoodWindowFrame, isStone = made == WallKind.StoneWall, isMarble = made == WallKind.MarbleWall;
         var (dq, dr) = Hex.Lines[dir];
         // An east or west half (0.3.1) ends between two hexes, in the middle of the edge they share: no block stands at that end.
         bool half = dir >= Hex.East;
@@ -28,18 +28,18 @@ public sealed partial class WorldRenderer
         bool faint = _under.TouchedWall(q, r, dir, level);   // hidden, but you are pushed up against it: it shows faintly
         if (_under.LensHidesWall(q, r, dir, level) && !faint) return;   // indoors: in the lens in front of you, or joined to a wall or beam that is
         bool blockA = _world.Edits.BlockAt(q, r, level).IsSolid(), blockB = !half && _world.Edits.BlockAt(q + dq, r + dr, level).IsSolid();
-        bool postA = _world.Edits.BlockAt(q, r, level) == BlockKind.OakPost, postB = !half && _world.Edits.BlockAt(q + dq, r + dr, level) == BlockKind.OakPost;
-        // A fence's end stick is left off where the fence runs on to an Oak Post, and where another fence
+        bool postA = IsPost(_world.Edits.BlockAt(q, r, level)), postB = !half && IsPost(_world.Edits.BlockAt(q + dq, r + dr, level));
+        // A fence's end stick is left off where the fence runs on to an Wooden Post, and where another fence
         // section met there draws the stick they share (Miller, 0.2.3): the first of them, counting round the hex.
         bool FenceBefore(int hq, int hr, int upTo)
         {
             for (int d = 0; d < upTo; d++)
-                if (_world.Edits.HasWall(hq, hr, d, level) && _world.Edits.WallKindAt(hq, hr, d, level) == WallKind.OakFence) return true;
+                if (_world.Edits.HasWall(hq, hr, d, level) && _world.Edits.WallKindAt(hq, hr, d, level).IsFence()) return true;
             return false;
         }
         // Where two fence halves meet between hexes, the east one draws the stick they share.
         bool bareA = isFence && (postA || FenceBefore(q, r, dir)),
-            bareB = isFence && (half ? dir == Hex.West && _world.Edits.HasWall(q + dq, r + dr, Hex.East, level) && _world.Edits.WallKindAt(q + dq, r + dr, Hex.East, level) == WallKind.OakFence
+            bareB = isFence && (half ? dir == Hex.West && _world.Edits.HasWall(q + dq, r + dr, Hex.East, level) && _world.Edits.WallKindAt(q + dq, r + dr, Hex.East, level).IsFence()
                 : postB || FenceBefore(q + dq, r + dr, Hex.OppositeLine(dir)));
         bool Bare(int i) => (i == 0 && bareA) || (i == 3 && bareB);
         var foot = Iso.HexCenter(q, r) - new Vector2(0, level * Art.LevelPx);
@@ -59,11 +59,11 @@ public sealed partial class WorldRenderer
             // Each quarter stands where it stands: at its middle, north to south. That alone puts it behind a block it
             // leaves northward and in front of one it comes up to from the south, and under any floor laid over it.
             float depth = h + dh * (i + 0.5f) / 4f + bias;
-            // An Oak Post is thinner than a quarter: the end quarter runs on to it (Miller, 0.2.3), and counts as just behind
+            // An Wooden Post is thinner than a quarter: the end quarter runs on to it (Miller, 0.2.3), and counts as just behind
             // the post whichever way it leaves, so the post stands in front of the wall's end and the wall reads as joined to it.
             if (i == 0 && postA) depth = h - 0.01f + bias;
             if (i == 3 && postB) depth = h + dh - 0.01f + bias;
-            _actors.Add(new Actor(depth, null, null, Wall: new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence, Bare: Bare(i), Window: isWindow, Tag: tag, Stone: isStone, Level: level, Depth: depth, Trim: trim, Marble: isMarble)));
+            _actors.Add(new Actor(depth, null, null, Wall: new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence, Bare: Bare(i), Window: isWindow, Tag: tag, Stone: isStone, Level: level, Depth: depth, Trim: trim, Marble: isMarble, Wood: made.Wood())));
         }
     }
 
@@ -91,7 +91,7 @@ public sealed partial class WorldRenderer
             if (st.Dir == 2) depth = h + dh * (k + 1) / 4f - 0.05f + bias;        // beside an end-on wall: from this step's far end
             else if (out_ > 0) depth += 0.05f;                                     // in front of the wall
             else depth += out_ - 0.2f;                                             // behind it
-            _actors.Add(new Actor(depth, null, null, Sprite: (overlay ? _art.ShapeOf(_art.WallStairSteps[st.Dir, st.Flags, k]) : _art.WallStairSteps[st.Dir, st.Flags, k], at, color), Tag: tag, Level: st.Level));
+            _actors.Add(new Actor(depth, null, null, Sprite: (overlay ? _art.ShapeOf(_art.WallStairSteps[st.Dir, st.Flags, k]) : _art.Of(st.Wood).WallStairSteps[st.Dir, st.Flags, k], at, color), Tag: tag, Level: st.Level));
         }
     }
 
@@ -204,11 +204,12 @@ public sealed partial class WorldRenderer
         if (w.Sprite is { } sprite) { sb.Draw(shape ? _art.ShapeOf(sprite.Tex) : sprite.Tex, sprite.At, w.Color); if (!shape) Note(sprite.Tex, sprite.At, null, w.Color, w.Tag); return; }   // a step of wall stairs under a floor
         Texture2D Look(Texture2D t) => shape ? _art.ShapeOf(t) : t;
         // A fence is drawn from its own pictures, laid out the same as a wall's.
-        Texture2D se = w.Fence ? (w.Bare ? _art.FenceSouthEastBare : _art.FenceSouthEast) : _art.WallSouthEast, ne = w.Fence ? (w.Bare ? _art.FenceNorthEastBare : _art.FenceNorthEast) : _art.WallNorthEast, north = w.Fence ? _art.FenceNorth : _art.WallNorth;
+        var wood = _art.Of(w.Wood);   // oak, maple or pine (0.4.4)
+        Texture2D se = w.Fence ? (w.Bare ? wood.FenceSouthEastBare : wood.FenceSouthEast) : wood.WallSouthEast, ne = w.Fence ? (w.Bare ? wood.FenceNorthEastBare : wood.FenceNorthEast) : wood.WallNorthEast, north = w.Fence ? wood.FenceNorth : wood.WallNorth;
         if (w.Window) { se = _art.WindowSouthEast; ne = _art.WindowNorthEast; north = _art.WindowNorth; }
         if (w.Stone) { se = _art.StoneWallSouthEast; ne = _art.StoneWallNorthEast; north = _art.StoneWallNorth; }
         if (w.Marble) { se = _art.MarbleWallSouthEast; ne = _art.MarbleWallNorthEast; north = _art.MarbleWallNorth; }
-        var east = w.Marble ? _art.MarbleWallEast : w.Stone ? _art.StoneWallEast : w.Window ? _art.WindowEast : w.Fence ? (w.Bare ? _art.FenceEastBare : _art.FenceEast) : _art.WallEast;
+        var east = w.Marble ? _art.MarbleWallEast : w.Stone ? _art.StoneWallEast : w.Window ? _art.WindowEast : w.Fence ? (w.Bare ? wood.FenceEastBare : wood.FenceEast) : wood.WallEast;
         // The face's bottom row sits a pixel below the line between the two centres.
         float top = w.Foot.Y + 1 - Art.WallTexH;
         const int Q = Art.WallRun / 4;

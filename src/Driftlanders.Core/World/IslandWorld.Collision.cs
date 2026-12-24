@@ -48,7 +48,7 @@ public sealed partial class IslandWorld
     int GroundFloor(int q, int r, float limit)
     {
         var g = Gen(q, r);
-        if (Edits.Cells(q, r) == null)
+        if (IsWhole(q, r))
         {
             if (!g.Ground) return NoGround;
             if (g.Height <= limit) return g.Height;
@@ -65,7 +65,7 @@ public sealed partial class IslandWorld
     bool GroundBetween(int q, int r, float from, float to)
     {
         var g = Gen(q, r);
-        if (Edits.Cells(q, r) == null) return g.Ground && g.Height > from && g.Bottom < to - 0.001f;
+        if (IsWhole(q, r)) return g.Ground && g.Height > from && g.Bottom < to - 0.001f;
         var (lo, hi) = GroundSpan(q, r);
         for (int level = Math.Max(lo, (int)MathF.Floor(from)); level < hi && level < to - 0.001f; level++)
             if (level + 1 > from && GroundAt(q, r, level)) return true;
@@ -78,7 +78,7 @@ public sealed partial class IslandWorld
     /// </summary>
     public const float BlockRadius = 5f;
 
-    /// <summary>How far a solid block's post reaches: a log or beam BlockRadius, an Oak Post less.</summary>
+    /// <summary>How far a solid block's post reaches: a log or beam BlockRadius, an Wooden Post less.</summary>
     public static float RadiusOf(BlockKind kind) => BlockCatalog.Find(kind)?.Radius ?? BlockRadius;
 
     /// <summary>
@@ -252,6 +252,32 @@ public sealed partial class IslandWorld
     /// <summary>The bottom and top of the platform kept in cell <paramref name="level"/> (0.4.1: a quarter thick).</summary>
     public static (float Bottom, float Top) PlatformSlab(int level, BlockKind kind) =>
         kind.IsLowPlatform() ? (level, level + WorldEdits.PlatformThick) : (level - WorldEdits.PlatformThick, level);
+
+    /// <summary>
+    /// The ladder someone with their feet at z at a point can hold on to (0.4.4): the side (0 to 5) it hangs against, or -1.
+    /// It is the one in their hex. Against a Core Block, which is a post you can walk up to, it is also the one hanging on
+    /// the side of the block they are nearest, once they are in the block's own hex.
+    /// </summary>
+    public int LadderAtPixel(float px, float py, float z)
+    {
+        var (q, r) = Hex.FromPixel(px, py);
+        int level = (int)MathF.Floor(z + 0.01f);
+        var here = Edits.BlockAt(q, r, level);
+        if (here.IsLadder()) return here.LadderSide();
+        if (!here.IsSolid()) return -1;
+        var (cx, cy) = Hex.Center(q, r);
+        int best = -1;
+        float nearest = 0f;
+        for (int side = 0; side < 6; side++)
+        {
+            var (dq, dr) = Hex.Neighbors[side];
+            if (Edits.BlockAt(q + dq, r + dr, level).LadderSide() != (side + 3) % 6) continue;
+            var (nx, ny) = Hex.Center(dq, dr);
+            float toward = (px - cx) * nx + (py - cy) * ny;
+            if (toward > nearest) { nearest = toward; best = (side + 3) % 6; }
+        }
+        return best;
+    }
 
     /// <summary>
     /// The top of a low platform under a point (0.4.1), a quarter up from the bottom of its cell, no more than

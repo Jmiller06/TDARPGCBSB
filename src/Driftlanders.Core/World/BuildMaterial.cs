@@ -11,12 +11,25 @@ public enum HitSound : byte { None, Wood, Stone }
 /// what is the same for everything of that make: the tool that takes it back, the sound it makes, the floor
 /// item its boards come up as. A new make (Fero, brick, glass) is one more line here.
 /// </summary>
+/// <summary>The woods things are built of (0.4.4): saved and sent with wall stairs, doors and floors (only append).</summary>
+public enum Wood : byte { Oak = 0, Maple = 1, Pine = 2 }
+
 public sealed class BuildMaterial
 {
     public static readonly BuildMaterial Oak = new("Oak", ToolKind.Axe, "hatchet", HitSound.Wood, ItemId.OakFloor, ItemId.OakFloorA);
     public static readonly BuildMaterial Stone = new("Stone", ToolKind.Pickaxe, "pickaxe", HitSound.Stone, ItemId.StoneFloor, ItemId.StoneFloorA);
     /// <summary>Marble (Miller, 0.3.3): built like stone and taken back the same way, white.</summary>
     public static readonly BuildMaterial Marble = new("Marble", ToolKind.Pickaxe, "pickaxe", HitSound.Stone, ItemId.MarbleFloor, ItemId.MarbleFloorA);
+
+    /// <summary>Maple and Pine (Miller, 0.4.4): every oak building piece again, in the Woodlands' woods. A hatchet takes them back.</summary>
+    public static readonly BuildMaterial Maple = new("Maple", ToolKind.Axe, "hatchet", HitSound.Wood, ItemId.MapleFloor, ItemId.MapleFloorA) { Wood = Wood.Maple };
+    public static readonly BuildMaterial Pine = new("Pine", ToolKind.Axe, "hatchet", HitSound.Wood, ItemId.PineFloor, ItemId.PineFloorA) { Wood = Wood.Pine };
+
+    /// <summary>Which wood it is (oak for everything that is not maple or pine).</summary>
+    public Wood Wood { get; private init; }
+
+    /// <summary>The make that is this wood.</summary>
+    public static BuildMaterial Of(Wood wood) => wood == Wood.Maple ? Maple : wood == Wood.Pine ? Pine : Oak;
 
     /// <summary>
     /// Aetherite (Miller, 0.4.2): indestructible for now. No tool takes it back, and there is no Aetherite floor, so it is
@@ -28,7 +41,7 @@ public sealed class BuildMaterial
     public static readonly BuildMaterial Cosmium = new("Cosmium", ToolKind.None, "nothing", HitSound.Stone, ItemId.CosmiumFloor, ItemId.CosmiumFloorA);
 
     /// <summary>Every make that has a floor item (Aetherite has none, so it isn't listed).</summary>
-    public static IReadOnlyList<BuildMaterial> All { get; } = new[] { Oak, Stone, Marble, Cosmium };
+    public static IReadOnlyList<BuildMaterial> All { get; } = new[] { Oak, Stone, Marble, Cosmium, Maple, Pine };
 
     /// <summary>Nothing breaks what is made of it (a tool striking it only makes it shimmer).</summary>
     public bool Unbreakable => TakenWith == ToolKind.None;

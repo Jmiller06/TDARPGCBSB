@@ -10,7 +10,8 @@ namespace Driftlanders.Core.World;
 /// <param name="Dir">The section's direction from its home hex, 0 to 2.</param>
 /// <param name="Up">True if it climbs from the home hex toward the neighbour; false the other way.</param>
 /// <param name="Left">Which side of the wall the steps stick out of: the left of someone walking from home to neighbour, or their right.</param>
-public readonly record struct WallStair(int Q, int R, byte Dir, int Level, bool Up, bool Left)
+/// <param name="Wood">What they are made of (0.4.4): bits 4 and 5 of the edit's Data.</param>
+public readonly record struct WallStair(int Q, int R, byte Dir, int Level, bool Up, bool Left, Wood Wood = Wood.Oak)
 {
     /// <summary>How far the steps stick out from the wall's line, in world pixels.</summary>
     public const float Width = 9f;
@@ -75,13 +76,13 @@ public sealed partial class WorldEdits
         }
         if (WallStairAt(op.Q, op.R, dir, op.Level) != null) return false;
         if (!_wallStairs.TryGetValue(key, out var l)) _wallStairs[key] = l = new();
-        l.Add(new WallStair(op.Q, op.R, dir, op.Level, (op.Data & 4) != 0, (op.Data & 8) != 0));
+        l.Add(new WallStair(op.Q, op.R, dir, op.Level, (op.Data & 4) != 0, (op.Data & 8) != 0, (Wood)Math.Min((op.Data >> 4) & 3, 2)));
         WallStairCount++;
         return true;
     }
 
     void WallStairOps(List<EditOp> ops)
     {
-        foreach (var s in WallStairs) ops.Add(new EditOp(EditKind.PlaceWallStairs, s.Q, s.R, Data: (byte)(s.Dir | s.Flags << 2), Level: s.Level));
+        foreach (var s in WallStairs) ops.Add(new EditOp(EditKind.PlaceWallStairs, s.Q, s.R, Data: (byte)(s.Dir | s.Flags << 2 | (int)s.Wood << 4), Level: s.Level));
     }
 }

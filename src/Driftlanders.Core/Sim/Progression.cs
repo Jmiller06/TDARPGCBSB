@@ -5,7 +5,7 @@ namespace Driftlanders.Core.Sim;
 /// <summary>
 /// Experience and levels (Miller, 0.3.2). Everyone starts at level 1 with no experience. Level 2 takes 10 XP, and
 /// each level after takes 25% more than the one before (rounded to whole points: 10, 13, 16, 20, 24, ...). Each level
-/// above the first adds one point of maximum health. Creatures are worth: Spork 1, Night Grablin 2, Doom Dropper 5.
+/// above the first adds one point of maximum health. Creatures are worth: Spork 1, Night Grablin 2, Stone Hermit 3, Doom Dropper 5.
 /// A player's experience is one running total (<see cref="PlayerState.Xp"/>); the level comes from it.
 /// </summary>
 public static class Progression
@@ -43,6 +43,7 @@ public static class Progression
     {
         MobKind.Spork => 1,
         MobKind.Grablin => 2,
+        MobKind.StoneHermit => 3,
         MobKind.DoomDropper => 5,
         _ => 0,
     };

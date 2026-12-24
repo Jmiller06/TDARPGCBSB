@@ -55,7 +55,7 @@ public static partial class ItemUse
             return Held(n.Q, n.R) || Held(so.Q, so.R) || world.Edits.HasWall(q + dq, r + dr, Hex.OppositeLine(dir), level);
         }
         if (!Held(q, r) && !FarHeld()) return "A door needs something to hang from.";
-        if (!inv.Has(DoorItem(kind))) return kind == DoorKind.OakFenceGate ? "Needs an Oak Fence Gate." : "Needs an Oak Door.";
+        if (!inv.Has(DoorItem(kind))) return $"Needs {(ItemCatalog.Get(DoorItem(kind)).Name is var n && "AEIOU".Contains(n[0]) ? "an" : "a")} {ItemCatalog.Get(DoorItem(kind)).Name}.";
         return null;
     }
 

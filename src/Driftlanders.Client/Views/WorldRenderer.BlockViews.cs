@@ -28,6 +28,7 @@ public sealed partial class WorldRenderer
         .For<PlatformBlock>(b => new PlatformBlockView(this, b))
         .For<StairBlock>(b => new StairBlockView(this, b))
         .For<TorchBlock>(b => new TorchBlockView(this, b))
+        .For<LadderBlock>(b => new LadderBlockView(this, b))
         .For<CotBlock>(b => new FurnitureBlockView(this, b, () => _art.Cots))
         .For<OrnamentBlock>(b => b == BlockCatalog.AetherCrystal ? new CrystalView(this, b) : new BrazierView(this, b))
         .For<StationBlock>(b => b.Station switch
@@ -37,6 +38,8 @@ public sealed partial class WorldRenderer
             _ => new FurnitureBlockView(this, b, () => _art.Workbenches),
         })
         .For<LooseBlock>(b => b == BlockCatalog.IncendiumNode ? new LooseBlockView(this, b, _ => (_art.NodeSprite, _art.NodeMask), lift: 3)
+            : b == BlockCatalog.FeroNode ? new LooseBlockView(this, b, _ => (_art.FeroNodeSprite, _art.FeroNodeMask), lift: 3)
+            : b == BlockCatalog.StoneNode ? new LooseBlockView(this, b, v => (_art.StoneNodeSprites[v], _art.StoneNodeMasks[v]), lift: 3, byKind: true)
             : b == BlockCatalog.SporkDroppings ? new LooseBlockView(this, b, _ => (_art.Droppings, _art.DroppingsMask), lift: 2)
             : b == BlockCatalog.TallGrass ? new LooseBlockView(this, b, v => (_art.GrassSprites[v], _art.GrassMasks[v]), lift: 1, scattered: true)
             : new LooseBlockView(this, b, v => (_art.RockSprites[v], _art.RockMasks[v]), lift: 2, scattered: true))
@@ -87,17 +90,18 @@ public sealed partial class WorldRenderer
 
         public override void Draw(Painter sb, in BlockSpot s)
         {
-            var deck = Cosmium ? Art.CosmiumPlatform : Marble ? Art.MarblePlatform : Stone ? Art.StonePlatform : Art.Platform;
+            var wood = Art.Of(Type.Material.Wood);
+            var deck = Cosmium ? Art.CosmiumPlatform : Marble ? Art.MarblePlatform : Stone ? Art.StonePlatform : wood.Platform;
             // A low one (0.4.1) lies on the bottom of its cell, its top a quarter up; the others fill the top quarter of the cell below.
             float lift = s.Kind.IsLowPlatform() ? Art.PlatformThick : 0;
             var deckAt = new Vector2(s.C.X - Iso.HexW / 2, s.C.Y - s.Level * Art.LevelPx - lift - Iso.HexH / 2);
             if (sb.Recording && deck.Width == Iso.HexW)
             {
                 sb.Floor(s.Level, s.Row);
-                sb.Draw(Cosmium ? Art.CosmiumPlatformTop : Marble ? Art.MarblePlatformTop : Stone ? Art.StonePlatformTop : Art.PlatformTop, deckAt, s.Color);
+                sb.Draw(Cosmium ? Art.CosmiumPlatformTop : Marble ? Art.MarblePlatformTop : Stone ? Art.StonePlatformTop : wood.PlatformTop, deckAt, s.Color);
                 if (Cosmium) R.DrawTwinkles(sb, deckAt, Art.CosmiumTopSpots, Art.CosmiumTopStars, s, s.Color);
                 sb.Cell(s.Level - 1, s.Row + 0.99f);   // at the front edge of its hex: in front of whoever stands under it, behind the ground next door
-                sb.Draw(Cosmium ? Art.CosmiumPlatformEdge : Marble ? Art.MarblePlatformEdge : Stone ? Art.StonePlatformEdge : Art.PlatformEdge, deckAt, s.Color);
+                sb.Draw(Cosmium ? Art.CosmiumPlatformEdge : Marble ? Art.MarblePlatformEdge : Stone ? Art.StonePlatformEdge : wood.PlatformEdge, deckAt, s.Color);
                 sb.Floor(s.Level, s.Row);
             }
             else
@@ -115,10 +119,47 @@ public sealed partial class WorldRenderer
             if (R.PlatformAsBlock)
             {
                 var top = low ? c : c + new Vector2(0, Art.LevelPx);   // the top of its space
-                R.DrawSpaceOutline(sb, top, p.Side, color);
+                if (R.OnPlanks && p.Side is >= 0 and < 6)
+                    R.DrawPlankOutline(sb, top, c + new Vector2(0, Art.LevelPx - (low ? Art.PlatformThick : 0)), p.Side, color);
+                else R.DrawSpaceOutline(sb, top, p.Side, color);
                 return true;
             }
             sb.Draw(Art.TileOutline, new Vector2(c.X - Iso.HexW / 2, c.Y + Art.LevelPx - (low ? Art.PlatformThick : 0) - Iso.HexH / 2), color);
+            return true;
+        }
+    }
+
+    /// <summary>A ladder (0.4.4): standing on the edge of its hex toward what it hangs against, so whoever is in the cell is in front of it or behind it as they should be.</summary>
+    sealed class LadderBlockView : BlockView
+    {
+        public LadderBlockView(WorldRenderer r, LadderBlock type) : base(r, type) { }
+
+        public override void Draw(Painter sb, in BlockSpot s)
+        {
+            int side = Math.Max(0, s.Kind.LadderSide());
+            float out_ = 0.49f * Iso.HalfRowOf(Hex.Neighbors[side].Dq, Hex.Neighbors[side].Dr);
+            if (sb.Recording) sb.Stand(s.Row + out_, s.C.Y + out_ * Iso.HalfRow, s.Level, levels: 1);
+            var at = new Vector2(s.C.X, s.C.Y - s.Level * Art.LevelPx) - LadderLayout.Anchor;
+            sb.Draw(Art.Ladders[side], at, s.Color);
+            R.Note(Art.Ladders[side], at, null, s.Color, s.Seen);
+            // The top one of a chain: its rope ends lie over the edge of what it hangs from, so you can tell from above
+            // that a ladder goes down there, also down a side you can't see.
+            var (dq, dr) = Hex.Neighbors[side];
+            int q = (int)MathF.Round(s.C.X / Iso.ColW), r = (int)MathF.Round((s.C.Y - Iso.HalfRow * q) / Iso.HexH);
+            if (R._world.Edits.BlockAt(q, r, s.Level + 1).IsLadder() || R._world.IsSolid(q + dq, r + dr, s.Level + 1) || !R._world.GroundAt(q + dq, r + dr, s.Level)) return;
+            var wall = Iso.HexCenter(q + dq, r + dr);
+            if (sb.Recording) sb.Floor(s.Level + 1, wall.Y / Iso.HalfRow);
+            sb.Draw(Art.LadderEnds[(side + 3) % 6], new Vector2(wall.X - Iso.HexW / 2, wall.Y - (s.Level + 1) * Art.LevelPx - Iso.HexH / 2), s.Color);
+        }
+
+        /// <summary>Its own shape, ringed.</summary>
+        public override bool Outline(Painter sb, Pick p, Vector2 c, Color color)
+        {
+            int side = Math.Max(0, ItemUse.Picked(R._world, p).LadderSide());
+            var at = new Vector2(c.X, c.Y + Art.LevelPx) - LadderLayout.Anchor;
+            var shape = Art.ShapeOf(Art.Ladders[side]);
+            foreach (var step in OutlineSteps) sb.Draw(shape, at + step, color);
+            sb.Draw(Art.Ladders[side], at, Color.White);
             return true;
         }
     }
@@ -131,7 +172,7 @@ public sealed partial class WorldRenderer
         public override void Draw(Painter sb, in BlockSpot s)
         {
             int dir = s.Kind.StairDir();
-            var flight = (Type.Material == BuildMaterial.Marble ? Art.MarbleStairs : Type.Stone ? Art.StoneStairs : Art.Stairs)[dir];
+            var flight = (Type.Material == BuildMaterial.Marble ? Art.MarbleStairs : Type.Stone ? Art.StoneStairs : Art.Of(Type.Material.Wood).Stairs)[dir];
             var at = new Vector2(s.C.X - Iso.HexW / 2, s.C.Y - (s.Level + 1) * Art.LevelPx - Iso.HexH / 2);
             sb.Draw(flight, at, s.Color);
             R.Note(flight, at, null, s.Color, s.Seen);
@@ -145,7 +186,7 @@ public sealed partial class WorldRenderer
                 float across = (side == 0 ? -1f : 1f) * IslandWorld.StairHalfWidth;
                 float off = Iso.Depth(-ny / len * across, nx / len * across);
                 if (sb.Recording) sb.Stand(s.Row + off, s.C.Y + off * Iso.HalfRow, s.Level, levels: 3);
-                var rail = Art.StairRails[dir, side];
+                var rail = Art.Of(Type.Stone ? Wood.Oak : Type.Material.Wood).StairRails[dir, side];
                 sb.Draw(rail, railAt, s.Color);
                 R.Note(rail, railAt, null, s.Color, s.Seen);
             }
@@ -293,21 +334,22 @@ public sealed partial class WorldRenderer
     {
         readonly Func<int, (Texture2D Sprite, Texture2D Mask)> _look;
         readonly int _lift;
-        readonly bool _scattered;
+        readonly bool _scattered, _byKind;
 
         /// <param name="look">The sprite and its outline mask, for look 0 or 1.</param>
         /// <param name="lift">How many pixels of the sprite's foot sit below the floor line.</param>
         /// <param name="scattered">Has two looks and lies off centre, by the hex.</param>
-        public LooseBlockView(WorldRenderer r, LooseBlock type, Func<int, (Texture2D, Texture2D)> look, int lift, bool scattered = false) : base(r, type)
-        { _look = look; _lift = lift; _scattered = scattered; }
+        /// <param name="byKind">Has a look for each of the type's kinds (a Stone Node, and the two sizes of Stone Hermit passing for one).</param>
+        public LooseBlockView(WorldRenderer r, LooseBlock type, Func<int, (Texture2D, Texture2D)> look, int lift, bool scattered = false, bool byKind = false) : base(r, type)
+        { _look = look; _lift = lift; _scattered = scattered; _byKind = byKind; }
 
         /// <summary>The sprite, its outline mask and where its top-left corner goes.</summary>
-        public (Texture2D Sprite, Texture2D Mask, Vector2 At) Pose(Vector2 c, int level)
+        public (Texture2D Sprite, Texture2D Mask, Vector2 At) Pose(Vector2 c, int level, BlockKind kind)
         {
             int q = (int)MathF.Round(c.X / Iso.ColW), r = (int)MathF.Round((c.Y - Iso.HalfRow * q) / Iso.HexH);
             uint roll = Hash.Mix(R._world.Seed, q, r, 62);
             var foot = new Vector2(MathF.Round(c.X), MathF.Round(c.Y - level * Art.LevelPx));
-            int v = 0;
+            int v = _byKind ? Math.Max(0, Type.TurnOf(kind)) : 0;
             if (_scattered)
             {
                 v = (int)(roll & 1);
@@ -337,7 +379,7 @@ public sealed partial class WorldRenderer
 
         public override void Draw(Painter sb, in BlockSpot s)
         {
-            var (sprite, _, at) = Pose(s.C, s.Level);
+            var (sprite, _, at) = Pose(s.C, s.Level, s.Kind);
             if (sb.Recording) sb.Stand(s.Row, s.C.Y, s.Level);
             foreach (var shift in PlantsAt(s.C, s.Level))
             {
@@ -350,7 +392,7 @@ public sealed partial class WorldRenderer
         public override bool Outline(Painter sb, Pick p, Vector2 c, Color color)
         {
             var centre = Iso.HexCenter(p.Q, p.R);
-            var (sprite, mask, at) = Pose(centre, p.Level);
+            var (sprite, mask, at) = Pose(centre, p.Level, R._world.Edits.BlockAt(p.Q, p.R, p.Level));
             var plants = new List<Vector2>(PlantsAt(centre, p.Level));
             foreach (var shift in plants) foreach (var step in OutlineSteps) sb.Draw(mask, at + shift + step, color);
             foreach (var shift in plants) sb.Draw(sprite, at + shift, Color.White);

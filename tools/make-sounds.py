@@ -598,6 +598,25 @@ def poof(rng):
     spark = sweep(4200, 6000, 0.12) * env(int(SR * 0.12), 0.002, 0.05) * 0.15
     return mix(puff, whoosh, at(spark, 0.05, d))
 
+def hermit_clack(rng):
+    """A Stone Hermit's pincers: two hard hollow snaps, one just after the other."""
+    d = 0.4; n = int(SR * d); out = np.zeros(n)
+    for start, amp in ((0.0, 1.0), (rng.uniform(0.09, 0.13), 0.8)):
+        g = 0.12; m = int(SR * g); f = rng.uniform(850, 1150)
+        body = sum(np.sin(2 * np.pi * f * r * t_of(g)) * env(m, 0.0005, dec, curve=5) * a for r, a, dec in ((1, 1, 0.03), (1.83, 0.6, 0.02), (3.1, 0.35, 0.012)))
+        snap = bandpass(noise(g, rng), 1500, 7000) * env(m, 0.0004, 0.008, curve=6)
+        out = mix(out, at((body * 0.8 + snap) * amp, start, d))
+    return out
+
+def hermit_scuttle(rng):
+    """Thin hard legs pattering over rock for a moment."""
+    d = 0.42; out = np.zeros(int(SR * d)); t = 0.0
+    while t < d - 0.06:
+        g = 0.03; m = int(SR * g); f = rng.uniform(1900, 3000)
+        tick = (np.sin(2 * np.pi * f * t_of(g)) * 0.5 + bandpass(noise(g, rng), 2000, 8000)) * env(m, 0.0004, 0.006, curve=6)
+        out = mix(out, at(tick * rng.uniform(0.5, 1.0), t, d)); t += rng.uniform(0.028, 0.05)
+    return out
+
 def midi(n): return 440.0 * 2 ** ((n - 69) / 12)
 
 def level_up(rng):
@@ -630,7 +649,7 @@ GAME = {
     'ambient_day_birds': (birds, 1, 0.5), 'spork_grunt': (grunt, 1, 0.7), 'spork_rooting': (snuffle, 1, 0.7),
     'grablin_cackle': (cackle, 3, 0.6), 'grablin_cackle_evil': (lambda r: cackle(r, evil=True), 3, 0.7),
     'grablin_delight': (delight, 2, 0.7), 'grablin_pain': (grablin_pain, 3, 0.7), 'grablin_poof': (poof, 1, 0.7),
-    'level_up': (level_up, 1, 0.7),
+    'level_up': (level_up, 1, 0.7), 'hermit_clack': (hermit_clack, 2, 0.8), 'hermit_scuttle': (hermit_scuttle, 2, 0.6),
 }
 
 LOOPS = {'ambient_wind', 'torch_crackle'}

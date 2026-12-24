@@ -78,7 +78,15 @@ public static class PlayerSim
         // Move one axis at a time so walking into a trunk or a wall slides
         // along it instead of stopping dead.
         // On your feet you step up onto anything up to a block higher; in the air only a small lip.
-        float step = s.OnGround ? SimConfig.WalkStepUp : SimConfig.StepUp;
+        // On a ladder (Miller, 0.4.4): pushing toward what it hangs on climbs it, and near its top you step off onto the ledge.
+        int ladder = world.LadderAtPixel(s.X, s.Y, s.Z);
+        bool climbing = false;
+        if (ladder >= 0 && len > 0.01f)
+        {
+            var (lx, ly) = Hex.Center(Hex.Neighbors[ladder].Dq, Hex.Neighbors[ladder].Dr);
+            climbing = (mx * lx + my * ly) / (MathF.Sqrt(lx * lx + ly * ly) * MathF.Max(len, 0.01f)) > 0.35f;
+        }
+        float step = s.OnGround ? SimConfig.WalkStepUp : ladder >= 0 ? SimConfig.LadderStepUp : SimConfig.StepUp;
         float fromX = s.X, fromY = s.Y;
         bool wallStopped = false;
         // Crouched on your feet you keep to the level you are on: no stepping up or down, and no
@@ -117,7 +125,7 @@ public static class PlayerSim
         // Height: jump, fall, land, bump your head.
         float floor = Footing(world, s.X, s.Y, s.Z, step);
         // Walked onto something higher (at most a block): you're standing on it.
-        if (s.OnGround && floor != IslandWorld.NoGround && floor > s.Z) s.Z = floor;
+        if ((s.OnGround || ladder >= 0) && floor != IslandWorld.NoGround && floor > s.Z) { s.Z = floor; s.VZ = 0; s.OnGround = true; climbing = false; }
         // Going down stairs your feet follow them: no little fall at every step (Miller, 0.2.3).
         else if (s.OnGround && floor != IslandWorld.NoGround && s.Z > floor && s.Z - floor <= 0.3f
             && (floor != MathF.Floor(floor) || s.Z != MathF.Floor(s.Z))) s.Z = floor;
@@ -127,10 +135,20 @@ public static class PlayerSim
             s.VZ = SimConfig.JumpVelocity;
             s.OnGround = false;
         }
-        if (!s.OnGround || s.Z > floor + 0.001f)
+        if (climbing && world.LadderAtPixel(s.X, s.Y, s.Z) >= 0)
+        {
+            // Up the rungs, as long as there is room over your head.
+            float up = s.Z + SimConfig.ClimbSpeed * dt;
+            if (!world.BodyBlockedAtPixel(s.X, s.Y, up, SimConfig.BodyRadius, height, 0f)) s.Z = up;
+            s.VZ = 0;
+            s.OnGround = false;
+        }
+        else if (!s.OnGround || s.Z > floor + 0.001f)
         {
             s.OnGround = false;
             s.VZ -= SimConfig.Gravity * dt;
+            // Holding on to a ladder you slide down it and no faster; crouching, you stay where you are.
+            if (ladder >= 0 && world.LadderAtPixel(s.X, s.Y, s.Z) >= 0 && s.VZ < 0) s.VZ = input.Crouch ? 0f : MathF.Max(s.VZ, -SimConfig.LadderSlide);
             s.Z += s.VZ * dt;
             if (s.VZ > 0)
             {

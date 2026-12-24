@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Driftlanders.Core.World;
 using Xunit;
 
@@ -43,26 +44,106 @@ public class IslandWorldTests
                     Assert.True(world.IsGround(sx + dx, sy + dy));
     }
 
-    [Fact]
-    public void IslandsStayInsideTheirCell()
+    [Theory]
+    [InlineData(99)]
+    [InlineData(1)]
+    [InlineData(-512)]
+    public void IslandsNeverTouch(int seed)
     {
-        var world = new IslandWorld(99);
-        for (int cy = -30; cy <= 30; cy++)
-            for (int cx = -30; cx <= 30; cx++)
+        var world = new IslandWorld(seed);
+        var (sq, sr) = world.SpawnTile;
+        for (int q = sq - 260; q <= sq + 260; q++)
+            for (int r = sr - 260; r <= sr + 260; r++)
             {
-                // A cell's border with a cell another island owns is always open sky, which guarantees islands
-                // never merge. (Since 0.3.3 an island bigger than a cell owns a block of cells: inside it, no border.)
-                // (Not inside the starting island's own block of cells, which it and its neighbours share.)
-                if (Math.Abs(cx) <= IslandWorld.StartBlock && Math.Abs(cy) <= IslandWorld.StartBlock && cx > -IslandWorld.StartBlock && cy > -IslandWorld.StartBlock) continue;
-                var here = world.IslandInCell(cx, cy);
-                float x0 = cx * IslandWorld.CellSize * IslandWorld.UnitSize, y0 = cy * IslandWorld.CellSize * IslandWorld.UnitSize;
-                bool westBorder = here == null || world.IslandInCell(cx - 1, cy) != here, northBorder = here == null || world.IslandInCell(cx, cy - 1) != here;
-                for (float i = 0; i < IslandWorld.CellSize * IslandWorld.UnitSize; i += 4f)
-                {
-                    if (northBorder) Assert.False(world.IsGroundAtPixel(x0 + i, y0));
-                    if (westBorder) Assert.False(world.IsGroundAtPixel(x0, y0 + i));
-                }
+                if (world.IslandAtTile(q, r) is not { } here) continue;
+                for (int i = 0; i < 3; i++)
+                    if (world.IslandAtTile(q + Hex.Neighbors[i].Dq, r + Hex.Neighbors[i].Dr) is { } next)
+                        Assert.Equal(here, next);
             }
+    }
+
+    [Fact]
+    public void TheSkyIsTheSameWhicheverWayYouCome()
+    {
+        // Islands are worked out as they are asked for: the order must not matter, or two players would see different skies.
+        var a = new IslandWorld(77);
+        var b = new IslandWorld(77);
+        for (int cy = -9; cy <= 9; cy++) for (int cx = -9; cx <= 9; cx++) a.IslandsAround(cx, cy);
+        for (int cx = 9; cx >= -9; cx--)
+            for (int cy = 9; cy >= -9; cy--)
+                Assert.Equal(new System.Collections.Generic.HashSet<Island>(a.IslandsAround(cx, cy)), new System.Collections.Generic.HashSet<Island>(b.IslandsAround(cx, cy)));
+    }
+
+    /// <summary>Every island with land in the cells this far from the middle.</summary>
+    static System.Collections.Generic.HashSet<Island> Islands(IslandWorld world, int cells)
+    {
+        var all = new System.Collections.Generic.HashSet<Island>();
+        for (int cy = -cells; cy <= cells; cy++)
+            for (int cx = -cells; cx <= cells; cx++) all.UnionWith(world.IslandsAround(cx, cy));
+        return all;
+    }
+
+    [Theory]
+    [InlineData(0, 40)]
+    [InlineData(1000, 1040)]
+    [InlineData(-90040, -90000)]
+    public void ARockyIslandIsWithinFiftyHexesOfTheStart(int from, int to)
+    {
+        // Miller (0.4.4): at least one medium or large Rocky island within 50 blocks of the origin island, not isolated from it.
+        for (int seed = from; seed < to; seed++)
+        {
+            var world = new IslandWorld(seed);
+            _coasts.Clear();   // the starting island is named alike in every world
+            // And a Woodlands island the same way (Miller, 0.4.4).
+            var woods = world.NearWoodlands;
+            Assert.Equal(Biome.Woodlands, woods.Biome);
+            Assert.Equal(IslandSize.Medium, woods.Size);
+            Assert.True(Gap(world, world.StartIsland, woods) / 1.25f <= 50f, $"seed {seed}: woodlands {Gap(world, world.StartIsland, woods) / 1.25f:0} hexes away");
+            var rocky = world.NearRocky;
+            Assert.Equal(Biome.Rocky, rocky.Biome);
+            Assert.Equal(IslandSize.Medium, rocky.Size);
+            float gap = Gap(world, world.StartIsland, rocky);
+            Assert.True(gap / 1.25f <= 50f, $"seed {seed}: {gap / 1.25f:0} hexes away");   // a hex is 1.25 units across
+
+            // From island to island, each in sight of the last, you get there.
+            var islands = Islands(world, 4);
+            var reached = new System.Collections.Generic.HashSet<Island> { world.StartIsland };
+            var queue = new System.Collections.Generic.Queue<Island>(reached);
+            while (queue.Count > 0)
+            {
+                var here = queue.Dequeue();
+                foreach (var next in islands)
+                    if (!reached.Contains(next) && Gap(world, here, next) <= 12f) { reached.Add(next); queue.Enqueue(next); }
+            }
+            Assert.True(reached.Contains(rocky), $"seed {seed}: no way to the Rocky island");
+            Assert.True(reached.Contains(woods), $"seed {seed}: no way to the Woodlands island");
+        }
+    }
+
+    readonly System.Collections.Generic.Dictionary<Island, System.Collections.Generic.List<(float U, float V)>> _coasts = new();
+
+    /// <summary>The sky between two islands' coasts at the nearest, in units.</summary>
+    float Gap(IslandWorld world, Island a, Island b)
+    {
+        float dx = a.CenterX - b.CenterX, dy = a.CenterY - b.CenterY;
+        float apart = MathF.Sqrt(dx * dx + dy * dy) - 1.15f * (a.Radius + b.Radius);
+        if (apart > 60f) return apart;
+        System.Collections.Generic.List<(float U, float V)> Coast(Island i)
+        {
+            if (_coasts.TryGetValue(i, out var known)) return known;
+            var coast = new System.Collections.Generic.List<(float U, float V)>();
+            for (int k = 0; k < 120; k++)
+            {
+                float cx = MathF.Cos(k * MathF.Tau / 120f), cy = MathF.Sin(k * MathF.Tau / 120f);
+                for (float t = i.Radius * 1.15f; t > 0f; t -= 0.5f)
+                    if (world.IslandAt(i.CenterX + cx * t, i.CenterY + cy * t) == i) { coast.Add((i.CenterX + cx * t, i.CenterY + cy * t)); break; }
+            }
+            return _coasts[i] = coast;
+        }
+        float best = float.MaxValue;
+        foreach (var (au, av) in Coast(a))
+            foreach (var (bu, bv) in Coast(b)) best = MathF.Min(best, (au - bu) * (au - bu) + (av - bv) * (av - bv));
+        return MathF.Sqrt(best);
     }
 
     [Theory]
@@ -104,22 +185,33 @@ public class IslandWorldTests
     }
 
     [Fact]
-    public void SkyHasAMixOfIslandSizesAndEmptyCells()
+    public void SkyHasAMixOfIslandSizesAndEmptyStretches()
     {
         var world = new IslandWorld(5);
-        int empty = 0;
-        var sizes = new System.Collections.Generic.HashSet<IslandSize>();
-        var biomes = new System.Collections.Generic.HashSet<Biome>();
-        for (int cy = -40; cy <= 40; cy++)
-            for (int cx = -40; cx <= 40; cx++)
+        const int far = 22;
+        var islands = Islands(world, far);
+        Assert.Equal(5, islands.Select(i => i.Size).Distinct().Count());   // Tiny, Small, Medium, Large and Huge (Miller, 0.3.3)
+        Assert.Equal(3, islands.Select(i => i.Biome).Distinct().Count());   // Sky Meadows, Rocky and Woodlands (0.4.4)
+        // Large is twice the starting island across, Huge twice a Large.
+        float large = islands.First(i => i.Size == IslandSize.Large).Radius, huge = islands.First(i => i.Size == IslandSize.Huge).Radius;
+        Assert.InRange(large / IslandWorld.StartRadius, 1.7f, 2.3f);
+        Assert.InRange(huge / large, 1.6f, 2.4f);
+        // Areas of empty sky (Miller, 0.4.4): whole cells with no land, and some of them side by side.
+        bool Empty(int cx, int cy) => world.IslandsAround(cx, cy).Count == 0;
+        int empty = 0, wide = 0;
+        for (int cy = -far; cy < far; cy++)
+            for (int cx = -far; cx < far; cx++)
             {
-                var island = world.IslandInCell(cx, cy);
-                if (island is null) empty++;
-                else { sizes.Add(island.Value.Size); biomes.Add(island.Value.Biome); }
+                if (!Empty(cx, cy)) continue;
+                empty++;
+                if (Empty(cx + 1, cy) && Empty(cx, cy + 1) && Empty(cx + 1, cy + 1)) wide++;
             }
-        Assert.Equal(24, empty);   // only the starting block's other cells: every patch of sky has an island since 0.3.3
-        Assert.Equal(5, sizes.Count);   // Tiny, Small, Medium, Large and Huge (Miller, 0.3.3)
-        Assert.Equal(2, biomes.Count);
+        Assert.InRange(empty / (4f * far * far), 0.05f, 0.5f);
+        Assert.True(wide > 10, $"only {wide} wide stretches of empty sky");
+        // Close to the start there is always something about.
+        for (int cy = -3; cy <= 4; cy++)
+            for (int cx = -3; cx <= 4; cx++)
+                Assert.True(!Empty(cx, cy) || !Empty(cx + 1, cy) || !Empty(cx - 1, cy) || !Empty(cx, cy + 1) || !Empty(cx, cy - 1));
     }
 
     [Theory]
@@ -195,27 +287,10 @@ public class IslandWorldTests
     }
 
     [Fact]
-    public void BigIslandsAreTwiceTheOneBelowAcross()
-    {
-        var world = new IslandWorld(5);
-        var radii = new System.Collections.Generic.Dictionary<IslandSize, float>();
-        for (int cy = -60; cy <= 60; cy++)
-            for (int cx = -60; cx <= 60; cx++)
-                if (world.IslandInCell(cx, cy) is { } i) radii[i.Size] = i.Radius;
-        Assert.InRange(radii[IslandSize.Large] / IslandWorld.StartRadius, 1.7f, 2.3f);
-        Assert.InRange(radii[IslandSize.Huge] / radii[IslandSize.Large], 1.6f, 2.4f);
-    }
-
-    [Fact]
     public void RockyIslandsHaveNoGrassNoTreesAndMarble()
     {
         var world = new IslandWorld(5);
-        Island? rocky = null;
-        for (int cy = -20; cy <= 20 && rocky == null; cy++)
-            for (int cx = -20; cx <= 20 && rocky == null; cx++)
-                if (world.IslandInCell(cx, cy) is { Biome: Biome.Rocky } i && i.Radius > 10f) rocky = i;
-        Assert.NotNull(rocky);
-        var island = rocky!.Value;
+        var island = world.NearRocky;
         int marble = 0, ground = 0;
         float reach = island.Radius * 1.2f;
         for (float v = island.CenterY - reach; v <= island.CenterY + reach; v += 0.5f)
@@ -223,7 +298,7 @@ public class IslandWorldTests
             {
                 var (q, r) = Hex.FromPixel(u * IslandWorld.UnitSize, v * IslandWorld.UnitSize);
                 var g = world.Gen(q, r);
-                if (!g.Ground) continue;
+                if (!g.Ground || world.IslandAtTile(q, r) != island) continue;
                 ground++;
                 Assert.Equal(Biome.Rocky, g.Biome);
                 Assert.False(g.Surface.IsGrass(), "no grass on a Rocky island");

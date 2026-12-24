@@ -22,7 +22,7 @@ public sealed class SightMap
     readonly HashSet<(int, int, int, int)> _faces = new();
     readonly Queue<(int, int, int)> _queue = new();
     readonly HashSet<(int, int, int)> _tried = new();
-    readonly Dictionary<(int, int), (int Lo, int Hi, bool Edited)> _cols = new();
+    readonly Dictionary<(int, int), (int Lo, int Hi, bool Holes)> _cols = new();
 
     /// <summary>Open cells some part of which the eye can see.</summary>
     public IReadOnlySet<(int Q, int R, int Level)> Open => _open;
@@ -58,9 +58,9 @@ public sealed class SightMap
             if (!_cols.TryGetValue((q, r), out var c))
             {
                 var (lo, hi) = world.GroundSpan(q, r);
-                _cols[(q, r)] = c = (lo, hi, world.Edits.Cells(q, r) != null);
+                _cols[(q, r)] = c = (lo, hi, !world.IsWhole(q, r));
             }
-            return level >= c.Lo && level < c.Hi && (!c.Edited || world.GroundAt(q, r, level));
+            return level >= c.Lo && level < c.Hi && (!c.Holes || world.GroundAt(q, r, level));
         }
         // As IslandWorld.ClearLine: is the straight line from the eye to a point free of ground?
         bool Free(float x, float y, float z)

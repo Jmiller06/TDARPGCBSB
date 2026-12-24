@@ -9,6 +9,15 @@ public enum DoorKind : byte
     OakDoor = 0,
     /// <summary>One level high, in two halves hinged at either end that part in the middle (Miller, 0.2.3).</summary>
     OakFenceGate = 1,
+    /// <summary>Maple and Pine (Miller, 0.4.4). Odd numbers are gates; the wood is the number halved.</summary>
+    MapleDoor = 2, MapleFenceGate = 3, PineDoor = 4, PineFenceGate = 5,
+}
+
+public static class DoorKindExtensions
+{
+    public const DoorKind Last = DoorKind.PineFenceGate;
+    public static bool IsGate(this DoorKind kind) => ((int)kind & 1) != 0;
+    public static Wood Wood(this DoorKind kind) => (Wood)Math.Min((int)kind >> 1, 2);
 }
 
 /// <summary>
@@ -26,9 +35,9 @@ public readonly record struct Door(int Q, int R, byte Dir, int Level, bool Hinge
     public const int Height = 2;
 
     /// <summary>Levels this one stands: a gate is one high.</summary>
-    public int Tall => Kind == DoorKind.OakFenceGate ? 1 : Height;
+    public int Tall => Kind.IsGate() ? 1 : Height;
 
-    public bool IsGate => Kind == DoorKind.OakFenceGate;
+    public bool IsGate => Kind.IsGate();
 
 
     /// <summary>
@@ -159,7 +168,7 @@ public sealed partial class WorldEdits
             case EditKind.PlaceDoor:
                 if (i >= 0) return false;
                 // Never two doors in the same place.
-                var kind = (DoorKind)((op.Data >> 5) & 1);
+                var kind = (DoorKind)Math.Min((op.Data >> 5) & 7, (int)DoorKindExtensions.Last);   // (three bits since 0.4.4: the wood)
                 var adding = new Door(op.Q, op.R, (byte)dir, op.Level, (op.Data & 4) != 0, 0, kind);
                 foreach (var other in _doors)
                     if (other.Q == op.Q && other.R == op.R && other.Dir == dir && other.Level < op.Level + adding.Tall && op.Level < other.Level + other.Tall) return false;

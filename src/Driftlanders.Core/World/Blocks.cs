@@ -85,6 +85,30 @@ public enum BlockKind : byte
     AetheriumBrazier4 = 99, AetheriumBrazier5 = 100, AetheriumBrazier6 = 101, AetheriumBrazier7 = 102,
     /// <summary>Aether Crystal (Miller, 0.4.2): a floating blue crystal in a gold ring. Indestructible.</summary>
     AetherCrystal = 103,
+    /// <summary>A lump of stone with Fero in it (Miller, 0.4.4), on Rocky islands. Only the seed grows these, and only a pickaxe breaks them.</summary>
+    FeroNode = 104,
+    /// <summary>
+    /// A plain lump of stone (Miller, 0.4.4), on Rocky islands. The other two are a Stone Hermit sitting still, which
+    /// looks just like one but is a twentieth smaller or bigger: a pickaxe wakes it (see <see cref="Sim.StoneHermit"/>).
+    /// </summary>
+    StoneNode = 105, SmallHermitNode = 106, BigHermitNode = 107,
+    /// <summary>
+    /// A Rope Ladder (Miller, 0.4.4) hanging in its cell against the solid cell next door toward Hex.Neighbors[0] to [5],
+    /// or under another one. You climb it.
+    /// </summary>
+    RopeLadder0 = 108, RopeLadder1 = 109, RopeLadder2 = 110, RopeLadder3 = 111, RopeLadder4 = 112, RopeLadder5 = 113,
+    /// <summary>Maple wood (Miller, 0.4.4): the log and the beam cut from it, richer and darker than oak.</summary>
+    MapleLog = 114, MapleBeam = 115,
+    /// <summary>Pine wood (Miller, 0.4.4): paler and less saturated than oak.</summary>
+    PineLog = 116, PineBeam = 117,
+    /// <summary>Maple building pieces (Miller, 0.4.4), like the oak ones: platform high and low, stair block and railed stair block turned eight ways.</summary>
+    MaplePlatform = 118, MaplePlatformLow = 119,
+    MapleStairs0 = 120, MapleStairs1 = 121, MapleStairs2 = 122, MapleStairs3 = 123, MapleStairs4 = 124, MapleStairs5 = 125, MapleStairs6 = 126, MapleStairs7 = 127,
+    MapleRailStairs0 = 128, MapleRailStairs1 = 129, MapleRailStairs2 = 130, MapleRailStairs3 = 131, MapleRailStairs4 = 132, MapleRailStairs5 = 133, MapleRailStairs6 = 134, MapleRailStairs7 = 135,
+    /// <summary>Pine building pieces (Miller, 0.4.4), the same.</summary>
+    PinePlatform = 136, PinePlatformLow = 137,
+    PineStairs0 = 138, PineStairs1 = 139, PineStairs2 = 140, PineStairs3 = 141, PineStairs4 = 142, PineStairs5 = 143, PineStairs6 = 144, PineStairs7 = 145,
+    PineRailStairs0 = 146, PineRailStairs1 = 147, PineRailStairs2 = 148, PineRailStairs3 = 149, PineRailStairs4 = 150, PineRailStairs5 = 151, PineRailStairs6 = 152, PineRailStairs7 = 153,
 }
 
 /// <summary>How a block sits in its cell.</summary>
@@ -99,6 +123,8 @@ public enum BlockForm : byte
     Loose,
     /// <summary>Loose, and either standing on what is under it or hung on the side of the cell next door.</summary>
     Torch,
+    /// <summary>A ladder hanging down one side of its cell (0.4.4). You walk through it and climb it.</summary>
+    Ladder,
     /// <summary>
     /// A thin floor a whole hex wide, lying across the bottom of its cell. You stand on it and
     /// can't pass up or down through it, but it takes up no room: you walk under it where there is height to.
@@ -135,7 +161,11 @@ public static class BlockCatalog
     // ---- Core Blocks
     public static readonly CoreBlock OakLog = new("Oak Log", ItemId.OakLog, BlockKind.OakLog);
     public static readonly CoreBlock OakBeam = new("Oak Beam", ItemId.OakBeam, BlockKind.OakBeam);
-    public static readonly CoreBlock OakPost = new("Oak Post", ItemId.OakPost, BlockKind.OakPost) { Radius = 2.5f, Sound = HitSound.None };   // silent in 0.2.4 (probably an oversight; kept so nothing changes)
+    public static readonly CoreBlock MapleLog = new("Maple Log", ItemId.MapleLog, BlockKind.MapleLog) { Material = BuildMaterial.Maple };
+    public static readonly CoreBlock MapleBeam = new("Maple Beam", ItemId.MapleBeam, BlockKind.MapleBeam) { Material = BuildMaterial.Maple };
+    public static readonly CoreBlock PineLog = new("Pine Log", ItemId.PineLog, BlockKind.PineLog) { Material = BuildMaterial.Pine };
+    public static readonly CoreBlock PineBeam = new("Pine Beam", ItemId.PineBeam, BlockKind.PineBeam) { Material = BuildMaterial.Pine };
+    public static readonly CoreBlock OakPost = new("Wooden Post", ItemId.OakPost, BlockKind.OakPost) { Radius = 2.5f, Sound = HitSound.None };   // silent in 0.2.4 (probably an oversight; kept so nothing changes)
     public static readonly CoreBlock StonePillar = new("Stone Pillar", ItemId.StonePillar, BlockKind.StonePillar) { Material = BuildMaterial.Stone };
     public static readonly CoreBlock MarblePillar = new("Marble Pillar", ItemId.MarblePillar, BlockKind.MarblePillar) { Material = BuildMaterial.Marble };
     public static readonly CoreBlock AetheritePillar = new("Aetherite Pillar", ItemId.AetheritePillar, BlockKind.AetheritePillar) { Material = BuildMaterial.Aetherite };
@@ -146,6 +176,9 @@ public static class BlockCatalog
     public static readonly PlatformBlock MarblePlatform = new("Marble Platform", ItemId.MarblePlatform, BlockKind.MarblePlatform, BlockKind.MarblePlatformLow) { Material = BuildMaterial.Marble };
     public static readonly PlatformBlock CosmiumPlatform = new("Cosmium Platform", ItemId.CosmiumPlatform, BlockKind.CosmiumPlatform, BlockKind.CosmiumPlatformLow) { Material = BuildMaterial.Cosmium };
 
+    public static readonly PlatformBlock MaplePlatform = new("Maple Platform", ItemId.MaplePlatform, BlockKind.MaplePlatform, BlockKind.MaplePlatformLow) { Material = BuildMaterial.Maple };
+    public static readonly PlatformBlock PinePlatform = new("Pine Platform", ItemId.PinePlatform, BlockKind.PinePlatform, BlockKind.PinePlatformLow) { Material = BuildMaterial.Pine };
+
     // ---- Stair Blocks, turned eight ways: toward each neighbour, then due east and west (0.3)
     public static readonly StairBlock OakStairs = new("Oak Stair Block", ItemId.OakStairs, BlockKind.OakStairs0, BlockKind.OakStairs6);
     public static readonly StairBlock StoneStairs = new("Stone Stair Block", ItemId.StoneStairs, BlockKind.StoneStairs0, BlockKind.StoneStairs6) { Material = BuildMaterial.Stone };
@@ -153,6 +186,11 @@ public static class BlockCatalog
     public static readonly StairBlock StoneRailStairs = new("Railed Stone Stair Block", ItemId.StoneRailStairs, BlockKind.StoneRailStairs0, BlockKind.StoneRailStairs6) { Material = BuildMaterial.Stone, Railed = true };
     public static readonly StairBlock MarbleStairs = new("Marble Stair Block", ItemId.MarbleStairs, BlockKind.MarbleStairs0, BlockKind.MarbleStairs6) { Material = BuildMaterial.Marble };
     public static readonly StairBlock MarbleRailStairs = new("Railed Marble Stair Block", ItemId.MarbleRailStairs, BlockKind.MarbleRailStairs0, BlockKind.MarbleRailStairs6) { Material = BuildMaterial.Marble, Railed = true };
+
+    public static readonly StairBlock MapleStairs = new("Maple Stair Block", ItemId.MapleStairs, BlockKind.MapleStairs0, BlockKind.MapleStairs6) { Material = BuildMaterial.Maple };
+    public static readonly StairBlock MapleRailStairs = new("Railed Maple Stair Block", ItemId.MapleRailStairs, BlockKind.MapleRailStairs0, BlockKind.MapleRailStairs6) { Material = BuildMaterial.Maple, Railed = true };
+    public static readonly StairBlock PineStairs = new("Pine Stair Block", ItemId.PineStairs, BlockKind.PineStairs0, BlockKind.PineStairs6) { Material = BuildMaterial.Pine };
+    public static readonly StairBlock PineRailStairs = new("Railed Pine Stair Block", ItemId.PineRailStairs, BlockKind.PineRailStairs0, BlockKind.PineRailStairs6) { Material = BuildMaterial.Pine, Railed = true };
 
     // ---- Torches
     public static readonly TorchBlock Torch = new("Torch", ItemId.Torch, BlockKind.Torch, BlockKind.TorchSide0, BlockKind.TorchOn0) { Light = BlockLight.Lamp };
@@ -177,7 +215,15 @@ public static class BlockCatalog
     // ---- Loose things and plants
     public static readonly LooseBlock Rock = new("Rock", ItemId.Rock, BlockKind.Rock) { Sound = HitSound.Stone };
     public static readonly LooseBlock IncendiumNode = new("Incendium Node", ItemId.None, BlockKind.IncendiumNode) { Hits = 3, BreaksInto = ItemId.Incendium, Light = BlockLight.Glow, Sound = HitSound.Stone };
-    public static readonly LooseBlock TallGrass = new("Tall Grass", ItemId.None, BlockKind.TallGrass) { BreaksInto = ItemId.Fiber, BreaksRocks = false };
+    /// <summary>Fero Node (Miller, 0.4.4): only a pickaxe breaks it, into 1 to 3 Fero, 2 to 5 rocks and now and then Blood Quartz.</summary>
+    public static readonly LooseBlock FeroNode = new("Fero Node", ItemId.None, BlockKind.FeroNode)
+        { Hits = 3, BreaksInto = ItemId.Fero, Rocks = (2, 5), Bonus = new BonusDrop(One: 0.20f, Two: 0.05f, ItemId.BloodQuartz), OnlyWith = ToolKind.Pickaxe, Sound = HitSound.Stone };
+    /// <summary>Stone Node (Miller, 0.4.4): a pickaxe breaks it into 2 to 5 stone, and one time in six something finer.</summary>
+    public static readonly LooseBlock StoneNode = new("Stone Node", ItemId.None, BlockKind.StoneNode, BlockKind.SmallHermitNode, BlockKind.BigHermitNode)
+        { Hits = 3, BreaksInto = ItemId.StoneBlock, Pieces = (2, 5), Rocks = (0, 0), Bonus = new BonusDrop(One: 1f / 6f, Two: 0f, ItemId.Fero, ItemId.Incendium, ItemId.BloodQuartz), OnlyWith = ToolKind.Pickaxe, Sound = HitSound.Stone };
+    /// <summary>Rope Ladder (Miller, 0.4.4): hung against a wall or a block, and one under another as far down as there is room.</summary>
+    public static readonly LadderBlock RopeLadder = new("Rope Ladder", ItemId.RopeLadder, BlockKind.RopeLadder0);
+    public static readonly LooseBlock TallGrass = new("Tall Grass", ItemId.None, BlockKind.TallGrass) { BreaksInto = ItemId.Fiber, Rocks = (0, 0) };
     public static readonly PlantBlock GrubRoot = new("Grub Root", ItemId.GrubRoot, BlockKind.GrubRoot);
     public static readonly PlantBlock GrubSprout = new("Grub Root Sprout", ItemId.GrubRootSeeds, BlockKind.GrubSprout);
     public static readonly LooseBlock SporkDroppings = new("Spork Droppings", ItemId.SporkDroppings, BlockKind.SporkDroppings);
@@ -185,7 +231,8 @@ public static class BlockCatalog
     static readonly Catalog<BlockKind, BlockType> Types = new(t => t.Kinds,
         OakLog, OakBeam, Torch, Rock, IncendiumNode, OakPlatform, TallGrass, OakPost, OakStairs, SimpleCot, Workbench,
         StonePillar, StonePlatform, StoneStairs, MasonrySlab, StoneKiln, GrubRoot, GrubSprout, OakRailStairs, StoneRailStairs,
-        MarblePillar, MarblePlatform, MarbleStairs, MarbleRailStairs, SporkDroppings, AetheritePillar, CosmiumPlatform, AetheriumBrazier, AetherCrystal);
+        MarblePillar, MarblePlatform, MarbleStairs, MarbleRailStairs, SporkDroppings, AetheritePillar, CosmiumPlatform, AetheriumBrazier, AetherCrystal, FeroNode, StoneNode, RopeLadder, MapleLog, MapleBeam, PineLog, PineBeam,
+        MaplePlatform, MapleStairs, MapleRailStairs, PinePlatform, PineStairs, PineRailStairs);
 
     /// <summary>The type of a block, or null for None and for values this version doesn't know.</summary>
     public static BlockType? Find(BlockKind kind) => Types.Find(kind);
@@ -230,6 +277,21 @@ public static class BlockKindExtensions
 
     /// <summary>A loose thing that just lies there (a rock, an ore node), not a torch.</summary>
     public static bool LiesLoose(this BlockKind kind) => BlockCatalog.Find(kind) is LooseBlock;
+
+    /// <summary>A lump of stone or ore the seed grows (0.4.4): on Rocky islands these grow back.</summary>
+    public static bool IsNode(this BlockKind kind) => kind is BlockKind.IncendiumNode or BlockKind.FeroNode || kind.IsStoneNode();
+
+    /// <summary>A Stone Node, or a Stone Hermit passing for one.</summary>
+    public static bool IsStoneNode(this BlockKind kind) => kind == BlockKind.StoneNode || kind.HidesHermit();
+
+    /// <summary>Is this Stone Node really a Stone Hermit sitting still?</summary>
+    public static bool HidesHermit(this BlockKind kind) => kind is BlockKind.SmallHermitNode or BlockKind.BigHermitNode;
+
+    /// <summary>A ladder hanging in its cell (0.4.4).</summary>
+    public static bool IsLadder(this BlockKind kind) => BlockCatalog.Find(kind) is LadderBlock;
+
+    /// <summary>For a ladder: the neighbour (0 to 5) whose side it hangs against. Else -1.</summary>
+    public static int LadderSide(this BlockKind kind) => BlockCatalog.Find(kind) is LadderBlock l ? l.TurnOf(kind) : -1;
 
     public static bool IsTorch(this BlockKind kind) => BlockCatalog.Find(kind) is TorchBlock;
 

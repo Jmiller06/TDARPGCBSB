@@ -131,7 +131,7 @@ public sealed partial class GameSession
                 var gone = _goneBlock.GetValueOrDefault((op.Q, op.R, op.Level));
                 if (MaterialOf(gone) == Material.Wood) Sfx.Play("chop", at, ChopVolume);
                 else if (gone == BlockKind.Rock) Sfx.Play("tink", at, TinkVolume * 0.7f, 0.1f);
-                else if (gone == BlockKind.IncendiumNode) Sfx.Play("block_break", at, BreakVolume, 0.08f);
+                else if (gone.IsNode() && !gone.HidesHermit()) Sfx.Play("block_break", at, BreakVolume, 0.08f);
                 break;
             }
             case EditKind.RemoveWall:
@@ -208,6 +208,7 @@ public sealed partial class GameSession
     {
         if (m.Kind == MobKind.DoomDropper) { DoomSounds(m, at); return; }
         if (m.Kind == MobKind.Grablin) { GrablinSounds(m, at); return; }
+        if (m.Kind == MobKind.StoneHermit) { HermitSounds(m, at); return; }
         if (m.Kind == MobKind.Herald) return;   // the Herald is silent (0.4.3)
         if (!_mobHeard.TryGetValue(m.Id, out var was))
         {
@@ -264,6 +265,25 @@ public sealed partial class GameSession
         _doomHeard[m.Id] = (m.Health, m.Act, m.Hurt);
     }
 
+    readonly Dictionary<int, (int Health, MobAct Act, float Hurt)> _hermitHeard = new();
+    const float HermitClackVolume = 0.7f, HermitScuttleVolume = 0.35f, HermitHitVolume = 0.8f;
+
+    /// <summary>A Stone Hermit (0.4.4): stone cracking as it gets up, claws clacking as it charges and snaps, a patter of legs with each burst.</summary>
+    void HermitSounds(in Mob m, Vector2 at)
+    {
+        bool first = !_hermitHeard.TryGetValue(m.Id, out var was);
+        if (first || m.Act != was.Act)
+            switch (m.Act)
+            {
+                case MobAct.Rise: Sfx.Play("doom_crack", at, HermitHitVolume, 0.1f); break;
+                case MobAct.Charge or MobAct.Snap: Sfx.Play("hermit_clack", at, HermitClackVolume, 0.08f); break;
+                case MobAct.Scuttle: Sfx.Play("hermit_scuttle", at, HermitScuttleVolume, 0.12f); break;
+            }
+        if (!first && m.Health < was.Health) { Sfx.Play("tink", at, TinkVolume, 0.08f); Sfx.Play("doom_crack", at, HermitHitVolume * 0.6f, 0.15f); }
+        else if (!first && m.Hurt < was.Hurt) Sfx.Play("tink", at, TinkVolume * 0.7f, 0.15f);   // glanced off
+        _hermitHeard[m.Id] = (m.Health, m.Act, m.Hurt);
+    }
+
     readonly Dictionary<int, (int Health, MobAct Act, double NextCall)> _grablinHeard = new();
     const float CackleVolume = 0.45f, EvilCackleVolume = 0.6f, DelightVolume = 0.6f, GrablinPainVolume = 0.6f, PoofVolume = 0.7f;
 
@@ -315,6 +335,12 @@ public sealed partial class GameSession
                 Sfx.Play("hit_meat", at, MeatVolume * 0.8f);
                 Sfx.Play("grablin_pain", at, GrablinPainVolume, 0.15f);
             }
+            return;
+        }
+        // A Stone Hermit close by and gone was broken open (one far off was just forgotten).
+        if (_hermitHeard.Remove(id))
+        {
+            if (Sfx.Listener is { } close && Vector2.Distance(close, at) < Sfx.HearRange) Sfx.Play("doom_break", at, 0.7f, 0.08f);
             return;
         }
         // A Doom Dropper that was on the ground near you and is gone was broken up.

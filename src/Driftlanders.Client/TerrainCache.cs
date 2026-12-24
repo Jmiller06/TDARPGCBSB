@@ -18,10 +18,10 @@ public sealed class TerrainCache
 
     /// <summary>
     /// A column of ground as it is now: its lowest level and one past its
-    /// highest (equal if there's none), and whether anyone has dug or filled it,
-    /// in which case there may be holes in between and each cell has to be asked for.
+    /// highest (equal if there's none), and whether there may be holes in between
+    /// (someone has dug or filled it, or there is a natural cave), so that each cell has to be asked for.
     /// </summary>
-    public readonly record struct ColInfo(sbyte Lo, sbyte Hi, bool Edited)
+    public readonly record struct ColInfo(sbyte Lo, sbyte Hi, bool Holes)
     {
         public bool Any => Lo < Hi;
     }
@@ -70,16 +70,16 @@ public sealed class TerrainCache
                 for (int lx = 0; lx < N; lx++)
                 {
                     var (lo, hi) = _world.GroundSpan(cx * N + lx, cy * N + ly);
-                    chunk[ly * N + lx] = new ColInfo((sbyte)lo, (sbyte)hi, _world.Edits.Cells(cx * N + lx, cy * N + ly) != null);
+                    chunk[ly * N + lx] = new ColInfo((sbyte)lo, (sbyte)hi, !_world.IsWhole(cx * N + lx, cy * N + ly));
                 }
             _spans[(cx, cy)] = chunk;
         }
         return chunk[(r - cy * N) * N + (q - cx * N)];
     }
 
-    /// <summary>Is there ground in this cell? Quick for columns nobody has touched.</summary>
+    /// <summary>Is there ground in this cell? Quick for columns in one piece.</summary>
     public bool GroundAt(ColInfo col, int q, int r, int level) =>
-        level >= col.Lo && level < col.Hi && (!col.Edited || _world.GroundAt(q, r, level));
+        level >= col.Lo && level < col.Hi && (!col.Holes || _world.GroundAt(q, r, level));
 
     /// <summary>The top of the ground as it is now (no blocks), or NoGround for sky.</summary>
     public int NaturalHeight(int q, int r)

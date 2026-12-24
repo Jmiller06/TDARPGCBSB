@@ -99,8 +99,8 @@ public sealed class ConsumableItem : Item
 // ---------------------------------------------------------------- tools
 
 /// <summary>
-/// A tool. Any tool knocks a loose thing (a torch, a rock, an ore node) off what it is on; past that each kind
-/// of tool has its own work.
+/// A tool. Any tool knocks a loose thing (a torch, a rock, an ore node) off what it is on, but for the few that only
+/// one kind breaks (a Fero Node); past that each kind of tool has its own work.
 /// </summary>
 public abstract class ToolItem : Item
 {
@@ -111,13 +111,19 @@ public abstract class ToolItem : Item
     public BuildMaterial? TakesBack => BuildMaterial.TakenBy(Tool);
 
     public sealed override bool WouldActAt(in UseTarget t) =>
-        !t.Pick.IsWall && ItemUse.Picked(t.World, t.Pick).IsLoose() || WouldWorkAt(t) || !t.DiggingOut && ItemUse.StrikesUnbreakable(t.World, t.Pick);
+        !t.Pick.IsWall && ItemUse.Picked(t.World, t.Pick) is var kind && kind.IsLoose() ? BlockCatalog.Get(kind).GivesWayTo(Tool) || t.DiggingOut && WouldWorkAt(t)
+            : WouldWorkAt(t) || !t.DiggingOut && ItemUse.StrikesUnbreakable(t.World, t.Pick);
 
     public sealed override UseResult UseAt(in UseTarget t, in UseAction a)
     {
         // (A hoe on crops in tilled soil works the soil under them instead, 0.3.3.)
         if (!t.DiggingOut && !t.Pick.IsWall && ItemUse.Picked(t.World, t.Pick).IsLoose() && !(Tool == ToolKind.Hoe && ItemUse.CanTill(t.World, t.Pick)))
+        {
+            var kind = ItemUse.Picked(t.World, t.Pick);
+            if (!BlockCatalog.Get(kind).GivesWayTo(Tool)) return default;
+            if (kind.HidesHermit() && ItemUse.WakeHermit(t.World, t.Pick.Q, t.Pick.R, t.Pick.Level, kind, Damage, a.Peer, a.Edits)) return new UseResult(UseOutcome.DugHit, t.Pick.Q, t.Pick.R);
             return ItemUse.TakeBlock(t.World, t.Pick.Q, t.Pick.R, t.Pick.Level, a.Inventory, a.Edits, a.Peer);
+        }
         var done = WorkAt(t, a);
         // Struck something nothing breaks (Miller, 0.4.2): it shimmers blue, so you can see it will never give.
         if (done.Outcome == UseOutcome.Nothing && !t.DiggingOut && ItemUse.StrikesUnbreakable(t.World, t.Pick))
@@ -291,6 +297,17 @@ public sealed class LooseItem : BlockItem
     public override UseResult UseAt(in UseTarget t, in UseAction a) => ItemUse.PlaceTorch(t.World, Id, t.Player, a.Inventory, t.Pick, a.Edits);
 }
 
+/// <summary>A ladder (0.4.4): hung against the side picked, or under the ladder picked.</summary>
+public sealed class LadderItem : BlockItem
+{
+    public LadderItem(ItemId id, string name, string description, LadderBlock block) : base(id, name, description, block) { }
+
+    public override bool WouldActAt(in UseTarget t) =>
+        ItemUse.LadderSpot(t.World, t.Pick) is { } spot && ItemUse.CanPlaceLadder(t.World, t.Player, t.Pick, spot.Q, spot.R, spot.Level, spot.Kind);
+
+    public override UseResult UseAt(in UseTarget t, in UseAction a) => ItemUse.PlaceLadder(t.World, Id, t.Player, a.Inventory, t.Pick, a.Edits);
+}
+
 /// <summary>A block of ground (dirt, grass, gravel, stone) put back on top of the ground.</summary>
 public sealed class GroundItem : PlaceableItem
 {
@@ -350,7 +367,9 @@ public sealed class FloorItem : PlaceableItem
 /// <summary>Steps built into the side of a wall (see ItemUse.PlaceWallStairs).</summary>
 public sealed class WallStairsItem : PlaceableItem
 {
-    public WallStairsItem(ItemId id, string name, string description) : base(id, name, description) { }
+    public WallStairsItem(ItemId id, string name, string description, Wood wood = Wood.Oak) : base(id, name, description) => Wood = wood;
+    /// <summary>What they are made of (0.4.4).</summary>
+    public Wood Wood { get; }
 }
 
 /// <summary>A seed: planted in the right ground, it grows after a day.</summary>
@@ -363,15 +382,18 @@ public abstract class SeedItem : PlaceableItem
 /// <summary>An acorn: planted on open inland grass, it grows into an oak.</summary>
 public sealed class AcornItem : SeedItem
 {
-    public AcornItem(ItemId id, string name, string description) : base(id, name, description) { }
+    public AcornItem(ItemId id, string name, string description, TreeKind grows = TreeKind.Oak) : base(id, name, description) => Grows = grows;
+
+    /// <summary>The kind of tree it grows into (0.4.4: a Maple Seed grows a maple).</summary>
+    public TreeKind Grows { get; }
 
     public override bool WouldActAt(in UseTarget t) =>
         t.Pick.IsTop && ItemUse.IsGroundTop(t.World, t.Pick) && t.World.CanPlantAt(t.Pick.Q, t.Pick.R);
 
     public override UseResult UseAt(in UseTarget t, in UseAction a) =>
-        t.Pick.IsTop && ItemUse.IsGroundTop(t.World, t.Pick) ? ItemUse.PlantAt(t.World, t.Pick.Q, t.Pick.R, a.Inventory, a.NowDays, a.Edits) : default;
+        t.Pick.IsTop && ItemUse.IsGroundTop(t.World, t.Pick) ? ItemUse.PlantAt(t.World, t.Pick.Q, t.Pick.R, a.Inventory, a.NowDays, a.Edits, Grows) : default;
 
-    public override UseResult UseFacing(IslandWorld world, in PlayerState s, in UseAction a) => ItemUse.Plant(world, s, a.Inventory, a.NowDays, a.Edits);
+    public override UseResult UseFacing(IslandWorld world, in PlayerState s, in UseAction a) => ItemUse.Plant(world, s, a.Inventory, a.NowDays, a.Edits, Grows);
 }
 
 /// <summary>Fertilizer (Miller, 0.3.3): worked into Tilled Soil it makes Fertile Tilled Soil. Kept with the seeds.</summary>

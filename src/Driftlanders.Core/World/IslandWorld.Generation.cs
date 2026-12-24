@@ -10,7 +10,7 @@ public sealed partial class IslandWorld
     /// <summary>
     /// What the seed left lying on a hex: loose rocks (a few on grass and dirt,
     /// a lot on gravel and bare stone) and, far fewer, lumps of stone with
-    /// Incendium in them. Never where a tree grows or on the spawn hex.
+    /// Incendium (on Rocky islands also Fero, or nothing) in them. Never where a tree grows or on the spawn hex.
     /// </summary>
     public (int Level, BlockKind Kind)? NaturalFeature(int q, int r)
     {
@@ -25,15 +25,47 @@ public sealed partial class IslandWorld
     public const float GrubOnDirt = 0.12f;
     public const float RockOnGrass = 0.02f, RockOnStone = 0.30f, NodeOnGrass = 0.004f, NodeOnStone = 0.03f;
 
+    /// <summary>Chance of a node of any kind on a Rocky island, on bare rock and on dirt (Miller, 0.4.4; my numbers).</summary>
+    public const float RockyNodeOnStone = 2 * NodeOnStone, RockyNodeOnDirt = 2 * NodeOnGrass;
+    /// <summary>How the nodes of Rocky islands divide (Miller, 0.4.4: 50/33/16): the rest are Incendium.</summary>
+    public const float StoneNodeShare = 3f / 6f, FeroNodeShare = 2f / 6f;
+    /// <summary>How many Stone Nodes are really a Stone Hermit (Miller, 0.4.4).</summary>
+    public const float HermitShare = 0.16f;
+
+    /// <summary>Which node grows on a hex of a Rocky island that has one.</summary>
+    BlockKind RockyNode(int q, int r)
+    {
+        float roll = Hash.Unit(Seed, q, r, salt: 65);
+        return roll < StoneNodeShare ? StoneNodeOrHermit(Hash.Unit(Seed, q, r, salt: 68))
+            : roll < StoneNodeShare + FeroNodeShare ? BlockKind.FeroNode : BlockKind.IncendiumNode;
+    }
+
+    /// <summary>A Stone Node, or by its share a Stone Hermit passing for one: half of them small, half big.</summary>
+    /// <param name="roll">From 0 up to 1.</param>
+    public static BlockKind StoneNodeOrHermit(float roll) =>
+        roll >= HermitShare ? BlockKind.StoneNode : roll < HermitShare / 2f ? BlockKind.SmallHermitNode : BlockKind.BigHermitNode;
+
     (int Level, BlockKind Kind)? GrowFeature(int q, int r)
     {
         var gen = Gen(q, r);
         if (IsCanvas || !gen.Ground || (q, r) == SpawnTile) return null;
         bool stony = gen.Surface is TileKind.Stone or TileKind.Gravel or TileKind.Marble;
         float roll = Hash.Unit(Seed, q, r, salt: 60);
-        float node = stony ? NodeOnStone : NodeOnGrass, rock = stony ? RockOnStone : RockOnGrass;
+        bool rocky = gen.Biome == Biome.Rocky;
+        float node = rocky ? stony ? RockyNodeOnStone : RockyNodeOnDirt : stony ? NodeOnStone : NodeOnGrass, rock = stony ? RockOnStone : RockOnGrass;
         if (NaturalTreeAt(q, r) != null) return null;
-        if (roll < node + rock) return (gen.Height, roll < node ? BlockKind.IncendiumNode : BlockKind.Rock);
+        if (roll < node + rock) return (gen.Height, roll >= node ? BlockKind.Rock : rocky ? RockyNode(q, r) : BlockKind.IncendiumNode);
+        if (rocky)
+        {
+            // Nothing on top: something may lie on the floor of a cave under it, by the same chances. (One thing to a hex.)
+            if (gen.CaveFloor is { } floor)
+            {
+                float cave = Hash.Unit(Seed, q, r, salt: 66);
+                if (cave < RockyNodeOnStone) return (floor, RockyNode(q, r));
+                if (cave < RockyNodeOnStone + RockOnStone) return (floor, BlockKind.Rock);
+            }
+            if (gen.Surface != TileKind.Dirt) return null;
+        }
         // Tall grass on grassy ground (0.2.3), rolled on its own so rocks and nodes stay where they were.
         if (gen.Surface is TileKind.Grass or TileKind.GrassDark or TileKind.Flowers && Hash.Unit(Seed, q, r, salt: 63) < GrassOnGrass)
             return (gen.Height, BlockKind.TallGrass);
@@ -46,20 +78,11 @@ public sealed partial class IslandWorld
     /// <summary>Radius of the starting island, in units: several times any other island.</summary>
     public const float StartRadius = 48f;
 
-    /// <summary>
-    /// The starting island has a block of cells to itself and its neighbours:
-    /// cells -StartBlock to +StartBlock each way. The ordinary scatter of
-    /// islands begins outside it.
-    /// </summary>
-    public const int StartBlock = 2;
-
     /// <summary>Open sky between the starting island's coast and each neighbour's, in units: near enough to see across.</summary>
     public const float NeighbourGap = 6f;
 
     /// <summary>The island every new world starts on, centred in cell (0, 0). In units.</summary>
     public Island StartIsland => new(0, 0, CellSize / 2f, CellSize / 2f, StartRadius);
-
-    static bool InStartBlock(int cellX, int cellY) => Math.Abs(cellX) <= StartBlock && Math.Abs(cellY) <= StartBlock;
 
     Island[]? _neighbours;
 
@@ -121,18 +144,6 @@ public sealed partial class IslandWorld
         return false;
     }
 
-    /// <summary>The island whose land covers a point (in units), if any: the main island of the sky it is in, or one of the stepping stones round it.</summary>
-    Island? IslandAtUnits(float u, float v)
-    {
-        foreach (var island in Layout(OwnerOf(CellOf(u), CellOf(v))))
-        {
-            float reach = island.Radius * MaxReach;
-            if (MathF.Abs(u - island.CenterX) > reach || MathF.Abs(v - island.CenterY) > reach) continue;
-            if (CoastMargin(island, u, v) > 0f) return island;
-        }
-        return null;
-    }
-
     /// <summary>A hex's centre in island-layout units.</summary>
     static (float U, float V) Units(int q, int r)
     {
@@ -140,102 +151,46 @@ public sealed partial class IslandWorld
         return (x / UnitSize, y / UnitSize);
     }
 
-    /// <summary>
-    /// The island that owns a cell, or null if that patch of sky is empty. Since 0.3.3 (Miller: Tiny, Small, Medium,
-    /// Large and Huge islands) the sky is cut into blocks of cells, each the right size for one island of a size:
-    /// 12 by 12 cells for a Huge island, 6 by 6 for a Large, 3 by 3 for a Medium, a single cell for a Small or Tiny.
-    /// A block first rolls for its own size of island; if it gets none, each of the blocks inside it rolls in turn.
-    /// Nothing big goes in a block that touches the starting island's own block.
-    /// </summary>
-    public Island? IslandInCell(int cellX, int cellY)
-    {
-        if (cellX == 0 && cellY == 0)
-            return StartIsland;
-        // The rest of the starting island's block holds only it and its neighbours (see StartNeighbours).
-        if (InStartBlock(cellX, cellY)) return null;
-        return Layout(OwnerOf(cellX, cellY))[0];
-    }
-
-    /// <summary>
-    /// The patch of sky a cell belongs to: the starting island's block, a block of cells a big island has to itself,
-    /// or the cell alone. Every patch outside the starting block has its main island (since 0.3.3 none is left empty,
-    /// Miller: every island in sight of another).
-    /// </summary>
-    internal readonly record struct SkyPatch(int Bx, int By, int Span, bool Start)
-    {
-        public bool Plain => Span == 1 && !Start;
-    }
-
-    internal SkyPatch OwnerOf(int cellX, int cellY)
-    {
-        if (InStartBlock(cellX, cellY)) return new SkyPatch(-StartBlock, -StartBlock, 2 * StartBlock + 1, true);
-        foreach (var (span, chance, _, _, salt) in BigIslands)
-        {
-            int bx = FloorDiv(cellX, span) * span, by = FloorDiv(cellY, span) * span;
-            if (BlockTouchesStart(bx, by, span)) continue;
-            if (Hash.Unit(Seed, bx, by, salt: salt) < chance) return new SkyPatch(bx, by, span, false);
-        }
-        return new SkyPatch(cellX, cellY, 1, false);
-    }
-
-    /// <summary>The main island of a patch outside the starting block.</summary>
-    Island MainIsland(SkyPatch p)
-    {
-        foreach (var (span, _, lo, hi, salt) in BigIslands)
-            if (span == p.Span) return PlaceIsland(p.Bx, p.By, span, Lerp(lo, hi, Hash.Unit(Seed, p.Bx, p.By, salt: salt + 1)));
-        float sizeT = Hash.Unit(Seed, p.Bx, p.By, salt: 3);
-        float roll = Hash.Unit(Seed, p.Bx, p.By, salt: 2);
-        // About a third of single cells hold only a little islet the chains pass through, so the sky is uneven.
-        if (roll < 0.35f) return PlaceIsland(p.Bx, p.By, 1, Lerp(2f, 3.5f, sizeT));
-        float radius = roll < 0.65f
-            ? Lerp(4f, 11f, sizeT)              // tiny, like the starting island's neighbours
-            : Lerp(13f, MaxRadius, sizeT);      // small
-        return PlaceIsland(p.Bx, p.By, 1, radius);
-    }
-
-    /// <summary>Block side in cells, the chance a block has its island, the radius range in units, the hash salt: Huge, Large, Medium.</summary>
-    static readonly (int Span, float Chance, float Lo, float Hi, int Salt)[] BigIslands =
-    {
-        (12, 0.15f, 176f, 208f, 500),   // Huge: twice a Large across
-        (6, 0.20f, 88f, 104f, 510),     // Large: twice a Medium across
-        (3, 0.25f, 40f, 54f, 520),      // Medium: about the starting island's size (48)
-    };
-
     /// <summary>How likely an island away from the start is Rocky rather than Sky Meadows (my number).</summary>
     public const float RockyChance = 0.35f;
+    /// <summary>How likely it is Woodlands: as common as Rocky (Miller, 0.4.4). The rest are Sky Meadows.</summary>
+    public const float WoodlandsChance = 0.35f;
 
-    static bool BlockTouchesStart(int bx, int by, int span) =>
-        bx <= StartBlock && bx + span - 1 >= -StartBlock && by <= StartBlock && by + span - 1 >= -StartBlock;
-
-    /// <summary>An island of this radius somewhere inside a block of cells, leaving sky all round, with its biome.</summary>
-    Island PlaceIsland(int bx, int by, int span, float radius)
-    {
-        float reach = radius * MaxReach, size = span * CellSize;
-        float slack = MathF.Max(0f, size - 2 * CellMargin - 2 * reach);
-        float cx = bx * CellSize + CellMargin + reach + slack * Hash.Unit(Seed, bx, by, salt: 4);
-        float cy = by * CellSize + CellMargin + reach + slack * Hash.Unit(Seed, bx, by, salt: 5);
-        var biome = Hash.Unit(Seed, bx, by, salt: 6) < RockyChance ? Biome.Rocky : Biome.SkyMeadows;
-        return new Island(bx, by, cx, cy, radius, biome);
-    }
-
-    /// <summary>Largest radius that still fits inside a cell.</summary>
-    public static float MaxRadius => (CellSize - 2 * CellMargin) / 2f / MaxReach;
+    /// <summary>The biome of an island away from the start, by its roll (0 up to 1). Rocky islands keep the rolls they had.</summary>
+    public static Biome BiomeFor(float roll) => roll < RockyChance ? Biome.Rocky : roll < RockyChance + WoodlandsChance ? Biome.Woodlands : Biome.SkyMeadows;
 
     static int CellOf(float u) => (int)MathF.Floor(u / CellSize);
 
     public Island? IslandAtTile(int q, int r)
     {
         var (u, v) = Units(q, r);
-        return IslandAtUnits(u, v);
+        return IslandAt(u, v);
     }
 
     /// <summary>
     /// What the seed grows in one hex column, before anyone digs: a stack of
     /// cells from Bottom up to Height - 1. The top cell is the Surface kind,
     /// then Soil cells of dirt, then stone (with ore here and there), and the
-    /// lowest cell is always Aetherroot.
+    /// lowest cell is always Aetherroot. Natural caves (0.4.4) leave some cells
+    /// open: Hollows has a bit for each, counted from Bottom.
     /// </summary>
-    public readonly record struct ColumnGen(bool Ground, sbyte Height, sbyte Bottom, TileKind Surface, byte Soil, Biome Biome = Biome.SkyMeadows);
+    public readonly record struct ColumnGen(bool Ground, sbyte Height, sbyte Bottom, TileKind Surface, byte Soil, Biome Biome = Biome.SkyMeadows, uint Hollows = 0)
+    {
+        /// <summary>Is the cell at this level part of a natural cave?</summary>
+        public bool Hollow(int level) => Hollows != 0 && level >= Bottom && level < Height && (Hollows >> (level - Bottom) & 1) != 0;
+
+        /// <summary>The level of the floor of the highest natural cave under the surface, or null if there is none.</summary>
+        public int? CaveFloor
+        {
+            get
+            {
+                if (Hollows == 0) return null;
+                int level = Bottom + 31 - System.Numerics.BitOperations.LeadingZeroCount(Hollows);
+                while (Hollow(level - 1)) level--;
+                return level;
+            }
+        }
+    }
 
     readonly System.Collections.Generic.Dictionary<(int, int), ColumnGen> _gen = new();
 
@@ -254,7 +209,7 @@ public sealed partial class IslandWorld
     {
         if (IsCanvas) return CanvasColumn(q, r);
         var (u, v) = Units(q, r);
-        if (IslandAtUnits(u, v) is not { } island) return default;
+        if (IslandAt(u, v) is not { } island) return default;
         float margin = CoastMargin(island, u, v);
 
         // What lies on top.
@@ -268,6 +223,15 @@ public sealed partial class IslandWorld
             else if (n > 0.6f) surface = TileKind.Marble;
             else if (n < 0.3f) surface = TileKind.Dirt;
             else surface = TileKind.Stone;
+        }
+        else if (island.Biome == Biome.Woodlands)
+        {
+            // Woodlands (Miller, 0.4.4): a lot of lush grass under the trees, glades of plain grass and flowers, and hardly any bare rock.
+            if (n > 0.9f) surface = TileKind.Stone;
+            else if (n > 0.86f) surface = TileKind.Dirt;
+            else if (n < 0.62f) surface = Hash.Unit(Seed, q, r, salt: 9) < 0.03f ? TileKind.Flowers : TileKind.GrassDark;
+            else if (Hash.Unit(Seed, q, r, salt: 9) < 0.08f) surface = TileKind.Flowers;
+            else surface = TileKind.Grass;
         }
         else if (n > 0.74f) surface = TileKind.Stone;
         else if (n > 0.67f) surface = TileKind.Dirt;
@@ -297,21 +261,35 @@ public sealed partial class IslandWorld
         {
             // Rocky ground is mostly rock to the top; dirt lies one cell thick, gravel two.
             soil = surface switch { TileKind.Dirt => 1, TileKind.Gravel => 2, _ => 0 };
-            // And it is rougher: crags up to four levels high.
-            if (fromSpawn > SpawnClearing + 1)
-            {
-                float crag = ValueNoise.Fbm(Seed + 57, u / 5f, v / 5f, 2);
-                height = crag > 0.72f ? 4 : crag > 0.64f ? 3 : crag > 0.55f ? 2 : crag > 0.45f ? 1 : 0;
-            }
+            float inland = margin * island.Radius;
+            height = RockyHeight(island, u, v, inland, out bool ravine);
+            // Every ravine has a way out (Miller, 0.4.4): a stepped gully through its wall.
+            int uncut = height;
+            if (Relief(island) > 0.4f) height = WithRavineExits(q, r, height);
+            bool keepFloor = ravine || height < uncut;
+            // A ravine leaves some rock under it.
+            depth = Math.Clamp(depth, Math.Min(MaxDepth, 3 - height), MaxDepth);
+            int whole = height;
+            uint hollows = RockyHollows(island, u, v, inland, -depth, ref height, keepFloor);
+            // The floor of a tunnel that comes out into the open is bare rock, and gravel never lies straight over a cave (it would fall in).
+            if (height < whole || surface == TileKind.Gravel && hollows >> Math.Max(0, height - 2 - soil + depth) != 0) { surface = TileKind.Stone; soil = 0; }
+            return new ColumnGen(true, (sbyte)height, (sbyte)-depth, surface, (byte)soil, island.Biome, hollows);
         }
+        // Woodlands (Miller, 0.4.4): a thinner rock layer. Deep soil all the way down to one or two cells of rock over the Aetherroot.
+        if (island.Biome == Biome.Woodlands && surface != TileKind.Stone)
+            soil = Math.Max(soil, height + depth - 2 - WoodlandsRock - (int)(Hash.Mix(Seed, q, r, 41) & 1));
         return new ColumnGen(true, (sbyte)height, (sbyte)-depth, surface, (byte)soil, island.Biome);
     }
 
-    /// <summary>The kind of cell the seed grows at a level of a column (Sky outside it).</summary>
+    /// <summary>How many cells of rock lie under a Woodlands island's soil at least (one more in places).</summary>
+    public const int WoodlandsRock = 1;
+
+    /// <summary>The kind of cell the seed grows at a level of a column (Sky outside it, and in a natural cave).</summary>
     public TileKind GeneratedCell(int q, int r, int level)
     {
         var g = Gen(q, r);
         if (!g.Ground || level < g.Bottom || level >= g.Height) return TileKind.Sky;
+        if (g.Hollow(level)) return TileKind.Sky;
         if (level == g.Bottom) return TileKind.Aetherroot;
         if (level == g.Height - 1) return g.Surface;
         if (level >= g.Height - 1 - g.Soil) return g.Biome == Biome.Rocky && g.Surface == TileKind.Gravel ? TileKind.Gravel : TileKind.Dirt;

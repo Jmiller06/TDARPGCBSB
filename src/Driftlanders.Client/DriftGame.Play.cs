@@ -110,6 +110,14 @@ public sealed partial class DriftGame
         // straight behind the one under the mouse, on the same left, middle or right (Miller, 0.4.1).
         if (!pillaring && TorchFlip(item) && _placeTarget is { IsTop: false, IsWall: false, IsHung: false, IsFloor: false } front)
             _placeTarget = ItemUse.MirrorFace(front);
+        // A ladder in hand (0.4.4): on a top, the edge nearest the mouse is the side it hangs down, so that one can be let
+        // down a cliff from above, also down a side you can't see from here.
+        if (!pillaring && _renderer != null && ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsLadder() && session.World is { } ladW
+            && _placeTarget is { IsTop: true, IsFloor: false } onTop && ladW.IsSolid(onTop.Q, onTop.R, onTop.Level))
+        {
+            sbyte edge = _renderer.EdgeOfTop(m.ToVector2(), onTop);
+            if (!ladW.IsSolid(onTop.Q + Hex.Neighbors[edge].Dq, onTop.R + Hex.Neighbors[edge].Dr, onTop.Level)) _placeTarget = onTop with { Side = edge };
+        }
         // A platform in hand (Miller, 0.4.1): a platform under the mouse is pointed at as the whole space it lies in, so
         // platforms chain off each other, and on a side the top half puts the new one in the top quarter of the space beside.
         bool platformInHand = ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsPlatform() && session.MyInventory.Has(item);
@@ -117,11 +125,15 @@ public sealed partial class DriftGame
         if (platformInHand && !pillaring && !overUi && _renderer != null && session.World is { } deckW && session.MyState is { Mode: PlayerMode.Walking } deckS
             && (_options.Bot == null && IsActive || _options.FakeMouse != null))
         {
-            if (_renderer.PickPlatformSpace(m.ToVector2(), Nearby(deckS), p => ItemUse.InReach(deckW, deckS, p)) is { } space
+            // The planks you see come first (Miller, 0.4.4): the middle one is the top, each outer one is the side it lies along,
+            // and the new platform goes on that way at the same height. Round them, the rest of the space as above.
+            bool onPlanks = _placeTarget is { } seen && ItemUse.PicksFloor(deckW, seen);
+            if (!onPlanks && _renderer.PickPlatformSpace(m.ToVector2(), Nearby(deckS), p => ItemUse.InReach(deckW, deckS, p)) is { } space
                 && (_placeTarget is not { } cur || SpaceInFront(space, cur)))
                 _placeTarget = space;
             if (_placeTarget is { IsTop: false, IsWall: false, IsHung: false, Side: >= 0 and < 6 } side)
-                _placeTarget = side with { High = _renderer.OnTopHalf(m.ToVector2(), side) };
+                _placeTarget = side with { High = onPlanks ? !deckW.Edits.PlatformAt(side.Q, side.R, side.Level).IsLowPlatform() : _renderer.OnTopHalf(m.ToVector2(), side) };
+            _renderer.OnPlanks = onPlanks;
         }
 
         var raw = ReadPlayInput(keys, mouse, overUi);
@@ -137,7 +149,7 @@ public sealed partial class DriftGame
                 RightHeld = raw.ClickHeld && !raw.Fake,
             }
             : raw;
-        bool wallStairs = item == ItemId.OakWallStairs && session.MyInventory.Has(item);
+        bool wallStairs = ItemUse.WallStairsWood(item) != null && session.MyInventory.Has(item);
         if (_renderer != null) _renderer.PickWalls = ItemCatalog.ToolOf(item) is ToolKind.Axe or ToolKind.Pickaxe || wallStairs;   // (a pickaxe only ever picks Stone Walls: see HoveredFace)
         if (_renderer != null) _renderer.GroundRoundBlocks = ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsPlatform();
         bool walling = ItemUse.WallKindOf(item) != null && session.MyInventory.Has(item);
@@ -160,7 +172,7 @@ public sealed partial class DriftGame
         if (_wallStairTurn < 0) _wallStairTurn = _options.DemoStairsMode is { } wsm && wsm.StartsWith("wall-") && int.TryParse(wsm[5..], out int wt) ? wt & 3 : 0;
         if (wallStairs && Pressed(keys, Keys.R)) _wallStairTurn = (_wallStairTurn + 1) % 4;
         // Wall stairs only fit the three hex-axis lines so far: an east-west wall crashed the aim (Miller, 0.3.1).
-        _wallStairsAim = wallStairs && _placeTarget is { IsWall: true, WallDir: < 3 } onWall && session.MyState is { } builder ? WallStairsFor(onWall, builder) : null;
+        _wallStairsAim = wallStairs && _placeTarget is { IsWall: true, WallDir: < 3 } onWall && session.MyState is { } builder ? WallStairsFor(onWall, builder) with { Wood = ItemUse.WallStairsWood(item) ?? Wood.Oak } : null;
         bool flooring = ItemUse.IsFloorItem(item) && session.MyInventory.Has(item);
         _floorItem = flooring ? item : ItemId.OakFloor;
         UpdateFloorPlacing(session, flooring, input, m);
@@ -230,7 +242,7 @@ public sealed partial class DriftGame
         // Use the selected item: left click on the world (not on the UI).
         // Blocks: one per press, so a held button doesn't build a tower by accident. Tools: keep going while held.
         if (_wallStairsAim is { } build && input.ClickPressed && !doorUsed)
-            session.PlaceWallStairs(build.Q, build.R, build.Dir, build.Level, build.Up, build.Left);
+            session.PlaceWallStairs(build.Q, build.R, build.Dir, build.Level, build.Up, build.Left, build.Wood);
         // A hatchet over Oak Wall Stairs points at the stairs themselves, by their drawn shape, not at the wall or the
         // ground seen behind them (Miller, 0.2.3). A click takes them off the wall.
         _stairsTarget = null;
@@ -745,7 +757,7 @@ public sealed partial class DriftGame
     /// <summary>Shift (or the --sprint test aid) held with a torch kind in hand: aim at the back face.</summary>
     bool TorchFlip(ItemId item)
     {
-        if (_options.Bot != null && _options.FakeMouse == null || !ItemCatalog.Exists(item) || !ItemCatalog.Get(item).Places.IsTorch()) return false;
+        if (_options.Bot != null && _options.FakeMouse == null || !ItemCatalog.Exists(item) || !(ItemCatalog.Get(item).Places.IsTorch() || ItemCatalog.Get(item).Places.IsLadder())) return false;
         var keys = Keyboard.GetState();
         return keys.IsKeyDown(Keys.LeftShift) || keys.IsKeyDown(Keys.RightShift) || _options.Sprint;
     }
@@ -820,6 +832,10 @@ public sealed partial class DriftGame
 
     bool _wentThrough;
 
+    /// <summary>Is the item in hand the tool that takes back the block built in this cell (a hatchet for wood, a pickaxe for stone)?</summary>
+    bool HeldToolTakes(IslandWorld world, int q, int r, int level) =>
+        _inHand != ItemId.None && ItemCatalog.Get(_inHand) is ToolItem tool && ItemUse.TakesPlaced(world, new Pick(q, r, level), tool.TakesBack);
+
     (Pick? Pick, (int Q, int R)? Tree, Door? Door, WallStair? Stairs)? FrontPickFrom(IslandWorld world, PlayerState s, Point mouseView, Func<Pick, bool> ok, bool pickWalls, bool axe, bool shift, bool through)
     {
         if (_renderer == null || !_renderer.HasDrawn) return null;
@@ -858,7 +874,9 @@ public sealed partial class DriftGame
                     return (null, null, null, null);
                 }
             }
-            if (through && tag.Kind == Seen.Block && _renderer.StandsBeforeViewer(tag)) { _wentThrough = true; continue; }
+            // (Not with the tool that takes that block back in hand: a hatchet over a beam means the beam, whatever
+            // lies loose on the ground behind it. Miller, 0.4.4: a stack of beams among tall grass could not be chopped.)
+            if (through && tag.Kind == Seen.Block && _renderer.StandsBeforeViewer(tag) && !HeldToolTakes(world, tag.Q, tag.R, tag.Level)) { _wentThrough = true; continue; }
             any = true;
             if (faint && !shift && tag.Kind is Seen.GroundTop or Seen.GroundSide) continue;   // see-through ground: Shift picks it
             bool Fits(Pick p) => tag.Kind switch

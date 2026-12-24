@@ -38,9 +38,20 @@ public abstract class BlockType
     /// <summary>Tool hits to knock it loose.</summary>
     public int Hits { get; init; } = 1;
 
-    /// <summary>Instead of coming back whole it breaks into 1 to 3 of this item and (with <see cref="BreaksRocks"/>) 1 to 3 rocks.</summary>
+    /// <summary>Instead of coming back whole it breaks into some <see cref="Pieces"/> of this item and some <see cref="Rocks"/>.</summary>
     public ItemId BreaksInto { get; init; } = ItemId.None;
-    public bool BreaksRocks { get; init; } = true;
+    /// <summary>The fewest and the most of what it breaks into.</summary>
+    public (int Least, int Most) Pieces { get; init; } = (1, 3);
+    /// <summary>The fewest and the most rocks that come out with what it breaks into.</summary>
+    public (int Least, int Most) Rocks { get; init; } = (1, 3);
+    /// <summary>Something more that now and then comes out with what it breaks into (0.4.4).</summary>
+    public BonusDrop? Bonus { get; init; }
+
+    /// <summary>The only kind of tool that breaks it (0.4.4: a pickaxe for a Fero Node); None if any will do.</summary>
+    public ToolKind OnlyWith { get; init; } = ToolKind.None;
+
+    /// <summary>Does a tool of this kind knock it loose, as far as the kind of tool goes?</summary>
+    public bool GivesWayTo(ToolKind tool) => OnlyWith == ToolKind.None || OnlyWith == tool;
 
     public BlockLight Light { get; init; } = BlockLight.None;
 
@@ -213,10 +224,27 @@ public sealed class StationBlock : FurnitureBlock
     public CraftStation Station { get; }
 }
 
+/// <summary>
+/// Something a block now and then breaks into besides the usual (0.4.4): the chance of one, and of two. Where there is
+/// more than one item it can be, each is as likely as the others.
+/// </summary>
+public sealed record BonusDrop(float One, float Two, params ItemId[] Items);
+
+/// <summary>
+/// A ladder (0.4.4) hanging in its cell against the side of the solid cell next door, six ways: turn N hangs against
+/// Hex.Neighbors[N]. One hangs from another over it too. You walk through it; pushing toward what it hangs on climbs it.
+/// </summary>
+public sealed class LadderBlock : BlockType
+{
+    public LadderBlock(string name, ItemId item, BlockKind first) : base(name, item, Run(first, 6)) { }
+    public override BlockForm Form => BlockForm.Ladder;
+    protected override HitSound FamilySound => HitSound.None;
+}
+
 /// <summary>A small thing lying on what is under it. You walk through it, and it comes away when its support goes.</summary>
 public class LooseBlock : BlockType
 {
-    public LooseBlock(string name, ItemId item, BlockKind kind) : base(name, item, new[] { kind }) { }
+    public LooseBlock(string name, ItemId item, params BlockKind[] kinds) : base(name, item, kinds) { }
     public override BlockForm Form => BlockForm.Loose;
     protected override HitSound FamilySound => HitSound.None;
 }

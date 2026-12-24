@@ -57,6 +57,8 @@ public sealed partial class WorldRenderer
             int level = blocks[i].Key;
             // Underground, what is up on the surface is not drawn. Torches down in the ground are, wherever they stand: they mark the way (Miller, 2026-12-10).
             if (!_under.Shows((q, r, level)) && !(blocks[i].Value.IsTorch() && _under.ShowsTorch(q, r, level))) return;
+            // Nor are rocks and nodes lying on a floor you can't see from here: they would float in the dark (0.4.4).
+            if (_under.IsUnderground && blocks[i].Value.LiesLoose() && _tiles.GroundAt(col, q, r, level - 1) && !_under.SeesFace(q, r, level - 1, SightMap.Top)) return;
             // A log hanging over the ground shades it, straight down.
             if (i == 0 && col.Any && level > col.Hi && blocks[i].Value.IsSolid()) DrawDropShadow(sb, c, col.Hi, level);
             if (blocks[i].Value.IsPlatform())
@@ -160,6 +162,9 @@ public sealed partial class WorldRenderer
 
                 var kind = _world.CellKind(q, r, level);
                 var tint = Tint(level + 1);
+                // Deep ground lies in shadow (Miller, 0.4.4): the less open sky over a face, the darker.
+                bool pits = !sight && !_under.InHole;
+                var topTint = pits && ft == 1 ? Shaded(tint, PitShade(q, r, level + 1)) : tint;
                 float fade = !ghost ? 1f : level == hotLevel ? HotAlpha : blocker ? BlockerAlpha : touched ? TouchAlpha : 0f;   // what is left out is left out clean, underground and round an open hole alike (Miller, 2026-12-10)
                 tint *= fade;
                 // Where ground left out stood against this cell. Round an open hole it is the cell's own stuff in deep shade,
@@ -175,7 +180,9 @@ public sealed partial class WorldRenderer
                     int show = f == 0 ? fl : f == 1 ? fm : fr;
                     if (show == 0) continue;
                     var part = Art.FaceRect(f, W, WallH);
-                    sb.Draw(walls, wallAt + new Vector2(part.X, 0), part, show == 2 ? cut : show == 3 ? half : tint);
+                    // (A side is as shaded as the foot of the open space it stands against.)
+                    var sideTint = pits && show == 1 ? Shaded(tint, f == 0 ? PitShade(lq, lr, level) : f == 1 ? PitShade(mq, mr, level) : PitShade(rq, rr, level)) : tint;
+                    sb.Draw(walls, wallAt + new Vector2(part.X, 0), part, show == 2 ? cut : show == 3 ? half : sideTint);
                     Note(walls, wallAt + new Vector2(part.X, 0), part, tint, new SeenTag(Seen.GroundSide, q, r, level, f == 0 ? Hex.SouthWest : f == 1 ? Hex.South : Hex.SouthEast));
                 }
                 // Root tips hang under the island's lowest cell where it faces open sky.
@@ -193,7 +200,7 @@ public sealed partial class WorldRenderer
                 if (ft != 0)
                 {
                     var topAt = new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - (level + 1) * Art.LevelPx + jolt);
-                    sb.Draw(_art.Tops[(int)kind, variant], topAt, ft == 2 ? cut : ft == 3 ? half : tint);
+                    sb.Draw(_art.Tops[(int)kind, variant], topAt, ft == 2 ? cut : ft == 3 ? half : topTint);
                     Note(_art.Tops[(int)kind, variant], topAt, null, tint, new SeenTag(Seen.GroundTop, q, r, level));
                     // A thin black rim wherever the surface stops: next door there's no ground at this
                     // level, or more ground on top of it. A level patch of hexes ends up with one outline.
@@ -206,7 +213,13 @@ public sealed partial class WorldRenderer
                             int nq = q + Hex.Neighbors[side].Dq, nr = r + Hex.Neighbors[side].Dr;
                             var n = side == Hex.SouthWest ? left : side == Hex.South ? mid : side == Hex.SouthEast ? right : _tiles.Span(nq, nr);
                             if (_tiles.GroundAt(n, nq, nr, level) && !_tiles.GroundAt(n, nq, nr, level + 1)) continue;
-                            sb.Draw(_art.TopEdges[side], topAt, Color.Black * (RimAlpha * fade));
+                            // A big drop past this edge, near you, is rimmed in amber or red (Miller, 0.4.4): a ravine you could walk into.
+                            float near = EdgeSense && Viewer is { } me && Hex.FromPixel(me.X, me.Y) is var (vq, vr) ? Math.Clamp((DangerFar - Hex.Distance(q, r, vq, vr)) / (float)(DangerFar - DangerNear), 0f, 1f) : 0f;
+                            int drop = near > 0f && pits ? DropPast(n, nq, nr, level) : 0;
+                            if (drop < DangerDrop) { sb.Draw(_art.TopEdges[side], topAt, Color.Black * (RimAlpha * fade)); continue; }
+                            var warn = Color.Lerp(Color.Black * RimAlpha, drop >= DeadlyDrop ? DangerRed : DangerAmber, near) * fade;
+                            sb.Draw(_art.TopEdges[side], topAt, warn);
+                            sb.Draw(_art.TopEdges[side], topAt + new Vector2(0, side is 1 or 2 or 3 ? 1 : -1), warn * 0.6f);   // a second line inside it, so it reads at a glance
                         }
                     if (ft == 1 && !ghost) DrawWallFootShade(sb, q, r, level + 1, topAt, fade);
                 }
@@ -220,6 +233,54 @@ public sealed partial class WorldRenderer
         if (boards && nextBoards != int.MinValue) DrawLooseBoards(sb, q, r, nextBoards, int.MaxValue);
         return true;
     }
+
+    /// <summary>A drop of this many levels past an edge is rimmed as a danger, and of this many as a bad one (my numbers).</summary>
+    const int DangerDrop = 3, DeadlyDrop = 6;
+    /// <summary>Danger rims show at full strength this many hexes from you, and not at all from this many.</summary>
+    const int DangerNear = 5, DangerFar = 9;
+    static readonly Color DangerAmber = new(255, 176, 32), DangerRed = new(240, 56, 40);
+
+    /// <summary>
+    /// How far down the ground is in the column next door, from the top of a cell at <paramref name="level"/> here, in
+    /// levels: 0 if there is ground at that level (no drop), or none at all under it (open sky, which you can see for yourself).
+    /// </summary>
+    int DropPast(TerrainCache.ColInfo n, int nq, int nr, int level)
+    {
+        if (_tiles.GroundAt(n, nq, nr, level)) return 0;
+        for (int under = level - 1; under >= n.Lo; under--)
+            if (_tiles.GroundAt(n, nq, nr, under)) return level - under;
+        return 0;
+    }
+
+    readonly Dictionary<(int, int, int), float> _pitShade = new();
+    int _pitVersion = -1;
+
+    /// <summary>How much of the light is lost at the bottom of a pit with walls all round it (my number).</summary>
+    const float PitDark = 0.62f;
+
+    /// <summary>
+    /// Brightness (1 to 1 - PitDark) of something lying at <paramref name="height"/> levels in a hex, by how much open sky
+    /// is over it (Miller, 0.4.4: shadow, so a ravine reads as a pit). The light is straight overhead and soft. Each of the six ways
+    /// out is shut off by the highest ground within three hexes, measured in levels of rise per hex: under one and a half
+    /// costs nothing (steps and low banks cast no shade), four or more shuts that way off.
+    /// </summary>
+    float PitShade(int q, int r, int height)
+    {
+        if (_pitVersion != _world.Edits.TerrainVersion || _pitShade.Count > 200_000) { _pitShade.Clear(); _pitVersion = _world.Edits.TerrainVersion; }
+        if (_pitShade.TryGetValue((q, r, height), out float known)) return known;
+        float shut = 0f;
+        foreach (var (dq, dr) in Hex.Neighbors)
+        {
+            float rise = 0f;
+            for (int d = 1; d <= 3; d++)
+                if (_tiles.Span(q + dq * d, r + dr * d) is { Any: true } n) rise = MathF.Max(rise, (n.Hi - height) / (float)d);
+            shut += Math.Clamp((rise - 1.5f) / 2.5f, 0f, 1f);
+        }
+        return _pitShade[(q, r, height)] = 1f - PitDark * shut / 6f;
+    }
+
+    /// <summary>A tint darkened to <paramref name="k"/> of itself, a touch cooler as it goes.</summary>
+    static Color Shaded(Color c, float k) => k >= 0.999f ? c : new Color((byte)(c.R * k * (0.9f + 0.1f * k)), (byte)(c.G * k * (0.95f + 0.05f * k)), (byte)(c.B * k), c.A);
 
     /// <summary>
     /// Contact shade where walls stand on this hex top (at <paramref name="surface"/>), so a wall
@@ -285,7 +346,7 @@ public sealed partial class WorldRenderer
     /// centred at c: its picture, that picture's shape, and where its top left
     /// goes. Rocks lie a little off centre, each hex its own way.
     /// </summary>
-    (Texture2D Sprite, Texture2D Mask, Vector2 At) LoosePose(Vector2 c, int level, BlockKind kind) => ((LooseBlockView)ViewOf(kind)).Pose(c, level);
+    (Texture2D Sprite, Texture2D Mask, Vector2 At) LoosePose(Vector2 c, int level, BlockKind kind) => ((LooseBlockView)ViewOf(kind)).Pose(c, level, kind);
 
 
     static Vector2 TorchTip(float lean) => TorchLayout.Tip(lean);
@@ -296,6 +357,8 @@ public sealed partial class WorldRenderer
     public (int Level, Dictionary<(int Q, int R), byte> Tiles, Color Color)? GhostFloor;
     /// <summary>The floor being previewed is Stone Floor.</summary>
     public bool GhostFloorStone;
+    /// <summary>The wood of the floor being laid, when it is wood (0.4.4).</summary>
+    public Wood GhostFloorWood;
     /// <summary>The floor being previewed is Marble Floor (0.3.3).</summary>
     public bool GhostFloorMarble;
     /// <summary>The preview is of Cosmium Floor (0.4.2).</summary>
@@ -372,8 +435,10 @@ public sealed partial class WorldRenderer
         byte stone = cell is { } sc ? _world.Edits.StoneBoardsAt(sc.Q, sc.R, level) : GhostFloorStone ? mask : (byte)0;
         byte marble = cell is { } mc ? _world.Edits.MarbleBoardsAt(mc.Q, mc.R, level) : GhostFloorMarble ? mask : (byte)0;
         byte cosmium = cell is { } cc ? _world.Edits.CosmiumBoardsAt(cc.Q, cc.R, level) : GhostFloorCosmium ? mask : (byte)0;
+        byte maple = cell is { } wc ? _world.Edits.MapleBoardsAt(wc.Q, wc.R, level) : GhostFloorWood == Wood.Maple ? mask : (byte)0;
+        byte pine = cell is { } pc ? _world.Edits.PineBoardsAt(pc.Q, pc.R, level) : GhostFloorWood == Wood.Pine ? mask : (byte)0;
         int at6 = Art.FloorPieceBase(cell is { } shc ? _world.Edits.ShapeAt(shc.Q, shc.R, level) : GhostFloorShape);   // kites or triangles (0.4.2)
-        Texture2D Piece(int k) => (cosmium & 1 << k) != 0 ? _art.CosmiumFloorPieces[k + at6] : (marble & 1 << k) != 0 ? _art.MarbleFloorPieces[k + at6] : (stone & 1 << k) != 0 ? _art.StoneFloorPieces[k + at6] : _art.FloorPieces[k + at6];
+        Texture2D Piece(int k) => (cosmium & 1 << k) != 0 ? _art.CosmiumFloorPieces[k + at6] : (marble & 1 << k) != 0 ? _art.MarbleFloorPieces[k + at6] : (stone & 1 << k) != 0 ? _art.StoneFloorPieces[k + at6] : (maple & 1 << k) != 0 ? _art.Woods[1].FloorPieces[k + at6] : (pine & 1 << k) != 0 ? _art.Woods[2].FloorPieces[k + at6] : _art.FloorPieces[k + at6];
         var at = new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - level * Art.LevelPx);
         for (int k = 0; k < 6; k++)
             if ((mask & 1 << k) != 0)
@@ -471,6 +536,13 @@ public sealed partial class WorldRenderer
         int face = side == Hex.SouthWest ? 0 : side == Hex.South ? 1 : side == Hex.SouthEast ? 2 : -1;
         if (face >= 0) sb.Draw(_art.FaceOutlines[face], new Vector2(c.X - Iso.HexW / 2, c.Y), color);
         else sb.Draw(_art.TileOutline, new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2), color);
+    }
+
+    /// <summary>The space a platform lies in, its top centred at <paramref name="c"/>, and the plank along one side of the platform, whose top is centred at <paramref name="deck"/>.</summary>
+    void DrawPlankOutline(Painter sb, Vector2 c, Vector2 deck, int side, Color color)
+    {
+        sb.Draw(_art.BlockOutlines[15], new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2), BlockYellow);
+        sb.Draw(_art.PlankOutlines[side], new Vector2(deck.X - Iso.HexW / 2, deck.Y - Iso.HexH / 2), color);
     }
 
     /// <summary>Is the top of cell (q, r, level) the top of a wall that ends in that tile, with no block or ground there?</summary>

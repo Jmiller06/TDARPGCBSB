@@ -4,288 +4,379 @@ using System.Collections.Generic;
 namespace Driftlanders.Core.World;
 
 /// <summary>
-/// Stepping stones (Miller, 0.3.3): every island has another in sight of its coast, so there is always somewhere
-/// to explore toward. Each patch of sky is linked to the patches next to it: from its island a chain of little
-/// islands runs out to a meeting point on the border they share, and the patch on the other side runs its own
-/// chain to the same point, so the two meet with only a short gap of sky between. Each patch puts its stones only
-/// in its own sky, so a tile still only asks its own patch what is there.
+/// Where the islands are (0.4.4, Miller: randomized island sizes instead of chains of tiny islands, still with areas of
+/// empty sky, and the early islands not too isolated).
+///
+/// The starting island, its neighbours and a Rocky island near them come first. Every other island is scattered, biggest
+/// first: each size has its own loose grid with at most one island to a square, anywhere in it, and an island is only
+/// kept where it stays clear of everything bigger and of those of its own size with a better roll. Where the sky is
+/// "busy" (a slow noise, and always round the start) there are many of the smaller ones; between lie stretches of
+/// empty sky. A Tiny island left with nothing in sight is
+/// dropped; a bigger one gets a few stepping stones of mixed sizes toward the nearest other.
+///
+/// All of it is worked out from the seed for any spot on its own, in whatever order it is asked for.
 /// </summary>
 public sealed partial class IslandWorld
 {
-    /// <summary>Most open sky between two islands on a chain, in units: well inside half a screen (about 14).</summary>
-    public const float StoneGap = 9f;
+    /// <summary>Most open sky an island may have round it before stepping stones are laid to the nearest other, in units: well inside half a screen (about 14).</summary>
+    public const float SightGap = 9f;
 
     /// <summary>Least open sky between any two islands, in units.</summary>
-    const float LeastGap = 2f;
-
-    /// <summary>A chain is done once its land comes this near the meeting point on the border.</summary>
-    const float MeetWithin = 5f;
+    public const float LeastGap = 2.5f;
 
     /// <summary>The starting area is guarded: nothing new within this many hexes (q and r each) of the spawn point, so it grows as it always did.</summary>
-    const int StartKept = 44;
+    const int StartKept = 42;
 
-    readonly Dictionary<SkyPatch, Island[]> _layouts = new();
+    /// <summary>One size of scattered island: the side of its squares and its radius (units), and how likely a square has one in empty and in busy sky.</summary>
+    readonly record struct Scatter(int Grid, float Lo, float Hi, float Quiet, float Busy);
 
-    /// <summary>Every island in a patch of sky: its main island first (the starting island and its neighbours for the start), then the stepping stones.</summary>
-    internal Island[] Layout(SkyPatch p)
+    /// <summary>Biggest first: each is placed clear of all those before it.</summary>
+    static readonly Scatter[] Scatters =
     {
-        if (_layouts.TryGetValue(p, out var known)) return known;
-        if (_layouts.Count > 20_000) _layouts.Clear();
-        var islands = new List<Island>();
-        if (p.Start) { islands.Add(StartIsland); islands.AddRange(StartNeighbours); }
-        else islands.Add(MainIsland(p));
-        int mains = islands.Count;
-        foreach (var (aimU, aimV) in Links(p))
-        {
-            // From whichever of the patch's own islands lies nearest the meeting point.
-            var from = islands[0];
-            float best = float.MaxValue;
-            for (int i = 0; i < mains; i++)
-            {
-                float d = MathF.Sqrt(Sq(islands[i].CenterX - aimU) + Sq(islands[i].CenterY - aimV)) - islands[i].Radius * 0.85f;
-                if (d < best) { best = d; from = islands[i]; }
-            }
-            // A wandering chain first; if it can't reach the border (no room on its curve), a straight one instead.
-            int before = islands.Count;
-            if (!Chain(p, islands, from, aimU, aimV, curved: true))
-            {
-                islands.RemoveRange(before, islands.Count - before);
-                Chain(p, islands, from, aimU, aimV, curved: false);
-            }
-        }
-        var result = islands.ToArray();
-        _layouts[p] = result;
-        return result;
-    }
+        new(576, 176f, 208f, 0.15f, 0.15f),   // Huge: twice a Large across
+        new(288, 88f, 104f, 0.22f, 0.22f),    // Large: twice a Medium across
+        new(144, 34f, 62f, 0.20f, 0.42f),     // Medium: about the starting island's size (48)
+        new(68, 13f, 28f, 0.12f, 0.75f),      // Small
+        new(34, 5f, 12f, 0.05f, 0.75f),       // Tiny
+        new(20, 2f, 5f, 0.02f, 0.50f),        // islets
+    };
 
-    /// <summary>Every island in the patch of sky a cell belongs to, main island(s) first, then its stepping stones.</summary>
-    public IReadOnlyList<Island> IslandsAround(int cellX, int cellY) => Layout(OwnerOf(cellX, cellY));
+    /// <summary>Nothing Large or Huge comes nearer the middle of the starting island than this, in units.</summary>
+    const float NoGiantsWithin = 230f;
+
+    /// <summary>The sky is always busy this near the middle of the starting island, easing off to twice as far, in units.</summary>
+    const float BusyStart = 200f;
+
+    /// <summary>Furthest stepping stones are laid from the island they start at, in units.</summary>
+    const float LongestTrail = 110f;
+
+    readonly Dictionary<(int Kind, int X, int Y), Island?> _scattered = new();
+    readonly Dictionary<Island, (float U, float V)[]> _coasts = new();
+    readonly Dictionary<Island, Island[]> _trails = new();
+    readonly Dictionary<Island, bool> _lonely = new();
+    readonly Dictionary<(int, int), Island[]> _cells = new();
+    Island[]? _startArea;
+
+    /// <summary>The starting island, its neighbours, the Rocky island near them and the stones on the way to it.</summary>
+    internal Island[] StartArea => _startArea ??= PlaceStartArea();
+
+    /// <summary>The Rocky island every world has near its starting island (Miller, 0.4.4): Medium, its coast within 50 hexes of the starting island's.</summary>
+    public Island NearRocky => StartArea[1 + StartNeighbours.Count];
+
+    int _nearWoodlands;
+    /// <summary>The Woodlands island every world has near its starting island, like the Rocky one (Miller, 0.4.4).</summary>
+    public Island NearWoodlands => StartArea[_nearWoodlands];
 
     /// <summary>The island whose land covers a point given in island-layout units, if any.</summary>
-    public Island? IslandAt(float u, float v) => IslandAtUnits(u, v);
+    public Island? IslandAt(float u, float v)
+    {
+        foreach (var island in IslandsAround(CellOf(u), CellOf(v)))
+            if (OnLand(island, u, v)) return island;
+        return null;
+    }
+
+    /// <summary>Every island that may have land in a cell of sky (<see cref="CellSize"/> units each side).</summary>
+    public IReadOnlyList<Island> IslandsAround(int cellX, int cellY)
+    {
+        if (_cells.TryGetValue((cellX, cellY), out var known)) return known;
+        if (_cells.Count > 20_000) { _cells.Clear(); _scattered.Clear(); _coasts.Clear(); _trails.Clear(); _lonely.Clear(); }
+        float u = (cellX + 0.5f) * CellSize, v = (cellY + 0.5f) * CellSize, half = CellSize / 2f;
+        bool Touches(Island i) => MathF.Abs(i.CenterX - u) <= half + i.Radius * MaxReach && MathF.Abs(i.CenterY - v) <= half + i.Radius * MaxReach;
+        var found = new List<Island>();
+        foreach (var i in MainIslands(u, v, half * 1.5f)) if (Touches(i) && !Stranded(i)) found.Add(i);
+        foreach (var from in MainIslands(u, v, LongestTrail + half * 1.5f))
+            foreach (var stone in Trail(from)) if (Touches(stone)) found.Add(stone);
+        return _cells[(cellX, cellY)] = found.ToArray();
+    }
 
     static float Sq(float x) => x * x;
 
-    /// <summary>
-    /// The meeting points on a patch's border, one for each link to a patch next to it. Two single cells are linked
-    /// across every edge they share; along a bigger patch's side there is a link in the middle of every three cells
-    /// (big patches line up on a grid of three, so every patch along it gets one). Both sides work this out alike.
-    /// </summary>
-    IEnumerable<(float U, float V)> Links(SkyPatch p)
+    static float Smooth(float lo, float hi, float x)
     {
-        int x0 = p.Bx, y0 = p.By, n = p.Span;
-        for (int k = 0; k < n; k++)
-        {
-            // West, east, north and south sides: the cell outside, the edge between (named by the cell on its
-            // east or south side, and whether it runs north-south), and where along it the cell is.
-            foreach (var (ox, oy, ex, ey, upright, along) in new[]
+        float t = Math.Clamp((x - lo) / (hi - lo), 0f, 1f);
+        return t * t * (3f - 2f * t);
+    }
+
+    static float Middles(Island a, Island b) => MathF.Sqrt(Sq(a.CenterX - b.CenterX) + Sq(a.CenterY - b.CenterY));
+
+    bool OnLand(Island i, float u, float v)
+    {
+        float reach = i.Radius * MaxReach;
+        return MathF.Abs(u - i.CenterX) <= reach && MathF.Abs(v - i.CenterY) <= reach && CoastMargin(i, u, v) > 0f;
+    }
+
+    // ---------------------------------------------------------------- the scatter
+
+    /// <summary>The islands of the starting area and the scattered ones that reach within <paramref name="near"/> units of a point (stepping stones not counted).</summary>
+    IEnumerable<Island> MainIslands(float u, float v, float near)
+    {
+        bool Near(Island i) => Sq(i.CenterX - u) + Sq(i.CenterY - v) <= Sq(near + i.Radius * MaxReach);
+        foreach (var i in StartArea) if (Near(i)) yield return i;
+        for (int kind = 0; kind < Scatters.Length; kind++)
+            foreach (var i in Scattered(kind, u, v, near)) if (Near(i)) yield return i;
+    }
+
+    IEnumerable<Island> Scattered(int kind, float u, float v, float near)
+    {
+        var s = Scatters[kind];
+        float reach = near + s.Hi * MaxReach;
+        for (int y = (int)MathF.Floor((v - reach) / s.Grid); y <= (int)MathF.Floor((v + reach) / s.Grid); y++)
+            for (int x = (int)MathF.Floor((u - reach) / s.Grid); x <= (int)MathF.Floor((u + reach) / s.Grid); x++)
+                if (ScatteredIn(kind, x, y) is { } i) yield return i;
+    }
+
+    /// <summary>The island that would like to stand in a square, before looking at what else is there.</summary>
+    Island? Candidate(int kind, int x, int y)
+    {
+        var s = Scatters[kind];
+        int salt = 800 + kind * 10;
+        float u = (x + Hash.Unit(Seed, x, y, salt)) * s.Grid, v = (y + Hash.Unit(Seed, x, y, salt + 1)) * s.Grid;
+        float fromStart = MathF.Sqrt(Sq(u - StartIsland.CenterX) + Sq(v - StartIsland.CenterY));
+        if (kind < 2 && fromStart < NoGiantsWithin) return null;
+        float busy = MathF.Max(Smooth(0.47f, 0.61f, ValueNoise.Fbm(Seed + 91, u / 130f, v / 130f, 2)), 1f - Smooth(BusyStart, BusyStart * 2f, fromStart));
+        if (Hash.Unit(Seed, x, y, salt + 2) >= Lerp(s.Quiet, s.Busy, busy)) return null;
+        float size = Hash.Unit(Seed, x, y, salt + 3);
+        var biome = BiomeFor(Hash.Unit(Seed, x, y, salt + 4));
+        return new Island(1000 * (kind + 1) + x, 1000 * (kind + 1) + y, u, v, Lerp(s.Lo, s.Hi, size), biome);
+    }
+
+    /// <summary>The island that stands in a square of its size's grid, if any.</summary>
+    Island? ScatteredIn(int kind, int x, int y)
+    {
+        if (_scattered.TryGetValue((kind, x, y), out var known)) return known;
+        var island = Candidate(kind, x, y);
+        if (island is { } i && !HasRoom(i, kind, x, y)) island = null;
+        return _scattered[(kind, x, y)] = island;
+    }
+
+    bool HasRoom(Island island, int kind, int x, int y)
+    {
+        if (InGuard(island)) return false;
+        foreach (var other in StartArea) if (!Clear(island, other)) return false;
+        float near = island.Radius * MaxReach + LeastGap;
+        for (int k = 0; k < kind; k++)
+            foreach (var other in Scattered(k, island.CenterX, island.CenterY, near)) if (!Clear(island, other)) return false;
+        // Of two the same size too near each other, the one with the lower roll stays (squares alone could not say which).
+        uint roll = Hash.Mix(Seed, x, y, 809 + kind * 10);
+        int span = (int)MathF.Ceiling((near + Scatters[kind].Hi * MaxReach) / Scatters[kind].Grid);
+        for (int dy = -span; dy <= span; dy++)
+            for (int dx = -span; dx <= span; dx++)
             {
-                (x0 - 1, y0 + k, x0, y0 + k, true, y0 + k),
-                (x0 + n, y0 + k, x0 + n, y0 + k, true, y0 + k),
-                (x0 + k, y0 - 1, x0 + k, y0, false, x0 + k),
-                (x0 + k, y0 + n, x0 + k, y0 + n, false, x0 + k),
-            })
-            {
-                var other = OwnerOf(ox, oy);
-                if (other == p || !Linked(p, other, ex, ey, upright, along)) continue;
-                // Somewhere along the middle half of the edge, the same from both sides.
-                float at = 0.25f + 0.5f * Hash.Unit(Seed, ex, ey, salt: upright ? 710 : 711);
-                yield return upright ? (ex * (float)CellSize, (ey + at) * CellSize) : ((ex + at) * CellSize, ey * (float)CellSize);
+                if (dx == 0 && dy == 0) continue;
+                uint theirs = Hash.Mix(Seed, x + dx, y + dy, 809 + kind * 10);
+                if (theirs > roll || theirs == roll && (dy > 0 || dy == 0 && dx > 0)) continue;
+                if (Candidate(kind, x + dx, y + dy) is not { } rival || Clear(island, rival)) continue;
+                if (ScatteredIn(kind, x + dx, y + dy) != null) return false;
             }
-        }
-    }
-
-    /// <summary>
-    /// Is there a link across this edge? Single cells: always east to west; north to south in every third column
-    /// and now and then elsewhere, so the stones don't lie in a grid. Along anything bigger, in the middle of every
-    /// three cells (big patches line up on a grid of three). Every patch ends up joined to the rest.
-    /// </summary>
-    bool Linked(SkyPatch a, SkyPatch b, int ex, int ey, bool upright, int along) =>
-        BaseLinked(a, b, ex, ey, upright, along) || a.Plain && Unlinked(a.Bx, a.By) || b.Plain && Unlinked(b.Bx, b.By);
-
-    bool BaseLinked(SkyPatch a, SkyPatch b, int ex, int ey, bool upright, int along)
-    {
-        if (!a.Plain || !b.Plain) return FloorMod(along, 3) == 1;
-        // Single cells come in groups of three by three. Inside a group they are joined by a random tree (and now and
-        // then one link more); groups are joined in the middle of each side.
-        int ax = a.Bx, ay = a.By, bx2 = b.Bx, by2 = b.By;
-        if (FloorDiv(ax, 3) != FloorDiv(bx2, 3) || FloorDiv(ay, 3) != FloorDiv(by2, 3)) return FloorMod(along, 3) == 1;
-        return GroupTree(FloorDiv(ax, 3), FloorDiv(ay, 3)).Contains((ex, ey, upright)) || Hash.Unit(Seed, ex, ey, salt: upright ? 712 : 713) < 0.12f;
-    }
-
-    readonly Dictionary<(int, int), HashSet<(int, int, bool)>> _groupTrees = new();
-
-    /// <summary>The links of a random tree joining the single cells of a three-by-three group (by the seed).</summary>
-    HashSet<(int X, int Y, bool Upright)> GroupTree(int gx, int gy)
-    {
-        if (_groupTrees.TryGetValue((gx, gy), out var known)) return known;
-        if (_groupTrees.Count > 20_000) _groupTrees.Clear();
-        var edges = new List<(uint Order, int X, int Y, bool Upright, int A, int B)>();
-        for (int j = 0; j < 3; j++)
-            for (int i = 0; i < 3; i++)
-            {
-                int x = gx * 3 + i, y = gy * 3 + j;
-                if (!OwnerOf(x, y).Plain) continue;
-                if (i < 2 && OwnerOf(x + 1, y).Plain) edges.Add((Hash.Mix(Seed, x + 1, y, 714), x + 1, y, true, j * 3 + i, j * 3 + i + 1));
-                if (j < 2 && OwnerOf(x, y + 1).Plain) edges.Add((Hash.Mix(Seed, x, y + 1, 715), x, y + 1, false, j * 3 + i, (j + 1) * 3 + i));
-            }
-        edges.Sort((m, n) => m.Order.CompareTo(n.Order));
-        var root = new int[9];
-        for (int k = 0; k < 9; k++) root[k] = k;
-        int Find(int k) { while (root[k] != k) k = root[k] = root[root[k]]; return k; }
-        var tree = new HashSet<(int, int, bool)>();
-        foreach (var e in edges)
-        {
-            int ra = Find(e.A), rb = Find(e.B);
-            if (ra == rb) continue;
-            root[ra] = rb;
-            tree.Add((e.X, e.Y, e.Upright));
-        }
-        _groupTrees[(gx, gy)] = tree;
-        return tree;
-    }
-
-    bool BesidePlain(int x, int y) => OwnerOf(x - 1, y).Plain || OwnerOf(x + 1, y).Plain;
-
-    /// <summary>A single cell the usual rules leave with no link at all (hemmed in by big patches): it is linked every way.</summary>
-    bool Unlinked(int x, int y)
-    {
-        var me = OwnerOf(x, y);
-        return !BaseLinked(me, OwnerOf(x - 1, y), x, y, true, y) && !BaseLinked(me, OwnerOf(x + 1, y), x + 1, y, true, y)
-            && !BaseLinked(me, OwnerOf(x, y - 1), x, y, false, x) && !BaseLinked(me, OwnerOf(x, y + 1), x, y + 1, false, x);
-    }
-
-    static int FloorMod(int a, int b) => ((a % b) + b) % b;
-
-    /// <summary>
-    /// Lays stones from an island out toward a meeting point on the patch's border, each in sight of the last. The
-    /// chain bows out to one side and back (the seed says which way and how far), so chains wander rather than run
-    /// as straight lines.
-    /// </summary>
-    bool Chain(SkyPatch p, List<Island> islands, Island from, float aimU, float aimV, bool curved)
-    {
-        float bx = aimU - from.CenterX, by = aimV - from.CenterY, len = MathF.Sqrt(bx * bx + by * by);
-        if (len < 0.01f) return true;
-        bx /= len; by /= len;
-        uint bend = Hash.Mix(Seed, (int)(aimU * 4), (int)(aimV * 4), 720);
-        float bow = curved ? ((bend & 0xFFFF) / 65535f * 2f - 1f) * MathF.Min(len * 0.3f, 22f) : 0f;
-        float wiggle = (bend >> 16) / 65535f * MathF.PI * 2f;
-        (float U, float V) Along(float s)
-        {
-            float t = s / len, off = bow * MathF.Sin(MathF.PI * t) + (curved ? 2.5f : 0f) * MathF.Sin(t * 9f + wiggle) * MathF.Sin(MathF.PI * t);
-            return (from.CenterX + bx * s - by * off, from.CenterY + by * s + bx * off);
-        }
-        var prev = from;
-        float sAt = 0f;
-        for (int made = 0; made < 40; made++)
-        {
-            // Done once land (this chain's or any other) comes near enough the meeting point.
-            if (SkyBefore(islands, prev.CenterX, prev.CenterY, aimU, aimV) <= MeetWithin) return true;
-            uint h = Hash.Mix(Seed, (int)(aimU * 4) + made * 131, (int)(aimV * 4), 700 + islands.Count);
-            float r = Lerp(3f, 6f, (h & 0xFFFF) / 65535f);
-            float want = Lerp(4f, StoneGap - 2f, (h >> 16) / 65535f);   // the sky it would leave before it
-            Island? chosen = null;
-            float chosenS = 0f;
-            foreach (float rr in new[] { r, MathF.Max(2.5f, r * 0.6f), 1.8f, 1.4f })
-            {
-                // Further and further along the curve until it leaves at least the sky wanted, and while it leaves no more than a chain may.
-                for (float s = sAt + 1f; s <= len && chosen == null; s += 0.75f)
-                {
-                    var (cu, cv) = Along(s);
-                    var stone = new Island(p.Bx, p.By + 1000 * (islands.Count + 1), cu, cv, rr, from.Biome);
-                    float gap = Between(prev, stone);
-                    if (gap < MathF.Min(want, LeastGap + 0.5f) || gap < LeastGap) continue;
-                    if (gap > StoneGap) break;
-                    if (gap >= MathF.Min(want, StoneGap) - 1.5f && Fits(p, islands, stone)) { chosen = stone; chosenS = s; }
-                    else if (Fits(p, islands, stone) && s + 0.75f > len) { chosen = stone; chosenS = s; }
-                }
-                if (chosen != null) break;
-                // Nothing at the sky wanted: take the first spot that fits at all.
-                for (float s = sAt + 1f; s <= len && chosen == null; s += 0.75f)
-                {
-                    var (cu, cv) = Along(s);
-                    var stone = new Island(p.Bx, p.By + 1000 * (islands.Count + 1), cu, cv, rr, from.Biome);
-                    float gap = Between(prev, stone);
-                    if (gap > StoneGap) break;
-                    if (gap >= LeastGap && Fits(p, islands, stone)) { chosen = stone; chosenS = s; }
-                }
-                if (chosen != null) break;
-            }
-            if (chosen is not { } next) return false;
-            islands.Add(next);
-            prev = next;
-            sAt = chosenS;
-        }
-        return false;
-    }
-
-    /// <summary>Open sky between two islands along the line joining their middles (negative if they touch there).</summary>
-    float Between(Island a, Island b)
-    {
-        float dx = b.CenterX - a.CenterX, dy = b.CenterY - a.CenterY, d = MathF.Sqrt(dx * dx + dy * dy);
-        if (d < 0.01f) return -1f;
-        dx /= d; dy /= d;
-        float lastA = 0f, firstB = d;
-        for (float t = 0f; t <= d; t += 0.25f)
-        {
-            float u = a.CenterX + dx * t, v = a.CenterY + dy * t;
-            if (CoastMargin(a, u, v) > 0f) lastA = t;
-        }
-        for (float t = d; t >= 0f; t -= 0.25f)
-        {
-            float u = a.CenterX + dx * t, v = a.CenterY + dy * t;
-            if (CoastMargin(b, u, v) > 0f) firstB = t; else if (t < d - b.Radius * MaxReach) break;
-        }
-        return firstB - lastA;
-    }
-
-    /// <summary>Open sky between the last land on the line from (u0, v0) to (u1, v1) and its end.</summary>
-    float SkyBefore(List<Island> islands, float u0, float v0, float u1, float v1)
-    {
-        float dx = u1 - u0, dy = v1 - v0, d = MathF.Sqrt(dx * dx + dy * dy);
-        if (d < 0.01f) return 0f;
-        for (float t = d; t >= 0f; t -= 0.25f)
-            if (LandOf(islands, u0 + dx / d * t, v0 + dy / d * t)) return d - t;
-        return d;
-    }
-
-    /// <summary>Is the point on land of any of these islands?</summary>
-    bool LandOf(List<Island> islands, float u, float v)
-    {
-        foreach (var i in islands)
-        {
-            float reach = i.Radius * MaxReach;
-            if (MathF.Abs(u - i.CenterX) <= reach && MathF.Abs(v - i.CenterY) <= reach && CoastMargin(i, u, v) > 0f) return true;
-        }
-        return false;
-    }
-
-    /// <summary>A stone may go here: inside its patch with sky round it, clear of the others, and (in the starting block) away from the starting area.</summary>
-    bool Fits(SkyPatch p, List<Island> islands, Island stone)
-    {
-        float reach = stone.Radius * MaxReach;
-        // Half the usual margin: a stone on each side of a border still leaves the least gap between them.
-        const float m = LeastGap / 2f;
-        float lo = p.Bx * (float)CellSize + m, hiU = (p.Bx + p.Span) * (float)CellSize - m;
-        float loV = p.By * (float)CellSize + m, hiV = (p.By + p.Span) * (float)CellSize - m;
-        if (stone.CenterX - reach < lo || stone.CenterX + reach > hiU || stone.CenterY - reach < loV || stone.CenterY + reach > hiV) return false;
-        if (p.Start)
-        {
-            // None of it may reach the guarded area round the spawn hex (CompatTests look at the axial square ±40).
-            var (spq, spr) = SpawnTile;
-            for (int a = -1; a < 16; a++)
-            {
-                float au = stone.CenterX + (a < 0 ? 0f : MathF.Cos(a * MathF.PI / 8f) * reach), av = stone.CenterY + (a < 0 ? 0f : MathF.Sin(a * MathF.PI / 8f) * reach);
-                var (nq, nr) = Hex.FromPixel(au * UnitSize, av * UnitSize);
-                if (Math.Abs(nq - spq) <= StartKept && Math.Abs(nr - spr) <= StartKept) return false;
-            }
-        }
-        foreach (var other in islands)
-        {
-            float d = MathF.Sqrt(Sq(other.CenterX - stone.CenterX) + Sq(other.CenterY - stone.CenterY));
-            if (d > reach + other.Radius * MaxReach + LeastGap) continue;
-            if (TooClose(stone, other, LeastGap)) return false;
-        }
         return true;
+    }
+
+    // ---------------------------------------------------------------- coasts and gaps
+
+    /// <summary>Points on an island's coast, all the way round it at even angles: the furthest out it has land each way.</summary>
+    (float U, float V)[] Coast(Island i)
+    {
+        if (_coasts.TryGetValue(i, out var known)) return known;
+        var coast = new (float, float)[Math.Clamp((int)(i.Radius * 2.2f), 24, 360)];
+        // Land never ends nearer the middle than this (see CoastMargin), so there is no need to look further in.
+        float least = i.Radius * 0.45f;
+        for (int a = 0; a < coast.Length; a++)
+        {
+            float dx = MathF.Cos(a * MathF.Tau / coast.Length), dy = MathF.Sin(a * MathF.Tau / coast.Length);
+            float t = i.Radius * MaxReach;
+            while (t > least && CoastMargin(i, i.CenterX + dx * t, i.CenterY + dy * t) <= 0f) t -= 0.5f;
+            coast[a] = (i.CenterX + dx * t, i.CenterY + dy * t);
+        }
+        return _coasts[i] = coast;
+    }
+
+    /// <summary>About how much open sky lies between two islands' coasts at the nearest, in units; no more is worked out than <paramref name="enough"/>.</summary>
+    float Gap(Island a, Island b, float enough)
+    {
+        if (Middles(a, b) - (a.Radius + b.Radius) * MaxReach >= enough) return enough;
+        if (OnLand(b, a.CenterX, a.CenterY) || OnLand(a, b.CenterX, b.CenterY)) return 0f;
+        var cb = Coast(b);
+        float best = Sq(enough);
+        foreach (var (u, v) in Coast(a))
+        {
+            if (Sq(u - b.CenterX) + Sq(v - b.CenterY) > Sq(b.Radius * MaxReach + enough)) continue;
+            if (OnLand(b, u, v)) return 0f;
+            foreach (var (bu, bv) in cb) best = MathF.Min(best, Sq(bu - u) + Sq(bv - v));
+        }
+        return MathF.Sqrt(best);
+    }
+
+    /// <summary>Is there sky enough between the two? (A little over the least: coasts are measured at points, not all along.)</summary>
+    bool Clear(Island a, Island b) => Gap(a, b, LeastGap + 1f) >= LeastGap + 1f;
+
+    /// <summary>Could any of its land lie in the guarded area round the spawn hex? (CompatTests look at the axial square of 40 hexes.)</summary>
+    bool InGuard(Island island)
+    {
+        float reach = island.Radius * MaxReach + 1.5f;
+        if (Sq(island.CenterX - StartIsland.CenterX) + Sq(island.CenterY - StartIsland.CenterY) > Sq(reach + 100f)) return false;
+        var (sq, sr) = SpawnTile;
+        for (int r = -StartKept; r <= StartKept; r += 2)
+            for (int q = -StartKept; q <= StartKept; q += 2)
+            {
+                var (u, v) = Units(sq + q, sr + r);
+                if (Sq(u - island.CenterX) + Sq(v - island.CenterY) <= Sq(reach)) return true;
+            }
+        return false;
+    }
+
+    // ---------------------------------------------------------------- the Rocky island near the start
+
+    Island[] PlaceStartArea()
+    {
+        var area = new List<Island> { StartIsland };
+        area.AddRange(StartNeighbours);
+        PlaceNear(area, Biome.Rocky, 200, 780);
+        // A Woodlands island the same way (Miller, 0.4.4), clear of the Rocky one and the stones laid to it.
+        _nearWoodlands = area.Count;
+        PlaceNear(area, Biome.Woodlands, 201, 790);
+        return area.ToArray();
+    }
+
+    /// <summary>Adds a Medium island of a biome near the starting island, and the stones on the way to it, clear of everything in <paramref name="area"/>.</summary>
+    void PlaceNear(List<Island> area, Biome biome, int id, int salt)
+    {
+        // All the ways round, each as near as the island can come; one of the nearer ways, by the seed.
+        float radius = Lerp(42f, 60f, Hash.Unit(Seed, 0, 0, salt: salt));
+        var spots = new List<(float Gap, Island Island)>();
+        for (int a = 0; a < 24; a++)
+        {
+            float angle = (a + Hash.Unit(Seed, a, 0, salt: salt + 1)) * MathF.Tau / 24f;
+            float want = Lerp(5f, 16f, Hash.Unit(Seed, a, 0, salt: salt + 2));
+            for (float d = StartRadius + radius * 0.5f; d < StartRadius * 2f + radius * 2f; d += 2f)
+            {
+                var island = new Island(id, id, StartIsland.CenterX + MathF.Cos(angle) * d, StartIsland.CenterY + MathF.Sin(angle) * d, radius, biome);
+                if (InGuard(island)) continue;
+                float gap = Gap(island, StartIsland, 80f);
+                if (gap < want) continue;
+                bool clear = true;
+                foreach (var n in area) if (n != StartIsland) clear &= Clear(island, n);
+                if (!clear) continue;
+                spots.Add((gap, island));
+                break;
+            }
+        }
+        spots.Sort((m, n) => m.Gap.CompareTo(n.Gap));
+        // The guarded area may leave no room for stones on some ways: then the next spot is tried.
+        int first = (int)(Hash.Mix(Seed, 0, 0, salt + 3) % (uint)Math.Min(8, spots.Count)), mains = area.Count;
+        for (int n = 0; n < spots.Count; n++)
+        {
+            area.RemoveRange(mains, area.Count - mains);
+            var rocky = spots[(first + n) % spots.Count].Island;
+            area.Add(rocky);
+            // Toward the starting island, or a neighbour of it if one is nearer.
+            var goal = StartIsland;
+            // (For a second such island that is anything already placed: it can all be reached.)
+            for (int i = 1; i < mains; i++) if (Gap(rocky, area[i], 80f) < Gap(rocky, goal, 80f)) goal = area[i];
+            LayStones(rocky, goal, area, area);
+            if (Gap(area[^1], goal, SightGap + 2f) < SightGap + 2f) break;
+        }
+    }
+
+    // ---------------------------------------------------------------- stepping stones
+
+    /// <summary>
+    /// The stepping stones laid from an island that would otherwise have nothing in sight, toward the nearest other: none
+    /// for most islands. (Tiny ones with nothing in sight are left out instead: see Stranded.) Each such island lays only in the sky that is nearer to it than to any other such island, so
+    /// that nobody's stones can run into another's, and none has to ask what the others have laid.
+    /// </summary>
+    Island[] Trail(Island from)
+    {
+        if (_trails.TryGetValue(from, out var known)) return known;
+        if (Array.IndexOf(StartArea, from) >= 0 || from.Size == IslandSize.Tiny || !Lonely(from)) return _trails[from] = Array.Empty<Island>();
+
+        var near = new List<Island>();
+        var rivals = new List<Island>();
+        foreach (var other in MainIslands(from.CenterX, from.CenterY, from.Radius * MaxReach + LongestTrail * 2f))
+        {
+            if (other == from) continue;
+            if (Stranded(other)) continue;
+            if (Array.IndexOf(StartArea, other) < 0 && other.Size != IslandSize.Tiny && Lonely(other)) rivals.Add(other);
+            near.Add(other);
+        }
+        bool Mine(Island stone)
+        {
+            float mine = Middles(from, stone) - from.Radius + 2f * stone.Radius * MaxReach + LeastGap;
+            foreach (var rival in rivals) if (Middles(rival, stone) - rival.Radius < mine) return false;
+            return true;
+        }
+
+        Island? target = null;
+        float best = LongestTrail;
+        foreach (var other in near)
+        {
+            float gap = Gap(from, other, best);
+            if (gap < best) { best = gap; target = other; }
+        }
+        var laid = new List<Island>();
+        near.Add(from);
+        // (Nothing anywhere near: a stone or two on their own.)
+        LayStones(from, target ?? @from with { CenterX = from.CenterX + from.Radius * 2.3f + 30f }, near, laid, Mine);
+        return _trails[from] = laid.ToArray();
+    }
+
+    /// <summary>
+    /// A Tiny island with nothing in sight is left out rather than given stones: every island has another in sight
+    /// (Miller, 0.3.3), and the sky does not fill up with crumbs.
+    /// </summary>
+    bool Stranded(Island i) => i.Size == IslandSize.Tiny && Array.IndexOf(StartArea, i) < 0 && Lonely(i);
+
+    /// <summary>Has a scattered island no other in sight of its coast (stepping stones not counted)?</summary>
+    bool Lonely(Island island)
+    {
+        if (_lonely.TryGetValue(island, out bool known)) return known;
+        bool lonely = true;
+        foreach (var other in MainIslands(island.CenterX, island.CenterY, island.Radius * MaxReach + SightGap))
+            if (other != island && Gap(island, other, SightGap) < SightGap) { lonely = false; break; }
+        return _lonely[island] = lonely;
+    }
+
+    /// <summary>
+    /// Lays stones of mixed sizes from one island toward another until the next is in sight, each in sight of the last and
+    /// wandering off the straight line (if there is no room that way at all, a single stone any way there is), only where
+    /// <paramref name="allowed"/>. They keep clear of every island in <paramref name="others"/> (which gets them added).
+    /// </summary>
+    void LayStones(Island from, Island to, List<Island> others, List<Island> laid, Func<Island, bool>? allowed = null)
+    {
+        var prev = from;
+        float travelled = 0f;
+        for (int n = 0; n < 24; n++)
+        {
+            float left = Gap(prev, to, 400f);
+            if (left <= SightGap || travelled > LongestTrail - 30f) return;
+            Island? next = null;
+            bool strayed = false;
+            for (int attempt = 0; attempt < 40 && next == null; attempt++)
+            {
+                int hx = (int)(prev.CenterX * 8), hy = (int)(prev.CenterY * 8), salt = 900 + attempt * 5;
+                bool anyWay = laid.Count == 0 && attempt >= 20 && allowed != null;
+                // Mostly little, now and then a good size; smaller when it is hard to find room.
+                float t = Hash.Unit(Seed, hx, hy, salt);
+                float radius = MathF.Min(Lerp(3f, 19f, t * t), MathF.Max(2f, (left - LeastGap * 2f) / 2f)) * MathF.Max(0.15f, 1f - attempt * 0.04f);
+                radius = MathF.Max(radius, 1.6f);
+                float wander = (Hash.Unit(Seed, hx, hy, salt + 1) - 0.5f) * (anyWay ? MathF.Tau : 1.5f);
+                float angle = MathF.Atan2(to.CenterY - prev.CenterY, to.CenterX - prev.CenterX) + wander;
+                float want = attempt < 20 ? Lerp(LeastGap + 1f, SightGap - 1.5f, Hash.Unit(Seed, hx, hy, salt + 2)) : LeastGap + 1f;
+                var biome = BiomeFor(Hash.Unit(Seed, hx, hy, salt + 3));
+                for (float d = prev.Radius * 0.5f + radius * 0.5f; d < (prev.Radius + radius) * MaxReach + SightGap; d += 0.75f)
+                {
+                    var stone = new Island(7000 + n, 7000 + attempt, prev.CenterX + MathF.Cos(angle) * d, prev.CenterY + MathF.Sin(angle) * d, radius, biome);
+                    float gap = Gap(prev, stone, SightGap + 1f);
+                    if (gap < want) continue;
+                    if (gap <= SightGap && allowed?.Invoke(stone) != false && !InGuard(stone) && others.TrueForAll(o => o == prev || Clear(stone, o))) { next = stone; strayed = anyWay; }
+                    break;
+                }
+            }
+            if (next is not { } made) return;
+            laid.Add(made);
+            if (!ReferenceEquals(laid, others)) others.Add(made);
+            travelled += Middles(prev, made);
+            prev = made;
+            if (strayed) return;
+        }
     }
 }

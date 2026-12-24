@@ -29,7 +29,8 @@ public sealed partial class WorldRenderer
         {
             var b = Iso.HexCenter(sp.Q, sp.R) - new Vector2(0, _tiles.NaturalHeight(sp.Q, sp.R) * Art.LevelPx);
             sb.Stand(a.Depth, Iso.HexCenter(sp.Q, sp.R).Y, _tiles.NaturalHeight(sp.Q, sp.R));
-            sb.Draw(_art.Sapling, new Vector2(MathF.Round(b.X) - _art.Sapling.Width / 2, MathF.Round(b.Y) - _art.Sapling.Height + 1), Color.White);
+            var young = _art.SaplingOf(_world.Edits.TreeKindAt(sp.Q, sp.R));
+            sb.Draw(young, new Vector2(MathF.Round(b.X) - young.Width / 2, MathF.Round(b.Y) - young.Height + 1), Color.White);
         }
     }
 
@@ -194,13 +195,13 @@ public sealed partial class WorldRenderer
         foreach (var (q, r) in columns)
         {
             if (_tiles.TreeAt(q, r) is not { } t) continue;
-            var tex = _art.Oaks[(int)t.Size];
+            var tex = _art.Oaks[Art.TreeIndex(t)];
             var b = Iso.ToScreen(t.X, t.Y) - new Vector2(0, _tiles.NaturalHeight(q, r) * Art.LevelPx);
             int x = (int)MathF.Floor(p.X - (MathF.Round(b.X) - tex.Width / 2f)), y = (int)MathF.Floor(p.Y - (MathF.Round(b.Y) - (tex.Height - 2)));
             if (x < 0 || y < 0 || x >= tex.Width || y >= tex.Height) continue;
             if ((Hash.Mix(_world.Seed, q, r, 24) & 1) != 0) x = tex.Width - 1 - x;   // drawn mirrored
             float depth = Iso.Depth(t.X, t.Y);
-            if (!_art.OakSolid[(int)t.Size][y * tex.Width + x] || depth <= bestDepth) continue;
+            if (!_art.OakSolid[Art.TreeIndex(t)][y * tex.Width + x] || depth <= bestDepth) continue;
             best = (q, r); bestDepth = depth;
         }
         return best;
@@ -208,7 +209,7 @@ public sealed partial class WorldRenderer
 
     void DrawTree(Painter sb, Tree t, float depth)
     {
-        var tex = _art.Oaks[(int)t.Size];
+        var tex = _art.Oaks[Art.TreeIndex(t)];
         var b = Iso.ToScreen(t.X, t.Y) - new Vector2(0, _tiles.NaturalHeight(t.Q, t.R) * Art.LevelPx);
         var pos = new Vector2(MathF.Round(b.X), MathF.Round(b.Y));
         if (sb.Recording) sb.Stand(depth, Iso.ToScreen(t.X, t.Y).Y, _tiles.NaturalHeight(t.Q, t.R));
@@ -234,7 +235,7 @@ public sealed partial class WorldRenderer
         {
             // Selected: its shape in the selection colour, a pixel out each way, shows as an outline round it.
             alpha = 1f;
-            var mask = _art.OakMasks[(int)t.Size];
+            var mask = _art.OakMasks[Art.TreeIndex(t)];
             foreach (var off in OutlineSteps) sb.Draw(mask, pos + off, null, tt.Color, 0, origin, 1f, fx, 0);
         }
         sb.Draw(tex, pos, null, Color.White * alpha, 0, origin, 1f, fx, 0);

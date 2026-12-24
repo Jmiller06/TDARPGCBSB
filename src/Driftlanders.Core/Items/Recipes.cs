@@ -61,9 +61,9 @@ public static class RecipeCatalog
         new(20, new[] { new ItemStack(ItemId.OakBeam, 4) }, new ItemStack(ItemId.OakStairs, 1)),
         new(21, new[] { new ItemStack(ItemId.OakPlanks, 4) }, new ItemStack(ItemId.OakWallStairs, 1)),
         new(22, new[] { new ItemStack(ItemId.Stick, 10), new ItemStack(ItemId.Fiber, 10) }, new ItemStack(ItemId.SimpleCot, 1), W),
-        new(23, new[] { new ItemStack(ItemId.OakPlanks, 8), new ItemStack(ItemId.Stick, 4) }, new ItemStack(ItemId.Workbench, 1)),
+        new(23, new[] { new ItemStack(ItemId.OakPlanks, 8), new ItemStack(ItemId.Stick, 4) }, new ItemStack(ItemId.Workbench, 1), ByClass: true),   // planks of any wood (Miller, 0.4.4)
         // Stone (Miller, 0.2.4).
-        new(24, new[] { new ItemStack(ItemId.StoneBlock, 1), new ItemStack(ItemId.OakPlanks, 7), new ItemStack(ItemId.Rock, 5), new ItemStack(ItemId.Stick, 5), new ItemStack(ItemId.Fiber, 6) }, new ItemStack(ItemId.MasonrySlab, 1), W),
+        new(24, new[] { new ItemStack(ItemId.StoneBlock, 1), new ItemStack(ItemId.OakPlanks, 7), new ItemStack(ItemId.Rock, 5), new ItemStack(ItemId.Stick, 5), new ItemStack(ItemId.Fiber, 6) }, new ItemStack(ItemId.MasonrySlab, 1), W, ByClass: true),   // planks of any wood (Miller, 0.4.4)
         new(25, new[] { new ItemStack(ItemId.StoneBlock, 1) }, new ItemStack(ItemId.StonePillar, 4), M),
         new(26, new[] { new ItemStack(ItemId.StonePillar, 1) }, new ItemStack(ItemId.StoneBrick, 4), M),
         new(27, new[] { new ItemStack(ItemId.StoneBrick, 7) }, new ItemStack(ItemId.StonePlatform, 1), M),
@@ -113,7 +113,49 @@ public static class RecipeCatalog
         new(60, new[] { new ItemStack(ItemId.StoneFloor, 1) }, new ItemStack(ItemId.StoneFloorA, 1)),
         new(61, new[] { new ItemStack(ItemId.StoneFloorA, 1) }, new ItemStack(ItemId.StoneFloor, 1)),
         new(62, new[] { new ItemStack(ItemId.MarbleFloor, 1) }, new ItemStack(ItemId.MarbleFloorA, 1)),
-        new(63, new[] { new ItemStack(ItemId.MarbleFloorA, 1) }, new ItemStack(ItemId.MarbleFloor, 1)));
+        new(63, new[] { new ItemStack(ItemId.MarbleFloorA, 1) }, new ItemStack(ItemId.MarbleFloor, 1)),
+        // Stone Hermit meat (Miller, 0.4.4).
+        new(64, new[] { new ItemStack(ItemId.RawHermitMeat, 1) }, new ItemStack(ItemId.CookedHermitMeat, 1), K),
+        // Rope Ladder (Miller, 0.4.4): 2 sticks and 4 fiber each, made anywhere, so you can get out of where you are.
+        new(65, new[] { new ItemStack(ItemId.Stick, 2), new ItemStack(ItemId.Fiber, 4) }, new ItemStack(ItemId.RopeLadder, 1)),
+        // Maple (Miller, 0.4.4): a log cuts into a beam, and both burn down to charcoal like oak.
+        new(66, new[] { new ItemStack(ItemId.MapleLog, 1) }, new ItemStack(ItemId.MapleBeam, 1)),
+        new(67, new[] { new ItemStack(ItemId.MapleLog, 1) }, new ItemStack(ItemId.Charcoal, 1), K),
+        new(68, new[] { new ItemStack(ItemId.MapleBeam, 1) }, new ItemStack(ItemId.Charcoal, 1), K),
+        // Pine (Miller, 0.4.4), the same.
+        new(69, new[] { new ItemStack(ItemId.PineLog, 1) }, new ItemStack(ItemId.PineBeam, 1)),
+        new(70, new[] { new ItemStack(ItemId.PineLog, 1) }, new ItemStack(ItemId.Charcoal, 1), K),
+        new(71, new[] { new ItemStack(ItemId.PineBeam, 1) }, new ItemStack(ItemId.Charcoal, 1), K),
+        // Maple building pieces (Miller, 0.4.4): the oak recipes again, in maple. (No post: the one Wooden Post serves all woods, Miller.)
+        new(72, new[] { new ItemStack(ItemId.MapleBeam, 1) }, new ItemStack(ItemId.MaplePlanks, 4)),
+        new(73, new[] { new ItemStack(ItemId.MapleLog, 1) }, new ItemStack(ItemId.MaplePlanks, 4)),
+        new(74, new[] { new ItemStack(ItemId.MaplePlanks, 2) }, new ItemStack(ItemId.MapleWall, 1)),
+        new(75, new[] { new ItemStack(ItemId.MaplePlanks, 7) }, new ItemStack(ItemId.MaplePlatform, 1)),
+        new(76, new[] { new ItemStack(ItemId.MaplePlanks, 6) }, new ItemStack(ItemId.MapleDoor, 1)),
+        new(77, new[] { new ItemStack(ItemId.MaplePlanks, 1), new ItemStack(ItemId.Fiber, 2), new ItemStack(ItemId.Stick, 2) }, new ItemStack(ItemId.MapleFence, 1), W),
+        new(78, new[] { new ItemStack(ItemId.MapleFence, 1), new ItemStack(ItemId.Stick, 2), new ItemStack(ItemId.Fiber, 2) }, new ItemStack(ItemId.MapleFenceGate, 1), W),
+        new(79, new[] { new ItemStack(ItemId.MaplePlatform, 1) }, new ItemStack(ItemId.MapleFloor, 6)),
+        new(80, new[] { new ItemStack(ItemId.MapleFloor, 1) }, new ItemStack(ItemId.MapleFloorA, 1)),
+        new(81, new[] { new ItemStack(ItemId.MapleFloorA, 1) }, new ItemStack(ItemId.MapleFloor, 1)),
+        new(82, new[] { new ItemStack(ItemId.MapleLog, 4) }, new ItemStack(ItemId.MapleStairs, 1)),
+        new(83, new[] { new ItemStack(ItemId.MapleBeam, 4) }, new ItemStack(ItemId.MapleStairs, 1)),
+        new(84, new[] { new ItemStack(ItemId.MaplePlanks, 4) }, new ItemStack(ItemId.MapleWallStairs, 1)),
+        new(85, new[] { new ItemStack(ItemId.MapleStairs, 1), new ItemStack(ItemId.MapleFence, 2) }, new ItemStack(ItemId.MapleRailStairs, 1)),
+        // Pine building pieces (Miller, 0.4.4): the oak recipes again, in pine. (No post: the one Wooden Post serves all woods, Miller.)
+        new(86, new[] { new ItemStack(ItemId.PineBeam, 1) }, new ItemStack(ItemId.PinePlanks, 4)),
+        new(87, new[] { new ItemStack(ItemId.PineLog, 1) }, new ItemStack(ItemId.PinePlanks, 4)),
+        new(88, new[] { new ItemStack(ItemId.PinePlanks, 2) }, new ItemStack(ItemId.PineWall, 1)),
+        new(89, new[] { new ItemStack(ItemId.PinePlanks, 7) }, new ItemStack(ItemId.PinePlatform, 1)),
+        new(90, new[] { new ItemStack(ItemId.PinePlanks, 6) }, new ItemStack(ItemId.PineDoor, 1)),
+        new(91, new[] { new ItemStack(ItemId.PinePlanks, 1), new ItemStack(ItemId.Fiber, 2), new ItemStack(ItemId.Stick, 2) }, new ItemStack(ItemId.PineFence, 1), W),
+        new(92, new[] { new ItemStack(ItemId.PineFence, 1), new ItemStack(ItemId.Stick, 2), new ItemStack(ItemId.Fiber, 2) }, new ItemStack(ItemId.PineFenceGate, 1), W),
+        new(93, new[] { new ItemStack(ItemId.PinePlatform, 1) }, new ItemStack(ItemId.PineFloor, 6)),
+        new(94, new[] { new ItemStack(ItemId.PineFloor, 1) }, new ItemStack(ItemId.PineFloorA, 1)),
+        new(95, new[] { new ItemStack(ItemId.PineFloorA, 1) }, new ItemStack(ItemId.PineFloor, 1)),
+        new(96, new[] { new ItemStack(ItemId.PineLog, 4) }, new ItemStack(ItemId.PineStairs, 1)),
+        new(97, new[] { new ItemStack(ItemId.PineBeam, 4) }, new ItemStack(ItemId.PineStairs, 1)),
+        new(98, new[] { new ItemStack(ItemId.PinePlanks, 4) }, new ItemStack(ItemId.PineWallStairs, 1)),
+        new(99, new[] { new ItemStack(ItemId.PineStairs, 1), new ItemStack(ItemId.PineFence, 2) }, new ItemStack(ItemId.PineRailStairs, 1)));
 
     public static IReadOnlyList<Recipe> All => Recipes.All;
 

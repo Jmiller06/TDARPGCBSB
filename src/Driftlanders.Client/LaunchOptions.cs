@@ -62,7 +62,7 @@ public sealed class LaunchOptions
     public double TalkAt;
     public int TalkSkip;
     /// <summary>Test aid (0.4.3): the host starts on the hex this far (axial q, r) from the spawn hex.</summary>
-    public (int Dq, int Dr)? StandAt;
+    public (int Dq, int Dr, float Under)? StandAt;
     /// <summary>Test aid (0.4.2): a new world without the Altar of Serenity at its origin, so the demo scenes built there show.</summary>
     public bool NoAltar;
     /// <summary>Test aids, --sprint and --crouch: hold Shift or Ctrl the whole time.</summary>
@@ -97,6 +97,8 @@ public sealed class LaunchOptions
     public bool OpenTalents;
     /// <summary>Test aid: talent ranks to start with, "MightOfArms:5,Acclimation:2" (0.4.1). Needs the XP to pay for them.</summary>
     public string? Learn;
+    /// <summary>Test aid (0.4.4): "nodes" puts a Stone Node and two Stone Hermits passing for one beside you; anything else adds a hermit you just struck.</summary>
+    public string? Hermit;
     /// <summary>Test aid: a Doom Dropper at the start. "" = falling on you from the top, a number = that many seconds into its fall, "ground" = sitting near you, "dazed" = the same but stunned.</summary>
     public string? Doom;
     /// <summary>Test aid: start standing right behind ground this many levels higher (1 or 2).</summary>
@@ -151,6 +153,8 @@ public sealed class LaunchOptions
     public bool DemoRoom;
     /// <summary>Test aid: start with torches standing and hung on every side of a log by the spawn point.</summary>
     public bool DemoTorches;
+    /// <summary>Test aid (0.4.4): every building piece in oak, maple and pine, side by side south of the start.</summary>
+    public bool DemoWoods;
     /// <summary>When hosting, don't ask the router to open the port (UPnP).</summary>
     public bool NoUpnp;
     /// <summary>Test aid: start on the starting island's coast facing its Nth neighbour island (1 is the first).</summary>
@@ -270,6 +274,7 @@ public sealed class LaunchOptions
                 case "character": o.OpenCharacter = true; break;
                 case "talents": o.OpenTalents = true; break;
                 case "learn": o.Learn = val; break;
+                case "hermit": o.Hermit = val ?? ""; break;
                 case "doom": o.Doom = val ?? ""; break;
                 case "demo-ledge": if (!int.TryParse(val, out o.DemoLedge)) o.DemoLedge = 1; break;
                 case "demo-walls": o.DemoWalls = true; o.DemoWallsOn = val == "on"; o.DemoWallsEast = val == "east"; break;
@@ -292,6 +297,7 @@ public sealed class LaunchOptions
                 case "demo-house": o.DemoHouse = val ?? "inside"; break;
                 case "demo-platforms": o.DemoPlatforms = true; o.DemoUnderDeck = val == "under"; o.DemoRoof = val == "roof"; o.DemoRoom = val == "room"; break;
                 case "demo-torches": o.DemoTorches = true; break;
+                case "demo-woods": o.DemoWoods = true; break;
                 case "no-upnp": o.NoUpnp = true; break;
                 case "demo-island": o.DemoIsland = val ?? "rocky"; break;
                 case "demo-coast": if (!int.TryParse(val, out o.DemoCoast)) o.DemoCoast = 1; break;
@@ -303,7 +309,7 @@ public sealed class LaunchOptions
                 case "still": o.Still = true; break;
                 case "talk-at": double.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.TalkAt); break;
                 case "talk-skip": int.TryParse(val, out o.TalkSkip); break;
-                case "stand-at": if (val?.Split(',') is [var sq, var sr] && int.TryParse(sq, out int dq) && int.TryParse(sr, out int dr)) o.StandAt = (dq, dr); break;
+                case "stand-at": if (val?.Split(',') is [var sq, var sr, .. var su] && int.TryParse(sq, out int dq) && int.TryParse(sr, out int dr)) o.StandAt = (dq, dr, su is [var un] && float.TryParse(un, NumberStyles.Float, inv, out float under) ? under : 20f); break;
                 case "camera-up": float.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.CameraUp); break;
                 case "no-altar": o.NoAltar = true; break;
                 case "sprint": o.Sprint = true; break;

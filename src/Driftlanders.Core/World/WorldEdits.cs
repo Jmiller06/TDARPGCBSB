@@ -149,22 +149,33 @@ public enum WallKind : byte
     StoneWall = 3,
     /// <summary>A marble brick wall (Miller, 0.3.3): a Stone Wall of marble.</summary>
     MarbleWall = 4,
+    /// <summary>Maple and Pine (Miller, 0.4.4): an Oak Wall and an Oak Fence of each.</summary>
+    MapleWall = 5, MapleFence = 6, PineWall = 7, PineFence = 8,
 }
 
 public static class WallKindExtensions
 {
     /// <summary>Do light and sight pass through it? Through a fence's rails and an empty window frame, yes.</summary>
-    public static bool LetsLightThrough(this WallKind kind) => kind is WallKind.OakFence or WallKind.WoodWindowFrame;
+    public static bool LetsLightThrough(this WallKind kind) => kind.IsFence() || kind == WallKind.WoodWindowFrame;
+
+    /// <summary>A low rail fence, of any wood.</summary>
+    public static bool IsFence(this WallKind kind) => kind is WallKind.OakFence or WallKind.MapleFence or WallKind.PineFence;
+
+    /// <summary>A plank wall, of any wood.</summary>
+    public static bool IsPlankWall(this WallKind kind) => kind is WallKind.OakWall or WallKind.MapleWall or WallKind.PineWall;
+
+    /// <summary>The wood a wall or fence is of (oak for anything else).</summary>
+    public static Wood Wood(this WallKind kind) => kind is WallKind.MapleWall or WallKind.MapleFence ? World.Wood.Maple : kind is WallKind.PineWall or WallKind.PineFence ? World.Wood.Pine : World.Wood.Oak;
 
     /// <summary>Stone or marble: a pickaxe takes it down.</summary>
     public static bool IsStone(this WallKind kind) => kind is WallKind.StoneWall or WallKind.MarbleWall;
 
     /// <summary>What a wall section is made of: that settles which tool takes it down.</summary>
     public static BuildMaterial Material(this WallKind kind) =>
-        kind == WallKind.StoneWall ? BuildMaterial.Stone : kind == WallKind.MarbleWall ? BuildMaterial.Marble : BuildMaterial.Oak;
+        kind == WallKind.StoneWall ? BuildMaterial.Stone : kind == WallKind.MarbleWall ? BuildMaterial.Marble : BuildMaterial.Of(kind.Wood());
 
     /// <summary>The last wall kind there is: anything higher off the wire is clamped to it.</summary>
-    public const WallKind Last = WallKind.MarbleWall;
+    public const WallKind Last = WallKind.PineFence;
 }
 
 public sealed partial class WorldEdits
@@ -176,6 +187,8 @@ public sealed partial class WorldEdits
     public KilnFuel KilnAt(int q, int r, int level) => _kilns.TryGetValue((q, r, level), out var f) ? f : default;
     readonly Dictionary<(int, int), double> _saplings = new();
     readonly HashSet<(int, int)> _grown = new();
+    /// <summary>The kind of each sapling and planted tree that is not an oak (0.4.4).</summary>
+    readonly Dictionary<(int, int), TreeKind> _treeKinds = new();
     readonly Dictionary<(int, int), List<KeyValuePair<int, BlockKind>>> _blocks = new();   // sorted by level
 
     /// <summary>
@@ -291,6 +304,8 @@ public sealed partial class WorldEdits
     public bool IsRemoved(int q, int r) => _removed.Contains((q, r));
     public bool IsGrown(int q, int r) => _grown.Contains((q, r));
     public bool HasSapling(int q, int r) => _saplings.ContainsKey((q, r));
+    /// <summary>The kind of the sapling or planted tree on a hex (an oak, if there is neither).</summary>
+    public TreeKind TreeKindAt(int q, int r) => _treeKinds.GetValueOrDefault((q, r));
     public IReadOnlyDictionary<(int, int), double> Saplings => _saplings;
 
     /// <summary>How many blocks are in a hex column, at any height.</summary>
@@ -314,6 +329,12 @@ public sealed partial class WorldEdits
     /// <summary>Columns holding both a natural thing and placed blocks: the two together, by level.</summary>
     readonly Dictionary<(int, int), List<KeyValuePair<int, BlockKind>>> _merged = new();
     readonly Dictionary<(int, int), KeyValuePair<int, BlockKind>[]> _alone = new();
+
+    /// <summary>Every hex whose natural thing is gone from its place, and the level it lay at (something may have been put there since).</summary>
+    public IReadOnlyDictionary<(int Q, int R), int> Taken => _taken;
+
+    /// <summary>Hexes where a node grew back after it was taken (0.4.4), until that one is broken too.</summary>
+    public readonly HashSet<(int Q, int R)> Regrown = new();
 
     (int Level, BlockKind Kind)? NaturalAt(int q, int r)
     {
@@ -429,11 +450,13 @@ public sealed partial class WorldEdits
         {
             case EditKind.RemoveTree:
                 _grown.Remove(key);
+                _treeKinds.Remove(key);
                 _removed.Add(key);
                 ChopHits.Remove(key);
                 break;
             case EditKind.PlantSapling:
                 _saplings[key] = op.Day;
+                if (op.Data != 0) _treeKinds[key] = (TreeKind)op.Data; else _treeKinds.Remove(key);   // (Data: the kind of tree, 0.4.4)
                 break;
             case EditKind.GrowTree:
                 if (!_saplings.Remove(key)) return;
@@ -455,6 +478,7 @@ public sealed partial class WorldEdits
                     _taken[key] = grass.Level;
                     _alone.Remove(key);
                 }
+                if (((BlockKind)op.Data).IsNode()) Regrown.Add(key);
                 if (!_blocks.TryGetValue(key, out var col)) _blocks[key] = col = new();
                 // One platform and one other thing to a cell, the platform first; then any torches hung on that thing, one to a side.
                 var entry = new KeyValuePair<int, BlockKind>(op.Level, (BlockKind)op.Data);
@@ -552,10 +576,10 @@ public sealed partial class WorldEdits
     {
         var ops = new List<EditOp>();
         foreach (var (x, y) in _removed) ops.Add(new EditOp(EditKind.RemoveTree, x, y));
-        foreach (var ((x, y), day) in _saplings) ops.Add(new EditOp(EditKind.PlantSapling, x, y, day));
+        foreach (var ((x, y), day) in _saplings) ops.Add(new EditOp(EditKind.PlantSapling, x, y, day, Data: (byte)TreeKindAt(x, y)));
         foreach (var (x, y) in _grown)
         {
-            ops.Add(new EditOp(EditKind.PlantSapling, x, y));
+            ops.Add(new EditOp(EditKind.PlantSapling, x, y, Data: (byte)TreeKindAt(x, y)));
             ops.Add(new EditOp(EditKind.GrowTree, x, y));
         }
         foreach (var ((x, y), c) in _cells)

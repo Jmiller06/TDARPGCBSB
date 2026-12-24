@@ -88,13 +88,27 @@ public enum ItemId : byte
     /// <summary>Floor A (Miller, 0.4.2): the same floors cut in triangles on the tile's edges. The older floor items are Floor B.</summary>
     OakFloorA = 76, StoneFloorA = 77, MarbleFloorA = 78, CosmiumFloorA = 79,
     AetherCrystal = 80,
+    /// <summary>Blood Quartz (Miller, 0.4.4): an uncommon gemstone out of Fero Nodes.</summary>
+    BloodQuartz = 81,
+    /// <summary>Stone Hermit meat, raw and cooked (Miller, 0.4.4).</summary>
+    RawHermitMeat = 82, CookedHermitMeat = 83,
+    /// <summary>Rope Ladder (Miller, 0.4.4).</summary>
+    RopeLadder = 84,
+    /// <summary>Maple (Miller, 0.4.4): the Woodlands' tree. Its log, the beam cut from it, and the seed it grows from.</summary>
+    MapleLog = 85, MapleBeam = 86, MapleSeed = 87,
+    /// <summary>Pine (Miller, 0.4.4): its log, the beam cut from it, and the Pinecone it grows from.</summary>
+    PineLog = 88, PineBeam = 89, Pinecone = 90,
+    /// <summary>Maple building pieces (Miller, 0.4.4): every oak one again but the post (one Wooden Post serves all woods).</summary>
+    MaplePlanks = 91, MapleWall = 92, MaplePlatform = 93, MapleDoor = 94, MapleFence = 95, MapleFenceGate = 96, MapleFloor = 97, MapleFloorA = 98, MapleStairs = 99, MapleWallStairs = 100, MapleRailStairs = 101,
+    /// <summary>Pine building pieces (Miller, 0.4.4): every oak one again but the post (one Wooden Post serves all woods).</summary>
+    PinePlanks = 102, PineWall = 103, PinePlatform = 104, PineDoor = 105, PineFence = 106, PineFenceGate = 107, PineFloor = 108, PineFloorA = 109, PineStairs = 110, PineWallStairs = 111, PineRailStairs = 112,
 }
 
 /// <summary>
 /// A class of material (0.3.3): items of one class stand in for each other in recipes that ask for the class.
 /// Values are saved nowhere yet, but keep them append-only like the rest.
 /// </summary>
-public enum MaterialClass : byte { None = 0, LowQualityLeather = 1 }
+public enum MaterialClass : byte { None = 0, LowQualityLeather = 1, WoodPlanks = 2, WoodLog = 3, WoodBeam = 4 }   // 2 to 4 (Miller, 0.4.4): planks, logs and beams of any tree
 
 /// <summary>Inventory filter groups.</summary>
 public enum ItemCategory : byte { Tool, Material, Seed, Furniture }
@@ -126,9 +140,9 @@ public static class ItemCatalog
         new HoeItem(ItemId.StoneHoe, "Stone Hoe", "A stone blade lashed to a stick. Use it on grass or dirt to till it into soil, where Grub Root Seeds will grow.") { Cooldown = HoeCooldown },
         new HoeItem(ItemId.FeroHoe, "Fero Hoe", "A hoe with a Fero blade. Tills 20% faster.") { Cooldown = HoeCooldown * 0.8f },
         new PickaxeItem(ItemId.FeroPickaxe, "Fero Pickaxe", "A pickaxe with a Fero head. Breaks stone 20% faster and hits 25% harder.") { Speed = FeroSpeed, Damage = FeroPickaxeDamage },
-        new CoreBlockItem(ItemId.OakLog, "Oak Log", "Sturdy wood from an oak. Place it as a block to build up.", BlockCatalog.OakLog),
-        new CoreBlockItem(ItemId.OakBeam, "Oak Beam", "A log cut square, with smooth planed faces. Place it as a block to build with.", BlockCatalog.OakBeam),
-        new MaterialItem(ItemId.OakPlanks, "Oak Planks", "Boards sawn from an oak beam."),
+        new CoreBlockItem(ItemId.OakLog, "Oak Log", "Sturdy wood from an oak. Place it as a block to build up.", BlockCatalog.OakLog) { Class = MaterialClass.WoodLog },
+        new CoreBlockItem(ItemId.OakBeam, "Oak Beam", "A log cut square, with smooth planed faces. Place it as a block to build with.", BlockCatalog.OakBeam) { Class = MaterialClass.WoodBeam },
+        new MaterialItem(ItemId.OakPlanks, "Oak Planks", "Boards sawn from an oak beam.") { Class = MaterialClass.WoodPlanks },
         new RunItem(ItemId.OakWall, "Oak Wall", "A plank wall. Pick a tile, then a second one in line with it, to run a wall between them.", WallKind.OakWall),
         new PlatformItem(ItemId.OakPlatform, "Oak Platform", "A flat floor of planks, a hex wide. Lay it on top of a block, or out over empty space from the top or side of something that holds it up.", BlockCatalog.OakPlatform),
         new DoorItem(ItemId.OakDoor, "Oak Door", "A plank door two blocks tall. Pick a tile, then the one next to it in line, to hang it like a wall. Press E on it to open or close it.", DoorKind.OakDoor),
@@ -160,7 +174,7 @@ public static class ItemCatalog
         new MaterialItem(ItemId.Charcoal, "Charcoal", "Wood burned black in a kiln. Fuel for a Stone Kiln: one piece lasts 5 crafts."),
         new MaterialItem(ItemId.FeroIngot, "Fero Ingot", "A bar of Fero smelted in a kiln. Makes Fero tools."),
         new ConsumableItem(ItemId.CookedSpam, "Cooked Spam", "A slab of Spork meat cooked in a kiln. Eat it to get 10 health back.", heals: 10),
-        new CoreBlockItem(ItemId.OakPost, "Oak Post", "A slim post of sticks bound with fiber. Place it like a log; it takes up less room.", BlockCatalog.OakPost),
+        new CoreBlockItem(ItemId.OakPost, "Wooden Post", "A slim post of sticks bound with fiber. Place it like a log; it takes up less room.", BlockCatalog.OakPost),
         new MaterialItem(ItemId.Fiber, "Fiber", "Tough strands from tall grass. Binds tools and fences together."),
         new MaterialItem(ItemId.Stick, "Stick", "A straight bit of branch. Handy for handles and torches."),
         new LooseItem(ItemId.Torch, "Torch", "Burns with Incendium. Place it to light the dark, or carry it in a hand (Character panel, C) to light your way.", BlockCatalog.Torch) { HandEquipment = true },
@@ -198,7 +212,39 @@ public static class ItemCatalog
         new FloorItem(ItemId.StoneFloorA, "Stone Floor A", "Flagstones, cut in triangles on the edges of a tile. Lay them like Oak Floor A. A pickaxe takes them up.", BuildMaterial.Stone, FloorShape.Triangle),
         new FloorItem(ItemId.MarbleFloorA, "Marble Floor A", "Polished marble tiles, cut in triangles on the edges of a tile. Lay them like Oak Floor A. A pickaxe takes them up.", BuildMaterial.Marble, FloorShape.Triangle),
         new FloorItem(ItemId.CosmiumFloorA, "Cosmium Floor A", "Slices of Cosmium, dark purple and full of stars, cut in triangles on the edges of a tile. Nothing can break them.", BuildMaterial.Cosmium, FloorShape.Triangle),
-        new FurnitureItem(ItemId.AetherCrystal, "Aether Crystal", "A great faceted crystal of clear blue, floating gently up and down inside a ring of gold that never touches it. It gives off a soft blue light. Nothing can break it.", BlockCatalog.AetherCrystal));
+        new FurnitureItem(ItemId.AetherCrystal, "Aether Crystal", "A great faceted crystal of clear blue, floating gently up and down inside a ring of gold that never touches it. It gives off a soft blue light. Nothing can break it.", BlockCatalog.AetherCrystal),
+        new MaterialItem(ItemId.BloodQuartz, "Blood Quartz", "A cloudy red crystal encrusted with Fero, found now and then in Fero Nodes, and once in a while in plain stone ones. No use for it yet."),
+        new ConsumableItem(ItemId.RawHermitMeat, "Raw Hermit Meat", "A flaky white stick of Stone Hermit meat, red down one side. Eat it to get 3 health back, or cook it in a kiln.", heals: 3),
+        new ConsumableItem(ItemId.CookedHermitMeat, "Cooked Hermit Meat", "Stone Hermit meat, seared golden in a kiln. Eat it to get 15 health back.", heals: 15),
+        new LadderItem(ItemId.RopeLadder, "Rope Ladder", "Rungs of stick on fiber rope. Right click the side of a wall or block to hang it there, and click it again to hang another under it, as far down as there is room. Walk into it to climb; let go to slide down. Hold Shift to hang it on the far side of a block. A hatchet takes it down.", BlockCatalog.RopeLadder),
+        new CoreBlockItem(ItemId.MapleLog, "Maple Log", "Dark, close-grained wood from a maple of the Woodlands. Place it as a block to build up.", BlockCatalog.MapleLog) { Class = MaterialClass.WoodLog },
+        new CoreBlockItem(ItemId.MapleBeam, "Maple Beam", "A maple log cut square: rich red-brown wood, darker than oak. Place it as a block to build with.", BlockCatalog.MapleBeam) { Class = MaterialClass.WoodBeam },
+        new AcornItem(ItemId.MapleSeed, "Maple Seed", "A winged maple key. Plant on grass. Grows into a maple in a day.", TreeKind.Maple),
+        new CoreBlockItem(ItemId.PineLog, "Pine Log", "Pale, light wood from a pine of the Woodlands. Place it as a block to build up.", BlockCatalog.PineLog) { Class = MaterialClass.WoodLog },
+        new CoreBlockItem(ItemId.PineBeam, "Pine Beam", "A pine log cut square: pale, cool wood, lighter than oak. Place it as a block to build with.", BlockCatalog.PineBeam) { Class = MaterialClass.WoodBeam },
+        new AcornItem(ItemId.Pinecone, "Pinecone", "A scaly cone full of seeds. Plant on grass. Grows into a pine in a day.", TreeKind.Pine),
+        new MaterialItem(ItemId.MaplePlanks, "Maple Planks", "Boards sawn from a maple beam.") { Class = MaterialClass.WoodPlanks },
+        new RunItem(ItemId.MapleWall, "Maple Wall", "A plank wall of rich red-brown maple. Run it like an Oak Wall: pick a tile, then a second one in line with it.", WallKind.MapleWall),
+        new PlatformItem(ItemId.MaplePlatform, "Maple Platform", "A flat floor of maple planks, a hex wide. Lay it like an Oak Platform.", BlockCatalog.MaplePlatform),
+        new DoorItem(ItemId.MapleDoor, "Maple Door", "A plank door of rich red-brown maple, two blocks tall. Hang it like an Oak Door; press E on it to open or close it.", DoorKind.MapleDoor),
+        new RunItem(ItemId.MapleFence, "Maple Fence", "A low rail fence of maple. Run it like a wall.", WallKind.MapleFence),
+        new DoorItem(ItemId.MapleFenceGate, "Maple Fence Gate", "A gate for a fence, of maple, one block high, in two halves that part in the middle. Hang it like a door; press E on it to open or close it.", DoorKind.MapleFenceGate),
+        new FloorItem(ItemId.MapleFloor, "Maple Floor B", "Maple flooring, a parquet of short blocks, cut in kites so a floor's edges line up with walls. Lay it like Oak Floor. Crafts into Maple Floor A one for one.", BuildMaterial.Maple),
+        new FloorItem(ItemId.MapleFloorA, "Maple Floor A", "Maple flooring, a parquet of short blocks, cut in triangles on the edges of a tile. Lay it like Oak Floor A. Crafts into Maple Floor B one for one.", BuildMaterial.Maple, FloorShape.Triangle),
+        new StairsItem(ItemId.MapleStairs, "Maple Stair Block", "A solid flight of maple stairs that fills a tile and climbs one block. Press R to turn it before you put it down.", BlockCatalog.MapleStairs),
+        new WallStairsItem(ItemId.MapleWallStairs, "Maple Wall Stairs", "Maple plank steps built into the side of any wall, window frame or fence. Point at a wall, press R to turn them, right click to build.", Wood.Maple),
+        new StairsItem(ItemId.MapleRailStairs, "Railed Maple Stair Block", "A Maple Stair Block with a fence rail along each side, so you can't walk off its edges. Press R to turn it before you put it down.", BlockCatalog.MapleRailStairs),
+        new MaterialItem(ItemId.PinePlanks, "Pine Planks", "Boards sawn from a pine beam.") { Class = MaterialClass.WoodPlanks },
+        new RunItem(ItemId.PineWall, "Pine Wall", "A plank wall of pale pine. Run it like an Oak Wall: pick a tile, then a second one in line with it.", WallKind.PineWall),
+        new PlatformItem(ItemId.PinePlatform, "Pine Platform", "A flat floor of pine planks, a hex wide. Lay it like an Oak Platform.", BlockCatalog.PinePlatform),
+        new DoorItem(ItemId.PineDoor, "Pine Door", "A plank door of pale pine, two blocks tall. Hang it like an Oak Door; press E on it to open or close it.", DoorKind.PineDoor),
+        new RunItem(ItemId.PineFence, "Pine Fence", "A low rail fence of pine. Run it like a wall.", WallKind.PineFence),
+        new DoorItem(ItemId.PineFenceGate, "Pine Fence Gate", "A gate for a fence, of pine, one block high, in two halves that part in the middle. Hang it like a door; press E on it to open or close it.", DoorKind.PineFenceGate),
+        new FloorItem(ItemId.PineFloor, "Pine Floor B", "Pine flooring, long, wide boards, cut in kites so a floor's edges line up with walls. Lay it like Oak Floor. Crafts into Pine Floor A one for one.", BuildMaterial.Pine),
+        new FloorItem(ItemId.PineFloorA, "Pine Floor A", "Pine flooring, long, wide boards, cut in triangles on the edges of a tile. Lay it like Oak Floor A. Crafts into Pine Floor B one for one.", BuildMaterial.Pine, FloorShape.Triangle),
+        new StairsItem(ItemId.PineStairs, "Pine Stair Block", "A solid flight of pine stairs that fills a tile and climbs one block. Press R to turn it before you put it down.", BlockCatalog.PineStairs),
+        new WallStairsItem(ItemId.PineWallStairs, "Pine Wall Stairs", "Pine plank steps built into the side of any wall, window frame or fence. Point at a wall, press R to turn them, right click to build.", Wood.Pine),
+        new StairsItem(ItemId.PineRailStairs, "Railed Pine Stair Block", "A Pine Stair Block with a fence rail along each side, so you can't walk off its edges. Press R to turn it before you put it down.", BlockCatalog.PineRailStairs));
 
     public static Item Get(ItemId id) => Defs.Get(id);
 

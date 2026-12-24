@@ -34,6 +34,8 @@ public sealed partial class WorldRenderer
     const int FaceMargin = 8;      // extra half rows above the view, for cliff faces hanging into it
     const int LightMargin = 4;     // extra columns to each side at night, for torches whose light reaches into the view
     const int TallMargin = 12;     // extra half rows below the view, for trees reaching up into it
+    const int DeepMargin = 18;     // the same above the view underground, for the floors of deep caves (0.4.4)
+    const int HighMargin = (IslandWorld.MaxLevel * Art.LevelPx + Iso.HalfRow - 1) / Iso.HalfRow;   // and below it, for the hills of Rocky islands and towers (0.4.4)
 
     readonly IslandWorld _world;
     readonly TerrainCache _tiles;
@@ -58,7 +60,7 @@ public sealed partial class WorldRenderer
     public IReadOnlyList<MobVisual> Mobs = Array.Empty<MobVisual>();
 
     /// <summary>A quarter of a wall section (0 is nearest its home hex), cut up so players sort in front of or behind each part.</summary>
-    readonly record struct WallPiece(Vector2 Foot, int Dir, int Quarter, Color Color, float ClipTop = float.MinValue, bool Covered = false, DoorLeaf? Door = null, bool Fence = false, bool Bare = false, bool Window = false, (Texture2D Tex, Vector2 At)? Sprite = null, SeenTag Tag = default, bool Stone = false, int Level = 0, float Depth = 0f, int Trim = 0, bool Marble = false);
+    readonly record struct WallPiece(Vector2 Foot, int Dir, int Quarter, Color Color, float ClipTop = float.MinValue, bool Covered = false, DoorLeaf? Door = null, bool Fence = false, bool Bare = false, bool Window = false, (Texture2D Tex, Vector2 At)? Sprite = null, SeenTag Tag = default, bool Stone = false, int Level = 0, float Depth = 0f, int Trim = 0, bool Marble = false, Wood Wood = Wood.Oak);
 
     /// <summary>A wall that would be built: from a cell, toward a neighbour direction (0 to 5), so many steps. Drawn see-through.</summary>
     public (int Q, int R, int Level, int Dir, int Length, Color Color)? GhostWall;
@@ -208,6 +210,8 @@ public sealed partial class WorldRenderer
     /// behind cliffs.
     /// </summary>
     public (float X, float Y, float Z)? Viewer;
+    /// <summary>Edge sense (Miller, 0.4.4): big drops near you are rimmed in amber and red. Off by default; on while you crouch.</summary>
+    public bool EdgeSense;
     /// <summary>
     /// How much shows of a see-through cell: the ones right against the space
     /// you're in (its near wall and roof) enough to tell what they are, the
@@ -375,8 +379,19 @@ public sealed partial class WorldRenderer
     /// <summary>Is the mouse on the top half of the side the pick names (0.4.1)? See FacePicker.OnTopHalf.</summary>
     public bool OnTopHalf(Vector2 viewPoint, Pick pick) => _picker.OnTopHalf(Vector2.Transform(viewPoint, Matrix.Invert(CameraMatrix())), pick);
 
+    /// <summary>Which edge of the top the pick names the mouse is nearest: the side (0 to 5) a ladder hangs down from there (0.4.4).</summary>
+    public sbyte EdgeOfTop(Vector2 viewPoint, Pick top)
+    {
+        var p = Vector2.Transform(viewPoint, Matrix.Invert(CameraMatrix()));
+        var c = Iso.HexCenter(top.Q, top.R);
+        return FacePicker.SideToward(p.X - c.X, p.Y - (c.Y - (top.Level + 1) * Art.LevelPx));
+    }
+
     /// <summary>A platform in hand: a platform under the mouse is outlined as the whole space it lies in (0.4.1).</summary>
     public bool PlatformAsBlock;
+
+    /// <summary>...and the mouse is on its planks: the plank of the side pointed at is outlined, not the face of the space (0.4.4).</summary>
+    public bool OnPlanks;
 
     public Pick? PickFace(Vector2 viewPoint, IEnumerable<(int Q, int R)> columns, Func<Pick, bool> accept, bool pickGhosts = false) =>
         _picker.PickFace(Vector2.Transform(viewPoint, Matrix.Invert(CameraMatrix())), columns, accept, pickGhosts, PickWalls);
@@ -390,8 +405,9 @@ public sealed partial class WorldRenderer
         float left = Camera.X - halfW, right = Camera.X + halfW, top = Camera.Y - halfH, bottom = Camera.Y + halfH;
 
         // Visible half rows, and the columns whose hexes can show in view.
-        int dMin = (int)MathF.Floor(top / Iso.HalfRow) - 2 - FaceMargin;
+        int dMin = (int)MathF.Floor(top / Iso.HalfRow) - 2 - (Viewer is { Z: < -1f } ? DeepMargin : FaceMargin);
         int dMax = (int)MathF.Ceiling(bottom / Iso.HalfRow) + 2 + TallMargin;
+        int dHigh = Math.Max(dMax, (int)MathF.Ceiling(bottom / Iso.HalfRow) + 2 + HighMargin);
         int qMin = (int)MathF.Floor((left - Iso.HexW) / Iso.ColW), qMax = (int)MathF.Ceiling((right + Iso.HexW) / Iso.ColW);
         // In the dark a torch just off the side of the view still lights ground inside it, so the
         // columns out to a light's reach are drawn too: otherwise its pool would pop out at the edge.
@@ -466,12 +482,13 @@ public sealed partial class WorldRenderer
         // order that decides what covers what (see DrawOrder), and only then is anything drawn.
         _paint.Begin();
         int drawn = 0;
-        for (int d = dMin; d <= dMax; d++)
+        for (int d = dMin; d <= dHigh; d++)
         {
             for (int tx = qMin; tx <= qMax; tx++)
             {
                 if (((d - tx) & 1) != 0) continue;
                 int ty = (d - tx) >> 1;
+                if (d > dMax && d * Iso.HalfRow - _tiles.ColumnTop(tx, ty) * Art.LevelPx > bottom + 2 * Iso.HexH) continue;   // so far down, only what is tall reaches into view
                 _noteCell = (tx, ty);
                 if (DrawTile(_paint, tx, ty)) drawn++;
                 _noteCell = null;
@@ -487,8 +504,9 @@ public sealed partial class WorldRenderer
                 if (Target is { Pick.IsWall: false } tg)
                 {
                     var deckAt = GhostKind.IsPlatform() ? ItemUse.PlatformCell(_world, tg.Pick) : null;
-                    var ghostKind = deckAt is { } dk ? GhostKind.AsPlatform(dk.High) : GhostKind;   // high or low (0.4.1)
-                    var (gq, gr, gl) = deckAt is { } floor ? (floor.Q, floor.R, floor.Level) : GhostKind.TorchFace() >= 0 ? (tg.Pick.Q, tg.Pick.R, tg.Pick.Level) : ItemUse.BlockCell(_world, tg.Pick);
+                    var rungs = GhostKind.IsLadder() ? ItemUse.LadderSpot(_world, tg.Pick) : null;   // against that side, or under the chain (0.4.4)
+                    var ghostKind = deckAt is { } dk ? GhostKind.AsPlatform(dk.High) : rungs is { } hang ? hang.Kind : GhostKind;   // high or low (0.4.1)
+                    var (gq, gr, gl) = deckAt is { } floor ? (floor.Q, floor.R, floor.Level) : rungs is { } foot ? (foot.Q, foot.R, foot.Level) : GhostKind.TorchFace() >= 0 ? (tg.Pick.Q, tg.Pick.R, tg.Pick.Level) : ItemUse.BlockCell(_world, tg.Pick);
                     if (GhostFill != TileKind.Sky)
                     {
                         // A ground block in hand: a see-through cell of that ground where it would go (Miller, 0.2.3).

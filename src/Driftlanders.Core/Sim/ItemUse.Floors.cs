@@ -160,6 +160,9 @@ public static partial class ItemUse
     /// <summary>The bits a PlaceFloor of this floor item carries besides its pieces.</summary>
     static byte FloorBits(ItemId item) => BuildMaterial.OfFloor(item) is { } made ? WorldEdits.FloorBitOf(made) : (byte)0;
 
+    /// <summary>What a PlaceFloor of this floor item carries in Peer: its shape and its wood.</summary>
+    static int FloorPeer(ItemId item) => WorldEdits.FloorPeer(BuildMaterial.OfFloor(item) ?? BuildMaterial.Oak, ShapeOf(item));
+
     /// <summary>As a piece: every piece of the tile not yet boarded, at one floor each (Miller, 0.4.1: Shift + click).</summary>
     public const int WholeTile = 6;
 
@@ -191,7 +194,7 @@ public static partial class ItemUse
     {
         if (FloorPieceProblem(world, s, inv, q, r, level, piece, item) != null) return default;
         byte mask = FloorPieceMask(world, q, r, level, piece);
-        var op = new EditOp(EditKind.PlaceFloor, q, r, Peer: (int)ShapeOf(item), Data: (byte)(mask | FloorBits(item)), Level: level);
+        var op = new EditOp(EditKind.PlaceFloor, q, r, Peer: FloorPeer(item), Data: (byte)(mask | FloorBits(item)), Level: level);
         world.Edits.Apply(op);
         edits.Add(op);
         inv.Remove(item, System.Numerics.BitOperations.PopCount((uint)mask));
@@ -228,7 +231,7 @@ public static partial class ItemUse
         int cost = FloorCost(world, aq, ar, bq, br, level, shape);
         foreach (var (q, r, mask) in fresh)
         {
-            var op = new EditOp(EditKind.PlaceFloor, q, r, Peer: (int)shape, Data: (byte)(mask | FloorBits(item)), Level: level);
+            var op = new EditOp(EditKind.PlaceFloor, q, r, Peer: FloorPeer(item), Data: (byte)(mask | FloorBits(item)), Level: level);
             world.Edits.Apply(op);
             edits.Add(op);
         }
@@ -273,13 +276,13 @@ public static partial class ItemUse
     /// <summary>Host: the floor of a cell becomes just these pieces, each keeping what it is made of.</summary>
     static void Relay(IslandWorld world, int q, int r, int level, byte keep, List<EditOp> edits)
     {
-        var masks = new System.Collections.Generic.List<(byte Mask, byte Bit)>();
-        foreach (var made in BuildMaterial.All) masks.Add(((byte)(world.Edits.BoardsOf(q, r, level, made) & keep), WorldEdits.FloorBitOf(made)));
-        int shape = (int)world.Edits.ShapeAt(q, r, level);
+        var masks = new System.Collections.Generic.List<(byte Mask, byte Bit, int Peer)>();
+        var shape = world.Edits.ShapeAt(q, r, level);
+        foreach (var made in BuildMaterial.All) masks.Add(((byte)(world.Edits.BoardsOf(q, r, level, made) & keep), WorldEdits.FloorBitOf(made), WorldEdits.FloorPeer(made, shape)));
         var off = new EditOp(EditKind.RemoveFloor, q, r, Level: level);
         world.Edits.Apply(off); edits.Add(off);
-        foreach (var (mask, bit) in masks)
-            if (mask != 0) { var on = new EditOp(EditKind.PlaceFloor, q, r, Peer: shape, Data: (byte)(mask | bit), Level: level); world.Edits.Apply(on); edits.Add(on); }
+        foreach (var (mask, bit, peer) in masks)
+            if (mask != 0) { var on = new EditOp(EditKind.PlaceFloor, q, r, Peer: peer, Data: (byte)(mask | bit), Level: level); world.Edits.Apply(on); edits.Add(on); }
     }
 
     /// <summary>

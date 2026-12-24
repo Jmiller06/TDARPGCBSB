@@ -143,7 +143,18 @@ public class BlockCatalogTests
         Assert.Equal(new[] { 76, 77, 78, 79 }, new[] { (int)ItemId.OakFloorA, (int)ItemId.StoneFloorA, (int)ItemId.MarbleFloorA, (int)ItemId.CosmiumFloorA });
         Assert.Equal(80, (int)ItemId.AetherCrystal);
         Assert.Equal(103, (int)BlockKind.AetherCrystal);
-        Assert.Equal(Enumerable.Range(0, 81).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
+        // 0.4.4 Fero Node, Blood Quartz.
+        Assert.Equal(104, (int)BlockKind.FeroNode);
+        Assert.Equal(81, (int)ItemId.BloodQuartz);
+        // 0.4.4 Stone Node, Stone Hermit and its meat.
+        Assert.Equal(new[] { 105, 106, 107 }, new[] { (int)BlockKind.StoneNode, (int)BlockKind.SmallHermitNode, (int)BlockKind.BigHermitNode });
+        Assert.Equal(new[] { 82, 83 }, new[] { (int)ItemId.RawHermitMeat, (int)ItemId.CookedHermitMeat });
+        Assert.Equal(5, (int)Driftlanders.Core.Sim.MobKind.StoneHermit);
+        Assert.Equal(new[] { 22, 23, 24 }, new[] { (int)Driftlanders.Core.Sim.MobAct.Rise, (int)Driftlanders.Core.Sim.MobAct.Scuttle, (int)Driftlanders.Core.Sim.MobAct.Snap });
+        // 0.4.4 Rope Ladder.
+        Assert.Equal(84, (int)ItemId.RopeLadder);
+        Assert.Equal(new[] { 108, 109, 110, 111, 112, 113 }, BlockCatalog.RopeLadder.Kinds.Select(k => (int)k).ToArray());
+        Assert.Equal(Enumerable.Range(0, 113).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
     }
 
     [Fact]

@@ -426,7 +426,7 @@ public sealed class HostSim
             s.Health -= Blocked(id, counter);
             if (s.Health <= 0) PlayerSim.Die(ref s);
             else if (Canvas.Landmarks.Shelters(World, s)) { }   // safe on the altar: no shove either (0.4.3)
-            else PlayerSim.Knockback(ref s, World, knockX, knockY, Spork.CounterKnockback);
+            else PlayerSim.Knockback(ref s, World, knockX, knockY, World.Mobs.CounterKnockback);
             _states[id] = s;
         }
         int degrees = (int)MathF.Round(MathF.Atan2(dirY, dirX) * 180f / MathF.PI);
@@ -539,11 +539,11 @@ public sealed class HostSim
     }
 
     /// <summary>One player builds Oak Wall Stairs into a wall section.</summary>
-    public void PlaceWallStairs(int id, int q, int r, int dir, int level, bool up, bool left)
+    public void PlaceWallStairs(int id, int q, int r, int dir, int level, bool up, bool left, Wood wood = Wood.Oak)
     {
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
         int before = inv.Version;
-        ItemUse.PlaceWallStairs(World, s, inv, q, r, dir, level, up, left, _pendingEdits);
+        ItemUse.PlaceWallStairs(World, s, inv, q, r, dir, level, up, left, _pendingEdits, wood);
         if (inv.Version != before) InventoryChanged?.Invoke(id);
     }
 
@@ -692,8 +692,11 @@ public sealed class HostSim
             _states[id] = s;
         }
 
+        float timeWas = Clock.TimeOfDay;
         if (clockScale > 0f) Clock.Advance(SimConfig.TickSeconds * clockScale);
         SleepThroughNight();
+        // Past midnight, waking or sleeping: some of the nodes broken on Rocky islands are back (0.4.4).
+        if (Clock.TimeOfDay < timeWas) ItemUse.RegrowNodes(World, _rng, _pendingEdits);
         Tick++;
 
         // Creatures turn up by day, amble, root and run.
