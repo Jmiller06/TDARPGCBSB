@@ -832,6 +832,10 @@ public sealed partial class DriftGame
 
     bool _wentThrough;
 
+    /// <summary>Is the item in hand the tool that takes back the block built in this cell (a hatchet for wood, a pickaxe for stone)?</summary>
+    bool HeldToolTakes(IslandWorld world, int q, int r, int level) =>
+        _inHand != ItemId.None && ItemCatalog.Get(_inHand) is ToolItem tool && ItemUse.TakesPlaced(world, new Pick(q, r, level), tool.TakesBack);
+
     (Pick? Pick, (int Q, int R)? Tree, Door? Door, WallStair? Stairs)? FrontPickFrom(IslandWorld world, PlayerState s, Point mouseView, Func<Pick, bool> ok, bool pickWalls, bool axe, bool shift, bool through)
     {
         if (_renderer == null || !_renderer.HasDrawn) return null;
@@ -870,7 +874,9 @@ public sealed partial class DriftGame
                     return (null, null, null, null);
                 }
             }
-            if (through && tag.Kind == Seen.Block && _renderer.StandsBeforeViewer(tag)) { _wentThrough = true; continue; }
+            // (Not with the tool that takes that block back in hand: a hatchet over a beam means the beam, whatever
+            // lies loose on the ground behind it. Miller, 0.4.4: a stack of beams among tall grass could not be chopped.)
+            if (through && tag.Kind == Seen.Block && _renderer.StandsBeforeViewer(tag) && !HeldToolTakes(world, tag.Q, tag.R, tag.Level)) { _wentThrough = true; continue; }
             any = true;
             if (faint && !shift && tag.Kind is Seen.GroundTop or Seen.GroundSide) continue;   // see-through ground: Shift picks it
             bool Fits(Pick p) => tag.Kind switch
