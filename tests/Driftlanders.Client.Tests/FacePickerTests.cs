@@ -52,6 +52,10 @@ public class FacePickerTests
     [InlineData(BlockKind.OakBeam)]
     [InlineData(BlockKind.OakLog)]
     [InlineData(BlockKind.OakPost)]
+    [InlineData(BlockKind.MapleBeam)]
+    [InlineData(BlockKind.MapleLog)]
+    [InlineData(BlockKind.PineBeam)]
+    [InlineData(BlockKind.PineLog)]
     public void TheGroundShowingRoundAStandingBlockIsPickedAsThatGround(BlockKind kind)
     {
         var (world, picker) = Make();
