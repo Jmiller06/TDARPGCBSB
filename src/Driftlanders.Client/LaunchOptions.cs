@@ -208,10 +208,13 @@ public sealed class LaunchOptions
 
     public bool AutoStart => Solo || Host || JoinAddress != null;
 
+    /// <summary>A number as it is written on the command line: a point for the decimals whatever the PC's language.</summary>
+    static bool Number(string? text, out float value) => float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+    static bool Number(string? text, out double value) => double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+
     public static LaunchOptions Parse(string[] args)
     {
         var o = new LaunchOptions();
-        var inv = CultureInfo.InvariantCulture;
         foreach (var raw in args)
         {
             if (raw == "--") continue;
@@ -227,17 +230,17 @@ public sealed class LaunchOptions
                 case "canvas-layer": if (int.TryParse(val, out var cl)) o.CanvasLayer = cl; break;
                 case "canvas-panel": o.CanvasPanel = val; break;
                 case "export-as": o.ExportAs = val; break;
-                case "export-at": if (float.TryParse(val, NumberStyles.Float, inv, out var ea)) o.ExportAt = ea; break;
+                case "export-at": if (Number(val, out float ea)) o.ExportAt = ea; break;
                 case "host": o.Host = true; break;
                 case "join": o.JoinAddress = string.IsNullOrWhiteSpace(val) ? "127.0.0.1" : val; break;
                 case "port": if (int.TryParse(val, out var p)) o.Port = p; break;
                 case "seed": if (int.TryParse(val, out var s)) o.Seed = s; break;
                 case "bot": o.Bot = val ?? "circle"; break;
-                case "time": if (float.TryParse(val, NumberStyles.Float, inv, out var t)) o.StartTime = t; break;
-                case "zoom": if (float.TryParse(val, NumberStyles.Float, inv, out var z)) o.Zoom = z; break;
+                case "time": if (Number(val, out float t)) o.StartTime = t; break;
+                case "zoom": if (Number(val, out float z)) o.Zoom = z; break;
                 case "log": o.Log = true; break;
                 case "inventory": o.OpenInventory = true; break;
-                case "quit-after": if (float.TryParse(val, NumberStyles.Float, inv, out var q)) o.QuitAfter = q; break;
+                case "quit-after": if (Number(val, out float q)) o.QuitAfter = q; break;
                 case "screenshot": o.Screenshot = val; break;
                 case "mouse":
                     foreach (var pt in (val ?? "").Split(';'))
@@ -246,7 +249,7 @@ public sealed class LaunchOptions
                         if (xy.Length == 2 && int.TryParse(xy[0], out var mx) && int.TryParse(xy[1], out var my)) (o.FakeMouse ??= new()).Add((mx, my));
                     }
                     break;
-                case "click-every": if (float.TryParse(val, NumberStyles.Float, inv, out var ce)) o.ClickEvery = ce; break;
+                case "click-every": if (Number(val, out float ce)) o.ClickEvery = ce; break;
                 case "logs": if (int.TryParse(val, out var nl)) o.StartLogs = nl; break;
                 case "select": o.Select = val; break;
                 case "load": o.Load = true; break;
@@ -255,7 +258,7 @@ public sealed class LaunchOptions
                 case "menu": o.Menu = true; break;
                 case "options": o.Options = true; break;
                 case "screen": o.Screen = val; break;
-                case "save-at": if (float.TryParse(val, NumberStyles.Float, inv, out var sa)) o.SaveAt = sa; break;
+                case "save-at": if (Number(val, out float sa)) o.SaveAt = sa; break;
                 case "give":
                     foreach (var part in (val ?? "").Split(','))
                     {
@@ -292,14 +295,14 @@ public sealed class LaunchOptions
                 case "demo-stone": o.DemoStone = val ?? "lit"; break;
                 case "demo-grub": o.DemoGrub = val ?? "all"; break;
                 case "craft-recipe": int.TryParse(val, out o.CraftRecipe); break;
-                case "craft-at": float.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.CraftAt); break;
-                case "sleep-at": float.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.SleepAt); break;
-                case "die-at": float.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.DieAt); break;
+                case "craft-at": Number(val, out o.CraftAt); break;
+                case "sleep-at": Number(val, out o.SleepAt); break;
+                case "die-at": Number(val, out o.DieAt); break;
                 case "respawn-at":
                     o.RespawnAtCot = val?.EndsWith(",cot") == true;
-                    float.TryParse(val?.Replace(",cot", ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.RespawnAt);
+                    Number(val?.Replace(",cot", ""), out o.RespawnAt);
                     break;
-                case "door-at": float.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.DoorAt); break;
+                case "door-at": Number(val, out o.DoorAt); break;
                 case "demo-house": o.DemoHouse = val ?? "inside"; break;
                 case "demo-platforms": o.DemoPlatforms = true; o.DemoUnderDeck = val == "under"; o.DemoRoof = val == "roof"; o.DemoRoom = val == "room"; break;
                 case "demo-torches": o.DemoTorches = true; break;
@@ -307,16 +310,16 @@ public sealed class LaunchOptions
                 case "no-upnp": o.NoUpnp = true; break;
                 case "demo-island": o.DemoIsland = val ?? "rocky"; break;
                 case "demo-coast": if (!int.TryParse(val, out o.DemoCoast)) o.DemoCoast = 1; break;
-                case "take-at": float.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.TakeAt); break;
-                case "hold-fade": o.HoldFade = float.TryParse(val, System.Globalization.CultureInfo.InvariantCulture, out var hf) ? hf : 0.5f; break;
+                case "take-at": Number(val, out o.TakeAt); break;
+                case "hold-fade": o.HoldFade = Number(val, out float hf) ? hf : 0.5f; break;
                 case "demo-cave": o.DemoCave = string.IsNullOrEmpty(val) ? "tunnel" : val; break;
                 case "demo-gravel": int.TryParse(val, out o.DemoGravel); break;
                 case "no-update": o.NoUpdate = true; break;
                 case "still": o.Still = true; break;
-                case "talk-at": double.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.TalkAt); break;
+                case "talk-at": Number(val, out o.TalkAt); break;
                 case "talk-skip": int.TryParse(val, out o.TalkSkip); break;
-                case "stand-at": if (val?.Split(',') is [var sq, var sr, .. var su] && int.TryParse(sq, out int dq) && int.TryParse(sr, out int dr)) o.StandAt = (dq, dr, su is [var un] && float.TryParse(un, NumberStyles.Float, inv, out float under) ? under : 20f); break;
-                case "camera-up": float.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.CameraUp); break;
+                case "stand-at": if (val?.Split(',') is [var sq, var sr, .. var su] && int.TryParse(sq, out int dq) && int.TryParse(sr, out int dr)) o.StandAt = (dq, dr, su is [var un] && Number(un, out float under) ? under : 20f); break;
+                case "camera-up": Number(val, out o.CameraUp); break;
                 case "no-altar": o.NoAltar = true; break;
                 case "sprint": o.Sprint = true; break;
                 case "crouch": o.Crouch = true; break;

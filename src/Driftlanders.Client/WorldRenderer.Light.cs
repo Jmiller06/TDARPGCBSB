@@ -159,7 +159,7 @@ public sealed partial class WorldRenderer
     /// </summary>
     sealed class ReachCache
     {
-        public int Edits, Shown, Used, Space, Hidden, WorkedAt;
+        public int Edits, Used, Space, Hidden, WorkedAt;
         /// <summary>What goes into the picture, in draw order, as last worked out (while the world and the light stay as they were).</summary>
         public readonly System.Collections.Generic.List<ReachDraw> List = new();
         public bool Listed;
@@ -392,7 +392,7 @@ public sealed partial class WorldRenderer
         }
         kept.Used = ++_reachFrame;
         bool listGood = kept.Listed && kept.Edits == _world.Edits.Version && kept.Space == space && kept.At == at && kept.Tint == l.Tint;
-        bool have = kept.Baked != null && !kept.Baked.IsContentLost;
+        bool have = kept.Baked != null;
         if (have && listGood && kept.Hidden == hidden) return kept.Baked!;
         // When the world changes (a block placed, a roof hidden or shown as you step in or out) every
         // light's picture is out of date at once. Repainting them all on one frame is a hitch, so only

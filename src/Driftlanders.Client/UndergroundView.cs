@@ -564,7 +564,6 @@ public sealed class UndergroundView
     /// <summary>Goes up each time the space shown underground is worked out afresh.</summary>
     public int Stamp { get; private set; }
 
-    (int, int, int, int) _caveKey = (int.MinValue, 0, 0, 0);
     readonly HashSet<(int, int, int)> _caveSeen = new();
     readonly Queue<(int, int, int)> _caveQueue = new();
 
