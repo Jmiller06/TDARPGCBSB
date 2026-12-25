@@ -30,7 +30,8 @@ public sealed partial class WorldRenderer
 
         // Oak Floor boards lie on the floor of their cell: over the ground top or block under it, under whatever stands in it.
         // (On a platform in the same cell they go on with the platform: see Block.)
-        bool boards = _world.Edits.Boards.Count > 0 || GhostFloor != null;
+        // (Asked of this column alone: asked of the whole world, one floor anywhere had every level of every column looked up, 0.5.)
+        bool boards = _world.Edits.BoardLevels(q, r).Count > 0 || GhostFloor is { } anyGhost && anyGhost.Tiles.ContainsKey((q, r));
         int nextBoards = int.MinValue;
         void BoardsIn(int level, bool onDeck = false)
         {
