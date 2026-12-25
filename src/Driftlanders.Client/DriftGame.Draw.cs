@@ -18,6 +18,7 @@ public sealed partial class DriftGame
 
     protected override void Draw(GameTime gameTime)
     {
+        Perf.StartDraw();
         double fdt = gameTime.ElapsedGameTime.TotalSeconds;
         if (fdt > 0) _fps += (1.0 / fdt - _fps) * 0.05;
         GraphicsDevice.SetRenderTarget(_scene);
@@ -39,22 +40,27 @@ public sealed partial class DriftGame
         else DrawMenu();
         _clicked = false;
 
+        long perfP = Perf.Begin();
         GraphicsDevice.SetRenderTarget(null);
         GraphicsDevice.Clear(Color.Black);
         Present(ViewRect());
+        Perf.End("frame: scaled to the window", perfP);
 
         if (_screenshotPending)
         {
             _screenshotPending = false;
             SaveScreenshot(_options.Screenshot!);
+            Perf.Report();
             Exit();
         }
+        Perf.EndDraw(GraphicsDevice.Metrics);
         base.Draw(gameTime);
     }
 
     void DrawWorld(IslandWorld world, double time, double dt)
     {
         if (_options.Still) time = 0;   // test aid: nothing drifts or flickers
+        long perfT = Perf.Begin();
         var session = _session!;
         if (_renderer == null)
         {
@@ -282,7 +288,9 @@ public sealed partial class DriftGame
 
         _renderer.Mobs = session.MobVisuals(dt);
         _renderer.WantGlow = darkness > 0.05f;
+        Perf.End("frame: aim, ghosts, notes", perfT); perfT = Perf.Begin();
         DrawWorldFaded(worldTarget, players, brightness, time, (float)dt);
+        Perf.End("frame: sky and world", perfT); perfT = Perf.Begin();
 
         // Day and night: build a light map (ambient colour plus each lantern),
         // then multiply the scene by it. Nights are meant to be truly dark.
@@ -339,7 +347,9 @@ public sealed partial class DriftGame
             GraphicsDevice.Clear(Color.Transparent);
         }
 
+        Perf.End("frame: light", perfT); perfT = Perf.Begin();
         DrawHud(session);
+        Perf.End("frame: HUD", perfT);
     }
 
     int _bakesSeen, _workedSeen;

@@ -169,9 +169,13 @@ public sealed partial class Art : IDisposable
     /// <summary>Sizes of the built-in oaks. Replacement PNGs can be any size; the base is assumed bottom centre.</summary>
     public static readonly (int W, int H)[] OakSizes = { (32, 40), (42, 52), (52, 66) };
 
+    /// <summary>The shared sheet the world's pictures are drawn from (0.5).</summary>
+    public readonly Atlas Atlas;
+
     public Art(GraphicsDevice gd)
     {
         _gd = gd;
+        Atlas = new Atlas(gd);
         Pixel = Make(gd, 1, 1, (_, _) => Color.White);
         TalentGlyph = TryLoad(System.IO.Path.Combine("ui", "talent_glyph.png"));
         _aetheriteStone = LoadPixels(System.IO.Path.Combine("terrain", "aetherite.png"));
@@ -1086,6 +1090,7 @@ public sealed partial class Art : IDisposable
 
     public void Dispose()
     {
+        Atlas.Dispose();
         foreach (var t in Oaks) t.Dispose();
         foreach (var t in Icons.Values) t.Dispose();
         DisposeTerrainArt();

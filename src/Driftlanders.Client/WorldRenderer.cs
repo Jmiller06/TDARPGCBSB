@@ -278,9 +278,13 @@ public sealed partial class WorldRenderer
     /// <summary>How many pictures the last frame's world was made of.</summary>
     public int PicturesDrawn { get; private set; }
 
+    /// <summary>--no-atlas (0.5): every picture is drawn from its own texture, as before 0.5 (to rule the shared sheet out when something looks wrong).</summary>
+    public static bool NoAtlas;
+
     public WorldRenderer(IslandWorld world, Art art, PixelFont font)
     {
         _world = world;
+        _paint.Atlas = NoAtlas ? null : art.Atlas;
         _tiles = new TerrainCache(world);
         _under = new UndergroundView(world, _tiles);
         _picker = new FacePicker(world, _tiles, _under, (c, level, kind) =>
@@ -400,6 +404,7 @@ public sealed partial class WorldRenderer
     public void DrawWorld(SpriteBatch sb, IReadOnlyList<PlayerVisual> players, float darkness)
     {
         var m = DrawMatrix();
+        long perf = Perf.Begin();
         _drawn.Clear();
         float halfW = ViewW / 2f / Zoom, halfH = ViewH / 2f / Zoom;
         float left = Camera.X - halfW, right = Camera.X + halfW, top = Camera.Y - halfH, bottom = Camera.Y + halfH;
@@ -480,6 +485,7 @@ public sealed partial class WorldRenderer
 
         // Everything is handed to the painter in whatever order it comes; the painter puts it in the one
         // order that decides what covers what (see DrawOrder), and only then is anything drawn.
+        Perf.End("world: walls, doors, trees listed", perf); perf = Perf.Begin();
         _paint.Begin();
         int drawn = 0;
         for (int d = dMin; d <= dHigh; d++)
@@ -517,8 +523,10 @@ public sealed partial class WorldRenderer
                 }
             }
         }
+        Perf.End("world: tiles worked out", perf); perf = Perf.Begin();
         foreach (var actor in _actors) DrawActor(_paint, actor, darkness);
         PicturesDrawn = _paint.Count;
+        Perf.End("world: actors worked out", perf); perf = Perf.Begin();
 
         sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: m);
         _paint.KeepForMask = WantGlow;
@@ -535,6 +543,7 @@ public sealed partial class WorldRenderer
         // A wall or door being started on top of a wall: that wall's top edge is marked, like any other selection of it.
         if (Marker is { } onWallTop && MarkerOnWallTop) DrawWallTopBorder(_paint, onWallTop.Q, onWallTop.R, onWallTop.Level - 1, onWallTop.Color);
         sb.End();
+        Perf.End("world: sorted and sent to the card", perf); perf = Perf.Begin();
         DrawGlowMask(sb, m);
         // ...except a player standing on or in front of the selected cell: they go back over its outline.
         if (Target is { Pick: { IsWall: false } cut })
@@ -604,6 +613,7 @@ public sealed partial class WorldRenderer
         DrawBreedWait(sb);
         sb.End();
 
+        Perf.End("world: glow mask, ghosts, names", perf);
         TilesDrawn = drawn;
         var (ctx, cty) = CameraTile;
         _tiles.Trim(ctx, cty, Zoom < 1f ? 4 : 3);

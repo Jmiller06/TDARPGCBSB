@@ -66,6 +66,22 @@ public sealed class Painter
 
     /// <summary>Collecting pictures to sort, not drawing them yet.</summary>
     public bool Recording => _sb == null;
+    /// <summary>The shared sheet the sorted pictures are drawn from (0.5); without one, each from its own picture.</summary>
+    public Atlas? Atlas;
+
+    void Put(SpriteBatch sb, Texture2D tex, in Item it, Color color)
+    {
+        if (Atlas != null && Atlas.Find(tex, out var spot))
+            sb.Draw(spot.Page, it.Pos, new Rectangle(it.Src.X + spot.X, it.Src.Y + spot.Y, it.Src.Width, it.Src.Height), color, it.Rot, it.Origin, it.Scale, it.Fx, 0f);
+        else sb.Draw(tex, it.Pos, it.Src, color, it.Rot, it.Origin, it.Scale, it.Fx, 0f);
+    }
+
+    void PutBox(SpriteBatch sb, in Item it)
+    {
+        if (Atlas != null && Atlas.Find(it.Tex!, out var spot))
+            sb.Draw(spot.Page, it.Dest, new Rectangle(spot.X, spot.Y, it.Tex!.Width, it.Tex.Height), it.Color);
+        else sb.Draw(it.Tex!, it.Dest, it.Color);
+    }
     public int Count => _items.Count;
 
     public void Begin() { _items.Clear(); _sb = null; _banded = false; _level = 0; _phase = DrawOrder.Standing; _y = 0; }
@@ -100,24 +116,25 @@ public sealed class Painter
     void Push(in Item item, int level)
     {
         if (level > MaxLevel) return;
-        var it = item;
-        it.Key = DrawOrder.Key(level, _phase, _y, _items.Count);
-        _items.Add(it);
+        _items.Add(item);
+        System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_items)[^1].Key = DrawOrder.Key(level, _phase, _y, _items.Count - 1);
     }
 
-    /// <summary>Cuts rows 0..height of a picture whose row i is at screen y0 + (i + 0.5) * step into runs of one level each.</summary>
-    void Bands(int height, float y0, float step, Action<int, int, int> run)
+    /// <summary>
+    /// Cuts rows 0..height of a picture whose row i is at screen y0 + (i + 0.5) * step into runs of one level each:
+    /// start with a = 0 and call until it returns false; each call gives the next run, rows a..b, and its level.
+    /// (A loop and not a callback: a callback here cost a small object for every picture drawn, a megabyte a frame.)
+    /// </summary>
+    bool NextBand(ref int a, out int b, out int level, int height, float y0, float step)
     {
-        if (!_banded || step <= 0.01f) { run(0, height, _banded ? LevelAt(y0) : _level); return; }
-        int a = 0, la = LevelAt(y0 + 0.5f * step);
-        for (int i = 1; i < height; i++)
-        {
-            int l = LevelAt(y0 + (i + 0.5f) * step);
-            if (l == la) continue;
-            run(a, i, la);
-            a = i; la = l;
-        }
-        run(a, height, la);
+        b = height; level = _level;
+        if (a >= height) return false;
+        if (!_banded) return true;
+        if (step <= 0.01f) { level = LevelAt(y0); return true; }
+        level = LevelAt(y0 + (a + 0.5f) * step);
+        for (int i = a + 1; i < height; i++)
+            if (LevelAt(y0 + (i + 0.5f) * step) != level) { b = i; return true; }
+        return true;
     }
 
     public void Draw(Texture2D tex, Vector2 pos, Color color) => Draw(tex, pos, null, color, 0f, Vector2.Zero, Vector2.One, SpriteEffects.None, 0f);
@@ -134,13 +151,12 @@ public sealed class Painter
         // Turned far over (a swung tool, a body going down), a picture is not cut: it takes the level its grip or feet are at.
         if (!_banded || MathF.Abs(rot) > 0.6f) { Push(item, _banded ? LevelAt(pos.Y - 0.5f) : _level); return; }
         float step = scale.Y * MathF.Cos(rot);
-        Bands(s.Height, pos.Y - origin.Y * step, step, (a, b, level) =>
+        for (int a = 0; NextBand(ref a, out int b, out int level, s.Height, pos.Y - origin.Y * step, step); a = b)
         {
-            var part = item;
-            part.Src = new Rectangle(s.X, s.Y + a, s.Width, b - a);
-            part.Origin = new Vector2(origin.X, origin.Y - a);
-            Push(part, level);
-        });
+            item.Src = new Rectangle(s.X, s.Y + a, s.Width, b - a);
+            item.Origin = new Vector2(origin.X, origin.Y - a);
+            Push(item, level);
+        }
     }
 
     /// <summary>A filled box.</summary>
@@ -149,12 +165,11 @@ public sealed class Painter
         if (_sb != null) { _sb.Draw(pixel, dest, color); return; }
         var item = new Item { Tex = pixel, Color = color, Kind = 1 };
         if (!_banded) { item.Dest = dest; Push(item, _level); return; }
-        Bands(dest.Height, dest.Y, 1f, (a, b, level) =>
+        for (int a = 0; NextBand(ref a, out int b, out int level, dest.Height, dest.Y, 1f); a = b)
         {
-            var part = item;
-            part.Dest = new Rectangle(dest.X, dest.Y + a, dest.Width, b - a);
-            Push(part, level);
-        });
+            item.Dest = new Rectangle(dest.X, dest.Y + a, dest.Width, b - a);
+            Push(item, level);
+        }
     }
 
     /// <summary>Notes a picture for the picker, at the place in the order it has on screen. (Only while recording.)</summary>
@@ -162,25 +177,23 @@ public sealed class Painter
     {
         var item = new Item { Tex = tex, Color = color, Kind = 2, Flip = flip, Tag = tag };
         if (!_banded) { item.Pos = at; item.Src = src; Push(item, _level); return; }
-        Bands(src.Height, at.Y, 1f, (a, b, level) =>
+        for (int a = 0; NextBand(ref a, out int b, out int level, src.Height, at.Y, 1f); a = b)
         {
-            var part = item;
-            part.Pos = new Vector2(at.X, at.Y + a);
-            part.Src = new Rectangle(src.X, src.Y + a, src.Width, b - a);
-            Push(part, level);
-        });
+            item.Pos = new Vector2(at.X, at.Y + a);
+            item.Src = new Rectangle(src.X, src.Y + a, src.Width, b - a);
+            Push(item, level);
+        }
     }
 
     public void NoteBox(Rectangle box, SeenTag tag, Color color)
     {
         var item = new Item { Color = color, Kind = 3, Tag = tag };
         if (!_banded) { item.Dest = box; Push(item, _level); return; }
-        Bands(box.Height, box.Y, 1f, (a, b, level) =>
+        for (int a = 0; NextBand(ref a, out int b, out int level, box.Height, box.Y, 1f); a = b)
         {
-            var part = item;
-            part.Dest = new Rectangle(box.X, box.Y + a, box.Width, b - a);
-            Push(part, level);
-        });
+            item.Dest = new Rectangle(box.X, box.Y + a, box.Width, b - a);
+            Push(item, level);
+        }
     }
 
     /// <summary>Draws everything collected, in order, into the batch; notes go to <paramref name="note"/> as they are reached.</summary>
@@ -193,8 +206,8 @@ public sealed class Painter
         for (int k = 0; k < n; k++)
         {
             var it = _items[_order[k]];
-            if (it.Kind == 0) sb.Draw(it.Tex!, it.Pos, it.Src, it.Color, it.Rot, it.Origin, it.Scale, it.Fx, 0f);
-            else if (it.Kind == 1) sb.Draw(it.Tex!, it.Dest, it.Color);
+            if (it.Kind == 0) Put(sb, it.Tex!, it, it.Color);
+            else if (it.Kind == 1) PutBox(sb, it);
             else note(it);
         }
         _sorted = n;
@@ -204,6 +217,25 @@ public sealed class Painter
     /// <summary>Flush leaves what it drew for <see cref="FlushMask"/> to go over again (0.4.3).</summary>
     public bool KeepForMask;
     int _sorted;
+
+    Texture2D?[] _masks = new Texture2D?[1024];
+
+    /// <summary>A box that a picture lies wholly inside, in the units it is drawn in.</summary>
+    static void Reach(in Item it, out float x0, out float y0, out float x1, out float y1)
+    {
+        float w = it.Src.Width * MathF.Abs(it.Scale.X), h = it.Src.Height * MathF.Abs(it.Scale.Y);
+        if (it.Rot == 0f)
+        {
+            x0 = it.Pos.X - it.Origin.X * it.Scale.X; y0 = it.Pos.Y - it.Origin.Y * it.Scale.Y;
+            x1 = x0 + w; y1 = y0 + h;
+            return;
+        }
+        // Turned: anywhere within its longest reach from the point it turns about.
+        float ox = MathF.Max(MathF.Abs(it.Origin.X), MathF.Abs(it.Src.Width - it.Origin.X)) * MathF.Abs(it.Scale.X);
+        float oy = MathF.Max(MathF.Abs(it.Origin.Y), MathF.Abs(it.Src.Height - it.Origin.Y)) * MathF.Abs(it.Scale.Y);
+        float r = MathF.Sqrt(ox * ox + oy * oy) + 1f;
+        x0 = it.Pos.X - r; y0 = it.Pos.Y - r; x1 = it.Pos.X + r; y1 = it.Pos.Y + r;
+    }
 
     /// <summary>Does anything last flushed have a glow mask?</summary>
     public bool AnyGlow(Func<Texture2D, Texture2D?> glow)
@@ -220,14 +252,33 @@ public sealed class Painter
     /// </summary>
     public void FlushMask(SpriteBatch sb, Func<Texture2D, Texture2D?> glow)
     {
-        for (int k = 0; k < _sorted && k < _items.Count; k++)
+        // Only what can cover a glowing thing needs drawing: what comes after the first of them in the order, and
+        // reaches into the box round them all. (0.5: going over the whole world again cost as much as drawing it.)
+        int n = Math.Min(_sorted, _items.Count), first = -1;
+        if (_masks.Length < n) _masks = new Texture2D?[_keys.Length];
+        float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
+        var items = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_items);
+        for (int k = 0; k < n; k++)
         {
-            var it = _items[_order[k]];
+            ref var it = ref items[_order[k]];
+            var mask = it.Kind == 0 && it.Tex != null ? glow(it.Tex) : null;
+            _masks[k] = mask;
+            if (mask == null) continue;
+            if (first < 0) first = k;
+            Reach(it, out float ax, out float ay, out float bx, out float by);
+            x0 = MathF.Min(x0, ax); y0 = MathF.Min(y0, ay); x1 = MathF.Max(x1, bx); y1 = MathF.Max(y1, by);
+        }
+        for (int k = Math.Max(first, 0); k < n && first >= 0; k++)
+        {
+            ref var it = ref items[_order[k]];
             if (it.Kind != 0 || it.Tex == null) continue;
             float a = it.Color.A / 255f;
-            if (glow(it.Tex) is { } mask) sb.Draw(mask, it.Pos, it.Src, Color.White * a, it.Rot, it.Origin, it.Scale, it.Fx, 0f);
-            else sb.Draw(it.Tex, it.Pos, it.Src, Color.Black * a, it.Rot, it.Origin, it.Scale, it.Fx, 0f);
+            if (_masks[k] is { } mask) { Put(sb, mask, it, Color.White * a); continue; }
+            Reach(it, out float ax, out float ay, out float bx, out float by);
+            if (bx <= x0 || ax >= x1 || by <= y0 || ay >= y1) continue;
+            Put(sb, it.Tex, it, Color.Black * a);
         }
+        Array.Clear(_masks, 0, n);
         _items.Clear();
         _sorted = 0;
     }

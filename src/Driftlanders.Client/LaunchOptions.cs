@@ -31,6 +31,8 @@ namespace Driftlanders.Client;
 ///   --still                clouds don't drift, so two runs draw the same picture (test aid)
 ///   --sprint, --crouch     hold Shift or Ctrl the whole time (test aids)
 ///   --log                  print player positions once a second
+///   --perf                 no frame limit; print frame timings when the run ends
+///   --no-atlas             draw each picture from its own texture, as before 0.5
 ///   --quit-after=10        quit after this many seconds
 ///   --screenshot=path.png  save a screenshot just before quitting
 ///   --windowed=1280x720    window size (default 1280x720)
@@ -54,6 +56,8 @@ public sealed class LaunchOptions
     public int WindowW = 1280, WindowH = 720;
     /// <summary>Skip the update check (it's also skipped when a game is started from the command line).</summary>
     public bool NoUpdate;
+    /// <summary>--perf (0.5): no frame limit, and frame timings printed when the run ends.</summary>
+    public bool Perf;
     /// <summary>Test aid: clouds stand still, so screenshots of the same scene always match.</summary>
     public bool Still;
     /// <summary>Test aid (0.4.3): the camera looks this many screen pixels above the player (to frame the altar).</summary>
@@ -217,6 +221,8 @@ public sealed class LaunchOptions
             switch (key)
             {
                 case "solo": o.Solo = true; break;
+                case "no-atlas": WorldRenderer.NoAtlas = true; break;
+                case "perf": o.Perf = true; Driftlanders.Client.Perf.On = true; break;
                 case "canvas": o.Canvas = true; o.CanvasFile = string.IsNullOrWhiteSpace(val) ? null : val; break;
                 case "canvas-layer": if (int.TryParse(val, out var cl)) o.CanvasLayer = cl; break;
                 case "canvas-panel": o.CanvasPanel = val; break;
