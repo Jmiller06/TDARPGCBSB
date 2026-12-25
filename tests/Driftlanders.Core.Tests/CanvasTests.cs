@@ -232,7 +232,7 @@ public class CanvasTests
         // Floor slices: a whole tile of them on the grass, then a pickaxe and a hatchet at them.
         host.PlaceFloor(HostSim.HostId, oq, or, 0, oq, or, ItemUse.WholeTile, ItemId.CosmiumFloor);
         Run(host, 30);
-        Assert.Equal(WorldEdits.WholeFloor, w.Edits.CosmiumBoardsAt(oq, or, 0));
+        Assert.Equal(WorldEdits.WholeFloor, w.Edits.BoardsOf(oq, or, 0, BuildMaterial.Cosmium));
         Assert.Same(BuildMaterial.Cosmium, w.Edits.BoardMaterial(oq, or, 0, 3));
         Assert.Equal(0, w.Edits.BoardsTakenWith(oq, or, 0, ToolKind.Pickaxe));
         Assert.Equal("Nothing can break it.", ItemUse.TakeFloorPieceProblem(w, host.States[HostSim.HostId], inv, ItemId.FeroAxe, oq, or, 0, 3));
@@ -241,14 +241,14 @@ public class CanvasTests
             int before = shimmers.Count;
             host.UseAt(HostSim.HostId, tool, new Pick(oq, or, -1));
             Run(host, 30);
-            Assert.Equal(WorldEdits.WholeFloor, w.Edits.CosmiumBoardsAt(oq, or, 0));
+            Assert.Equal(WorldEdits.WholeFloor, w.Edits.BoardsOf(oq, or, 0, BuildMaterial.Cosmium));
             Assert.Single(shimmers.Skip(before));
         }
         // Saved and loaded, the slices are still Cosmium.
         var copy = new WorldEdits();
         foreach (var op in w.Edits.ToOps()) copy.Apply(op);
-        Assert.Equal(WorldEdits.WholeFloor, copy.CosmiumBoardsAt(oq, or, 0));
-        Assert.Equal(0, copy.StoneBoardsAt(oq, or, 0) | copy.MarbleBoardsAt(oq, or, 0));
+        Assert.Equal(WorldEdits.WholeFloor, copy.BoardsOf(oq, or, 0, BuildMaterial.Cosmium));
+        Assert.Equal(0, copy.BoardsOf(oq, or, 0, BuildMaterial.Stone) | copy.BoardsOf(oq, or, 0, BuildMaterial.Marble));
 
         // A platform: placed on the grass a few tiles off, and struck.
         var (pq, pr) = (oq + 3, or);

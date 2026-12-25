@@ -356,14 +356,8 @@ public sealed partial class WorldRenderer
 
     /// <summary>Oak Floor being laid: the pieces of each tile it would cover at a level, shown see-through in this colour.</summary>
     public (int Level, Dictionary<(int Q, int R), byte> Tiles, Color Color)? GhostFloor;
-    /// <summary>The floor being previewed is Stone Floor.</summary>
-    public bool GhostFloorStone;
-    /// <summary>The wood of the floor being laid, when it is wood (0.4.4).</summary>
-    public Wood GhostFloorWood;
-    /// <summary>The floor being previewed is Marble Floor (0.3.3).</summary>
-    public bool GhostFloorMarble;
-    /// <summary>The preview is of Cosmium Floor (0.4.2).</summary>
-    public bool GhostFloorCosmium;
+    /// <summary>What the floor being previewed is made of (oak if nothing says).</summary>
+    public BuildMaterial? GhostFloorMaterial;
     /// <summary>How the floor in hand cuts a tile, for its preview (0.4.2).</summary>
     public FloorShape GhostFloorShape;
 
@@ -427,25 +421,31 @@ public sealed partial class WorldRenderer
     /// <summary>One piece of a tile's Oak Floor picked out: outlined and washed in this colour.</summary>
     public (int Q, int R, int Level, int Piece, Color Color)? FloorPieceTarget;
 
+    readonly BuildMaterial[] _pieceMade = new BuildMaterial[6];
+
     /// <summary>The boards on the floor of cell <paramref name="level"/> of the hex centred at c: the pieces in <paramref name="mask"/>.</summary>
     void DrawBoards(Painter sb, Vector2 c, int level, byte mask, Color color, (int Q, int R)? cell = null)
     {
         if (mask == 0) return;
         if (sb.Recording) sb.Floor(level, c.Y / Iso.HalfRow);
-        // Which of the pieces are stone (0.2.4): the world's own for a real floor, all of them for a preview of Stone Floor.
-        byte stone = cell is { } sc ? _world.Edits.StoneBoardsAt(sc.Q, sc.R, level) : GhostFloorStone ? mask : (byte)0;
-        byte marble = cell is { } mc ? _world.Edits.MarbleBoardsAt(mc.Q, mc.R, level) : GhostFloorMarble ? mask : (byte)0;
-        byte cosmium = cell is { } cc ? _world.Edits.CosmiumBoardsAt(cc.Q, cc.R, level) : GhostFloorCosmium ? mask : (byte)0;
-        byte maple = cell is { } wc ? _world.Edits.MapleBoardsAt(wc.Q, wc.R, level) : GhostFloorWood == Wood.Maple ? mask : (byte)0;
-        byte pine = cell is { } pc ? _world.Edits.PineBoardsAt(pc.Q, pc.R, level) : GhostFloorWood == Wood.Pine ? mask : (byte)0;
+        // What each piece is made of: the world's own for a real floor, the floor in hand for a preview.
+        var made = _pieceMade;
+        Array.Fill(made, cell == null ? GhostFloorMaterial ?? BuildMaterial.Oak : BuildMaterial.Oak);
+        if (cell is { } mc)
+            foreach (var of in BuildMaterial.All)
+            {
+                if (of == BuildMaterial.Oak) continue;
+                byte theirs = _world.Edits.BoardsOf(mc.Q, mc.R, level, of);
+                for (int k = 0; theirs != 0 && k < 6; k++) if ((theirs & 1 << k) != 0) made[k] = of;
+            }
         int at6 = Art.FloorPieceBase(cell is { } shc ? _world.Edits.ShapeAt(shc.Q, shc.R, level) : GhostFloorShape);   // kites or triangles (0.4.2)
-        Texture2D Piece(int k) => (cosmium & 1 << k) != 0 ? _art.CosmiumFloorPieces[k + at6] : (marble & 1 << k) != 0 ? _art.MarbleFloorPieces[k + at6] : (stone & 1 << k) != 0 ? _art.StoneFloorPieces[k + at6] : (maple & 1 << k) != 0 ? _art.Woods[1].FloorPieces[k + at6] : (pine & 1 << k) != 0 ? _art.Woods[2].FloorPieces[k + at6] : _art.FloorPieces[k + at6];
+        Texture2D Piece(int k) => _art.FloorPiecesOf(made[k])[k + at6];
         var at = new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - level * Art.LevelPx);
         for (int k = 0; k < 6; k++)
             if ((mask & 1 << k) != 0)
             {
                 sb.Draw(Piece(k), at, color);
-                if ((cosmium & 1 << k) != 0) DrawTwinkles(sb, at, _art.CosmiumPieceSpots[k + at6], Art.CosmiumPieceStars, (int)(c.X * 7 + c.Y * 13) + level * 101 + k * 17, color);                if (cell is { } bc) Note(Piece(k), at, null, color, new SeenTag(Seen.Boards, bc.Q, bc.R, level, k));
+                if (made[k] == BuildMaterial.Cosmium) DrawTwinkles(sb, at, _art.CosmiumPieceSpots[k + at6], Art.CosmiumPieceStars, (int)(c.X * 7 + c.Y * 13) + level * 101 + k * 17, color);                if (cell is { } bc) Note(Piece(k), at, null, color, new SeenTag(Seen.Boards, bc.Q, bc.R, level, k));
             }
         // The slice a hatchet is on (Miller, 0.2.3): a bright line round it and a wash over it.
         if (cell is { } fc && FloorPieceTarget is { } ft && ft.Q == fc.Q && ft.R == fc.R && ft.Level == level && (mask & 1 << ft.Piece) != 0)

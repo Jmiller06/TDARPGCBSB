@@ -144,11 +144,7 @@ public sealed partial class DriftGame
         _renderer.GhostWallStairs = null;
         _renderer.GhostDoor = null;
         _renderer.GhostFloor = null;
-        var ghostMade = BuildMaterial.OfFloor(_floorItem);
-        _renderer.GhostFloorStone = ghostMade == BuildMaterial.Stone;
-        _renderer.GhostFloorWood = ghostMade?.Wood ?? Wood.Oak;
-        _renderer.GhostFloorMarble = ghostMade == BuildMaterial.Marble;
-        _renderer.GhostFloorCosmium = ghostMade == BuildMaterial.Cosmium;
+        _renderer.GhostFloorMaterial = BuildMaterial.OfFloor(_floorItem);
         _renderer.GhostFloorShape = ItemUse.ShapeOf(_floorItem);
         _renderer.Puffs = session.KilnPuffs;
         _renderer.Shimmers = session.Shimmers;
