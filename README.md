@@ -158,12 +158,16 @@ src/Driftlanders.Core/        The rules, in plain C# with no engine types. Unit 
   Net/                        Messages (IMessage<T> records and MessageRouter), Snapshot, client prediction
   Save/                       WorldSave (the save file)
 src/Driftlanders.Client/      The game window (MonoGame). Its exe is still called DriftIso.exe.
-  Program.cs, DriftGame*.cs   Entry point; the Game class in parts: core, Menus, Play (input), Draw, Death, Bots
-  GameSession*.cs             One running world: wires HostSim or the client prediction to the network, screen and sounds
+  Program.cs, DriftGame*.cs   Entry point; the Game class in parts: core, Menus, Play (input), Aim (what the mouse is on),
+                              Building (walls, doors, floors), Draw, Death, Bots, Canvas
+  GameSession*.cs             One running world, in parts: core (start, loop), Actions (what this player does),
+                              Net (messages, chat, snapshots), Visuals (who to draw where), Sounds
   NetLink.cs                  LiteNetLib wrapper: host, join, send bytes
   WorldRenderer*.cs           Drawing in parts: core loop, Sky, Terrain, Walls, Doors, Actors, Light, Picking
   Views/                      ViewFactory<TModel, TView>; one view class per block family and per creature
   Painter.cs                  The one depth rule: everything drawn is sorted by level, floor or standing, row
+  Atlas.cs                    The shared sheet the world's pictures are drawn from, so a frame is a few batches
+  Perf.cs                     Frame timings for --perf
   Ui/                         InventoryUi and its panels (UiPanel: Toolbar, ItemList, ItemDetail, Kiln)
   UndergroundView.cs          Which ground is see-through when you are underground
   FacePicker.cs               What the mouse points at

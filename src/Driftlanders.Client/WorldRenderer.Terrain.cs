@@ -24,215 +24,268 @@ public sealed partial class WorldRenderer
         var col = _tiles.Span(q, r);
         var blocks = _world.Edits.BlocksIn(q, r);
         if (!col.Any && blocks.Count == 0) return DrawLooseBoards(sb, q, r, int.MinValue, int.MaxValue);
-        var c = Iso.HexCenter(q, r);
-        int row = Iso.HalfRowOf(q, r);
+        var t = new TileColumn
+        {
+            Q = q, R = r, C = Iso.HexCenter(q, r), Row = Iso.HalfRowOf(q, r), Col = col, Blocks = blocks, NextBoards = int.MinValue,
+            // (Asked of this column alone: asked of the whole world, one floor anywhere had every level of every column looked up, 0.5.)
+            Boards = _world.Edits.BoardLevels(q, r).Count > 0 || GhostFloor is { } anyGhost && anyGhost.Tiles.ContainsKey((q, r)),
+        };
+        // From the bottom up: each cell of ground, with the blocks and floor boards that come under it on the way.
         int bi = 0;
-
-        // Oak Floor boards lie on the floor of their cell: over the ground top or block under it, under whatever stands in it.
-        // (On a platform in the same cell they go on with the platform: see Block.)
-        // (Asked of this column alone: asked of the whole world, one floor anywhere had every level of every column looked up, 0.5.)
-        bool boards = _world.Edits.BoardLevels(q, r).Count > 0 || GhostFloor is { } anyGhost && anyGhost.Tiles.ContainsKey((q, r));
-        int nextBoards = int.MinValue;
-        void BoardsIn(int level, bool onDeck = false)
-        {
-            if (!onDeck && _world.Edits.FloorAt(q, r, level)) return;
-            if (!onDeck && !ItemUse.FloorHeld(_world, q, r, level)) { DrawLooseBoards(sb, q, r, level, level); return; }   // out over nothing
-            if (!_under.Shows((q, r, level))) return;
-            if (!onDeck && _under.DeckHidden((q, r, level))) return;   // boards on a beam at the edge of the roof you stand under
-            DrawBoards(sb, c, level, _world.Edits.BoardsAt(q, r, level), Tint(level), (q, r));
-            if (GhostFloor is { } gf && gf.Level == level && gf.Tiles.TryGetValue((q, r), out var gm)) DrawBoards(sb, c, level, gm, gf.Color * 0.6f);
-        }
-        void BoardsUpTo(int level)
-        {
-            if (!boards) return;
-            if (nextBoards == int.MinValue)
-            {
-                nextBoards = Math.Min(level, col.Any ? col.Lo : level);
-                DrawLooseBoards(sb, q, r, int.MinValue, nextBoards - 1);   // any hanging lower than everything here
-            }
-            for (; nextBoards <= level; nextBoards++) BoardsIn(nextBoards);
-        }
-
-        void Block(int i)
-        {
-            int level = blocks[i].Key;
-            // Underground, what is up on the surface is not drawn. Torches down in the ground are, wherever they stand: they mark the way (Miller, 2026-12-10).
-            if (!_under.Shows((q, r, level)) && !(blocks[i].Value.IsTorch() && _under.ShowsTorch(q, r, level))) return;
-            // Nor are rocks and nodes lying on a floor you can't see from here: they would float in the dark (0.4.4).
-            if (_under.IsUnderground && blocks[i].Value.LiesLoose() && _tiles.GroundAt(col, q, r, level - 1) && !_under.SeesFace(q, r, level - 1, SightMap.Top)) return;
-            // A log hanging over the ground shades it, straight down.
-            if (i == 0 && col.Any && level > col.Hi && blocks[i].Value.IsSolid()) DrawDropShadow(sb, c, col.Hi, level);
-            if (blocks[i].Value.IsPlatform())
-            {
-                // A floor across the bottom of its cell: drawn at the height of what it lies on.
-                // One up in the air shades whatever is under it, straight down, a whole hex of it.
-                if (!_world.IsSolid(q, r, level - 1) && !_under.DeckHidden((q, r, level)))
-                    for (int under = level - 2; under >= level - 8; under--)
-                    {
-                        if (!_world.IsSolid(q, r, under)) continue;
-                        float strength = Math.Clamp(0.36f - 0.04f * (level - under - 1), 0.14f, 0.36f);
-                        sb.Cell(under, row);   // it lies on that ground's top
-                        sb.Draw(_art.LogShadow, new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - (under + 1) * Art.LevelPx), null, Color.White * strength, 0f, Vector2.Zero, 2f, SpriteEffects.None, 0f);
-                        break;
-                    }
-                if (_under.DeckHidden((q, r, level))) return;   // you are under this deck: it is left out
-                DrawLog(sb, c, level, Tint(level), blocks[i].Value);
-                if (boards) BoardsIn(level, onDeck: true);
-                sb.Floor(level, row);
-                DrawWallFootShade(sb, q, r, level, new Vector2(c.X - Iso.HexW / 2, c.Y - level * Art.LevelPx - Iso.HexH / 2));
-                return;
-            }
-            // Indoors, beams and logs in front of you inside the lens are left out.
-            bool faint = false;
-            // (0.4: anything that stands in a cell, furniture and torches too, goes with its storey or its building.)
-            if (_under.LensHidesBlock(q, r, level) && _under.Touched((q, r, level))) faint = true;   // pushed up against it, or the foot of a building you are behind: it shows faintly
-            else if (_under.LensHidesBlock(q, r, level)) return;
-            var tint = Tint(level + 1);
-            if (faint) tint *= TouchAlpha;
-            // On a low platform (0.4.1) what stands in the cell stands a quarter up (a Core Block still fills the cell).
-            var bc = !blocks[i].Value.IsSolid() && _world.Edits.RiseAt(q, r, level) > 0 ? c - new Vector2(0, Art.PlatformThick) : c;
-            var area = new Rectangle((int)bc.X - Art.LogW / 2, (int)(bc.Y - (level + 1) * Art.LevelPx - Art.LogH / 2), Art.LogW, Art.LevelPx + Art.LogH);
-            bool faded = Hides(area, level + 1, Iso.HalfRowOf(q, r));
-            if (faded) tint *= SeeThrough;
-            DrawLog(sb, bc, level, tint, blocks[i].Value);
-            // ...and a log hanging over another log shades that one's top.
-            if (i + 1 < blocks.Count && blocks[i + 1].Key > level + 1)
-                DrawDropShadow(sb, bc, level + 1, blocks[i + 1].Key, faded ? SeeThrough : 1f);
-        }
-
         if (col.Any)
         {
             // The hexes in front: south-west, south and south-east.
-            int lq = q - 1, lr = r + 1, mq = q, mr = r + 1, rq = q + 1, rr = r;
-            var left = _tiles.Span(lq, lr);
-            var mid = _tiles.Span(mq, mr);
-            var right = _tiles.Span(rq, rr);
-            bool ghosts = _under.GhostCols.Count > 0 && (_under.GhostCols.Contains((q, r)) || _under.GhostCols.Contains((lq, lr)) || _under.GhostCols.Contains((mq, mr)) || _under.GhostCols.Contains((rq, rr)));
-            int variant = (int)(Hash.Mix(_world.Seed, q, r, 5) % Art.TileVariants);
-            int genBottom = _world.Gen(q, r) is { Ground: true } g ? g.Bottom : int.MinValue;
-            const int W = Iso.HexW, WallH = Iso.HexW / 4 + Art.LevelPx;
-            bool north = Iso.HalfRowOf(q, r) < _under.SolidBefore;
+            t.Left = _tiles.Span(q - 1, r + 1);
+            t.Mid = _tiles.Span(q, r + 1);
+            t.Right = _tiles.Span(q + 1, r);
+            t.Ghosts = _under.GhostCols.Count > 0 && (_under.GhostCols.Contains((q, r)) || _under.GhostCols.Contains((q - 1, r + 1)) || _under.GhostCols.Contains((q, r + 1)) || _under.GhostCols.Contains((q + 1, r)));
+            t.Variant = (int)(Hash.Mix(_world.Seed, q, r, 5) % Art.TileVariants);
+            t.GenBottom = _world.Gen(q, r) is { Ground: true } g ? g.Bottom : int.MinValue;
+            t.North = t.Row < _under.SolidBefore;
             // The cell the selection is on: if it's see-through, it shows more solidly while selected.
-            int hotLevel = Target is { Pick: { IsWall: false } hp } && hp.Q == q && hp.R == r ? hp.Level : int.MinValue;
-
+            t.HotLevel = Target is { Pick: { IsWall: false } hp } && hp.Q == q && hp.R == r ? hp.Level : int.MinValue;
             for (int level = col.Lo; level < col.Hi; level++)
             {
-                while (bi < blocks.Count && blocks[bi].Key < level) { BoardsUpTo(blocks[bi].Key); Block(bi++); }
-                BoardsUpTo(level);
-                if (!_tiles.GroundAt(col, q, r, level)) continue;
-                // Underground (0.4) only the faces you can see from where you stand are drawn. A block you are pressed up
-                // against, or one out of sight that Shift has the mouse on, shows whole at half strength.
-                bool sight = _under.IsUnderground;
-                bool pressed = false;
-                if (sight)
-                {
-                    bool mine = _under.Touched((q, r, level));
-                    bool any = _under.SeesFace(q, r, level, SightMap.Top) || _under.SeesFace(q, r, level, Hex.SouthWest) || _under.SeesFace(q, r, level, Hex.South) || _under.SeesFace(q, r, level, Hex.SouthEast);
-                    pressed = mine || level == hotLevel && !any;
-                    if (!any && !pressed) continue;
-                }
-                sb.Cell(level, row);
-                bool ghost = ghosts && _under.Ghost.Contains((q, r, level));
-                bool blocker = _under.Blocker((q, r, level));   // in the way of a step you could take: shown, faintly if it stands in front of you
-                bool raised = blocker;
-                bool shell = ghost && _under.Shell.Contains((q, r, level));
-                bool touched = ghost && _under.Touched((q, r, level));   // pushed up against it: it shows faintly
-                bool hot = ghost && (level == hotLevel || touched || blocker);
-                // What shows of each face: 0 nothing, 1 the face itself, 2 a black cut where a see-through cell was against it.
-                // A cell against the player's space shows its faces even where fainter see-through cells are in front of it.
-                int Face(TerrainCache.ColInfo n, int nq, int nr, int nl, int side)
-                {
-                    if (sight) return _under.SeesFace(q, r, level, side) ? 1 : pressed ? 3 : 0;
-                    if (!_tiles.GroundAt(n, nq, nr, nl)) return _under.InSpace((nq, nr, nl)) ? 1 : 0;   // underground a face shows only into that space
-                    // The back wall carried on up above the cave: its front shows where the rock before it is not drawn. It gets no top.
-                    if (raised && nl == level && !_under.Shows((nq, nr, nl))) return 1;
-                    if (!ghosts || !_under.Ghost.Contains((nq, nr, nl))) return 0;
-                    return !ghost ? 2 : hot || shell && !_under.Shell.Contains((nq, nr, nl)) ? 1 : 0;
-                }
-                int fl = Face(left, lq, lr, level, Hex.SouthWest), fm = Face(mid, mq, mr, level, Hex.South), fr = Face(right, rq, rr, level, Hex.SouthEast), ft = Face(col, q, r, level + 1, SightMap.Top);
-                if (north)
-                {
-                    // North of the player: the sides facing them show for what they are.
-                    if (fl == 2) fl = 1;
-                    if (fm == 2) fm = 1;
-                    if (fr == 2) fr = 1;
-                    if (ft == 2) ft = 1;
-                }
-                if (shell && !hot && _under.RoofOnly.Contains((q, r, level))) fl = fm = fr = 0;
-                if ((fl | fm | fr | ft) == 0) continue;
-
-                var kind = _world.CellKind(q, r, level);
-                var tint = Tint(level + 1);
-                // Deep ground lies in shadow (Miller, 0.4.4): the less open sky over a face, the darker.
-                bool pits = !sight && !_under.InHole;
-                var topTint = pits && ft == 1 ? Shaded(tint, PitShade(q, r, level + 1)) : tint;
-                float fade = !ghost ? 1f : level == hotLevel ? HotAlpha : blocker ? BlockerAlpha : touched ? TouchAlpha : 0f;   // what is left out is left out clean, underground and round an open hole alike (Miller, 2026-12-10)
-                tint *= fade;
-                // Where ground left out stood against this cell. Round an open hole it is the cell's own stuff in deep shade,
-                // so it reads as solid ground cut through and not as a black pit or a lit step.
-                var half = tint * PressedAlpha;
-                var cut = _under.InHole ? new Color((byte)(tint.R * HoleCutShade), (byte)(tint.G * HoleCutShade), (byte)(tint.B * HoleCutShade), tint.A) : CutColor;
-                // A tool just hit it: it jolts down a pixel.
-                float jolt = GroundHitUntil != null && GroundHitUntil.TryGetValue((q, r, level), out var until) && Now < until ? 1f : 0f;
-                var wallAt = new Vector2(c.X - W / 2, c.Y - (level + 1) * Art.LevelPx + jolt);
-                var walls = _art.CellWalls[(int)kind];
-                for (int f = 0; f < 3; f++)
-                {
-                    int show = f == 0 ? fl : f == 1 ? fm : fr;
-                    if (show == 0) continue;
-                    var part = Art.FaceRect(f, W, WallH);
-                    // (A side is as shaded as the foot of the open space it stands against.)
-                    var sideTint = pits && show == 1 ? Shaded(tint, f == 0 ? PitShade(lq, lr, level) : f == 1 ? PitShade(mq, mr, level) : PitShade(rq, rr, level)) : tint;
-                    sb.Draw(walls, wallAt + new Vector2(part.X, 0), part, show == 2 ? cut : show == 3 ? half : sideTint);
-                    Note(walls, wallAt + new Vector2(part.X, 0), part, tint, new SeenTag(Seen.GroundSide, q, r, level, f == 0 ? Hex.SouthWest : f == 1 ? Hex.South : Hex.SouthEast));
-                }
-                // Root tips hang under the island's lowest cell where it faces open sky.
-                if (level == genBottom)
-                {
-                    var dim = new Color((byte)(tint.R * 0.7f), (byte)(tint.G * 0.7f), (byte)(tint.B * 0.7f), tint.A);
-                    var fringe = _art.Fringes[(int)(Hash.Mix(_world.Seed, q, r, 6) % Art.FringeVariants)];
-                    for (int f = 0; f < 3; f++)
-                    {
-                        if ((f == 0 ? fl : f == 1 ? fm : fr) != 1) continue;
-                        var part = Art.FaceRect(f, W, fringe.Height);
-                        sb.Draw(fringe, new Vector2(c.X - W / 2 + part.X, c.Y - level * Art.LevelPx), part, dim);
-                    }
-                }
-                if (ft != 0)
-                {
-                    var topAt = new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - (level + 1) * Art.LevelPx + jolt);
-                    sb.Draw(_art.Tops[(int)kind, variant], topAt, ft == 2 ? cut : ft == 3 ? half : topTint);
-                    Note(_art.Tops[(int)kind, variant], topAt, null, tint, new SeenTag(Seen.GroundTop, q, r, level));
-                    // A thin black rim wherever the surface stops: next door there's no ground at this
-                    // level, or more ground on top of it. A level patch of hexes ends up with one outline.
-                    // A block shown at half strength gets its whole top edged, so it reads as a block and not as a haze.
-                    if (ft == 3)
-                        for (int side = 0; side < 6; side++) sb.Draw(_art.TopEdges[side], topAt, Color.Black * PressedAlpha);
-                    if (ft == 1 && !ghost)   // not on see-through blocks: their rims only add clutter
-                        for (int side = 0; side < 6; side++)
-                        {
-                            int nq = q + Hex.Neighbors[side].Dq, nr = r + Hex.Neighbors[side].Dr;
-                            var n = side == Hex.SouthWest ? left : side == Hex.South ? mid : side == Hex.SouthEast ? right : _tiles.Span(nq, nr);
-                            if (_tiles.GroundAt(n, nq, nr, level) && !_tiles.GroundAt(n, nq, nr, level + 1)) continue;
-                            // A big drop past this edge, near you, is rimmed in amber or red (Miller, 0.4.4): a ravine you could walk into.
-                            float near = EdgeSense && Viewer is { } me && Hex.FromPixel(me.X, me.Y) is var (vq, vr) ? Math.Clamp((DangerFar - Hex.Distance(q, r, vq, vr)) / (float)(DangerFar - DangerNear), 0f, 1f) : 0f;
-                            int drop = near > 0f && pits ? DropPast(n, nq, nr, level) : 0;
-                            if (drop < DangerDrop) { sb.Draw(_art.TopEdges[side], topAt, Color.Black * (RimAlpha * fade)); continue; }
-                            var warn = Color.Lerp(Color.Black * RimAlpha, drop >= DeadlyDrop ? DangerRed : DangerAmber, near) * fade;
-                            sb.Draw(_art.TopEdges[side], topAt, warn);
-                            sb.Draw(_art.TopEdges[side], topAt + new Vector2(0, side is 1 or 2 or 3 ? 1 : -1), warn * 0.6f);   // a second line inside it, so it reads at a glance
-                        }
-                    if (ft == 1 && !ghost) DrawWallFootShade(sb, q, r, level + 1, topAt, fade);
-                }
-                if (kind == TileKind.IncendiumOre && !ghost && (fl == 1 || fm == 1 || fr == 1 || ft == 1))
-                    _glows.Add(WorldToView(new Vector2(c.X, c.Y - (level + 0.5f) * Art.LevelPx)));
+                while (bi < blocks.Count && blocks[bi].Key < level) { BoardsUpTo(sb, ref t, blocks[bi].Key); DrawBlock(sb, ref t, bi++); }
+                BoardsUpTo(sb, ref t, level);
+                DrawGroundCell(sb, ref t, level);
             }
         }
-        while (bi < blocks.Count) { BoardsUpTo(blocks[bi].Key); Block(bi++); }
-        BoardsUpTo(Math.Max(col.Any ? col.Hi : int.MinValue, blocks.Count > 0 ? blocks[^1].Key + 1 : int.MinValue));
+        while (bi < blocks.Count) { BoardsUpTo(sb, ref t, blocks[bi].Key); DrawBlock(sb, ref t, bi++); }
+        BoardsUpTo(sb, ref t, Math.Max(col.Any ? col.Hi : int.MinValue, blocks.Count > 0 ? blocks[^1].Key + 1 : int.MinValue));
         // Boards hanging in the air higher than anything else in this hex.
-        if (boards && nextBoards != int.MinValue) DrawLooseBoards(sb, q, r, nextBoards, int.MaxValue);
+        if (t.Boards && t.NextBoards != int.MinValue) DrawLooseBoards(sb, q, r, t.NextBoards, int.MaxValue);
         return true;
+    }
+
+    /// <summary>One hex column while it is being drawn: what <see cref="DrawTile"/> works out once and its steps share.</summary>
+    struct TileColumn
+    {
+        public int Q, R, Row;
+        /// <summary>The middle of the hex on the ground plane, in world pixels.</summary>
+        public Vector2 C;
+        public TerrainCache.ColInfo Col;
+        public IReadOnlyList<KeyValuePair<int, BlockKind>> Blocks;
+        /// <summary>The column has floor boards, or the preview of some; and the next level whose boards are still to draw.</summary>
+        public bool Boards;
+        public int NextBoards;
+        /// <summary>For a column with ground: the columns in front of it, south-west, south and south-east.</summary>
+        public TerrainCache.ColInfo Left, Mid, Right;
+        /// <summary>Some of it or of those three is see-through; it stands north of the player; its picture variant; the island's lowest level here; the selected level.</summary>
+        public bool Ghosts, North;
+        public int Variant, GenBottom, HotLevel;
+    }
+
+    /// <summary>
+    /// Oak Floor boards lie on the floor of their cell: over the ground top or block under it, under whatever stands in it.
+    /// (On a platform in the same cell they go on with the platform: see <see cref="DrawBlock"/>.)
+    /// </summary>
+    void BoardsIn(Painter sb, ref TileColumn t, int level, bool onDeck = false)
+    {
+        int q = t.Q, r = t.R;
+        var c = t.C;
+        if (!onDeck && _world.Edits.FloorAt(q, r, level)) return;
+        if (!onDeck && !ItemUse.FloorHeld(_world, q, r, level)) { DrawLooseBoards(sb, q, r, level, level); return; }   // out over nothing
+        if (!_under.Shows((q, r, level))) return;
+        if (!onDeck && _under.DeckHidden((q, r, level))) return;   // boards on a beam at the edge of the roof you stand under
+        DrawBoards(sb, c, level, _world.Edits.BoardsAt(q, r, level), Tint(level), (q, r));
+        if (GhostFloor is { } gf && gf.Level == level && gf.Tiles.TryGetValue((q, r), out var gm)) DrawBoards(sb, c, level, gm, gf.Color * 0.6f);
+    }
+
+    /// <summary>Draws the column's boards at every level not yet done, up to and with this one.</summary>
+    void BoardsUpTo(Painter sb, ref TileColumn t, int level)
+    {
+        int q = t.Q, r = t.R;
+        var col = t.Col;
+        if (!t.Boards) return;
+        if (t.NextBoards == int.MinValue)
+        {
+            t.NextBoards = Math.Min(level, col.Any ? col.Lo : level);
+            DrawLooseBoards(sb, q, r, int.MinValue, t.NextBoards - 1);   // any hanging lower than everything here
+        }
+        for (; t.NextBoards <= level; t.NextBoards++) BoardsIn(sb, ref t, t.NextBoards);
+    }
+
+    /// <summary>The i-th placed block of the column: a platform lying across its cell, or whatever stands in it, with the shade it casts.</summary>
+    void DrawBlock(Painter sb, ref TileColumn t, int i)
+    {
+        int q = t.Q, r = t.R, row = t.Row;
+        var c = t.C;
+        var col = t.Col;
+        var blocks = t.Blocks;
+        bool boards = t.Boards;
+        int level = blocks[i].Key;
+        // Underground, what is up on the surface is not drawn. Torches down in the ground are, wherever they stand: they mark the way (Miller, 2026-12-10).
+        if (!_under.Shows((q, r, level)) && !(blocks[i].Value.IsTorch() && _under.ShowsTorch(q, r, level))) return;
+        // Nor are rocks and nodes lying on a floor you can't see from here: they would float in the dark (0.4.4).
+        if (_under.IsUnderground && blocks[i].Value.LiesLoose() && _tiles.GroundAt(col, q, r, level - 1) && !_under.SeesFace(q, r, level - 1, SightMap.Top)) return;
+        // A log hanging over the ground shades it, straight down.
+        if (i == 0 && col.Any && level > col.Hi && blocks[i].Value.IsSolid()) DrawDropShadow(sb, c, col.Hi, level);
+        if (blocks[i].Value.IsPlatform())
+        {
+            // A floor across the bottom of its cell: drawn at the height of what it lies on.
+            // One up in the air shades whatever is under it, straight down, a whole hex of it.
+            if (!_world.IsSolid(q, r, level - 1) && !_under.DeckHidden((q, r, level)))
+                for (int under = level - 2; under >= level - 8; under--)
+                {
+                    if (!_world.IsSolid(q, r, under)) continue;
+                    float strength = Math.Clamp(0.36f - 0.04f * (level - under - 1), 0.14f, 0.36f);
+                    sb.Cell(under, row);   // it lies on that ground's top
+                    sb.Draw(_art.LogShadow, new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - (under + 1) * Art.LevelPx), null, Color.White * strength, 0f, Vector2.Zero, 2f, SpriteEffects.None, 0f);
+                    break;
+                }
+            if (_under.DeckHidden((q, r, level))) return;   // you are under this deck: it is left out
+            DrawLog(sb, c, level, Tint(level), blocks[i].Value);
+            if (boards) BoardsIn(sb, ref t, level, onDeck: true);
+            sb.Floor(level, row);
+            DrawWallFootShade(sb, q, r, level, new Vector2(c.X - Iso.HexW / 2, c.Y - level * Art.LevelPx - Iso.HexH / 2));
+            return;
+        }
+        // Indoors, beams and logs in front of you inside the lens are left out.
+        bool faint = false;
+        // (0.4: anything that stands in a cell, furniture and torches too, goes with its storey or its building.)
+        if (_under.LensHidesBlock(q, r, level) && _under.Touched((q, r, level))) faint = true;   // pushed up against it, or the foot of a building you are behind: it shows faintly
+        else if (_under.LensHidesBlock(q, r, level)) return;
+        var tint = Tint(level + 1);
+        if (faint) tint *= TouchAlpha;
+        // On a low platform (0.4.1) what stands in the cell stands a quarter up (a Core Block still fills the cell).
+        var bc = !blocks[i].Value.IsSolid() && _world.Edits.RiseAt(q, r, level) > 0 ? c - new Vector2(0, Art.PlatformThick) : c;
+        var area = new Rectangle((int)bc.X - Art.LogW / 2, (int)(bc.Y - (level + 1) * Art.LevelPx - Art.LogH / 2), Art.LogW, Art.LevelPx + Art.LogH);
+        bool faded = Hides(area, level + 1, Iso.HalfRowOf(q, r));
+        if (faded) tint *= SeeThrough;
+        DrawLog(sb, bc, level, tint, blocks[i].Value);
+        // ...and a log hanging over another log shades that one's top.
+        if (i + 1 < blocks.Count && blocks[i + 1].Key > level + 1)
+            DrawDropShadow(sb, bc, level + 1, blocks[i + 1].Key, faded ? SeeThrough : 1f);
+    }
+
+    /// <summary>One cell of ground: its three front sides and its top, where they show, with rims, root tips and ore glow.</summary>
+    void DrawGroundCell(Painter sb, ref TileColumn t, int level)
+    {
+        int q = t.Q, r = t.R, row = t.Row;
+        int lq = q - 1, lr = r + 1, mq = q, mr = r + 1, rq = q + 1, rr = r;
+        var c = t.C;
+        TerrainCache.ColInfo col = t.Col, left = t.Left, mid = t.Mid, right = t.Right;
+        bool ghosts = t.Ghosts, north = t.North;
+        int variant = t.Variant, genBottom = t.GenBottom, hotLevel = t.HotLevel;
+        const int W = Iso.HexW, WallH = Iso.HexW / 4 + Art.LevelPx;
+        if (!_tiles.GroundAt(col, q, r, level)) return;
+        // Underground (0.4) only the faces you can see from where you stand are drawn. A block you are pressed up
+        // against, or one out of sight that Shift has the mouse on, shows whole at half strength.
+        bool sight = _under.IsUnderground;
+        bool pressed = false;
+        if (sight)
+        {
+            bool mine = _under.Touched((q, r, level));
+            bool any = _under.SeesFace(q, r, level, SightMap.Top) || _under.SeesFace(q, r, level, Hex.SouthWest) || _under.SeesFace(q, r, level, Hex.South) || _under.SeesFace(q, r, level, Hex.SouthEast);
+            pressed = mine || level == hotLevel && !any;
+            if (!any && !pressed) return;
+        }
+        sb.Cell(level, row);
+        bool ghost = ghosts && _under.Ghost.Contains((q, r, level));
+        bool blocker = _under.Blocker((q, r, level));   // in the way of a step you could take: shown, faintly if it stands in front of you
+        bool raised = blocker;
+        bool shell = ghost && _under.Shell.Contains((q, r, level));
+        bool touched = ghost && _under.Touched((q, r, level));   // pushed up against it: it shows faintly
+        bool hot = ghost && (level == hotLevel || touched || blocker);
+        // What shows of each face: 0 nothing, 1 the face itself, 2 a black cut where a see-through cell was against it.
+        // A cell against the player's space shows its faces even where fainter see-through cells are in front of it.
+        int Face(TerrainCache.ColInfo n, int nq, int nr, int nl, int side)
+        {
+            if (sight) return _under.SeesFace(q, r, level, side) ? 1 : pressed ? 3 : 0;
+            if (!_tiles.GroundAt(n, nq, nr, nl)) return _under.InSpace((nq, nr, nl)) ? 1 : 0;   // underground a face shows only into that space
+            // The back wall carried on up above the cave: its front shows where the rock before it is not drawn. It gets no top.
+            if (raised && nl == level && !_under.Shows((nq, nr, nl))) return 1;
+            if (!ghosts || !_under.Ghost.Contains((nq, nr, nl))) return 0;
+            return !ghost ? 2 : hot || shell && !_under.Shell.Contains((nq, nr, nl)) ? 1 : 0;
+        }
+        int fl = Face(left, lq, lr, level, Hex.SouthWest), fm = Face(mid, mq, mr, level, Hex.South), fr = Face(right, rq, rr, level, Hex.SouthEast), ft = Face(col, q, r, level + 1, SightMap.Top);
+        if (north)
+        {
+            // North of the player: the sides facing them show for what they are.
+            if (fl == 2) fl = 1;
+            if (fm == 2) fm = 1;
+            if (fr == 2) fr = 1;
+            if (ft == 2) ft = 1;
+        }
+        if (shell && !hot && _under.RoofOnly.Contains((q, r, level))) fl = fm = fr = 0;
+        if ((fl | fm | fr | ft) == 0) return;
+
+        var kind = _world.CellKind(q, r, level);
+        var tint = Tint(level + 1);
+        // Deep ground lies in shadow (Miller, 0.4.4): the less open sky over a face, the darker.
+        bool pits = !sight && !_under.InHole;
+        var topTint = pits && ft == 1 ? Shaded(tint, PitShade(q, r, level + 1)) : tint;
+        float fade = !ghost ? 1f : level == hotLevel ? HotAlpha : blocker ? BlockerAlpha : touched ? TouchAlpha : 0f;   // what is left out is left out clean, underground and round an open hole alike (Miller, 2026-12-10)
+        tint *= fade;
+        // Where ground left out stood against this cell. Round an open hole it is the cell's own stuff in deep shade,
+        // so it reads as solid ground cut through and not as a black pit or a lit step.
+        var half = tint * PressedAlpha;
+        var cut = _under.InHole ? new Color((byte)(tint.R * HoleCutShade), (byte)(tint.G * HoleCutShade), (byte)(tint.B * HoleCutShade), tint.A) : CutColor;
+        // A tool just hit it: it jolts down a pixel.
+        float jolt = GroundHitUntil != null && GroundHitUntil.TryGetValue((q, r, level), out var until) && Now < until ? 1f : 0f;
+        var wallAt = new Vector2(c.X - W / 2, c.Y - (level + 1) * Art.LevelPx + jolt);
+        var walls = _art.CellWalls[(int)kind];
+        for (int f = 0; f < 3; f++)
+        {
+            int show = f == 0 ? fl : f == 1 ? fm : fr;
+            if (show == 0) continue;
+            var part = Art.FaceRect(f, W, WallH);
+            // (A side is as shaded as the foot of the open space it stands against.)
+            var sideTint = pits && show == 1 ? Shaded(tint, f == 0 ? PitShade(lq, lr, level) : f == 1 ? PitShade(mq, mr, level) : PitShade(rq, rr, level)) : tint;
+            sb.Draw(walls, wallAt + new Vector2(part.X, 0), part, show == 2 ? cut : show == 3 ? half : sideTint);
+            Note(walls, wallAt + new Vector2(part.X, 0), part, tint, new SeenTag(Seen.GroundSide, q, r, level, f == 0 ? Hex.SouthWest : f == 1 ? Hex.South : Hex.SouthEast));
+        }
+        // Root tips hang under the island's lowest cell where it faces open sky.
+        if (level == genBottom)
+        {
+            var dim = new Color((byte)(tint.R * 0.7f), (byte)(tint.G * 0.7f), (byte)(tint.B * 0.7f), tint.A);
+            var fringe = _art.Fringes[(int)(Hash.Mix(_world.Seed, q, r, 6) % Art.FringeVariants)];
+            for (int f = 0; f < 3; f++)
+            {
+                if ((f == 0 ? fl : f == 1 ? fm : fr) != 1) continue;
+                var part = Art.FaceRect(f, W, fringe.Height);
+                sb.Draw(fringe, new Vector2(c.X - W / 2 + part.X, c.Y - level * Art.LevelPx), part, dim);
+            }
+        }
+        if (ft != 0)
+        {
+            var topAt = new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - (level + 1) * Art.LevelPx + jolt);
+            sb.Draw(_art.Tops[(int)kind, variant], topAt, ft == 2 ? cut : ft == 3 ? half : topTint);
+            Note(_art.Tops[(int)kind, variant], topAt, null, tint, new SeenTag(Seen.GroundTop, q, r, level));
+            // A thin black rim wherever the surface stops: next door there's no ground at this
+            // level, or more ground on top of it. A level patch of hexes ends up with one outline.
+            // A block shown at half strength gets its whole top edged, so it reads as a block and not as a haze.
+            if (ft == 3)
+                for (int side = 0; side < 6; side++) sb.Draw(_art.TopEdges[side], topAt, Color.Black * PressedAlpha);
+            if (ft == 1 && !ghost) DrawTopRims(sb, t, level, topAt, fade, pits);   // not on see-through blocks: their rims only add clutter
+            if (ft == 1 && !ghost) DrawWallFootShade(sb, q, r, level + 1, topAt, fade);
+        }
+        if (kind == TileKind.IncendiumOre && !ghost && (fl == 1 || fm == 1 || fr == 1 || ft == 1))
+            _glows.Add(WorldToView(new Vector2(c.X, c.Y - (level + 0.5f) * Art.LevelPx)));
+    }
+
+    /// <summary>
+    /// A thin black rim wherever a top's surface stops: next door there's no ground at this level, or more ground on top
+    /// of it. A level patch of hexes ends up with one outline. Near a crouching player, a big drop is rimmed as a danger.
+    /// </summary>
+    void DrawTopRims(Painter sb, in TileColumn t, int level, Vector2 topAt, float fade, bool pits)
+    {
+        int q = t.Q, r = t.R;
+        TerrainCache.ColInfo left = t.Left, mid = t.Mid, right = t.Right;
+        for (int side = 0; side < 6; side++)
+        {
+            int nq = q + Hex.Neighbors[side].Dq, nr = r + Hex.Neighbors[side].Dr;
+            var n = side == Hex.SouthWest ? left : side == Hex.South ? mid : side == Hex.SouthEast ? right : _tiles.Span(nq, nr);
+            if (_tiles.GroundAt(n, nq, nr, level) && !_tiles.GroundAt(n, nq, nr, level + 1)) continue;
+            // A big drop past this edge, near you, is rimmed in amber or red (Miller, 0.4.4): a ravine you could walk into.
+            float near = EdgeSense && Viewer is { } me && Hex.FromPixel(me.X, me.Y) is var (vq, vr) ? Math.Clamp((DangerFar - Hex.Distance(q, r, vq, vr)) / (float)(DangerFar - DangerNear), 0f, 1f) : 0f;
+            int drop = near > 0f && pits ? DropPast(n, nq, nr, level) : 0;
+            if (drop < DangerDrop) { sb.Draw(_art.TopEdges[side], topAt, Color.Black * (RimAlpha * fade)); continue; }
+            var warn = Color.Lerp(Color.Black * RimAlpha, drop >= DeadlyDrop ? DangerRed : DangerAmber, near) * fade;
+            sb.Draw(_art.TopEdges[side], topAt, warn);
+            sb.Draw(_art.TopEdges[side], topAt + new Vector2(0, side is 1 or 2 or 3 ? 1 : -1), warn * 0.6f);   // a second line inside it, so it reads at a glance
+        }
     }
 
     /// <summary>A drop of this many levels past an edge is rimmed as a danger, and of this many as a bad one (my numbers).</summary>

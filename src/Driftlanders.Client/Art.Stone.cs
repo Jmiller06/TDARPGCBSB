@@ -33,8 +33,8 @@ public sealed partial class Art
             bool inHex = x < Iso.HexW && y < Iso.HexH && hex[y * Iso.HexW + x].A > 0;
             (inHex ? top : edge)[i] = px[i];
         }
-        var a = new Texture2D(gd, deck.Width, deck.Height); a.SetData(top);
-        var b = new Texture2D(gd, deck.Width, deck.Height); b.SetData(edge);
+        var a = Own(new Texture2D(gd, deck.Width, deck.Height)); a.SetData(top);
+        var b = Own(new Texture2D(gd, deck.Width, deck.Height)); b.SetData(edge);
         return new[] { a, b };
     }
 
@@ -135,7 +135,7 @@ public sealed partial class Art
         var data = new Color[stone.Width * stone.Height];
         stone.GetData(data);
         for (int i = 0; i < data.Length; i++) data[i] = MarbleOf(data[i], i % stone.Width, i / stone.Width);
-        var t = new Texture2D(gd, stone.Width, stone.Height);
+        var t = Own(new Texture2D(gd, stone.Width, stone.Height));
         t.SetData(data);
         return t;
     }
@@ -184,7 +184,7 @@ public sealed partial class Art
             var lit = Shade(a, light);
             data[i] = new Color(lit.R, lit.G, lit.B, c.A);
         }
-        var t = new Texture2D(gd, stone.Width, stone.Height);
+        var t = Own(new Texture2D(gd, stone.Width, stone.Height));
         t.SetData(data);
         return t;
     }
@@ -217,14 +217,6 @@ public sealed partial class Art
         }
     }
 
-    void DisposeMarbleArt()
-    {
-        AetheritePillarTop.Dispose(); AetheritePillarWalls.Dispose();
-        MarblePillarTop.Dispose(); MarblePillarWalls.Dispose(); MarblePlatform.Dispose(); MarblePlatformTop.Dispose(); MarblePlatformEdge.Dispose();
-        MarbleWallSouthEast.Dispose(); MarbleWallNorthEast.Dispose(); MarbleWallNorth.Dispose(); MarbleWallEast.Dispose();
-        foreach (var t in MarbleStairs) t.Dispose();
-        foreach (var t in MarbleFloorPieces) t.Dispose();
-    }
 
     /// <summary>A wood colour as smooth grey stone of the same brightness.</summary>
     static Color StoneOf(Color c, float contrast = 1f)
@@ -242,7 +234,7 @@ public sealed partial class Art
         var data = new Color[wood.Width * wood.Height];
         wood.GetData(data);
         for (int i = 0; i < data.Length; i++) data[i] = StoneOf(data[i], contrast);
-        var t = new Texture2D(gd, wood.Width, wood.Height);
+        var t = Own(new Texture2D(gd, wood.Width, wood.Height));
         t.SetData(data);
         return t;
     }
@@ -483,13 +475,4 @@ public sealed partial class Art
         }
     }
 
-    void DisposeStoneArt()
-    {
-        PillarTop.Dispose(); PillarWalls.Dispose(); StonePlatform.Dispose(); StoneWallSouthEast.Dispose(); StoneWallNorthEast.Dispose(); StoneWallNorth.Dispose();
-        Kiln.Dispose(); KilnLit.Dispose(); Smoke.Dispose();
-        foreach (var t in StoneStairs) t.Dispose();
-        foreach (var t in StoneFloorPieces) t.Dispose();
-        foreach (var t in MasonrySlabs) t?.Dispose();
-        DisposeMarbleArt();
-    }
 }

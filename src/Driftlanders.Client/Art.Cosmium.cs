@@ -45,13 +45,6 @@ public sealed partial class Art
         Icons[ItemId.CosmiumFloorA] = TryLoad("icon_cosmium_floor_a.png") ?? Recosmium(gd, Icons[ItemId.StoneFloorA], icon: true);
     }
 
-    void DisposeCosmiumArt()
-    {
-        CosmiumPlatform.Dispose(); CosmiumPlatformTop.Dispose(); CosmiumPlatformEdge.Dispose();
-        foreach (var t in CosmiumFloorPieces) t.Dispose();
-        foreach (var m in _glowMasks.Values) m.Dispose();
-        _glowMasks.Clear();
-    }
 
     readonly Dictionary<Texture2D, Texture2D> _glowMasks = new();
 
@@ -66,7 +59,7 @@ public sealed partial class Art
         var data = new Color[tex.Width * tex.Height];
         tex.GetData(data);
         for (int i = 0; i < data.Length; i++) data[i] = data[i].A > 0 ? new Color(data[i].A, data[i].A, data[i].A, data[i].A) : Color.Transparent;
-        var mask = new Texture2D(gd, tex.Width, tex.Height);
+        var mask = Own(new Texture2D(gd, tex.Width, tex.Height));
         mask.SetData(data);
         return mask;
     }
@@ -110,7 +103,7 @@ public sealed partial class Art
             var lit = Shade(a, light);
             data[i] = new Color(lit.R, lit.G, lit.B, c.A);
         }
-        var t = new Texture2D(gd, stone.Width, stone.Height);
+        var t = Own(new Texture2D(gd, stone.Width, stone.Height));
         t.SetData(data);
         return t;
     }
