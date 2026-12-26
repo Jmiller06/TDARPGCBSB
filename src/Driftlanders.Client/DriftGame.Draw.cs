@@ -18,6 +18,7 @@ public sealed partial class DriftGame
 
     protected override void Draw(GameTime gameTime)
     {
+        Perf.StartDraw();
         double fdt = gameTime.ElapsedGameTime.TotalSeconds;
         if (fdt > 0) _fps += (1.0 / fdt - _fps) * 0.05;
         GraphicsDevice.SetRenderTarget(_scene);
@@ -39,30 +40,58 @@ public sealed partial class DriftGame
         else DrawMenu();
         _clicked = false;
 
+        long perfP = Perf.Begin();
         GraphicsDevice.SetRenderTarget(null);
         GraphicsDevice.Clear(Color.Black);
         Present(ViewRect());
+        Perf.End("frame: scaled to the window", perfP);
 
         if (_screenshotPending)
         {
             _screenshotPending = false;
             SaveScreenshot(_options.Screenshot!);
+            Perf.Report();
             Exit();
         }
+        Perf.EndDraw(GraphicsDevice.Metrics);
         base.Draw(gameTime);
     }
+
+    /// <summary>The world's renderer, once a world is being drawn.</summary>
+    WorldRenderer View => _renderer!;
 
     void DrawWorld(IslandWorld world, double time, double dt)
     {
         if (_options.Still) time = 0;   // test aid: nothing drifts or flickers
+        long perfT = Perf.Begin();
         var session = _session!;
+        var worldTarget = AimCamera(world, session, dt, out var players);
+        ShowSelection(world, session, dt);
+        ShowPlacing(world, session);
+
+        float brightness = session.Clock.SkyBrightness;
+        float darkness = 1f - brightness;
+        _renderer!.Mobs = session.MobVisuals(dt);
+        _renderer.WantGlow = darkness > 0.05f;
+        Perf.End("frame: aim, ghosts, notes", perfT); perfT = Perf.Begin();
+        DrawWorldFaded(worldTarget, players, brightness, time, (float)dt);
+        Perf.End("frame: sky and world", perfT); perfT = Perf.Begin();
+        DrawLight(worldTarget, brightness, time);
+        Perf.End("frame: light", perfT); perfT = Perf.Begin();
+        DrawHud(session);
+        Perf.End("frame: HUD", perfT);
+    }
+
+    /// <summary>Puts the camera on whoever is followed and picks the picture the world is drawn into this frame (a bigger one when zoomed out).</summary>
+    RenderTarget2D AimCamera(IslandWorld world, GameSession session, double dt, out IReadOnlyList<PlayerVisual> players)
+    {
         if (_renderer == null)
         {
             _renderer = new WorldRenderer(world, _art, _font);
             var (sx, sy) = world.SpawnTile;
             _renderer.Camera = Iso.HexCenter(sx, sy);
         }
-        var players = session.Visuals(out var focus);
+        players = session.Visuals(out var focus);
         if (world.IsCanvas)
         {
             // The canvas has no one on it to draw or follow: the camera stays on its middle.
@@ -89,70 +118,77 @@ public sealed partial class DriftGame
         }
         var worldTarget = _bigWorld ? _worldBig! : _scene;
         GraphicsDevice.SetRenderTarget(worldTarget);
-        _renderer.ShakeUntil = session.TreeShakeUntil;
-        _renderer.GroundHitUntil = session.GroundHitUntil;
-        _renderer.Now = session.Now;
+        return worldTarget;
+    }
+
+    /// <summary>Tells the renderer what is selected this frame: the face, block, tree, stairs or floor piece to mark, and who is looking.</summary>
+    void ShowSelection(IslandWorld world, GameSession session, double dt)
+    {
+        View.ShakeUntil = session.TreeShakeUntil;
+        View.GroundHitUntil = session.GroundHitUntil;
+        View.Now = session.Now;
         // With the mouse on a door, the door is the selection: no face or tree is marked as well.
-        _renderer.Target = _doorUnderMouse || _floorHover != null || _floorStart != null || _wallStairsAim != null || _swap != null ? null : AimTarget(session, world);   // (nor with a floor in hand: its own preview shows where it goes)
+        View.Target = _doorUnderMouse || _floorHover != null || _floorStart != null || _wallStairsAim != null || _swap != null ? null : AimTarget(session, world);   // (nor with a floor in hand: its own preview shows where it goes)
         // A face under the mouse: its border in green, the block it belongs to in yellow.
         if (_stairsTarget is { } aimedStairs)
         {
             // The stairs the hatchet is on, lit up themselves, in place of the wall's or the tile's highlight.
-            _renderer.Target = null;
-            _renderer.StairsTarget = (aimedStairs, new Color(255, 235, 120));
+            View.Target = null;
+            View.StairsTarget = (aimedStairs, new Color(255, 235, 120));
         }
-        else _renderer.StairsTarget = null;
+        else View.StairsTarget = null;
         if (_floorTake is { } take)
         {
             // The one floor piece the hatchet is on, in place of the whole tile's highlight.
-            _renderer.Target = null;
-            _renderer.FloorPieceTarget = (take.Q, take.R, take.Level, take.Piece, new Color(255, 235, 90));
+            View.Target = null;
+            View.FloorPieceTarget = (take.Q, take.R, take.Level, take.Piece, new Color(255, 235, 90));
         }
-        else _renderer.FloorPieceTarget = null;
-        _renderer.TargetBlock = _placeTarget != null && _renderer.Target is { } shown && shown.Pick == _placeTarget;
+        else View.FloorPieceTarget = null;
+        View.TargetBlock = _placeTarget != null && View.Target is { } shown && shown.Pick == _placeTarget;
         // A tree picked with the axe: the tree itself is outlined, not the ground under it.
-        _renderer.TreeTarget = null;
+        View.TreeTarget = null;
         if (_treeTarget is { } tr && _placeTarget is { } onTree && onTree.Q == tr.Q && onTree.R == tr.R)
         {
-            _renderer.TreeTarget = (tr.Q, tr.R, new Color(70, 255, 70));
-            _renderer.Target = null;
+            View.TreeTarget = (tr.Q, tr.R, new Color(70, 255, 70));
+            View.Target = null;
         }
         else if (_placeTarget == null && _ui != null && ItemCatalog.ToolOf(_inHand) == ToolKind.Axe
-            && _renderer.Target is { Pick: { IsWall: false, Side: < 0 } fp } && world.TreeAt(fp.Q, fp.R) != null)
+            && View.Target is { Pick: { IsWall: false, Side: < 0 } fp } && world.TreeAt(fp.Q, fp.R) != null)
         {
             // No mouse pick: the tree the axe would hit in front of you, marked the same way.
-            _renderer.TreeTarget = (fp.Q, fp.R, new Color(70, 255, 70));
-            _renderer.Target = null;
+            View.TreeTarget = (fp.Q, fp.R, new Color(70, 255, 70));
+            View.Target = null;
         }
-        _renderer.EdgeSense = session.MyState is { Mode: PlayerMode.Walking, Crouched: true };   // danger rims only while you crouch (Miller, 0.4.4)
-        _renderer.Viewer = !world.IsCanvas && session.MyState is { Mode: PlayerMode.Walking } me ? (me.X, me.Y, me.Z) : null;
+        View.EdgeSense = session.MyState is { Mode: PlayerMode.Walking, Crouched: true };   // danger rims only while you crouch (Miller, 0.4.4)
+        View.Viewer = !world.IsCanvas && session.MyState is { Mode: PlayerMode.Walking } me ? (me.X, me.Y, me.Z) : null;
         // Shading is measured from your feet, up on a hill as much as down a mine (on the canvas, from its ground).
         float shadeTarget = world.IsCanvas ? 0f : session.FocusZ;
-        _renderer.ShadeRef += (shadeTarget - _renderer.ShadeRef) * (1f - MathF.Exp(-5f * (float)dt));
+        View.ShadeRef += (shadeTarget - View.ShadeRef) * (1f - MathF.Exp(-5f * (float)dt));
+    }
+
+    /// <summary>The see-through preview of what the item in hand would place, and the line of help that goes with it.</summary>
+    void ShowPlacing(IslandWorld world, GameSession session)
+    {
         if (_inHand is { } held && held != ItemId.None && ItemCatalog.Get(held).Places is var gk && gk != BlockKind.None)
-            _renderer.GhostKind = gk.IsStairs() ? BlockKindExtensions.Stairs(gk, _stairDir) : gk.IsFurniture() ? BlockKindExtensions.Furniture(gk, _cotTurn)
+            View.GhostKind = gk.IsStairs() ? BlockKindExtensions.Stairs(gk, _stairDir) : gk.IsFurniture() ? BlockKindExtensions.Furniture(gk, _cotTurn)
                 : gk.IsTorch() && _placeTarget is { } onFace && ItemUse.TorchSpot(world, onFace) is { } spot ? spot.Kind : gk;
-        _renderer.GhostFill = _inHand is { } fillItem && fillItem != ItemId.None ? ItemCatalog.Get(fillItem).Fills : TileKind.Sky;
-        _renderer.GhostWall = null;
-        _renderer.GhostWall2 = null;
-        _renderer.GhostWallStairs = null;
-        _renderer.GhostDoor = null;
-        _renderer.GhostFloor = null;
-        var ghostMade = BuildMaterial.OfFloor(_floorItem);
-        _renderer.GhostFloorStone = ghostMade == BuildMaterial.Stone;
-        _renderer.GhostFloorWood = ghostMade?.Wood ?? Wood.Oak;
-        _renderer.GhostFloorMarble = ghostMade == BuildMaterial.Marble;
-        _renderer.GhostFloorCosmium = ghostMade == BuildMaterial.Cosmium;
-        _renderer.GhostFloorShape = ItemUse.ShapeOf(_floorItem);
-        _renderer.Puffs = session.KilnPuffs;
-        _renderer.Shimmers = session.Shimmers;
-        _renderer.DoorTarget = _doorTarget is { } aimDoor ? (aimDoor, new Color(255, 230, 120)) : null;
-        _renderer.Marker = null;
+        View.GhostFill = _inHand is { } fillItem && fillItem != ItemId.None ? ItemCatalog.Get(fillItem).Fills : TileKind.Sky;
+        View.GhostWall = null;
+        View.GhostWall2 = null;
+        View.GhostWallStairs = null;
+        View.GhostDoor = null;
+        View.GhostFloor = null;
+        View.GhostFloorMaterial = BuildMaterial.OfFloor(_floorItem);
+        View.GhostFloorShape = ItemUse.ShapeOf(_floorItem);
+        View.Puffs = session.KilnPuffs;
+        View.Shimmers = session.Shimmers;
+        View.DoorTarget = _doorTarget is { } aimDoor ? (aimDoor, new Color(255, 230, 120)) : null;
+        View.Marker = null;
         _wallNote = "";
         if (_inHand is { } wallItem && ItemUse.WallKindOf(wallItem) is { } wallKind && session.MyInventory.Has(wallItem) && session.MyState is { Mode: PlayerMode.Walking } ws)
         {
             string wallName = ItemCatalog.Get(wallItem).Name;
-            _renderer.GhostWallKind = wallKind;
+            View.GhostWallKind = wallKind;
             Color good = new(140, 255, 140), bad = new(255, 110, 110);
             if (_swap is { } swap)
             {
@@ -170,21 +206,21 @@ public sealed partial class DriftGame
                         : n + extra == 0 ? "Nothing to replace there."
                         : session.MyInventory.Count(ItemUse.WallItem(wallKind)) < n + extra ? $"Needs {n + extra} {wallName}s." : null;
                     n += extra;
-                    _renderer.GhostWall2 = (more.Q, more.R, more.Level, more.Dir, more.Length, problem == null ? good : bad);
+                    View.GhostWall2 = (more.Q, more.R, more.Level, more.Dir, more.Length, problem == null ? good : bad);
                 }
-                _renderer.GhostWall = (swap.Q, swap.R, swap.Level, swap.Dir, swap.Length, problem == null ? good : bad);
+                View.GhostWall = (swap.Q, swap.R, swap.Level, swap.Dir, swap.Length, problem == null ? good : bad);
                 _wallNote = problem ?? (_swapStart != null ? $"Let go to replace: uses {n} {wallName}{(n == 1 ? "" : "s")}. Left click cancels."
                     : $"Right click to replace with {wallName}, or drag along the row.");
             }
             else             if (_wallStart is { } from)
             {
-                _renderer.Marker = (from.Q, from.R, from.Level, Color.White);
+                View.Marker = (from.Q, from.R, from.Level, Color.White);
                 _wallNote = "Pick a second tile in line with the first. Left click cancels.";
                 if (_wallRun is { } run)
                 {
                     string? problem = ItemUse.WallProblem(world, ws, session.MyInventory, from.Q, from.R, from.Level, run.Dir, run.Length, wallKind);
                     int cost = ItemUse.WallCost(world, from.Q, from.R, from.Level, run.Dir, run.Length);
-                    _renderer.GhostWall = (from.Q, from.R, from.Level, run.Dir, run.Length, problem == null ? good : bad);
+                    View.GhostWall = (from.Q, from.R, from.Level, run.Dir, run.Length, problem == null ? good : bad);
                     _wallNote = problem ?? $"Right click to build: uses {cost} {wallName}{(cost == 1 ? "" : "s")}. Left click cancels.";
                 }
             }
@@ -194,7 +230,7 @@ public sealed partial class DriftGame
                 if (_placeTarget is { } hp)
                 {
                     var cell = ItemUse.WallCell(world, hp);
-                    _renderer.Marker = (cell.Q, cell.R, cell.Level, good);
+                    View.Marker = (cell.Q, cell.R, cell.Level, good);
                 }
             }
         }
@@ -202,16 +238,16 @@ public sealed partial class DriftGame
         if (_inHand is { } doorItem && ItemUse.DoorKindOf(doorItem) is { } doorKind && session.MyInventory.Has(doorItem) && session.MyState is { Mode: PlayerMode.Walking } ds)
         {
             string doorName = ItemCatalog.Get(doorItem).Name;
-            _renderer.GhostDoorKind = doorKind;
+            View.GhostDoorKind = doorKind;
             Color good = new(140, 255, 140), bad = new(255, 110, 110);
             if (_wallStart is { } from)
             {
-                _renderer.Marker = (from.Q, from.R, from.Level, Color.White);
+                View.Marker = (from.Q, from.R, from.Level, Color.White);
                 _wallNote = "Pick the next tile in line. Left click cancels.";
                 if (_wallRun is { } run)
                 {
                     string? problem = ItemUse.DoorProblem(world, ds, session.MyInventory, from.Q, from.R, from.Level, run.Dir, doorKind);
-                    _renderer.GhostDoor = (from.Q, from.R, from.Level, run.Dir, problem == null ? good : bad);
+                    View.GhostDoor = (from.Q, from.R, from.Level, run.Dir, problem == null ? good : bad);
                     _wallNote = problem ?? (doorKind == DoorKind.OakFenceGate ? "Right click to hang the gate. Left click cancels." : "Right click to hang the door. Left click cancels.");
                 }
             }
@@ -221,7 +257,7 @@ public sealed partial class DriftGame
                 if (_placeTarget is { } hp)
                 {
                     var cell = ItemUse.WallCell(world, hp);
-                    _renderer.Marker = (cell.Q, cell.R, cell.Level, good);
+                    View.Marker = (cell.Q, cell.R, cell.Level, good);
                 }
             }
         }
@@ -236,7 +272,7 @@ public sealed partial class DriftGame
                 var tiles = new Dictionary<(int Q, int R), byte>();
                 foreach (var (q, r, mask) in ItemUse.FloorArea(from.Q, from.R, to.Q, to.R, ItemUse.ShapeOf(floorItem)))
                     if (ItemUse.FloorRoom(world, q, r, from.Level)) tiles[(q, r)] = mask;   // over open air too, when it has something to start from
-                if (tiles.Count > 0) _renderer.GhostFloor = (from.Level, tiles, problem == null ? good : bad);
+                if (tiles.Count > 0) View.GhostFloor = (from.Level, tiles, problem == null ? good : bad);
                 int cost = ItemUse.FloorCost(world, from.Q, from.R, to.Q, to.R, from.Level, ItemUse.ShapeOf(floorItem));
                 _wallNote = problem ?? $"Let go to lay it: uses {cost} {floorName}. Left click cancels.";
             }
@@ -244,7 +280,7 @@ public sealed partial class DriftGame
             {
                 string? problem = ItemUse.FloorPieceProblem(world, fst, session.MyInventory, at.Q, at.R, at.Level, at.Piece, floorItem);
                 if (ItemUse.FloorRoom(world, at.Q, at.R, at.Level) && problem != "Floor is already there.")   // nothing to show over boards that are down
-                    _renderer.GhostFloor = (at.Level, new Dictionary<(int Q, int R), byte> { [(at.Q, at.R)] = ItemUse.FloorPieceMask(world, at.Q, at.R, at.Level, at.Piece) }, problem == null ? good : bad);
+                    View.GhostFloor = (at.Level, new Dictionary<(int Q, int R), byte> { [(at.Q, at.R)] = ItemUse.FloorPieceMask(world, at.Q, at.R, at.Level, at.Piece) }, problem == null ? good : bad);
                 if (problem != null && problem != "Floor is already there.") _wallNote = problem;
             }
         }
@@ -259,7 +295,7 @@ public sealed partial class DriftGame
             if (_wallStairsAim is { } aim && session.MyState is { } wst)
             {
                 string? problem = ItemUse.WallStairsProblem(world, wst, session.MyInventory, aim.Q, aim.R, aim.Dir, aim.Level, aim.Wood);
-                _renderer.GhostWallStairs = (aim, problem == null ? new Color(140, 255, 140) : new Color(255, 110, 110));
+                View.GhostWallStairs = (aim, problem == null ? new Color(140, 255, 140) : new Color(255, 110, 110));
                 if (problem != null) _wallNote = problem;
             }
         }
@@ -276,14 +312,14 @@ public sealed partial class DriftGame
                 ? $"E: craft at the {BlockCatalog.Get(fk).Name}." : "E: sleep on the cot until dawn and make it your spawn point.");
         else if (_doorTarget is { } nd && _wallNote.Length == 0)
             _wallNote = (nd.IsOpen ? "E: shut the " : "E: open the ") + (nd.IsGate ? "gate." : "door.");
+    }
 
-        float brightness = session.Clock.SkyBrightness;
+    /// <summary>
+    /// Day and night: builds the light map (the sky's own light plus every torch, ember and glow) and multiplies the world by it.
+    /// </summary>
+    void DrawLight(RenderTarget2D worldTarget, float brightness, double time)
+    {
         float darkness = 1f - brightness;
-
-        _renderer.Mobs = session.MobVisuals(dt);
-        _renderer.WantGlow = darkness > 0.05f;
-        DrawWorldFaded(worldTarget, players, brightness, time, (float)dt);
-
         // Day and night: build a light map (ambient colour plus each lantern),
         // then multiply the scene by it. Nights are meant to be truly dark.
         // Each lantern and torch is one small picture, pool and shadows together, painted only when
@@ -292,17 +328,17 @@ public sealed partial class DriftGame
         if (darkness > 0.05f)
         {
             int carried = 0;
-            foreach (var l in _renderer.Lights)
-                _lightPics.Add(_renderer.LightTexture(_sb, l, l.Carried ? carried++ : 0, Multiply));
+            foreach (var l in View.Lights)
+                _lightPics.Add(View.LightTexture(_sb, l, l.Carried ? carried++ : 0, Multiply));
         }
-        if (_options.Log && _renderer.Bakes != _bakesSeen) { Console.Error.WriteLine($"light: painted {_renderer.Bakes - _bakesSeen}, lines of sight worked {_renderer.Worked - _workedSeen}, lights {_renderer.Lights.Count}"); _bakesSeen = _renderer.Bakes; _workedSeen = _renderer.Worked; }
+        if (_options.Log && View.Bakes != _bakesSeen) { Console.Error.WriteLine($"light: painted {View.Bakes - _bakesSeen}, lines of sight worked {View.Worked - _workedSeen}, lights {View.Lights.Count}"); _bakesSeen = View.Bakes; _workedSeen = View.Worked; }
         GraphicsDevice.SetRenderTarget(_light);
         GraphicsDevice.Clear(Color.Lerp(new Color(18, 20, 38), Color.White, brightness));
         _sb.Begin(blendState: BlendState.Additive, samplerState: SamplerState.LinearClamp);
         for (int i = 0; i < _lightPics.Count; i++)
         {
             if (_lightPics[i] == null) continue;   // not painted yet: its turn comes in a frame or two
-            var l = _renderer.Lights[i];
+            var l = View.Lights[i];
             // A slow, slight shimmer, paced by the light itself: where it is on screen must not come
             // into it, or every light flickers as the camera moves. Drawn at exact positions and
             // sizes, not whole pixels, so the pools glide instead of jumping a pixel at a time.
@@ -313,14 +349,14 @@ public sealed partial class DriftGame
         _sb.Begin(blendState: BlendState.Additive);
         // Incendium showing in the rock glows on its own: a small orange pool, no flicker.
         var ember = new Color(255, 150, 60) * (darkness * 0.8f);
-        foreach (var g in _renderer.Glows)
+        foreach (var g in View.Glows)
         {
             float r = 20f * _zoom;
             _sb.Draw(_art.Light, g, null, ember, 0f, new Vector2(_art.Light.Width / 2f, _art.Light.Height / 2f), r * 2f / _art.Light.Width, SpriteEffects.None, 0f);
         }
         _sb.End();
         // Cosmium always looks fully lit (Miller, 0.4.3): where it shows, the light map is lifted to full; it lights nothing else.
-        if (darkness > 0.05f && _renderer.GlowReady && _renderer.GlowMask is { } glow)
+        if (darkness > 0.05f && View.GlowReady && View.GlowMask is { } glow)
         {
             _sb.Begin(blendState: Brightest, samplerState: SamplerState.PointClamp);
             _sb.Draw(glow, _light.Bounds, Color.White);
@@ -338,8 +374,6 @@ public sealed partial class DriftGame
             GraphicsDevice.SetRenderTarget(_scene);
             GraphicsDevice.Clear(Color.Transparent);
         }
-
-        DrawHud(session);
     }
 
     int _bakesSeen, _workedSeen;

@@ -171,7 +171,7 @@ public sealed partial class Art
 
         public Texture2D ToTexture(GraphicsDevice gd)
         {
-            var t = new Texture2D(gd, W, H);
+            var t = Own(new Texture2D(gd, W, H));
             t.SetData(Px);
             return t;
         }
@@ -342,12 +342,4 @@ public sealed partial class Art
         Icons[ItemId.Workbench] = small.ToTexture(gd);
     }
 
-    void DisposeFurniture()
-    {
-        foreach (var t in Workbenches) t?.Dispose();
-        DisposeBraziers();
-        DisposeCrystals();
-        foreach (var t in Cots) t?.Dispose();
-        foreach (var t in Sleepers) t?.Dispose();
-    }
 }

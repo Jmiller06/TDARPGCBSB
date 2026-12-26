@@ -167,8 +167,4 @@ public sealed partial class Art
         HeartOutline = FromRows(gd, HeartRows, new() { ['r'] = Color.White });
     }
 
-    void DisposeGrubArt()
-    {
-        GrubPlant.Dispose(); GrubPlantMask.Dispose(); GrubSprout.Dispose(); GrubSproutMask.Dispose(); Heart.Dispose(); HeartOutline.Dispose(); Droppings.Dispose(); DroppingsMask.Dispose();
-    }
 }

@@ -278,9 +278,13 @@ public sealed partial class WorldRenderer
     /// <summary>How many pictures the last frame's world was made of.</summary>
     public int PicturesDrawn { get; private set; }
 
+    /// <summary>--no-atlas (0.5): every picture is drawn from its own texture, as before 0.5 (to rule the shared sheet out when something looks wrong).</summary>
+    public static bool NoAtlas;
+
     public WorldRenderer(IslandWorld world, Art art, PixelFont font)
     {
         _world = world;
+        _paint.Atlas = NoAtlas ? null : art.Atlas;
         _tiles = new TerrainCache(world);
         _under = new UndergroundView(world, _tiles);
         _picker = new FacePicker(world, _tiles, _under, (c, level, kind) =>
@@ -400,6 +404,7 @@ public sealed partial class WorldRenderer
     public void DrawWorld(SpriteBatch sb, IReadOnlyList<PlayerVisual> players, float darkness)
     {
         var m = DrawMatrix();
+        long perf = Perf.Begin();
         _drawn.Clear();
         float halfW = ViewW / 2f / Zoom, halfH = ViewH / 2f / Zoom;
         float left = Camera.X - halfW, right = Camera.X + halfW, top = Camera.Y - halfH, bottom = Camera.Y + halfH;
@@ -413,6 +418,50 @@ public sealed partial class WorldRenderer
         // columns out to a light's reach are drawn too: otherwise its pool would pop out at the edge.
         if (darkness > 0.05f) { qMin -= LightMargin; qMax += LightMargin; }
 
+        ListActors(players, dMin, dMax, qMin, qMax);
+
+        // Everything is handed to the painter in whatever order it comes; the painter puts it in the one
+        // order that decides what covers what (see DrawOrder), and only then is anything drawn.
+        Perf.End("world: walls, doors, trees listed", perf); perf = Perf.Begin();
+        int drawn = RecordTiles(dMin, dMax, dHigh, qMin, qMax, bottom);
+        Perf.End("world: tiles worked out", perf); perf = Perf.Begin();
+        foreach (var actor in _actors) DrawActor(_paint, actor, darkness);
+        PicturesDrawn = _paint.Count;
+        Perf.End("world: actors worked out", perf); perf = Perf.Begin();
+
+        sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: m);
+        _paint.KeepForMask = WantGlow;
+        _paint.Flush(sb, it =>
+        {
+            if (it.Kind == 2) _drawn.Add(new Drawn(it.Tex, it.Pos.X, it.Pos.Y, it.Src, it.Flip, it.Tag, it.Color.A < 200));
+            else _drawn.Add(new Drawn(null, it.Dest.X, it.Dest.Y, new Rectangle(0, 0, it.Dest.Width, it.Dest.Height), false, it.Tag, it.Color.A < 200));
+        });
+        _paint.Direct(sb);
+        DrawSmoke(_paint);
+        DrawShimmers(_paint);
+        // The selection goes over everything, so it's never lost behind what stands in front.
+        if (Target is { Pick.IsWall: false } sel) { DrawDepthMarker(_paint, sel.Pick); DrawOutline(_paint, sel.Pick, sel.Color); }
+        // A wall or door being started on top of a wall: that wall's top edge is marked, like any other selection of it.
+        if (Marker is { } onWallTop && MarkerOnWallTop) DrawWallTopBorder(_paint, onWallTop.Q, onWallTop.R, onWallTop.Level - 1, onWallTop.Color);
+        sb.End();
+        Perf.End("world: sorted and sent to the card", perf); perf = Perf.Begin();
+        DrawGlowMask(sb, m);
+        RedrawPlayersOverSelection(sb, m, darkness);
+        DrawPlayerGhosts(sb, m, darkness);
+        DrawNames(sb);
+
+        Perf.End("world: glow mask, ghosts, names", perf);
+        TilesDrawn = drawn;
+        var (ctx, cty) = CameraTile;
+        _tiles.Trim(ctx, cty, Zoom < 1f ? 4 : 3);
+    }
+
+    /// <summary>
+    /// Works out the underground view, then lists what stands in the rows in view and is drawn among the tiles in depth
+    /// order: players, creatures, drops, trees, saplings, walls, wall stairs, doors and the previews of walls being placed.
+    /// </summary>
+    void ListActors(IReadOnlyList<PlayerVisual> players, int dMin, int dMax, int qMin, int qMax)
+    {
         _under.Build(players, Viewer);
         _actors.Clear();
         _playerScreens.Clear();
@@ -477,9 +526,11 @@ public sealed partial class WorldRenderer
         _bakesLeft = BakesPerFrame;
         _drawFrame++;
         _glows.Clear();
+    }
 
-        // Everything is handed to the painter in whatever order it comes; the painter puts it in the one
-        // order that decides what covers what (see DrawOrder), and only then is anything drawn.
+    /// <summary>Hands every tile in view to the painter, with the marker and the preview of the block in hand. Returns how many tiles had something to draw.</summary>
+    int RecordTiles(int dMin, int dMax, int dHigh, int qMin, int qMax, float bottom)
+    {
         _paint.Begin();
         int drawn = 0;
         for (int d = dMin; d <= dHigh; d++)
@@ -517,26 +568,12 @@ public sealed partial class WorldRenderer
                 }
             }
         }
-        foreach (var actor in _actors) DrawActor(_paint, actor, darkness);
-        PicturesDrawn = _paint.Count;
+        return drawn;
+    }
 
-        sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: m);
-        _paint.KeepForMask = WantGlow;
-        _paint.Flush(sb, it =>
-        {
-            if (it.Kind == 2) _drawn.Add(new Drawn(it.Tex, it.Pos.X, it.Pos.Y, it.Src, it.Flip, it.Tag, it.Color.A < 200));
-            else _drawn.Add(new Drawn(null, it.Dest.X, it.Dest.Y, new Rectangle(0, 0, it.Dest.Width, it.Dest.Height), false, it.Tag, it.Color.A < 200));
-        });
-        _paint.Direct(sb);
-        DrawSmoke(_paint);
-        DrawShimmers(_paint);
-        // The selection goes over everything, so it's never lost behind what stands in front.
-        if (Target is { Pick.IsWall: false } sel) { DrawDepthMarker(_paint, sel.Pick); DrawOutline(_paint, sel.Pick, sel.Color); }
-        // A wall or door being started on top of a wall: that wall's top edge is marked, like any other selection of it.
-        if (Marker is { } onWallTop && MarkerOnWallTop) DrawWallTopBorder(_paint, onWallTop.Q, onWallTop.R, onWallTop.Level - 1, onWallTop.Color);
-        sb.End();
-        DrawGlowMask(sb, m);
-        // ...except a player standing on or in front of the selected cell: they go back over its outline.
+    /// <summary>The selection's outline goes over everything, except a player standing on or in front of the selected cell: they are drawn again over it.</summary>
+    void RedrawPlayersOverSelection(SpriteBatch sb, Matrix m, float darkness)
+    {
         if (Target is { Pick: { IsWall: false } cut })
         {
             var cc = Iso.HexCenter(cut.Q, cut.R) - new Vector2(0, (cut.Level + 1) * Art.LevelPx);
@@ -558,7 +595,10 @@ public sealed partial class WorldRenderer
             }
             if (any) sb.End();
         }
+    }
 
+    void DrawPlayerGhosts(SpriteBatch sb, Matrix m, float darkness)
+    {
         // Whoever is partly hidden behind something shows through it as a faint ghost: everyone is drawn
         // once more, see-through, over the finished world. Where a player was in plain view this lands on
         // their own pixels and changes nothing; only the covered part of them appears.
@@ -591,7 +631,10 @@ public sealed partial class WorldRenderer
             sb.Draw(_ghostPic!, Vector2.Zero, Color.White * BodyGhostAlpha);
             sb.End();
         }
+    }
 
+    void DrawNames(SpriteBatch sb)
+    {
         // Names on top of everything, so they're readable behind cliffs and trees.
         sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: ToTarget);
         foreach (var a in _actors)
@@ -603,9 +646,5 @@ public sealed partial class WorldRenderer
         }
         DrawBreedWait(sb);
         sb.End();
-
-        TilesDrawn = drawn;
-        var (ctx, cty) = CameraTile;
-        _tiles.Trim(ctx, cty, Zoom < 1f ? 4 : 3);
     }
 }

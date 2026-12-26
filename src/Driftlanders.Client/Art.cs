@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Driftlanders.Core.Items;
 using Driftlanders.Core.World;
@@ -103,7 +104,7 @@ public sealed partial class Art : IDisposable
         var data = new Color[picture.Width * picture.Height];
         picture.GetData(data);
         for (int i = 0; i < data.Length; i++) data[i] = new Color(data[i].A, data[i].A, data[i].A, data[i].A);
-        shape = new Texture2D(picture.GraphicsDevice, picture.Width, picture.Height);
+        shape = Own(new Texture2D(picture.GraphicsDevice, picture.Width, picture.Height));
         shape.SetData(data);
         return _shapes[picture] = shape;
     }
@@ -169,9 +170,13 @@ public sealed partial class Art : IDisposable
     /// <summary>Sizes of the built-in oaks. Replacement PNGs can be any size; the base is assumed bottom centre.</summary>
     public static readonly (int W, int H)[] OakSizes = { (32, 40), (42, 52), (52, 66) };
 
+    /// <summary>The shared sheet the world's pictures are drawn from (0.5).</summary>
+    public readonly Atlas Atlas;
+
     public Art(GraphicsDevice gd)
     {
         _gd = gd;
+        Atlas = new Atlas(gd);
         Pixel = Make(gd, 1, 1, (_, _) => Color.White);
         TalentGlyph = TryLoad(System.IO.Path.Combine("ui", "talent_glyph.png"));
         _aetheriteStone = LoadPixels(System.IO.Path.Combine("terrain", "aetherite.png"));
@@ -346,7 +351,7 @@ public sealed partial class Art : IDisposable
     {
         var path = System.IO.Path.Combine(ArtFolder, name);
         if (!System.IO.File.Exists(path)) return null;
-        var tex = Texture2D.FromFile(_gd, path);
+        var tex = Own(Texture2D.FromFile(_gd, path));
         // PNGs have straight alpha; SpriteBatch expects premultiplied.
         var data = new Color[tex.Width * tex.Height];
         tex.GetData(data);
@@ -1015,7 +1020,7 @@ public sealed partial class Art : IDisposable
         var data = new Color[from.Width * from.Height];
         from.GetData(data);
         for (int i = 0; i < data.Length; i++) if (data[i].A != 0) data[i] = rule(data[i]);
-        var t = new Texture2D(gd, from.Width, from.Height);
+        var t = Own(new Texture2D(gd, from.Width, from.Height));
         t.SetData(data);
         return t;
     }
@@ -1079,25 +1084,26 @@ public sealed partial class Art : IDisposable
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
                 data[y * w + x] = pixel(x, y);
-        var tex = new Texture2D(gd, w, h);
+        var tex = Own(new Texture2D(gd, w, h));
         tex.SetData(data);
         return tex;
     }
 
+    /// <summary>
+    /// Every picture this class has made or loaded, kept so that they are all let go in one place. (There was a line
+    /// for each of them, and a new picture was easily left out.) Static because the makers are; there is one Art.
+    /// </summary>
+    static readonly List<Texture2D> Owned = new();
+
+    static Texture2D Own(Texture2D tex) { Owned.Add(tex); return tex; }
+
     public void Dispose()
     {
-        foreach (var t in Oaks) t.Dispose();
-        foreach (var t in Icons.Values) t.Dispose();
-        DisposeTerrainArt();
-        DisposeFenceArt();
-        DisposeCosmiumArt();
-        DisposeFurniture();
-        DisposeStoneArt();
-        DisposeGrubArt();
-        Sapling.Dispose(); TileOutline.Dispose(); LogOutline.Dispose(); foreach (var t in FaceOutlines) t.Dispose(); foreach (var t in LogFaceOutlines) t.Dispose(); foreach (var t in PlankOutlines) t.Dispose(); LogShadow.Dispose(); foreach (var t in BlockOutlines) t?.Dispose(); foreach (var t in OakMasks) t.Dispose(); LogBlockOutline.Dispose(); foreach (var t in TopEdges) t.Dispose(); MapleLogTop.Dispose(); MapleLogWalls.Dispose(); MapleBeamTop.Dispose(); MapleBeamWalls.Dispose(); MapleSapling.Dispose(); PineLogTop.Dispose(); PineLogWalls.Dispose(); PineBeamTop.Dispose(); PineBeamWalls.Dispose(); PineSapling.Dispose(); LogTop.Dispose(); BeamTop.Dispose(); BeamWalls.Dispose(); Platform.Dispose(); WallSouthEast.Dispose(); WallNorthEast.Dispose(); WallNorth.Dispose(); LogWalls.Dispose();
-        TreeShadow.Dispose();
-        foreach (var t in _shapes.Values) t.Dispose();
-        Pixel.Dispose(); Player.Dispose(); Doll.Dispose(); Shadow.Dispose(); Light.Dispose(); Cloud.Dispose(); Lantern.Dispose();
-        foreach (var t in Tops) t?.Dispose();
+        Atlas.Dispose();
+        foreach (var t in Owned) t.Dispose();
+        Owned.Clear();
+        // What keeps pictures of its own lets go of them itself.
+        Doll.Dispose();
+        foreach (var mob in new[] { Spork, SporkMale, DoomDropper, Grablin, Herald, StoneHermit }) mob.Dispose();
     }
 }

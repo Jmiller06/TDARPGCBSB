@@ -135,7 +135,7 @@ public class StoneAndKilnTests
         Assert.Equal(UseOutcome.Placed, ItemUse.PlaceFloorPiece(world, s, inv, q + 1, r, top, 0, edits, ItemId.StoneFloor).Outcome);
         Assert.Equal(UseOutcome.Placed, ItemUse.PlaceFloorPiece(world, s, inv, q + 1, r, top, 1, edits, ItemId.OakFloor).Outcome);
         Assert.Equal(0b11, world.Edits.BoardsAt(q + 1, r, top));
-        Assert.Equal(0b01, world.Edits.StoneBoardsAt(q + 1, r, top));
+        Assert.Equal(0b01, world.Edits.BoardsOf(q + 1, r, top, BuildMaterial.Stone));
         Assert.NotNull(ItemUse.TakeFloorPieceProblem(world, s, inv, ItemId.SimpleAxe, q + 1, r, top, 0));
         Assert.Null(ItemUse.TakeFloorPieceProblem(world, s, inv, ItemId.SimplePickaxe, q + 1, r, top, 0));
         Assert.Null(ItemUse.TakeFloorPieceProblem(world, s, inv, ItemId.SimpleAxe, q + 1, r, top, 1));
@@ -144,7 +144,7 @@ public class StoneAndKilnTests
         var copy = new IslandWorld(7);
         foreach (var op in EditOp.DecodeList(EditOp.EncodeList(world.Edits.ToOps()))!) copy.Edits.Apply(op);
         Assert.Equal(0b11, copy.Edits.BoardsAt(q + 1, r, top));
-        Assert.Equal(0b01, copy.Edits.StoneBoardsAt(q + 1, r, top));
+        Assert.Equal(0b01, copy.Edits.BoardsOf(q + 1, r, top, BuildMaterial.Stone));
     }
 
     [Fact]

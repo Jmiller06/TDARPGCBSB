@@ -177,19 +177,6 @@ public sealed partial class Art
         return Make(gd, sprite.Width, sprite.Height, (x, y) => pixels[y * sprite.Width + x].A > 0 ? Color.White : Color.Transparent);
     }
 
-    void DisposeTerrainArt()
-    {
-        foreach (var t in CellWalls) t?.Dispose();
-        foreach (var t in Fringes) t.Dispose();
-        TorchSprite.Dispose();
-        Spork.Dispose(); SporkMale.Dispose();
-        DoomDropper.Dispose();
-        Grablin.Dispose();
-        TorchMask.Dispose();
-        foreach (var t in RockSprites) t.Dispose(); foreach (var t in RockMasks) t.Dispose(); NodeSprite.Dispose(); NodeMask.Dispose(); FeroNodeSprite.Dispose(); FeroNodeMask.Dispose();
-        foreach (var t in Ladders) t.Dispose(); foreach (var t in LadderEnds) t.Dispose();
-        foreach (var t in StoneNodeSprites) t.Dispose(); foreach (var t in StoneNodeMasks) t.Dispose(); StoneHermit.Dispose();
-    }
 
     /// <summary>Colours of a kind of cell seen from the side.</summary>
     static Color WallColor(TileKind kind) => kind switch

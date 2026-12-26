@@ -73,7 +73,7 @@ public sealed partial class DriftGame : Game
         {
             PreferredBackBufferWidth = options.WindowW,
             PreferredBackBufferHeight = options.WindowH,
-            SynchronizeWithVerticalRetrace = true,
+            SynchronizeWithVerticalRetrace = !options.Perf,   // --perf runs flat out, to time the frames
         };
         IsFixedTimeStep = false;   // the session runs its own fixed 30 Hz ticks
         IsMouseVisible = true;
@@ -186,6 +186,7 @@ public sealed partial class DriftGame : Game
 
     protected override void Update(GameTime gameTime)
     {
+        Perf.StartUpdate();
         double dt = gameTime.ElapsedGameTime.TotalSeconds;
         _elapsed += dt;
         var keys = IsActive || _options.Bot != null ? Keyboard.GetState() : default;
@@ -287,9 +288,10 @@ public sealed partial class DriftGame : Game
         {
             _options.QuitAfter = 0;
             if (!string.IsNullOrEmpty(_options.Screenshot)) _screenshotPending = true;
-            else Exit();
+            else { Perf.Report(); Exit(); }
         }
         base.Update(gameTime);
+        Perf.EndUpdate();
     }
 
 
