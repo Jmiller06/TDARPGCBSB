@@ -180,8 +180,8 @@ public sealed partial class Art
         made.Oath > 0 ? OathFlat(StoneFloorPieces[piece], made.Oath, new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2)) : FloorPiecesOf(made)[piece];
 
     /// <summary>The top of a tile of ground in the hex centred at <paramref name="c"/>, and one level of its sides.</summary>
-    public Texture2D TopOf(TileKind kind, int variant, Vector2 c) => kind.Oath() > 0 ? OathTop(kind, c) : Tops[(int)kind, variant];
-    public Texture2D SidesOf(TileKind kind, Vector2 c, int level) => kind.Oath() > 0 ? OathSides(kind, c, level) : CellWalls[(int)kind];
+    public Texture2D TopOf(TileKind kind, int variant, Vector2 c) => kind.Oath() > 0 ? OathTop(kind, c) : kind == TileKind.Basalt ? BasaltTop(c) : Tops[(int)kind, variant];
+    public Texture2D SidesOf(TileKind kind, Vector2 c, int level) => kind.Oath() > 0 ? OathSides(kind, c, level) : kind == TileKind.Basalt ? BasaltSides(c, level) : CellWalls[(int)kind];
 
     void BuildOathstoneArt(GraphicsDevice gd)
     {

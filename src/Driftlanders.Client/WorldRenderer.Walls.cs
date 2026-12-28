@@ -63,7 +63,7 @@ public sealed partial class WorldRenderer
             // the post whichever way it leaves, so the post stands in front of the wall's end and the wall reads as joined to it.
             if (i == 0 && postA) depth = h - 0.01f + bias;
             if (i == 3 && postB) depth = h + dh - 0.01f + bias;
-            _actors.Add(new Actor(depth, null, null, Wall: new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence, Bare: Bare(i), Window: isWindow, Tag: tag, Stone: isStone, Level: level, Depth: depth, Trim: trim, Marble: isMarble, Wood: made.Wood(), Oath: made.Oath())));
+            _actors.Add(new Actor(depth, null, null, Wall: new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence, Bare: Bare(i), Window: isWindow, Tag: tag, Stone: isStone, Level: level, Depth: depth, Trim: trim, Marble: isMarble, Wood: made.Wood(), Oath: made.Oath(), Basalt: made == WallKind.BasaltWall)));
         }
     }
 
@@ -210,6 +210,7 @@ public sealed partial class WorldRenderer
         if (w.Stone) { se = _art.StoneWallSouthEast; ne = _art.StoneWallNorthEast; north = _art.StoneWallNorth; }
         if (w.Marble) { se = _art.MarbleWallSouthEast; ne = _art.MarbleWallNorthEast; north = _art.MarbleWallNorth; }
         var east = w.Marble ? _art.MarbleWallEast : w.Stone ? _art.StoneWallEast : w.Window ? _art.WindowEast : w.Fence ? (w.Bare ? wood.FenceEastBare : wood.FenceEast) : wood.WallEast;
+        if (w.Basalt) { se = _art.Basalt.WallSouthEast; ne = _art.Basalt.WallNorthEast; north = _art.Basalt.WallNorth; east = _art.Basalt.WallEast; }
         if (w.Oath > 0)
         {
             // Each takes its part of the texture from where its picture's left edge is, and from its level (0.5.1).

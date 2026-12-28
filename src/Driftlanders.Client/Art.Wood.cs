@@ -37,6 +37,7 @@ public sealed partial class Art
         OathOf(made) is { } oath ? oath.FloorPieces
         : made == BuildMaterial.Stone ? StoneFloorPieces
         : made == BuildMaterial.Marble ? MarbleFloorPieces
+        : made == BuildMaterial.Basalt ? Basalt.FloorPieces
         : made == BuildMaterial.Cosmium ? CosmiumFloorPieces
         : Of(made.Wood).FloorPieces;
 

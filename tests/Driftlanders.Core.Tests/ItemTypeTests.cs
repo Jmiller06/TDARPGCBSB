@@ -155,6 +155,16 @@ public class ItemTypeTests
         (ItemId.OathBrickGround, "Oathstone Brick Terrain Block", ItemCategory.Material, BlockKind.None, true, false, TileKind.OathBrick, ToolKind.None, 1f, 0, 0),
         (ItemId.OathHexGround, "Oathstone Hex Brick Terrain Block", ItemCategory.Material, BlockKind.None, true, false, TileKind.OathHex, ToolKind.None, 1f, 0, 0),
         (ItemId.OathCobbleGround, "Cobbled Oathstone Terrain Block", ItemCategory.Material, BlockKind.None, true, false, TileKind.OathCobble, ToolKind.None, 1f, 0, 0),
+        // Basalt (0.5.1).
+        (ItemId.BasaltBlock, "Basalt Block", ItemCategory.Material, BlockKind.None, true, false, TileKind.Basalt, ToolKind.None, 1f, 0, 0),
+        (ItemId.BasaltPillar, "Basalt Pillar", ItemCategory.Material, BlockKind.BasaltPillar, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.BasaltBrick, "Basalt Brick", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.BasaltPlatform, "Basalt Platform", ItemCategory.Material, BlockKind.BasaltPlatform, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.BasaltFloor, "Basalt Floor B", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.BasaltFloorA, "Basalt Floor A", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.BasaltWall, "Basalt Wall", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.BasaltStairs, "Basalt Stair Block", ItemCategory.Material, BlockKind.BasaltStairs0, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.BasaltRailStairs, "Railed Basalt Stair Block", ItemCategory.Material, BlockKind.BasaltRailStairs0, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
     };
 
     [Fact]

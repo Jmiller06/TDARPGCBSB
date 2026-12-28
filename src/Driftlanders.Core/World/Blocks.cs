@@ -116,6 +116,10 @@ public enum BlockKind : byte
     OathBrickBlock = 165, OathBrickPlatform = 166, OathBrickPlatformLow = 167, OathBrickStairs0 = 168, OathBrickStairs1 = 169, OathBrickStairs2 = 170, OathBrickStairs3 = 171, OathBrickStairs4 = 172, OathBrickStairs5 = 173, OathBrickStairs6 = 174, OathBrickStairs7 = 175,
     OathHexBlock = 176, OathHexPlatform = 177, OathHexPlatformLow = 178, OathHexStairs0 = 179, OathHexStairs1 = 180, OathHexStairs2 = 181, OathHexStairs3 = 182, OathHexStairs4 = 183, OathHexStairs5 = 184, OathHexStairs6 = 185, OathHexStairs7 = 186,
     OathCobbleBlock = 187, OathCobblePlatform = 188, OathCobblePlatformLow = 189, OathCobbleStairs0 = 190, OathCobbleStairs1 = 191, OathCobbleStairs2 = 192, OathCobbleStairs3 = 193, OathCobbleStairs4 = 194, OathCobbleStairs5 = 195, OathCobbleStairs6 = 196, OathCobbleStairs7 = 197,
+    /// <summary>Basalt (Miller, 0.5.1): the stone pieces again, of dark basalt.</summary>
+    BasaltPillar = 198, BasaltPlatform = 199, BasaltPlatformLow = 200,
+    BasaltStairs0 = 201, BasaltStairs1 = 202, BasaltStairs2 = 203, BasaltStairs3 = 204, BasaltStairs4 = 205, BasaltStairs5 = 206, BasaltStairs6 = 207, BasaltStairs7 = 208,
+    BasaltRailStairs0 = 209, BasaltRailStairs1 = 210, BasaltRailStairs2 = 211, BasaltRailStairs3 = 212, BasaltRailStairs4 = 213, BasaltRailStairs5 = 214, BasaltRailStairs6 = 215, BasaltRailStairs7 = 216,
 }
 
 /// <summary>How a block sits in its cell.</summary>
@@ -207,6 +211,12 @@ public static class BlockCatalog
     static T[] Oath<T>(Func<BuildMaterial, BlockKind, T> make) =>
         BuildMaterial.Oathstones.Select((made, v) => make(made, (BlockKind)((int)BlockKind.OathPolishedBlock + v * 11))).ToArray();
 
+    // ---- Basalt (Miller, 0.5.1)
+    public static readonly CoreBlock BasaltPillar = new("Basalt Pillar", ItemId.BasaltPillar, BlockKind.BasaltPillar) { Material = BuildMaterial.Basalt };
+    public static readonly PlatformBlock BasaltPlatform = new("Basalt Platform", ItemId.BasaltPlatform, BlockKind.BasaltPlatform, BlockKind.BasaltPlatformLow) { Material = BuildMaterial.Basalt };
+    public static readonly StairBlock BasaltStairs = new("Basalt Stair Block", ItemId.BasaltStairs, BlockKind.BasaltStairs0, BlockKind.BasaltStairs6) { Material = BuildMaterial.Basalt };
+    public static readonly StairBlock BasaltRailStairs = new("Railed Basalt Stair Block", ItemId.BasaltRailStairs, BlockKind.BasaltRailStairs0, BlockKind.BasaltRailStairs6) { Material = BuildMaterial.Basalt, Railed = true };
+
     // ---- Torches
     public static readonly TorchBlock Torch = new("Torch", ItemId.Torch, BlockKind.Torch, BlockKind.TorchSide0, BlockKind.TorchOn0) { Light = BlockLight.Lamp };
 
@@ -248,7 +258,7 @@ public static class BlockCatalog
         StonePillar, StonePlatform, StoneStairs, MasonrySlab, StoneKiln, GrubRoot, GrubSprout, OakRailStairs, StoneRailStairs,
         MarblePillar, MarblePlatform, MarbleStairs, MarbleRailStairs, SporkDroppings, AetheritePillar, CosmiumPlatform, AetheriumBrazier, AetherCrystal, FeroNode, StoneNode, RopeLadder, MapleLog, MapleBeam, PineLog, PineBeam,
         MaplePlatform, MapleStairs, MapleRailStairs, PinePlatform, PineStairs, PineRailStairs }
-        .Concat(OathstoneBlocks).Concat(OathstonePlatforms).Concat(OathstoneStairs).ToArray());
+        .Concat(OathstoneBlocks).Concat(OathstonePlatforms).Concat(OathstoneStairs).Concat(new BlockType[] { BasaltPillar, BasaltPlatform, BasaltStairs, BasaltRailStairs }).ToArray());
 
     /// <summary>The type of a block, or null for None and for values this version doesn't know.</summary>
     public static BlockType? Find(BlockKind kind) => Types.Find(kind);

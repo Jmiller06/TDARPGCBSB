@@ -41,6 +41,7 @@ public sealed class DemoScenes
         if (options.DemoCot != null) demo.Cots(options.DemoCot == "asleep");
         if (options.DemoStone == "pillar") demo.PillarInFront();
         else if (options.DemoStone == "oath") demo.Oathstone();
+        else if (options.DemoStone == "basalt") demo.Basalt();
         else if (options.DemoStone != null) demo.Stone(options.DemoStone != "cold", options.DemoStone == "marble");
         if (options.DemoGrub != null) demo.Grub(options.DemoGrub);
         if (options.StartDrops > 0) demo.Drops(options.StartDrops);
@@ -689,6 +690,41 @@ public sealed class DemoScenes
         int lv = World.NaturalHeight(sq, sr);
         for (int up = 0; up < 4; up++) _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, sq, sr + 1, Data: (byte)BlockKind.StonePillar, Level: lv + up));
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.StonePillar, 6);
+    }
+
+    /// <summary>Basalt (0.5.1): an outcrop of columns stepping up to the west, and the dressed pieces beside it to the east.</summary>
+    void Basalt()
+    {
+        var (sq, sr) = World.SpawnTile;
+        int lv = World.NaturalHeight(sq, sr);
+        void Put(int q, int r, BlockKind kind, int level) => _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)kind, Level: level));
+        // The outcrop: columns of one to four cells, taller to the north-west, with a ragged edge.
+        for (int dq = -9; dq <= -1; dq++)
+            for (int row = -5; row <= 4; row++)
+            {
+                int q = sq + dq, r = sr + row - (dq - (dq & 1)) / 2;
+                float n = Hash.Unit(77, q, r, 9);
+                int tall = Math.Clamp(1 + (int)((-dq * 0.35f - row * 0.3f) + n * 1.6f), 0, 4);
+                if (dq is -9 or -1 || row is -5 or 4) tall = Math.Min(tall, n < 0.45f ? 0 : 1);
+                for (int up = 0; up < tall; up++) _host.ApplyEdit(new EditOp(EditKind.FillGround, q, r, Data: (byte)TileKind.Basalt, Level: lv + up));
+            }
+        // The pieces: a wall of three sections two high between pillars, a platform on a pillar, stairs, floors of both cuts.
+        int q0 = sq + 2, r0 = sr - 2;
+        for (int i = 0; i < 3; i++)
+            for (int up = 0; up < 2; up++)
+            {
+                var (hq, hr, hd) = WorldEdits.WallHome(q0 + i, r0 - 1, 0);
+                _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)(hd | (int)WallKind.BasaltWall << 2), Level: lv + up));
+            }
+        for (int up = 0; up < 2; up++) { Put(q0, r0 - 1, BlockKind.BasaltPillar, lv + up); Put(q0 + 3, r0 - 1, BlockKind.BasaltPillar, lv + up); }
+        Put(q0 + 1, r0 + 1, BlockKind.BasaltPillar, lv);
+        Put(q0 + 1, r0 + 1, BlockKind.BasaltPlatform, lv + 1); Put(q0 + 2, r0, BlockKind.BasaltPlatform, lv + 1);
+        Put(q0 + 3, r0 + 1, BlockCatalog.BasaltStairs.Turned(2), lv);
+        Put(q0 + 4, r0 + 1, BlockCatalog.BasaltRailStairs.Turned(6), lv);
+        foreach (var (fq, fr, shape) in new[] { (q0, r0 + 3, FloorShape.Kite), (q0 + 1, r0 + 3, FloorShape.Kite), (q0 + 2, r0 + 2, FloorShape.Triangle), (q0 + 3, r0 + 2, FloorShape.Triangle) })
+            _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, fq, fr, Peer: WorldEdits.FloorPeer(BuildMaterial.Basalt, shape), Data: WorldEdits.WholeFloor, Level: lv));
+        var inv = _host.InventoryOf(HostSim.HostId);
+        for (var item = ItemId.BasaltBlock; item <= ItemId.BasaltRailStairs; item++) inv?.Add(item, 20);
     }
 
     /// <summary>Oathstone (0.5.1): each finish in a row from west to east: a wall between two blocks, a platform, stairs and floors of both cuts.</summary>

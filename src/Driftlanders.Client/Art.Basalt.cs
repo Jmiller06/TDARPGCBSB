@@ -1,0 +1,166 @@
+using System;
+using System.Collections.Generic;
+using Driftlanders.Core.Items;
+using Driftlanders.Core.World;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+
+namespace Driftlanders.Client;
+
+/// <summary>
+/// Basalt (Miller, 0.5.1): "Natural version should resemble the basalt columns at the giants causeway... hexagons of
+/// various sizes as long as everything lines up smoothly." The ground is one tiling texture of column tops seen from
+/// above (art/terrain/basalt.png, PixelLab), laid over the world as Oathstone's is, so the columns run on from tile to
+/// tile. A cell's sides are those same columns seen from in front: each pixel along the top's front edge is drawn
+/// straight down, so every column and every joint on a side stands under its own top, down a cliff of any height, with
+/// a break across a column here and there. The dressed pieces (pillar, wall, platform, floors, stairs) are the stone
+/// ones in basalt's dark grey.
+/// </summary>
+public sealed partial class Art
+{
+    Color[,] _basaltTex = null!;
+    /// <summary>The dressed basalt pieces.</summary>
+    public readonly StoneSet Basalt = new();
+
+    static readonly Color BasaltMid = new(72, 74, 82), BasaltJoint = new(23, 24, 28);
+
+    /// <summary>Stands in for the texture when it isn't there: many-sided column tops of mixed sizes, each its own shade, with dark joints.</summary>
+    static Color[,] PlainBasalt()
+    {
+        const int N = 64, Cells = 6;
+        var t = new Color[N, N];
+        // A point in each square of a grid, pushed about; a pixel belongs to the nearest, and is a joint where two are about as near.
+        (float X, float Y) Point(int i, int j)
+        {
+            int wi = ((i % Cells) + Cells) % Cells, wj = ((j % Cells) + Cells) % Cells;
+            float step = N / (float)Cells;
+            return ((i + 0.15f + 0.7f * Hash.Unit(301, wi, wj, 1)) * step, (j + 0.15f + 0.7f * Hash.Unit(301, wi, wj, 2)) * step);
+        }
+        for (int y = 0; y < N; y++)
+            for (int x = 0; x < N; x++)
+            {
+                float best = float.MaxValue, next = float.MaxValue; int bi = 0, bj = 0;
+                int ci = (int)(x / (N / (float)Cells)), cj = (int)(y / (N / (float)Cells));
+                for (int j = cj - 2; j <= cj + 2; j++)
+                    for (int i = ci - 2; i <= ci + 2; i++)
+                    {
+                        var (px, py) = Point(i, j);
+                        float d = MathF.Sqrt((px - x) * (px - x) + (py - y) * (py - y));
+                        if (d < best) { next = best; best = d; bi = ((i % Cells) + Cells) % Cells; bj = ((j % Cells) + Cells) % Cells; }
+                        else if (d < next) next = d;
+                    }
+                t[x, y] = next - best < 1.1f ? BasaltJoint : Shade(BasaltMid, 0.7f + 0.6f * Hash.Unit(303, bi, bj, 3));
+            }
+        return t;
+    }
+
+    static bool IsJoint(Color c) => c.R + c.G + c.B < 120;
+
+    /// <summary>The bottom row of the hex in column x of a tile's top: where its front edge is.</summary>
+    static int FrontEdge(int x)
+    {
+        int y = Iso.HexH - 1;
+        while (y > 0 && !InHex(x, y)) y--;
+        return y;
+    }
+
+    Color BasaltTopPixel(int x, int y, int ox, int oy) => Tiled(_basaltTex, x + ox, y * 2 + oy);
+
+    /// <summary>
+    /// One level of the three front sides of a cell of basalt whose top takes the texture from (ox, oy): the columns of
+    /// its front edge, drawn straight down. <paramref name="height"/> is how far down the world the picture's first row
+    /// is, so a break across a column falls at the same height whichever cell draws it.
+    /// </summary>
+    Texture2D MakeBasaltSides(GraphicsDevice gd, int ox, int oy, int height)
+    {
+        const int W = Iso.HexW, Every = 48;
+        var edge = new Color[W];
+        var run = new int[W];
+        for (int x = 0; x < W; x++) edge[x] = BasaltTopPixel(x, FrontEdge(x), ox, oy);
+        // Each column between two joints breaks across at heights of its own.
+        for (int x = 0, start = 0; x < W; x++)
+        {
+            if (IsJoint(edge[x])) { start = x + 1; run[x] = -1; continue; }
+            run[x] = (int)(Hash.Mix(311, start + ox, oy, 5) & 0xFFFF);
+        }
+        return Make(gd, W, W / 4 + LevelPx, (x, y) =>
+        {
+            int row = y - WallTop(x, W);
+            if (row < 0 || row >= LevelPx) return Color.Transparent;
+            float light = FaceLight[WallFace(x, W)] + 0.1f;
+            var c = edge[x];
+            if (run[x] < 0) return Shade(c, light);
+            int h = ((row + height) % Every + Every) % Every, at = run[x] % Every, second = (run[x] / Every) % Every;
+            if (h == at || (run[x] & 1) == 0 && h == second) return Shade(BasaltJoint, 1.2f * light);   // a break across the column
+            if (h == (at + 1) % Every) return Shade(c, light * 1.12f);                                   // and the lit lip under it
+            return Shade(c, light * 0.92f);
+        });
+    }
+
+    readonly Dictionary<(int Ox, int Oy, int H), Texture2D> _basaltAt = new();
+
+    /// <summary>The top of a tile of basalt in the hex centred at <paramref name="c"/> on screen, and one level of its sides.</summary>
+    public Texture2D BasaltTop(Vector2 c)
+    {
+        int ox = Wrap(c.X - Iso.HexW / 2, _basaltTex.GetLength(0)), oy = Wrap((c.Y - Iso.HexH / 2) * 2, _basaltTex.GetLength(1));
+        return _basaltAt.TryGetValue((ox, oy, -1), out var t) ? t
+            : _basaltAt[(ox, oy, -1)] = Make(_gd, Iso.HexW, Iso.HexH, (x, y) => InHex(x, y) ? BasaltTopPixel(x, y, ox, oy) : Color.Transparent);
+    }
+
+    public Texture2D BasaltSides(Vector2 c, int level)
+    {
+        int ox = Wrap(c.X - Iso.HexW / 2, _basaltTex.GetLength(0)), oy = Wrap((c.Y - Iso.HexH / 2) * 2, _basaltTex.GetLength(1));
+        int h = Wrap(-(level + 1) * LevelPx, 48);
+        return _basaltAt.TryGetValue((ox, oy, h), out var t) ? t : _basaltAt[(ox, oy, h)] = MakeBasaltSides(_gd, ox, oy, h);
+    }
+
+    /// <summary>A stone colour as dark basalt of about the same light and shade.</summary>
+    static Color BasaltOf(Color c)
+    {
+        if (c.A == 0) return Color.Transparent;
+        if (c == Ink) return c;
+        float a = c.A / 255f;
+        float l = (0.30f * c.R + 0.59f * c.G + 0.11f * c.B) / 255f / a;   // stone runs about 0.15 to 0.85
+        float g = Math.Clamp(34f + l * 78f, 30f, 110f);
+        return new Color((byte)(g - 2), (byte)g, (byte)(g + 8)) * a;
+    }
+
+    Texture2D Rebasalt(GraphicsDevice gd, Texture2D stone, float lift = 1f)
+    {
+        var data = new Color[stone.Width * stone.Height];
+        stone.GetData(data);
+        for (int i = 0; i < data.Length; i++) { var b = BasaltOf(data[i]); data[i] = lift == 1f || b.A == 0 || data[i] == Ink ? b : Shade(b, lift); }
+        var t = Own(new Texture2D(gd, stone.Width, stone.Height));
+        t.SetData(data);
+        return t;
+    }
+
+    void BuildBasaltArt(GraphicsDevice gd)
+    {
+        var b = Basalt;
+        b.BlockTop = TryLoad("block_basalt_pillar_top.png") ?? Rebasalt(gd, PillarTop);
+        b.BlockWalls = TryLoad("block_basalt_pillar.png") ?? Rebasalt(gd, PillarWalls);
+        b.Platform = TryLoad("block_basalt_platform.png") ?? Rebasalt(gd, StonePlatform);
+        (b.PlatformTop, b.PlatformEdge) = SplitDeck(gd, b.Platform);
+        for (int k = 0; k < 8; k++) b.Stairs[k] = Rebasalt(gd, StoneStairs[k]);
+        for (int k = 0; k < 12; k++) b.FloorPieces[k] = Rebasalt(gd, StoneFloorPieces[k]);
+        b.WallSouthEast = Rebasalt(gd, StoneWallSouthEast);
+        b.WallNorthEast = Rebasalt(gd, StoneWallNorthEast);
+        b.WallNorth = Rebasalt(gd, StoneWallNorth);
+        b.WallEast = Rebasalt(gd, StoneWallEast);
+        foreach (var (stone, basalt, file) in new[]
+        {
+            (ItemId.StonePillar, ItemId.BasaltPillar, "icon_basalt_pillar.png"), (ItemId.StoneBrick, ItemId.BasaltBrick, "icon_basalt_brick.png"),
+            (ItemId.StonePlatform, ItemId.BasaltPlatform, "icon_basalt_platform.png"), (ItemId.StoneFloor, ItemId.BasaltFloor, "icon_basalt_floor.png"), (ItemId.StoneFloorA, ItemId.BasaltFloorA, "icon_basalt_floor_a.png"),
+            (ItemId.StoneWall, ItemId.BasaltWall, "icon_basalt_wall.png"), (ItemId.StoneStairs, ItemId.BasaltStairs, "icon_basalt_stairs.png"),
+        })
+            Icons[basalt] = TryLoad(file) ?? Rebasalt(gd, Icons[stone], 1.35f);   // lifted: an icon sits on a dark panel
+        if (TryLoad("icon_basalt_rail_stairs.png") is { } railIcon) Icons[ItemId.BasaltRailStairs] = railIcon;
+        else
+        {
+            var steps = new Color[16 * 16];
+            Icons[ItemId.BasaltStairs].GetData(steps);
+            Icons[ItemId.BasaltRailStairs] = Make(gd, 16, 16, (x, y) => RailIconPixel(x, y) ?? steps[y * 16 + x]);   // basalt steps, oak rails
+        }
+    }
+}

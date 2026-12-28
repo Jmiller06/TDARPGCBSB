@@ -77,6 +77,7 @@ public sealed partial class Art
         Icons[ItemId.StoneBlock] = TryLoad("icon_stone_block.png") ?? MakeBlockIcon(gd, TileKind.Stone);
         Icons[ItemId.MarbleBlock] = TryLoad("icon_marble_block.png") ?? MakeBlockIcon(gd, TileKind.Marble);
         Icons[ItemId.Aetherite] = TryLoad("icon_aetherite.png") ?? MakeBlockIcon(gd, TileKind.Aetherite);
+        Icons[ItemId.BasaltBlock] = TryLoad("icon_basalt_block.png") ?? MakeBlockIcon(gd, TileKind.Basalt);
         for (int v = 0; v < 4; v++)
             Icons[(ItemId)((int)ItemId.OathPolishedGround + v)] = TryLoad($"icon_{System.IO.Path.GetFileNameWithoutExtension(OathFiles[v])}_ground.png") ?? MakeBlockIcon(gd, (TileKind)((int)TileKind.OathPolished + v));
 
@@ -190,6 +191,7 @@ public sealed partial class Art
         TileKind.Aetherroot => AetherDark,
         TileKind.Marble => new Color(214, 212, 206),
         TileKind.Aetherite => new Color(208, 214, 222),
+        TileKind.Basalt => BasaltMid,
         _ => new Color(126, 92, 62),   // earth under grass
     };
 
@@ -198,6 +200,7 @@ public sealed partial class Art
     /// </summary>
     Texture2D MakeCellWall(GraphicsDevice gd, TileKind kind)
     {
+        if (kind == TileKind.Basalt) return MakeBasaltSides(gd, 0, 0, 0);
         if (kind.Oath() > 0)
             return MakeOath(gd, Iso.HexW, Iso.HexW / 4 + LevelPx, (x, y) =>
             {
@@ -283,6 +286,7 @@ public sealed partial class Art
         int part = IconBlockPart(x, y, out _);
         if (part == 0) return Color.Transparent;
         if (part == 5) return Ink;
+        if (kind == TileKind.Basalt) return part == 1 ? Shade(Tiled(_basaltTex, x + 6, y * 2 + 4), 1.5f) : Shade(Tiled(_basaltTex, x + 6, 30), (FaceLight[part - 2] + 0.14f) * 1.5f);
         if (kind.Oath() > 0) return part == 1 ? OathGround(kind, x + 20, y * 2 + 14, 1.9f) : OathGround(kind, x + 20, y + 30, (FaceLight[part - 2] + 0.14f) * 1.9f);
         float n = Hash.Unit((int)kind, x, y, 88);
         if (part == 1)

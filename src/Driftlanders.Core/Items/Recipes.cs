@@ -155,7 +155,18 @@ public static class RecipeCatalog
         new(96, new[] { new ItemStack(ItemId.PineLog, 4) }, new ItemStack(ItemId.PineStairs, 1)),
         new(97, new[] { new ItemStack(ItemId.PineBeam, 4) }, new ItemStack(ItemId.PineStairs, 1)),
         new(98, new[] { new ItemStack(ItemId.PinePlanks, 4) }, new ItemStack(ItemId.PineWallStairs, 1)),
-        new(99, new[] { new ItemStack(ItemId.PineStairs, 1), new ItemStack(ItemId.PineFence, 2) }, new ItemStack(ItemId.PineRailStairs, 1)));
+        new(99, new[] { new ItemStack(ItemId.PineStairs, 1), new ItemStack(ItemId.PineFence, 2) }, new ItemStack(ItemId.PineRailStairs, 1)),
+        // Basalt (Miller, 0.5.1): every stone piece again, cut from basalt at the Masonry Slab, as marble is.
+        new(100, new[] { new ItemStack(ItemId.BasaltBlock, 1) }, new ItemStack(ItemId.BasaltPillar, 4), M),
+        new(101, new[] { new ItemStack(ItemId.BasaltPillar, 1) }, new ItemStack(ItemId.BasaltBrick, 4), M),
+        new(102, new[] { new ItemStack(ItemId.BasaltBrick, 7) }, new ItemStack(ItemId.BasaltPlatform, 1), M),
+        new(103, new[] { new ItemStack(ItemId.BasaltPlatform, 1) }, new ItemStack(ItemId.BasaltFloor, 6), M),
+        new(104, new[] { new ItemStack(ItemId.BasaltBrick, 2) }, new ItemStack(ItemId.BasaltWall, 1), M),
+        new(105, new[] { new ItemStack(ItemId.BasaltPillar, 2) }, new ItemStack(ItemId.BasaltStairs, 1), M),
+        new(106, new[] { new ItemStack(ItemId.BasaltBrick, 8) }, new ItemStack(ItemId.BasaltStairs, 1), M),
+        new(107, new[] { new ItemStack(ItemId.BasaltStairs, 1), new ItemStack(ItemId.OakFence, 2) }, new ItemStack(ItemId.BasaltRailStairs, 1)),
+        new(108, new[] { new ItemStack(ItemId.BasaltFloor, 1) }, new ItemStack(ItemId.BasaltFloorA, 1)),
+        new(109, new[] { new ItemStack(ItemId.BasaltFloorA, 1) }, new ItemStack(ItemId.BasaltFloor, 1)));
 
     public static IReadOnlyList<Recipe> All => Recipes.All;
 

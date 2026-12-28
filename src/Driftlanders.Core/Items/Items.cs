@@ -113,6 +113,8 @@ public enum ItemId : byte
     OathCobbleBlock = 131, OathCobbleWall = 132, OathCobblePlatform = 133, OathCobbleFloor = 134, OathCobbleFloorA = 135, OathCobbleStairs = 136,
     /// <summary>Oathstone as ground (Miller, 0.5.1): a full terrain block of each finish.</summary>
     OathPolishedGround = 137, OathBrickGround = 138, OathHexGround = 139, OathCobbleGround = 140,
+    /// <summary>Basalt (Miller, 0.5.1): a stone type like marble, dark, with every stone piece cut from it.</summary>
+    BasaltBlock = 141, BasaltPillar = 142, BasaltBrick = 143, BasaltPlatform = 144, BasaltFloor = 145, BasaltFloorA = 146, BasaltWall = 147, BasaltStairs = 148, BasaltRailStairs = 149,
 }
 
 /// <summary>
@@ -257,7 +259,21 @@ public static class ItemCatalog
         new StairsItem(ItemId.PineStairs, "Pine Stair Block", "A solid flight of pine stairs that fills a tile and climbs one block. Press R to turn it before you put it down.", BlockCatalog.PineStairs),
         new WallStairsItem(ItemId.PineWallStairs, "Pine Wall Stairs", "Pine plank steps built into the side of any wall, window frame or fence. Point at a wall, press R to turn them, right click to build.", Wood.Pine),
         new StairsItem(ItemId.PineRailStairs, "Railed Pine Stair Block", "A Pine Stair Block with a fence rail along each side, so you can't walk off its edges. Press R to turn it before you put it down.", BlockCatalog.PineRailStairs),
-        }, Oathstone()));
+        }, Oathstone().Concat(Basalt()).ToArray()));
+
+    /// <summary>Basalt (Miller, 0.5.1): the marble pieces again, of dark basalt. After Oathstone in the catalog, so the order of what came before holds.</summary>
+    static Item[] Basalt() => new Item[]
+    {
+        new GroundItem(ItemId.BasaltBlock, "Basalt Block", "A block of dark basalt, standing in many-sided columns. Put it back on the ground, or cut it at a Masonry Slab.", TileKind.Basalt),
+        new CoreBlockItem(ItemId.BasaltPillar, "Basalt Pillar", "A smooth column of dark basalt. Place it as a block to build with; a pickaxe takes it back.", BlockCatalog.BasaltPillar),
+        new MaterialItem(ItemId.BasaltBrick, "Basalt Brick", "A small block of dressed basalt, for building."),
+        new PlatformItem(ItemId.BasaltPlatform, "Basalt Platform", "A flat floor of basalt slabs, a hex wide. Lay it like an Oak Platform; a pickaxe takes it back.", BlockCatalog.BasaltPlatform),
+        new FloorItem(ItemId.BasaltFloor, "Basalt Floor B", "Dark basalt tiles, cut in kites. Lay them like Oak Floor: right click a part of a tile, or hold and drag out an area. A pickaxe takes them up.", BuildMaterial.Basalt),
+        new FloorItem(ItemId.BasaltFloorA, "Basalt Floor A", "Dark basalt tiles, cut in triangles on the edges of a tile. Lay them like Oak Floor A. A pickaxe takes them up.", BuildMaterial.Basalt, FloorShape.Triangle),
+        new RunItem(ItemId.BasaltWall, "Basalt Wall", "A wall of basalt bricks. Pick a tile, then a second one in line with it, to run a wall between them. A pickaxe takes it down.", WallKind.BasaltWall),
+        new StairsItem(ItemId.BasaltStairs, "Basalt Stair Block", "A solid flight of basalt stairs that fills a tile and climbs one block. Press R to turn it before you put it down. It needs a tile of its own, clear of walls.", BlockCatalog.BasaltStairs),
+        new StairsItem(ItemId.BasaltRailStairs, "Railed Basalt Stair Block", "A Basalt Stair Block with an oak fence rail along each side, so you can't walk off its edges. You can still jump onto a rail or over it. Press R to turn it before you put it down.", BlockCatalog.BasaltRailStairs),
+    };
 
     static Item[] Join(Item[] first, Item[] more) => first.Concat(more).ToArray();
 
@@ -302,6 +318,7 @@ public static class ItemCatalog
         TileKind.Stone or TileKind.IncendiumOre or TileKind.FeroOre => ItemId.StoneBlock,
         TileKind.Marble => ItemId.MarbleBlock,
         TileKind.Aetherite => ItemId.Aetherite,
+        TileKind.Basalt => ItemId.BasaltBlock,
         _ when ground.Oath() > 0 => (ItemId)((int)ItemId.OathPolishedGround + ground.Oath() - 1),
         _ => ItemId.None,
     };
