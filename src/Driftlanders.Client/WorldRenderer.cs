@@ -418,7 +418,7 @@ public sealed partial class WorldRenderer
         // columns out to a light's reach are drawn too: otherwise its pool would pop out at the edge.
         if (darkness > 0.05f) { qMin -= LightMargin; qMax += LightMargin; }
 
-        ListActors(players, dMin, dMax, qMin, qMax);
+        ListActors(players, dMin, dMax, dHigh, qMin, qMax, bottom);
 
         // Everything is handed to the painter in whatever order it comes; the painter puts it in the one
         // order that decides what covers what (see DrawOrder), and only then is anything drawn.
@@ -460,7 +460,7 @@ public sealed partial class WorldRenderer
     /// Works out the underground view, then lists what stands in the rows in view and is drawn among the tiles in depth
     /// order: players, creatures, drops, trees, saplings, walls, wall stairs, doors and the previews of walls being placed.
     /// </summary>
-    void ListActors(IReadOnlyList<PlayerVisual> players, int dMin, int dMax, int qMin, int qMax)
+    void ListActors(IReadOnlyList<PlayerVisual> players, int dMin, int dMax, int dHigh, int qMin, int qMax, float bottom)
     {
         _under.Build(players, Viewer);
         _actors.Clear();
@@ -509,7 +509,20 @@ public sealed partial class WorldRenderer
                 foreach (var flight in _world.Edits.WallStairsFrom(tx, ty)) AddWallStairs(flight, Tint(flight.Level + 1), 0f, real: true);
             }
         }
-        AddDoors(dMin, dMax);
+        // Further down than that only what is tall reaches into view: the walls and wall stairs of a tower, with the
+        // tiles under them (0.5: they were left out there, so a tower near the bottom of the view lost its walls).
+        if (_world.Edits.WallCount > 0)
+            for (int d = dMax + 1; d <= dHigh; d++)
+                for (int tx = qMin; tx <= qMax; tx++)
+                {
+                    if (((d - tx) & 1) != 0) continue;
+                    int ty = (d - tx) >> 1;
+                    foreach (var (dir, level) in _world.Edits.WallsFrom(tx, ty))
+                        if (d * Iso.HalfRow - (level + 1) * Art.LevelPx <= bottom + 2 * Iso.HexH) AddWall(tx, ty, dir, level, Tint(level + 1), 0f, real: true);
+                    foreach (var flight in _world.Edits.WallStairsFrom(tx, ty))
+                        if (d * Iso.HalfRow - (flight.Level + 1) * Art.LevelPx <= bottom + 2 * Iso.HexH) AddWallStairs(flight, Tint(flight.Level + 1), 0f, real: true);
+                }
+        AddDoors(dMin, dMax, dHigh, bottom);
         if (GhostWallStairs is { } gs) AddWallStairs(gs.Stair, gs.Color * 0.6f, 0.02f);
         if (StairsTarget is { } aimed) AddWallStairs(aimed.Stair, aimed.Color * 0.55f, 0.02f, overlay: true);
         foreach (var ghost in new[] { GhostWall, GhostWall2 })
@@ -539,7 +552,7 @@ public sealed partial class WorldRenderer
             {
                 if (((d - tx) & 1) != 0) continue;
                 int ty = (d - tx) >> 1;
-                if (d > dMax && d * Iso.HalfRow - _tiles.ColumnTop(tx, ty) * Art.LevelPx > bottom + 2 * Iso.HexH) continue;   // so far down, only what is tall reaches into view
+                if (d > dMax && d * Iso.HalfRow - _tiles.BuiltTop(tx, ty) * Art.LevelPx > bottom + 2 * Iso.HexH) continue;   // so far down, only what is tall reaches into view
                 _noteCell = (tx, ty);
                 if (DrawTile(_paint, tx, ty)) drawn++;
                 _noteCell = null;

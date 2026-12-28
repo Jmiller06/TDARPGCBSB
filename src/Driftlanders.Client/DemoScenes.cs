@@ -320,7 +320,7 @@ public sealed class DemoScenes
         var (sq, sr) = World.SpawnTile;
         int lv = World.NaturalHeight(sq, sr);
         int high = tall ? IslandWorld.MaxLevel - lv : 4;
-        int flat = where.StartsWith("north") || where.StartsWith("nw") ? 8 : 5;   // level ground out to where you stand
+        int flat = where.StartsWith("away") ? 13 : where.StartsWith("north") || where.StartsWith("nw") ? 8 : 5;   // level ground out to where you stand
         for (int q = sq - flat - 1; q <= sq + flat + 1; q++)
             for (int r = sr - flat - 1; r <= sr + flat + 1; r++)
             {
@@ -390,6 +390,8 @@ public sealed class DemoScenes
         // "north4", "nw5": that many tiles away to the north or the north west, so the house stands in front of you (0.5).
         if (where.StartsWith("north") && int.TryParse(where[5..], out int far)) (dq, dr) = (0, -far);
         if (where.StartsWith("nw") && int.TryParse(where[2..], out far)) (dq, dr) = (-far, 0);
+        // "away4_9": four tiles west and nine north, so the house stands to the south east near the bottom of the view.
+        if (where.StartsWith("away") && where[4..].Split('_') is [var aw, var an] && int.TryParse(aw, out int west) && int.TryParse(an, out int north)) (dq, dr) = (-west, -north);
         (spawn.X, spawn.Y) = Hex.Center(sq + dq, sr + dr);
         spawn.Z = lv + up2;
         if (tower)
