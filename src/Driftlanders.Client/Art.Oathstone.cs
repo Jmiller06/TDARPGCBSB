@@ -132,8 +132,8 @@ public sealed partial class Art
             set.Platform = Reoath(gd, StonePlatform, tex, flat: true);
             for (int k = 0; k < 8; k++) set.Stairs[k] = Reoath(gd, StoneStairs[k], tex, flat: false);
             for (int k = 0; k < 12; k++) set.FloorPieces[k] = Reoath(gd, StoneFloorPieces[k], tex, flat: true);
-            set.WallSouthEast = MakeOath(gd, WallRun, WallRise + WallTexH, (x, y) => OathWallPixel(tex, x * 32 / WallRun, y - (int)MathF.Round(WallRise * ((x + 0.5f) / WallRun) - 0.5f), 0.92f));
-            set.WallNorthEast = MakeOath(gd, WallRun, WallRise + WallTexH, (x, y) => OathWallPixel(tex, x * 32 / WallRun, y - (int)MathF.Round(WallRise * (1f - (x + 0.5f) / WallRun) - 0.5f), 0.68f));
+            set.WallSouthEast = MakeOath(gd, WallRun, WallRise + WallTexH, (x, y) => OathWallPixel(tex, x, y - (int)MathF.Round(WallRise * ((x + 0.5f) / WallRun) - 0.5f), 0.92f));
+            set.WallNorthEast = MakeOath(gd, WallRun, WallRise + WallTexH, (x, y) => OathWallPixel(tex, x, y - (int)MathF.Round(WallRise * (1f - (x + 0.5f) / WallRun) - 0.5f), 0.68f));
             set.WallNorth = MakeOath(gd, WallNorthW, WallNorthStep + WallTexH, (x, y) =>
             {
                 bool side = x == 0 || x == WallNorthW - 1;
@@ -141,7 +141,7 @@ public sealed partial class Art
                 var c = OathWallPixel(tex, 13 + x, y - WallNorthStep, 0.78f);
                 return IsAmber(c) ? c : Shade(c, side ? 0.8f : 1f);
             });
-            set.WallEast = MakeOath(gd, EastRun, WallTexH, (x, y) => OathWallPixel(tex, x * 32 / WallRun, y, EastLight));
+            set.WallEast = MakeOath(gd, EastRun, WallTexH, (x, y) => OathWallPixel(tex, x, y, EastLight));
 
             ItemId Id(int piece) => (ItemId)((int)ItemId.OathPolishedBlock + v * 6 + piece);
             string name = System.IO.Path.GetFileNameWithoutExtension(OathFiles[v]);
