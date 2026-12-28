@@ -280,6 +280,24 @@ public class CanvasTests
             Assert.Equal(WorldEdits.WholeFloor, w.Edits.BoardsOf(oq, r, 0, made));
             Assert.Equal(2, shimmers.Count - before);
         }
+        // A full terrain block of each finish: ground like Aetherite, and a pickaxe only makes it shimmer.
+        Assert.Equal(new[] { 14, 17, 137, 140 }, new[] { (int)TileKind.OathPolished, (int)TileKind.OathCobble, (int)ItemId.OathPolishedGround, (int)ItemId.OathCobbleGround });
+        for (int v = 0; v < 4; v++)
+        {
+            var ground = (TileKind)((int)TileKind.OathPolished + v);
+            var item = (ItemId)((int)ItemId.OathPolishedGround + v);
+            Assert.True(inv.Has(item));
+            Assert.Equal(item, ItemCatalog.ItemFor(ground));
+            Assert.False(ground.IsRock() || ground.IsSoil());
+            host.UseAt(HostSim.HostId, item, new Pick(oq + 4, or - 4 + v * 2, -1));
+            Run(host, 30);
+            Assert.Equal(ground, w.CellKind(oq + 4, or - 4 + v * 2, 0));
+            int before = shimmers.Count;
+            host.UseAt(HostSim.HostId, ItemId.FeroPickaxe, new Pick(oq + 4, or - 4 + v * 2, 0));
+            Run(host, 30);
+            Assert.Equal(ground, w.CellKind(oq + 4, or - 4 + v * 2, 0));
+            Assert.Equal(1, shimmers.Count - before);
+        }
         // Saved and loaded, every piece is still of its own finish.
         var copy = new WorldEdits();
         foreach (var op in w.Edits.ToOps()) copy.Apply(op);

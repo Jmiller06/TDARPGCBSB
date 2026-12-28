@@ -86,7 +86,7 @@ public static partial class ItemUse
                 if (made.Unbreakable && world.Edits.BoardsOf(c.Q, c.R, c.Level, made) != 0) return true;
         var kind = Picked(world, p);
         if (kind != BlockKind.None) return !kind.IsLoose() && kind.Material() is { Unbreakable: true };
-        return world.GroundAt(p.Q, p.R, p.Level) && world.CellKind(p.Q, p.R, p.Level) is TileKind.Aetherite or TileKind.Aetherroot;
+        return world.GroundAt(p.Q, p.R, p.Level) && world.CellKind(p.Q, p.R, p.Level) is var ground && (ground is TileKind.Aetherite or TileKind.Aetherroot || ground.Oath() > 0);
     }
 
     /// <summary>

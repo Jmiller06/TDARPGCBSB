@@ -111,6 +111,8 @@ public enum ItemId : byte
     OathBrickBlock = 119, OathBrickWall = 120, OathBrickPlatform = 121, OathBrickFloor = 122, OathBrickFloorA = 123, OathBrickStairs = 124,
     OathHexBlock = 125, OathHexWall = 126, OathHexPlatform = 127, OathHexFloor = 128, OathHexFloorA = 129, OathHexStairs = 130,
     OathCobbleBlock = 131, OathCobbleWall = 132, OathCobblePlatform = 133, OathCobbleFloor = 134, OathCobbleFloorA = 135, OathCobbleStairs = 136,
+    /// <summary>Oathstone as ground (Miller, 0.5.1): a full terrain block of each finish.</summary>
+    OathPolishedGround = 137, OathBrickGround = 138, OathHexGround = 139, OathCobbleGround = 140,
 }
 
 /// <summary>
@@ -275,6 +277,10 @@ public static class ItemCatalog
             items.Add(new FloorItem(Id(4), $"{n} Floor A", $"Oathstone flooring, {look}, cut in triangles on the edges of a tile. Lay it like Oak Floor A. Nothing can break it.", made, FloorShape.Triangle));
             items.Add(new StairsItem(Id(5), $"{n} Stair Block", $"A solid flight of Oathstone stairs, {look}, that fills a tile and climbs one block. Press R to turn it before you put it down. Nothing can break it.", BlockCatalog.OathstoneStairs[v]));
         }
+        // A full terrain block of each finish (Miller, 0.5.1), after the pieces: ground like Aetherite, filling its whole cell.
+        for (int v = 0; v < BuildMaterial.Oathstones.Count; v++)
+            items.Add(new GroundItem((ItemId)((int)ItemId.OathPolishedGround + v), $"{BuildMaterial.Oathstones[v].Name} Terrain Block",
+                $"Solid Oathstone ground, {BuildMaterial.Oathstones[v].Look}. Put it down like any block of ground. Nothing can break it.", (TileKind)((int)TileKind.OathPolished + v)));
         return items.ToArray();
     }
 
@@ -296,6 +302,7 @@ public static class ItemCatalog
         TileKind.Stone or TileKind.IncendiumOre or TileKind.FeroOre => ItemId.StoneBlock,
         TileKind.Marble => ItemId.MarbleBlock,
         TileKind.Aetherite => ItemId.Aetherite,
+        _ when ground.Oath() > 0 => (ItemId)((int)ItemId.OathPolishedGround + ground.Oath() - 1),
         _ => ItemId.None,
     };
 

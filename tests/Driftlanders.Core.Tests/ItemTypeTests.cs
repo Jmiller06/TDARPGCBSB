@@ -151,6 +151,10 @@ public class ItemTypeTests
         (ItemId.OathCobbleFloor, "Cobbled Oathstone Floor B", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.OathCobbleFloorA, "Cobbled Oathstone Floor A", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.OathCobbleStairs, "Cobbled Oathstone Stair Block", ItemCategory.Material, BlockKind.OathCobbleStairs0, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.OathPolishedGround, "Polished Oathstone Terrain Block", ItemCategory.Material, BlockKind.None, true, false, TileKind.OathPolished, ToolKind.None, 1f, 0, 0),
+        (ItemId.OathBrickGround, "Oathstone Brick Terrain Block", ItemCategory.Material, BlockKind.None, true, false, TileKind.OathBrick, ToolKind.None, 1f, 0, 0),
+        (ItemId.OathHexGround, "Oathstone Hex Brick Terrain Block", ItemCategory.Material, BlockKind.None, true, false, TileKind.OathHex, ToolKind.None, 1f, 0, 0),
+        (ItemId.OathCobbleGround, "Cobbled Oathstone Terrain Block", ItemCategory.Material, BlockKind.None, true, false, TileKind.OathCobble, ToolKind.None, 1f, 0, 0),
     };
 
     [Fact]

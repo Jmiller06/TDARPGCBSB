@@ -48,6 +48,16 @@ public sealed partial class Art
         return t;
     }
 
+    /// <summary>Each finish's texture, loaded once (or its stand-in): the pieces and the ground are both drawn from it.</summary>
+    readonly Color[][,] _oathTex = new Color[4][,];
+
+    /// <summary>One pixel of Oathstone ground of a kind: the texture there, its stone lit by <paramref name="light"/>, its amber as it is.</summary>
+    Color OathGround(TileKind kind, int x, int y, float light)
+    {
+        var c = Tiled(_oathTex[kind.Oath() - 1], x, y);
+        return IsAmber(c) ? c : Shade(c, light);
+    }
+
     static Color Tiled(Color[,] t, int x, int y)
     {
         int w = t.GetLength(0), h = t.GetLength(1);
@@ -112,7 +122,7 @@ public sealed partial class Art
         const float EastLight = 0.80f;
         for (int v = 0; v < 4; v++)
         {
-            var tex = LoadPixels(System.IO.Path.Combine("terrain", OathFiles[v])) ?? PlainOathstone(v);
+            var tex = _oathTex[v];
             var set = Oathstones[v] = new StoneSet();
             set.BlockTop = Reoath(gd, PillarTop, tex, flat: true);
             set.BlockWalls = Reoath(gd, PillarWalls, tex, flat: false, oy: 16);
