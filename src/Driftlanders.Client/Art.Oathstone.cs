@@ -50,7 +50,7 @@ public sealed partial class Art
     }
 
     /// <summary>Each finish's texture, loaded once (or its stand-in): the pieces and the ground are both drawn from it.</summary>
-    readonly Color[][,] _oathTex = new Color[4][,];
+    readonly Color[][,] _oathTex = new Color[6][,];   // the fifth and sixth are basalt's small hex tiles (walls, floors), laid over the world the same way
 
     /// <summary>One pixel of Oathstone ground of a kind: the texture there, its stone lit by <paramref name="light"/>, its amber as it is.</summary>
     Color OathGround(TileKind kind, int x, int y, float light)
@@ -177,7 +177,7 @@ public sealed partial class Art
 
     /// <summary>Floor piece <paramref name="piece"/> (0 to 11) of a make, on the tile centred at <paramref name="c"/> on screen.</summary>
     public Texture2D FloorPiece(BuildMaterial made, int piece, Vector2 c) =>
-        made.Oath > 0 ? OathFlat(StoneFloorPieces[piece], made.Oath, new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2)) : FloorPiecesOf(made)[piece];
+        made.Oath > 0 || made == BuildMaterial.Basalt ? OathFlat(StoneFloorPieces[piece], made.Oath > 0 ? made.Oath : BasaltFloorTiles, new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2)) : FloorPiecesOf(made)[piece];
 
     /// <summary>The top of a tile of ground in the hex centred at <paramref name="c"/>, and one level of its sides.</summary>
     public Texture2D TopOf(TileKind kind, int variant, Vector2 c) => kind.Oath() > 0 ? OathTop(kind, c) : kind == TileKind.Basalt ? BasaltTop(c) : Tops[(int)kind, variant];

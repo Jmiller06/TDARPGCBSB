@@ -54,6 +54,41 @@ public sealed partial class Art
         return t;
     }
 
+    /// <summary>The place among the world-laid textures of basalt's small hex tiles.</summary>
+    public const int BasaltTiles = 5, BasaltFloorTiles = 6;
+
+    /// <summary>
+    /// Basalt walls and floors (Miller, 0.5.1: "I want both the walls and floors for basalt to be grids of small hex
+    /// tiles"): a tiling grid of flat-topped hexagons a third of a ground tile across, each a shade of its own, with dark
+    /// joints. Laid over the world as Oathstone's textures are, so the grid runs on from piece to piece.
+    /// </summary>
+    static Color[,] BasaltHexTiles(bool floor)
+    {
+        // Columns 8 apart, each second one half a tile down. Up a wall a tile is 8 tall. On the ground it is a third of a
+        // ground tile each way (three rows to the 32 texture rows a ground tile is deep), so the grid sits square on the hex grid.
+        const int Step = 8;
+        int w = floor ? 48 : 64, h = floor ? 32 : 64, rows = floor ? 3 : 8;
+        float rowH = h / (float)rows, squash = 9.2376f / rowH, joint = floor ? 1.9f : 1.5f;
+        var t = new Color[w, h];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                float best = float.MaxValue, next = float.MaxValue; int bi = 0, bj = 0;
+                int j0 = (int)(y / rowH);
+                for (int i = x / Step - 1; i <= x / Step + 2; i++)
+                    for (int j = j0 - 2; j <= j0 + 2; j++)
+                    {
+                        float cx = i * Step, cy = (j + ((i & 1) != 0 ? 0.5f : 0f)) * rowH;
+                        float dx = x + 0.5f - cx, dy = (y + 0.5f - cy) * squash;
+                        float d = MathF.Sqrt(dx * dx + dy * dy);
+                        if (d < best) { next = best; best = d; bi = ((i % (w / Step)) + w / Step) % (w / Step); bj = ((j % rows) + rows) % rows; }
+                        else if (d < next) next = d;
+                    }
+                t[x, y] = next - best < joint ? new Color(30, 31, 36) : Shade(new Color(70, 72, 80), 0.82f + 0.36f * Hash.Unit(331, bi, bj, floor ? 6 : 4));
+            }
+        return t;
+    }
+
     static bool IsJoint(Color c) => c.R + c.G + c.B < 120;
 
     /// <summary>The bottom row of the hex in column x of a tile's top: where its front edge is.</summary>
@@ -143,7 +178,8 @@ public sealed partial class Art
         b.Platform = TryLoad("block_basalt_platform.png") ?? Rebasalt(gd, StonePlatform);
         (b.PlatformTop, b.PlatformEdge) = SplitDeck(gd, b.Platform);
         for (int k = 0; k < 8; k++) b.Stairs[k] = Rebasalt(gd, StoneStairs[k]);
-        for (int k = 0; k < 12; k++) b.FloorPieces[k] = Rebasalt(gd, StoneFloorPieces[k]);
+        var tiles = _oathTex[BasaltTiles - 1];
+        for (int k = 0; k < 12; k++) b.FloorPieces[k] = Reoath(gd, StoneFloorPieces[k], _oathTex[BasaltFloorTiles - 1], flat: true, lift: 1.1f);
         b.WallSouthEast = Rebasalt(gd, StoneWallSouthEast);
         b.WallNorthEast = Rebasalt(gd, StoneWallNorthEast);
         b.WallNorth = Rebasalt(gd, StoneWallNorth);
@@ -155,6 +191,9 @@ public sealed partial class Art
             (ItemId.StoneWall, ItemId.BasaltWall, "icon_basalt_wall.png"), (ItemId.StoneStairs, ItemId.BasaltStairs, "icon_basalt_stairs.png"),
         })
             Icons[basalt] = TryLoad(file) ?? Rebasalt(gd, Icons[stone], 1.35f);   // lifted: an icon sits on a dark panel
+        // The wall and the floors show their hex tiles on their icons too.
+        foreach (var (stone, basalt, file) in new[] { (ItemId.StoneWall, ItemId.BasaltWall, "icon_basalt_wall.png"), (ItemId.StoneFloor, ItemId.BasaltFloor, "icon_basalt_floor.png"), (ItemId.StoneFloorA, ItemId.BasaltFloorA, "icon_basalt_floor_a.png") })
+            Icons[basalt] = TryLoad(file) ?? Reoath(gd, Icons[stone], tiles, flat: false, lift: 1.5f);
         if (TryLoad("icon_basalt_rail_stairs.png") is { } railIcon) Icons[ItemId.BasaltRailStairs] = railIcon;
         else
         {
