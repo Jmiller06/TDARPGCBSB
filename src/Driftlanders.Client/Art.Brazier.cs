@@ -119,5 +119,4 @@ public sealed partial class Art
                 using (var f = System.IO.File.Create(System.IO.Path.Combine(dump, $"brazier_{i / BrazierFrames}_{i % BrazierFrames}.png"))) Braziers[i].SaveAsPng(f, FurnitureW, FurnitureH);
     }
 
-    void DisposeBraziers() { foreach (var t in Braziers) t?.Dispose(); }
 }

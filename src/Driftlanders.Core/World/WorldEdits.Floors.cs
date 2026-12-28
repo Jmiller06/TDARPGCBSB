@@ -58,41 +58,31 @@ public sealed partial class WorldEdits
     /// <summary>What a PlaceFloor carries in Peer: the shape in bit 0, the wood in bits 1 and 2.</summary>
     public static int FloorPeer(BuildMaterial material, FloorShape shape) => (int)shape | (int)material.Wood << 1;
 
-    /// <summary>Which pieces are maple or pine boards (0.4.4).</summary>
-    readonly Dictionary<(int Q, int R, int Level), byte> _mapleBoards = new(), _pineBoards = new();
-    public byte MapleBoardsAt(int q, int r, int level) => _mapleBoards.TryGetValue((q, r, level), out var m) ? m : (byte)0;
-    public byte PineBoardsAt(int q, int r, int level) => _pineBoards.TryGetValue((q, r, level), out var m) ? m : (byte)0;
-    /// <summary>Which pieces are anything but oak.</summary>
-    byte NotOakAt(int q, int r, int level) =>
-        (byte)(StoneBoardsAt(q, r, level) | MarbleBoardsAt(q, r, level) | CosmiumBoardsAt(q, r, level) | MapleBoardsAt(q, r, level) | PineBoardsAt(q, r, level));
-
+    /// <summary>Which pieces of each boarded cell have boards on at all, of any make: bit k for piece k.</summary>
     readonly Dictionary<(int Q, int R, int Level), byte> _boards = new();
-    /// <summary>Which pieces of each boarded cell are flagstones (Stone Floor) rather than oak boards.</summary>
-    readonly Dictionary<(int Q, int R, int Level), byte> _stoneBoards = new();
 
-    /// <summary>Which pieces are marble (Marble Floor, 0.3.3).</summary>
-    readonly Dictionary<(int Q, int R, int Level), byte> _marbleBoards = new();
+    /// <summary>
+    /// Which of those pieces are of each make other than oak (stone 0.2.4, marble 0.3.3, Cosmium 0.4.2, maple and pine
+    /// 0.4.4). A piece is of one make only; what is in none of these is oak. A new make needs no new store: it is
+    /// here once it is in <see cref="BuildMaterial.All"/>.
+    /// </summary>
+    readonly Dictionary<BuildMaterial, Dictionary<(int Q, int R, int Level), byte>> _notOak = NotOakStores();
 
-    /// <summary>Which pieces are Cosmium (0.4.2).</summary>
-    readonly Dictionary<(int Q, int R, int Level), byte> _cosmiumBoards = new();
-
-    /// <summary>Which pieces of the floor of cell (q, r, level) are Cosmium Floor: bit k for piece k.</summary>
-    public byte CosmiumBoardsAt(int q, int r, int level) => _cosmiumBoards.TryGetValue((q, r, level), out var m) ? m : (byte)0;
-
-    /// <summary>Which pieces of the floor of cell (q, r, level) are Stone Floor: bit k for piece k.</summary>
-    public byte StoneBoardsAt(int q, int r, int level) => _stoneBoards.TryGetValue((q, r, level), out var m) ? m : (byte)0;
-
-    /// <summary>Which pieces of the floor of cell (q, r, level) are Marble Floor: bit k for piece k.</summary>
-    public byte MarbleBoardsAt(int q, int r, int level) => _marbleBoards.TryGetValue((q, r, level), out var m) ? m : (byte)0;
+    static Dictionary<BuildMaterial, Dictionary<(int Q, int R, int Level), byte>> NotOakStores()
+    {
+        var stores = new Dictionary<BuildMaterial, Dictionary<(int Q, int R, int Level), byte>>();
+        foreach (var made in BuildMaterial.All) if (made != BuildMaterial.Oak) stores[made] = new();
+        return stores;
+    }
 
     /// <summary>The pieces of a cell's floor that are of this make, a bit for each of the six.</summary>
-    public byte BoardsOf(int q, int r, int level, BuildMaterial material) =>
-        material == BuildMaterial.Stone ? StoneBoardsAt(q, r, level)
-        : material == BuildMaterial.Marble ? MarbleBoardsAt(q, r, level)
-        : material == BuildMaterial.Cosmium ? CosmiumBoardsAt(q, r, level)
-        : material == BuildMaterial.Maple ? MapleBoardsAt(q, r, level)
-        : material == BuildMaterial.Pine ? PineBoardsAt(q, r, level)
-        : (byte)(BoardsAt(q, r, level) & ~NotOakAt(q, r, level));
+    public byte BoardsOf(int q, int r, int level, BuildMaterial material)
+    {
+        if (material != BuildMaterial.Oak) return _notOak.TryGetValue(material, out var store) && store.TryGetValue((q, r, level), out var m) ? m : (byte)0;
+        byte oak = BoardsAt(q, r, level);
+        if (oak != 0) foreach (var store in _notOak.Values) if (store.TryGetValue((q, r, level), out var other)) oak &= (byte)~other;
+        return oak;
+    }
 
     /// <summary>The pieces of a cell's floor that this kind of tool takes up (a pickaxe: stone and marble).</summary>
     public byte BoardsTakenWith(int q, int r, int level, Driftlanders.Core.Items.ToolKind tool)
@@ -103,12 +93,12 @@ public sealed partial class WorldEdits
     }
 
     /// <summary>What piece (0 to 5) of a cell's floor is made of.</summary>
-    public BuildMaterial BoardMaterial(int q, int r, int level, int piece) =>
-        (StoneBoardsAt(q, r, level) & 1 << piece) != 0 ? BuildMaterial.Stone
-        : (MarbleBoardsAt(q, r, level) & 1 << piece) != 0 ? BuildMaterial.Marble
-        : (CosmiumBoardsAt(q, r, level) & 1 << piece) != 0 ? BuildMaterial.Cosmium
-        : (MapleBoardsAt(q, r, level) & 1 << piece) != 0 ? BuildMaterial.Maple
-        : (PineBoardsAt(q, r, level) & 1 << piece) != 0 ? BuildMaterial.Pine : BuildMaterial.Oak;
+    public BuildMaterial BoardMaterial(int q, int r, int level, int piece)
+    {
+        foreach (var (made, store) in _notOak)
+            if (store.TryGetValue((q, r, level), out var m) && (m & 1 << piece) != 0) return made;
+        return BuildMaterial.Oak;
+    }
 
     /// <summary>Which pieces of the floor of cell (q, r, level) have boards on: bit k for piece k. 0 for none.</summary>
     public byte BoardsAt(int q, int r, int level) => _boards.TryGetValue((q, r, level), out var m) ? m : (byte)0;
@@ -175,11 +165,7 @@ public sealed partial class WorldEdits
         var key = (op.Q, op.R, op.Level);
         if (op.Kind == EditKind.RemoveFloor)
         {
-            _stoneBoards.Remove(key);
-            _marbleBoards.Remove(key);
-            _cosmiumBoards.Remove(key);
-            _mapleBoards.Remove(key);
-            _pineBoards.Remove(key);
+            foreach (var store in _notOak.Values) store.Remove(key);
             _triangles.Remove(key);
             if (!_boards.Remove(key)) return false;
             if (_boardLevels.TryGetValue((op.Q, op.R), out var gone)) { gone.Remove(op.Level); if (gone.Count == 0) _boardLevels.Remove((op.Q, op.R)); }
@@ -194,16 +180,12 @@ public sealed partial class WorldEdits
         _boards[key] = now;
         byte fresh = (byte)(now & ~had);
         var made = FloorMaterialOf(op);
-        Mark(_stoneBoards, made == BuildMaterial.Stone);
-        Mark(_marbleBoards, made == BuildMaterial.Marble);
-        Mark(_cosmiumBoards, made == BuildMaterial.Cosmium);
-        Mark(_mapleBoards, made == BuildMaterial.Maple);
-        Mark(_pineBoards, made == BuildMaterial.Pine);
-        void Mark(Dictionary<(int Q, int R, int Level), byte> of, bool these)
+        // The new pieces are of this make and of no other.
+        foreach (var (of, store) in _notOak)
         {
-            byte m = of.TryGetValue(key, out var was) ? was : (byte)0;
-            m = these ? (byte)(m | fresh) : (byte)(m & ~fresh);
-            if (m != 0) of[key] = m; else of.Remove(key);
+            byte m = store.TryGetValue(key, out var was) ? was : (byte)0;
+            m = of == made ? (byte)(m | fresh) : (byte)(m & ~fresh);
+            if (m != 0) store[key] = m; else store.Remove(key);
         }
         if (had == 0)
         {
@@ -218,9 +200,10 @@ public sealed partial class WorldEdits
         foreach (var ((q, r, level), mask) in _boards)
         {
             // Oak pieces as they always were, then any flagstones (so a save with none is unchanged).
-            byte stone = StoneBoardsAt(q, r, level), marble = MarbleBoardsAt(q, r, level), cosmium = CosmiumBoardsAt(q, r, level);
-            byte maple = MapleBoardsAt(q, r, level), pine = PineBoardsAt(q, r, level);
-            byte oak = (byte)(mask & ~NotOakAt(q, r, level));
+            // (Each make is written its own way, as its version first saved it: these lines are the save format.)
+            byte Of(BuildMaterial made) => BoardsOf(q, r, level, made);
+            byte oak = Of(BuildMaterial.Oak), stone = Of(BuildMaterial.Stone), marble = Of(BuildMaterial.Marble), cosmium = Of(BuildMaterial.Cosmium);
+            byte maple = Of(BuildMaterial.Maple), pine = Of(BuildMaterial.Pine);
             int shape = (int)ShapeAt(q, r, level);   // 0, kites, for every floor laid before Floor A: their saves are unchanged
             if (oak != 0) ops.Add(new EditOp(EditKind.PlaceFloor, q, r, Peer: shape, Data: oak, Level: level));
             if (stone != 0) ops.Add(new EditOp(EditKind.PlaceFloor, q, r, Peer: shape, Data: (byte)(stone | StoneFloorBit), Level: level));

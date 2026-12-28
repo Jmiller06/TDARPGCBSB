@@ -108,7 +108,7 @@ public class WoodBuildingTests
             Assert.Equal(WorldEdits.WholeFloor, w.BoardsTakenWith(q - 2, r, lv, ToolKind.Axe));
             Assert.Equal(0, w.BoardsTakenWith(q - 2, r, lv, ToolKind.Pickaxe));
             Assert.Equal(FloorShape.Triangle, w.ShapeAt(q - 3, r, lv));
-            Assert.Equal(WorldEdits.WholeFloor, w.MapleBoardsAt(q - 3, r, lv));
+            Assert.Equal(WorldEdits.WholeFloor, w.BoardsOf(q - 3, r, lv, BuildMaterial.Maple));
             Assert.Equal(BlockKind.MapleRailStairs6, w.BlockAt(q, r + 3, lv));
         }
         Check(e);

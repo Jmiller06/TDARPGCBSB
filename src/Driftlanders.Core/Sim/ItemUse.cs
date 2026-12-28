@@ -80,7 +80,7 @@ public static partial class ItemUse
     {
         if (p.IsWall || p.IsHung) return false;
         // Floor slices that nothing breaks (Cosmium) on the tile picked.
-        if (FloorPicked(world, p) is { } c && world.Edits.CosmiumBoardsAt(c.Q, c.R, c.Level) != 0) return true;
+        if (FloorPicked(world, p) is { } c && world.Edits.BoardsOf(c.Q, c.R, c.Level, BuildMaterial.Cosmium) != 0) return true;
         var kind = Picked(world, p);
         if (kind != BlockKind.None) return !kind.IsLoose() && kind.Material() is { Unbreakable: true };
         return world.GroundAt(p.Q, p.R, p.Level) && world.CellKind(p.Q, p.R, p.Level) is TileKind.Aetherite or TileKind.Aetherroot;

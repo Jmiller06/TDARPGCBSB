@@ -57,20 +57,20 @@ public class MarbleTests
         var edits = new List<EditOp>();
         for (int k = 0; k < 3; k++) Assert.Equal(UseOutcome.Placed, ItemUse.PlaceFloorPiece(world, s, inv, q + 1, r, top, k, edits, ItemId.MarbleFloor).Outcome);
         for (int k = 3; k < 6; k++) ItemUse.PlaceFloorPiece(world, s, inv, q + 1, r, top, k, edits, ItemId.OakFloor);
-        Assert.Equal(0b000111, world.Edits.MarbleBoardsAt(q + 1, r, top));
+        Assert.Equal(0b000111, world.Edits.BoardsOf(q + 1, r, top, BuildMaterial.Marble));
         Assert.Equal(BuildMaterial.Marble, world.Edits.BoardMaterial(q + 1, r, top, 1));
         Assert.Equal(BuildMaterial.Oak, world.Edits.BoardMaterial(q + 1, r, top, 4));
         // Saved and loaded, it is the same.
         var copy = new IslandWorld(7);
         foreach (var op in world.Edits.ToOps()) copy.Edits.Apply(op);
-        Assert.Equal(0b000111, copy.Edits.MarbleBoardsAt(q + 1, r, top));
-        Assert.Equal(0, copy.Edits.StoneBoardsAt(q + 1, r, top));
+        Assert.Equal(0b000111, copy.Edits.BoardsOf(q + 1, r, top, BuildMaterial.Marble));
+        Assert.Equal(0, copy.Edits.BoardsOf(q + 1, r, top, BuildMaterial.Stone));
         // A pickaxe takes one marble piece up as Marble Floor; the oak stays.
         inv.Add(ItemId.SimplePickaxe);
         Assert.Equal("Needs a hatchet.", ItemUse.TakeFloorPieceProblem(world, s, inv, ItemId.SimplePickaxe, q + 1, r, top, 4));
         Assert.Equal(UseOutcome.TookBlock, ItemUse.TakeFloorPiece(world, s, inv, ItemId.SimplePickaxe, q + 1, r, top, 1, edits).Outcome);
         Assert.Equal(1, world.Drops.All.Where(d => d.Item == ItemId.MarbleFloor).Sum(d => d.Count));
-        Assert.Equal(0b000101, world.Edits.MarbleBoardsAt(q + 1, r, top));
+        Assert.Equal(0b000101, world.Edits.BoardsOf(q + 1, r, top, BuildMaterial.Marble));
         Assert.Equal(0b111000, world.Edits.BoardsOf(q + 1, r, top, BuildMaterial.Oak));
     }
 

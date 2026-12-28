@@ -98,6 +98,20 @@ public sealed class TerrainCache
         return h;
     }
 
+    /// <summary>
+    /// The top of the highest thing in the column, ground or anything built: Core Blocks, platforms, stairs,
+    /// furniture, torches, floor boards. Asked when a column stands below the bottom of the view, to know whether
+    /// it reaches up into it (0.5: asked of Core Blocks alone, a tower lost its floors there and kept its pillars).
+    /// </summary>
+    public int BuiltTop(int q, int r)
+    {
+        int h = NaturalHeight(q, r);
+        var blocks = _world.Edits.BlocksIn(q, r);
+        if (blocks.Count > 0) h = Math.Max(h, blocks[^1].Key + 1);
+        foreach (int level in _world.Edits.BoardLevels(q, r)) h = Math.Max(h, level + 1);
+        return h;
+    }
+
     int _treesVersion = -1;
 
     public Tree? TreeAt(int q, int r)

@@ -107,5 +107,4 @@ public sealed partial class Art
                 using (var f = System.IO.File.Create(System.IO.Path.Combine(dump, $"crystal_{i}.png"))) Crystals[i].SaveAsPng(f, CrystalW, CrystalH);
     }
 
-    void DisposeCrystals() { foreach (var t in Crystals) t?.Dispose(); }
 }

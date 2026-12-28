@@ -242,16 +242,6 @@ public sealed partial class Art
         });
     }
 
-    void DisposeFenceArt()
-    {
-        foreach (var t in GrassSprites) t.Dispose();
-        foreach (var t in GrassMasks) t.Dispose();
-        FenceSouthEast.Dispose(); FenceNorthEast.Dispose(); FenceNorth.Dispose(); FenceSouthEastBare.Dispose(); FenceNorthEastBare.Dispose(); WindowSouthEast.Dispose(); WindowNorthEast.Dispose(); WindowNorth.Dispose(); WallEast.Dispose(); FenceEast.Dispose(); FenceEastBare.Dispose(); WindowEast.Dispose(); StoneWallEast.Dispose(); PostWalls.Dispose(); PostTop.Dispose(); GateFace.Dispose();
-        foreach (var t in WallStairSteps) t.Dispose();
-        foreach (var t in FloorPieces) t.Dispose();
-        foreach (var t in Stairs) t.Dispose();
-        foreach (var t in StairRails) t.Dispose();
-    }
 
     /// <summary>
     /// A flight of four plank steps filling a hex, climbing a level toward neighbour <paramref name="dir"/>. Worked

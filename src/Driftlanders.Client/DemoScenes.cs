@@ -310,13 +310,21 @@ public sealed class DemoScenes
     /// </summary>
     void House(string where)
     {
+        // "beam-north4" and the like: the same house with a stack of Maple Beams at each of its six corners (0.5).
+        bool beams = where.StartsWith("beam-");
+        if (beams) where = where[5..];
+        // "tall-...": built right up to the height limit, a floor every other level (Miller's tower, 0.5).
+        bool tall = where.StartsWith("tall-");
+        if (tall) where = where[5..];
         bool tower = where.StartsWith("tower");   // taller storeys, with wall stairs up the back wall to a second floor
         var (sq, sr) = World.SpawnTile;
         int lv = World.NaturalHeight(sq, sr);
-        for (int q = sq - 6; q <= sq + 6; q++)
-            for (int r = sr - 6; r <= sr + 6; r++)
+        int high = tall ? IslandWorld.MaxLevel - lv : 4;
+        int flat = where.StartsWith("away") ? 13 : where.StartsWith("north") || where.StartsWith("nw") ? 8 : 5;   // level ground out to where you stand
+        for (int q = sq - flat - 1; q <= sq + flat + 1; q++)
+            for (int r = sr - flat - 1; r <= sr + flat + 1; r++)
             {
-                if (Hex.Distance(q, r, sq, sr) > 5) continue;
+                if (Hex.Distance(q, r, sq, sr) > flat) continue;
                 int h = World.NaturalHeight(q, r);
                 for (int level = h - 1; level >= lv; level--) _host.ApplyEdit(new EditOp(EditKind.DigGround, q, r, Level: level));
                 for (int level = h; level < lv; level++) _host.ApplyEdit(new EditOp(EditKind.FillGround, q, r, Data: (byte)TileKind.Dirt, Level: level));
@@ -335,7 +343,7 @@ public sealed class DemoScenes
             int dir = Array.IndexOf(Hex.Neighbors, (nq - q, nr - r));
             var (hq, hr, hd) = WorldEdits.WallHome(q, r, dir);
             bool door = (q, r) == (sq, sr + 2) || (nq, nr) == (sq, sr + 2);   // the two sections that meet at the south corner: one is the door
-            for (int up = 0; up < (tower ? 6 : 4); up++)
+            for (int up = 0; up < (tower ? 6 : high); up++)
             {
                 if (door && dir == Array.IndexOf(Hex.Neighbors, (sq - q, sr + 2 - r)) && up < 2) { if (up == 0) _host.ApplyEdit(new EditOp(EditKind.PlaceDoor, hq, hr, Data: (byte)hd, Level: lv)); continue; }
                 _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)hd, Level: lv + up));
@@ -347,8 +355,8 @@ public sealed class DemoScenes
                 if (Hex.Distance(q, r, sq, sr) > 2) continue;
                 _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, q, r, Data: WorldEdits.WholeFloor, Level: lv));
                 if (tower) { if (Hex.Distance(q, r, ring[9].Q, ring[9].R) > 1) Put(q, r, BlockKind.OakPlatform, 4); if (where == "tower-landing" && (q, r) == ring[10]) Put(q, r, BlockKind.OakPlatform, 2); continue; }
-                Put(q, r, BlockKind.OakPlatform, 2);
-                Put(q, r, BlockKind.OakPlatform, 4);
+                for (int up = 2; up < high; up += 2) Put(q, r, BlockKind.OakPlatform, up);
+                if (!tall) Put(q, r, BlockKind.OakPlatform, 4);
             }
         if (tower)
             for (int i = 9; i >= 8; i--)
@@ -364,6 +372,9 @@ public sealed class DemoScenes
                 bool up = (hq, hr) != (q, r);   // climbing toward ring[i]
                 _host.ApplyEdit(new EditOp(EditKind.PlaceWallStairs, hq, hr, Data: (byte)(hd | (up ? 4 : 0) | (left ? 8 : 0)), Level: lv + (i == 9 ? 0 : 1) + (where == "tower-landing" ? 2 : 0)));
             }
+        if (beams)
+            for (int i = 0; i < ring.Count; i += 2)
+                for (int up = 0; up < high; up++) Put(ring[i].Q, ring[i].R, BlockKind.MapleBeam, up);
         Put(sq - 1, sr, BlockKind.SimpleCot0);
         Put(sq + 1, sr - 1, BlockKind.Torch);
         Put(sq + 1, sr + 1, BlockKind.OakBeam); Put(sq + 1, sr + 1, BlockKind.OakBeam, 1);   // a post holding the upper floor, in front of where you stand
@@ -376,6 +387,11 @@ public sealed class DemoScenes
         {
             "upstairs" => (0, 0, 2), "roof" => (0, 0, 4), "behind" => (0, -3, 0), "front" => (0, 4, 0), "beside" => (4, -2, 0), "door" => (0, 2, 0), _ => (0, 0, 0),
         };
+        // "north4", "nw5": that many tiles away to the north or the north west, so the house stands in front of you (0.5).
+        if (where.StartsWith("north") && int.TryParse(where[5..], out int far)) (dq, dr) = (0, -far);
+        if (where.StartsWith("nw") && int.TryParse(where[2..], out far)) (dq, dr) = (-far, 0);
+        // "away4_9": four tiles west and nine north, so the house stands to the south east near the bottom of the view.
+        if (where.StartsWith("away") && where[4..].Split('_') is [var aw, var an] && int.TryParse(aw, out int west) && int.TryParse(an, out int north)) (dq, dr) = (-west, -north);
         (spawn.X, spawn.Y) = Hex.Center(sq + dq, sr + dr);
         spawn.Z = lv + up2;
         if (tower)

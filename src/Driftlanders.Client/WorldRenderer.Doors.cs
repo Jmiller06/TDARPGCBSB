@@ -113,14 +113,15 @@ public sealed partial class WorldRenderer
     }
 
     /// <summary>Queues every door, the selected one again over itself, and a door being placed.</summary>
-    void AddDoors(int dMin, int dMax)
+    void AddDoors(int dMin, int dMax, int dHigh, float bottom)
     {
         StepDoors();
         foreach (var d in _world.Edits.Doors)
         {
             var c = Iso.HexCenter(d.Q, d.R);
             float h = c.Y / Iso.HalfRow;
-            if (h < dMin - 4 || h > dMax + 4) continue;
+            // (Below the view, only a door high enough up a tower to reach into it.)
+            if (h < dMin - 4 || h > dMax + 4 && (h > dHigh + 4 || c.Y - (d.Level + d.Tall) * Art.LevelPx > bottom + 2 * Iso.HexH)) continue;
             AddDoor(d, Tint(d.Level + 2), 0f, real: true);
             if (DoorTarget is { } dt && dt.Door.Q == d.Q && dt.Door.R == d.R && dt.Door.Dir == d.Dir && dt.Door.Level == d.Level)
                 AddDoor(d, dt.Color * 0.4f, 0.01f, glow: true);
