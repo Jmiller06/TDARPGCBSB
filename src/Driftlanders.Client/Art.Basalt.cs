@@ -159,6 +159,84 @@ public sealed partial class Art
         return t;
     }
 
+    /// <summary>
+    /// The column tops, made to sit on the hex grid (Miller, 0.5.1: "rework the basalt texture to include a couple of
+    /// full tile hex columns... a fully tesselating texture"). The texture repeats every six tiles across and three
+    /// down, and is laid so a tile's hexagon always falls on the same part of it. Three of those eighteen tiles are one
+    /// column each, exactly the tile's hexagon; the rest of the ground is smaller columns of mixed sizes, in the greys
+    /// of the PixelLab texture this took the place of.
+    /// </summary>
+    static Color[,] GridBasalt()
+    {
+        const int W = Iso.ColW * 6, H = Iso.HexH * 2 * 3;   // 144 x 96: two texture rows to a screen row
+        // The tiles that are one column: centres as (q, r) in the repeat, none beside another.
+        var whole = new[] { (0, 0), (2, 1), (4, 2) };
+        static float Away(float d, int size) { d = ((d % size) + size) % size; return d > size / 2f ? d - size : d; }
+        // Which whole tile a point is in (or -1), and how far inside its edge.
+        int Whole(float x, float y, out float inside)
+        {
+            for (int k = 0; k < whole.Length; k++)
+            {
+                var (q, r) = whole[k];
+                float dx = MathF.Abs(Away(x - Iso.ColW * q, W)), dy = MathF.Abs(Away(y - (Iso.HexH * 2 * r + Iso.HexH * q), H));
+                inside = MathF.Min(Iso.HexH - dy, (Iso.HexW / 2f - dy / 2f - dx) * 0.894f);
+                if (inside > 0f) return k;
+            }
+            inside = 0f;
+            return -1;
+        }
+        // The smaller columns: a point in each square of a loose grid, pushed about, some left out so their neighbours grow.
+        const int Gx = 12, Gy = 8;
+        var points = new List<(float X, float Y, int Id)>();
+        for (int j = 0; j < Gy; j++)
+            for (int i = 0; i < Gx; i++)
+            {
+                if (Hash.Unit(341, i, j, 1) < 0.22f) continue;
+                float x = (i + 0.1f + 0.8f * Hash.Unit(341, i, j, 2)) * W / Gx, y = (j + 0.1f + 0.8f * Hash.Unit(341, i, j, 3)) * H / Gy;
+                if (Whole(x, y, out float deep) >= 0 && deep > 2f) continue;
+                points.Add((x, y, i + j * Gx));
+            }
+        // Twice, each point moves to the middle of the ground nearest it: the columns come out many-sided and blunt,
+        // not splinters, and those beside a whole tile draw back from its edge.
+        for (int pass = 0; pass < 2; pass++)
+        {
+            var sum = new (float X, float Y, int N)[points.Count];
+            for (int y = 0; y < H; y += 2)
+                for (int x = 0; x < W; x += 2)
+                {
+                    if (Whole(x + 0.5f, y + 0.5f, out _) >= 0) continue;
+                    int near = 0; float best = float.MaxValue;
+                    for (int n = 0; n < points.Count; n++)
+                    {
+                        float dx = Away(x + 0.5f - points[n].X, W), dy = Away(y + 0.5f - points[n].Y, H), d = dx * dx + dy * dy;
+                        if (d < best) { best = d; near = n; }
+                    }
+                    sum[near] = (sum[near].X + Away(x + 0.5f - points[near].X, W), sum[near].Y + Away(y + 0.5f - points[near].Y, H), sum[near].N + 1);
+                }
+            for (int n = points.Count - 1; n >= 0; n--)
+                if (sum[n].N < 6) points.RemoveAt(n);
+                else points[n] = (points[n].X + sum[n].X / sum[n].N, points[n].Y + sum[n].Y / sum[n].N, points[n].Id);
+        }
+        var shades = new[] { new Color(42, 43, 50), new Color(52, 54, 62), new Color(62, 64, 72), new Color(74, 76, 85), new Color(86, 88, 97) };
+        var t = new Color[W, H];
+        for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++)
+            {
+                float px = x + 0.5f, py = y + 0.5f;
+                int k = Whole(px, py, out float inside);
+                if (k >= 0) { t[x, y] = inside < 1.3f ? BasaltJoint : shades[2 + k % 3]; continue; }
+                float best = float.MaxValue, next = float.MaxValue; int id = 0;
+                foreach (var (sx, sy, sid) in points)
+                {
+                    float dx = Away(px - sx, W), dy = Away(py - sy, H), d = MathF.Sqrt(dx * dx + dy * dy);
+                    if (d < best) { next = best; best = d; id = sid; }
+                    else if (d < next) next = d;
+                }
+                t[x, y] = next - best < 1.4f ? BasaltJoint : shades[(int)(Hash.Unit(343, id, 0, 5) * shades.Length)];
+            }
+        return t;
+    }
+
     static bool IsJoint(Color c) => c.R + c.G + c.B < 120;
 
     /// <summary>The bottom row of the hex in column x of a tile's top: where its front edge is.</summary>

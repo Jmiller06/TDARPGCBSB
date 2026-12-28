@@ -184,7 +184,7 @@ public sealed partial class Art : IDisposable
         _aetheriteStone = LoadPixels(System.IO.Path.Combine("terrain", "aetherite.png"));
         _oathTex[BasaltTiles - 1] = BasaltHexTiles(floor: false);
         _oathTex[BasaltFloorTiles - 1] = BasaltHexTiles(floor: true);
-        _basaltFlat = LoadPixels(System.IO.Path.Combine("terrain", "basalt.png")) ?? PlainBasalt();
+        _basaltFlat = LoadPixels(System.IO.Path.Combine("terrain", "basalt_grid.png")) ?? GridBasalt();   // 144 x 96, on the hex grid
         _basaltTex = WithDepth(_basaltFlat);
         for (int v = 0; v < 4; v++) _oathTex[v] = LoadPixels(System.IO.Path.Combine("terrain", OathFiles[v])) ?? PlainOathstone(v);
 
