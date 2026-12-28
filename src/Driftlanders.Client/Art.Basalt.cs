@@ -18,7 +18,7 @@ namespace Driftlanders.Client;
 /// </summary>
 public sealed partial class Art
 {
-    Color[,] _basaltTex = null!;
+    Color[,] _basaltTex = null!, _basaltFlat = null!;   // the tops with their depth, and as they came (a cell's sides are drawn from these)
     /// <summary>The dressed basalt pieces.</summary>
     public readonly StoneSet Basalt = new();
 
@@ -89,6 +89,76 @@ public sealed partial class Art
         return t;
     }
 
+    /// <summary>
+    /// The column tops at slightly different heights (Miller, 0.5.1: "a sense of depth, like the tops of the columns are
+    /// at slightly different heights, so some kind of bevel or shadowing effect around the edges of the internal
+    /// columns"). Each column between joints is given one of four heights. Where a taller one stands behind a lower one
+    /// its front shows as a dark lip in the joint and it throws a shadow on the lower; a column's edge is lit where the
+    /// one beyond it to the north or west is lower, and taller columns are a little lighter all over.
+    /// </summary>
+    static Color[,] WithDepth(Color[,] flat)
+    {
+        int w = flat.GetLength(0), h = flat.GetLength(1);
+        // Which column each pixel is in: fill out from each unvisited pixel of stone, round the texture's edges too.
+        var col = new int[w, h];
+        var height = new List<int> { 0 };
+        var todo = new Stack<(int, int)>();
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                if (col[x, y] != 0 || IsJoint(flat[x, y])) continue;
+                int id = height.Count;
+                height.Add((int)(Hash.Unit(337, x, y, 8) * 4f));
+                col[x, y] = id; todo.Push((x, y));
+                while (todo.Count > 0)
+                {
+                    var (px, py) = todo.Pop();
+                    foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+                    {
+                        int nx = (px + dx + w) % w, ny = (py + dy + h) % h;
+                        if (col[nx, ny] == 0 && !IsJoint(flat[nx, ny])) { col[nx, ny] = id; todo.Push((nx, ny)); }
+                    }
+                }
+            }
+        // The first other column met within a few pixels one way, or 0.
+        int Beyond(int x, int y, int dx, int dy, int reach)
+        {
+            int me = col[x, y];
+            for (int k = 1; k <= reach; k++)
+            {
+                int c = col[((x + dx * k) % w + w) % w, ((y + dy * k) % h + h) % h];
+                if (c != 0 && c != me) return c;
+                if (c == me && k > 1) return 0;
+            }
+            return 0;
+        }
+        var t = new Color[w, h];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                int me = col[x, y];
+                if (me == 0)
+                {
+                    // A joint: the front of the column behind it, where that one stands above the one in front.
+                    int back = 0, front = 0;
+                    for (int k = 1; k <= 4 && back == 0; k++) back = col[x, ((y - k) % h + h) % h];
+                    for (int k = 1; k <= 4 && front == 0; k++) front = col[x, (y + k) % h];
+                    t[x, y] = back != 0 && front != 0 && height[back] > height[front] ? Shade(flat[x, y], 0.55f) : flat[x, y];
+                    continue;
+                }
+                float light = 0.88f + 0.08f * height[me];
+                // Two texture rows are one row on screen, so north and south reach twice as far as west and east.
+                int north = Beyond(x, y, 0, -1, 6), west = Beyond(x, y, -1, 0, 3), south = Beyond(x, y, 0, 1, 4), east = Beyond(x, y, 1, 0, 2);
+                if (north != 0 && height[north] > height[me]) light *= 0.66f;        // in the taller one's shadow
+                else if (west != 0 && height[west] > height[me]) light *= 0.76f;
+                else if (north != 0 && height[north] < height[me]) light *= 1.22f;   // its own lit edge
+                else if (west != 0 && height[west] < height[me]) light *= 1.14f;
+                else if (south != 0 && height[south] < height[me] || east != 0 && height[east] < height[me]) light *= 0.92f;   // rounding off toward the drop
+                t[x, y] = Shade(flat[x, y], light);
+            }
+        return t;
+    }
+
     static bool IsJoint(Color c) => c.R + c.G + c.B < 120;
 
     /// <summary>The bottom row of the hex in column x of a tile's top: where its front edge is.</summary>
@@ -111,7 +181,7 @@ public sealed partial class Art
         const int W = Iso.HexW, Every = 48;
         var edge = new Color[W];
         var run = new int[W];
-        for (int x = 0; x < W; x++) edge[x] = BasaltTopPixel(x, FrontEdge(x), ox, oy);
+        for (int x = 0; x < W; x++) edge[x] = Tiled(_basaltFlat, x + ox, FrontEdge(x) * 2 + oy);
         // Each column between two joints breaks across at heights of its own.
         for (int x = 0, start = 0; x < W; x++)
         {
