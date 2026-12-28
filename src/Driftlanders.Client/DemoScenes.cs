@@ -40,6 +40,7 @@ public sealed class DemoScenes
         else if (options.DemoPlatforms) demo.Platforms(options.DemoUnderDeck, options.DemoRoof);
         if (options.DemoCot != null) demo.Cots(options.DemoCot == "asleep");
         if (options.DemoStone == "pillar") demo.PillarInFront();
+        else if (options.DemoStone == "oath") demo.Oathstone();
         else if (options.DemoStone != null) demo.Stone(options.DemoStone != "cold", options.DemoStone == "marble");
         if (options.DemoGrub != null) demo.Grub(options.DemoGrub);
         if (options.StartDrops > 0) demo.Drops(options.StartDrops);
@@ -688,6 +689,45 @@ public sealed class DemoScenes
         int lv = World.NaturalHeight(sq, sr);
         for (int up = 0; up < 4; up++) _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, sq, sr + 1, Data: (byte)BlockKind.StonePillar, Level: lv + up));
         _host.InventoryOf(HostSim.HostId)?.Add(ItemId.StonePillar, 6);
+    }
+
+    /// <summary>Oathstone (0.5.1): each finish in a row from west to east: a wall between two blocks, a platform, stairs and floors of both cuts.</summary>
+    void Oathstone()
+    {
+        var (sq, sr) = World.SpawnTile;
+        int lv = World.NaturalHeight(sq, sr);
+        var inv = _host.InventoryOf(HostSim.HostId);
+        for (int v = 0; v < 4; v++)
+        {
+            var made = BuildMaterial.Oathstones[v];
+            int q0 = sq - 9 + v * 5, r0 = sr - 1 - (q0 - sq) / 2;
+            for (int q = q0 - 1; q <= q0 + 4; q++)
+                for (int r = r0 - 3 - (q - q0) / 2; r <= r0 + 4 - (q - q0) / 2; r++)
+                    for (int up = 0; up < 6; up++) _host.ApplyEdit(new EditOp(EditKind.RemoveBlock, q, r, Level: lv + up));
+            void Put(int q, int r, BlockKind kind, int level) => _host.ApplyEdit(new EditOp(EditKind.PlaceBlock, q, r, Data: (byte)kind, Level: level));
+            var block = BlockCatalog.OathstoneBlocks[v].Kind; var deck = BlockCatalog.OathstonePlatforms[v].Kind; var stairs = BlockCatalog.OathstoneStairs[v];
+            var wall = (WallKind)((int)WallKind.OathPolishedWall + v);
+            for (int i = 0; i < 3; i++)
+                for (int up = 0; up < 2; up++)
+                {
+                    var (hq, hr, hd) = WorldEdits.WallHome(q0 + i, r0 - 2, 0);
+                    _host.ApplyEdit(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)(hd | (int)wall << 2), Level: lv + up));
+                }
+            for (int up = 0; up < 2; up++) { Put(q0, r0 - 2, block, lv + up); Put(q0 + 3, r0 - 2, block, lv + up); }
+            var (eq, er, ed) = WorldEdits.WallHome(q0, r0 + 3, Hex.East);
+            _host.ApplyEdit(new EditOp(EditKind.PlaceWall, eq, er, Data: (byte)(ed | (int)wall << 2), Level: lv));
+            var (nq, nr, nd) = WorldEdits.WallHome(q0 + 3, r0 + 1, 2);
+            _host.ApplyEdit(new EditOp(EditKind.PlaceWall, nq, nr, Data: (byte)(nd | (int)wall << 2), Level: lv));
+            Put(q0 + 1, r0, block, lv);
+            Put(q0 + 1, r0, deck, lv + 1); Put(q0 + 2, r0 - 1, deck, lv + 1);
+            Put(q0 + 1, r0 + 1, stairs.Turned(2), lv);
+            Put(q0 + 2, r0 + 1, stairs.Turned(6), lv);
+            _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, q0, r0 + 1, Peer: WorldEdits.FloorPeer(made, FloorShape.Kite), Data: WorldEdits.WholeFloor, Level: lv));
+            _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, q0, r0 + 2, Peer: WorldEdits.FloorPeer(made, FloorShape.Kite), Data: WorldEdits.WholeFloor, Level: lv));
+            _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, q0 + 1, r0 + 2, Peer: WorldEdits.FloorPeer(made, FloorShape.Triangle), Data: WorldEdits.WholeFloor, Level: lv));
+            _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, q0 + 2, r0 + 2, Peer: WorldEdits.FloorPeer(made, FloorShape.Triangle), Data: 0b010101, Level: lv));
+            for (int piece = 0; piece < 6; piece++) inv?.Add((ItemId)((int)ItemId.OathPolishedBlock + v * 6 + piece), 20);
+        }
     }
 
     void Stone(bool fueled, bool marble = false)

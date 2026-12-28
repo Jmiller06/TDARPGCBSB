@@ -168,6 +168,7 @@ public sealed partial class GameSession : IDisposable
         var host = s.Adopt(new HostSim(s.World, s._clock));
         host.AddPlayer(HostId);
         s.MyInventory = host.InventoryOf(HostId)!;
+        if (area == null) s._demo = DemoScenes.Start(host, options);   // test aid: a demo scene set up on the canvas
         host.SetHostName(name);
         Console.WriteLine($"[drift] creator canvas{(start is { IsEmpty: false } ? $", {start.Edits.Count} edits loaded" : "")}");
         return s;

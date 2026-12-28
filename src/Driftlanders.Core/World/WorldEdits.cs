@@ -151,6 +151,8 @@ public enum WallKind : byte
     MarbleWall = 4,
     /// <summary>Maple and Pine (Miller, 0.4.4): an Oak Wall and an Oak Fence of each.</summary>
     MapleWall = 5, MapleFence = 6, PineWall = 7, PineFence = 8,
+    /// <summary>Oathstone (Miller, 0.5.1): a wall of each finish. Nothing takes them down.</summary>
+    OathPolishedWall = 9, OathBrickWall = 10, OathHexWall = 11, OathCobbleWall = 12,
 }
 
 public static class WallKindExtensions
@@ -172,10 +174,14 @@ public static class WallKindExtensions
 
     /// <summary>What a wall section is made of: that settles which tool takes it down.</summary>
     public static BuildMaterial Material(this WallKind kind) =>
-        kind == WallKind.StoneWall ? BuildMaterial.Stone : kind == WallKind.MarbleWall ? BuildMaterial.Marble : BuildMaterial.Of(kind.Wood());
+        kind == WallKind.StoneWall ? BuildMaterial.Stone : kind == WallKind.MarbleWall ? BuildMaterial.Marble
+        : kind.Oath() is > 0 and var finish ? BuildMaterial.Oathstones[finish - 1] : BuildMaterial.Of(kind.Wood());
+
+    /// <summary>For an Oathstone wall: its finish, 1 to 4 (see <see cref="BuildMaterial.Oath"/>). Else 0.</summary>
+    public static int Oath(this WallKind kind) => kind is >= WallKind.OathPolishedWall and <= WallKind.OathCobbleWall ? kind - WallKind.OathPolishedWall + 1 : 0;
 
     /// <summary>The last wall kind there is: anything higher off the wire is clamped to it.</summary>
-    public const WallKind Last = WallKind.PineFence;
+    public const WallKind Last = WallKind.OathCobbleWall;
 }
 
 public sealed partial class WorldEdits

@@ -121,6 +121,7 @@ public sealed partial class Art : IDisposable
         Driftlanders.Core.World.BlockKind.StonePillar => (PillarWalls, PillarTop),
         Driftlanders.Core.World.BlockKind.MarblePillar => (MarblePillarWalls, MarblePillarTop),
         Driftlanders.Core.World.BlockKind.AetheritePillar => (AetheritePillarWalls, AetheritePillarTop),
+        _ when Driftlanders.Core.World.BlockCatalog.Find(kind)?.Material is { Oath: > 0 } oath => (Oathstones[oath.Oath - 1].BlockWalls, Oathstones[oath.Oath - 1].BlockTop),
         _ => (LogWalls, LogTop),
     };
     /// <summary>
@@ -263,6 +264,7 @@ public sealed partial class Art : IDisposable
         BuildMarbleArt(gd);
         BuildAetheriteArt(gd);
         BuildCosmiumArt(gd);
+        BuildOathstoneArt(gd);
         BuildGrubArt(gd);
         DoorFace = TryLoad("door_oak.png") ?? Make(gd, DoorTexW, DoorTexH, DoorPixel);
         Icons[ItemId.OakDoor] = TryLoad("icon_oak_door.png") ?? MakeDoorIcon(gd);

@@ -579,7 +579,7 @@ public sealed partial class WorldRenderer
                                 blend = new Vector4(WallLit(l, x0, y0, ux, uy, dir, level, under, true), WallLit(l, x1, y1, ux, uy, dir, level, under, true),
                                     WallLit(l, x0, y0, ux, uy, dir, level + 1, true, covered), WallLit(l, x1, y1, ux, uy, dir, level + 1, true, covered));
                             }
-                            var piece = new WallPiece(foot, dir, i, blend != null ? Color.White : Share(l, mx + ox, my + oy, level + 0.5f, none), float.MinValue, covered, Fence: kindHere.IsFence(), Wood: kindHere.Wood(), Window: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.WoodWindowFrame, Stone: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.StoneWall, Trim: trim, Marble: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.MarbleWall);
+                            var piece = new WallPiece(foot, dir, i, blend != null ? Color.White : Share(l, mx + ox, my + oy, level + 0.5f, none), float.MinValue, covered, Fence: kindHere.IsFence(), Wood: kindHere.Wood(), Window: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.WoodWindowFrame, Stone: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.StoneWall, Trim: trim, Marble: _world.Edits.WallKindAt(q, r, dir, level) == WallKind.MarbleWall, Oath: _world.Edits.WallKindAt(q, r, dir, level).Oath());
                             Put(piece, level, h + dh * (i + 0.5f) / 4f, blend);
                         }
                     }

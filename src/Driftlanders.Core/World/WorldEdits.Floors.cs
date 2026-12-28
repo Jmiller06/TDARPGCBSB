@@ -52,11 +52,12 @@ public sealed partial class WorldEdits
         CosmiumFloorBits => BuildMaterial.Cosmium,
         StoneFloorBit => BuildMaterial.Stone,
         MarbleFloorBit => BuildMaterial.Marble,
-        _ => BuildMaterial.Of((Wood)Math.Min((op.Peer >> 1) & 3, 2)),
+        _ => ((op.Peer >> 3) & 7) is > 0 and var finish && finish <= BuildMaterial.Oathstones.Count ? BuildMaterial.Oathstones[finish - 1]
+            : BuildMaterial.Of((Wood)Math.Min((op.Peer >> 1) & 3, 2)),
     };
 
-    /// <summary>What a PlaceFloor carries in Peer: the shape in bit 0, the wood in bits 1 and 2.</summary>
-    public static int FloorPeer(BuildMaterial material, FloorShape shape) => (int)shape | (int)material.Wood << 1;
+    /// <summary>What a PlaceFloor carries in Peer: the shape in bit 0, the wood in bits 1 and 2, the Oathstone finish in bits 3 to 5 (0.5.1).</summary>
+    public static int FloorPeer(BuildMaterial material, FloorShape shape) => (int)shape | (int)material.Wood << 1 | material.Oath << 3;
 
     /// <summary>Which pieces of each boarded cell have boards on at all, of any make: bit k for piece k.</summary>
     readonly Dictionary<(int Q, int R, int Level), byte> _boards = new();
@@ -211,6 +212,8 @@ public sealed partial class WorldEdits
             if (cosmium != 0) ops.Add(new EditOp(EditKind.PlaceFloor, q, r, Peer: shape, Data: (byte)(cosmium | CosmiumFloorBits), Level: level));
             if (maple != 0) ops.Add(new EditOp(EditKind.PlaceFloor, q, r, Peer: shape | (int)Wood.Maple << 1, Data: maple, Level: level));
             if (pine != 0) ops.Add(new EditOp(EditKind.PlaceFloor, q, r, Peer: shape | (int)Wood.Pine << 1, Data: pine, Level: level));
+            foreach (var oath in BuildMaterial.Oathstones)
+                if (Of(oath) is var pieces and not 0) ops.Add(new EditOp(EditKind.PlaceFloor, q, r, Peer: shape | oath.Oath << 3, Data: pieces, Level: level));
         }
     }
 }

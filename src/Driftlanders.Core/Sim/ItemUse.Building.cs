@@ -243,7 +243,9 @@ public static partial class ItemUse
     {
         if (dir < 0 || dir > 7 || !world.Edits.HasWall(q, r, dir, level)) return false;
         var (hq, hr, hd) = WorldEdits.WallHome(q, r, dir);
-        return world.Edits.WallKindAt(hq, hr, hd, level) != kind && world.Edits.WallStairAt(hq, hr, hd, level) == null;
+        var was = world.Edits.WallKindAt(hq, hr, hd, level);
+        if (was.Material().Unbreakable && !world.IsCanvas) return false;   // nothing takes an Oathstone wall out, but a builder on a canvas (0.5.1)
+        return was != kind && world.Edits.WallStairAt(hq, hr, hd, level) == null;
     }
 
     /// <summary>How many sections of a run would be swapped for <paramref name="kind"/>: one of that item each.</summary>

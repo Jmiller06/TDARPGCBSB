@@ -45,7 +45,7 @@ public sealed partial class DriftGame
         if (_session != null) { Music.Stop(); Sfx.StopLoops(); _session.Dispose(); _session = null; }
         Begin(GameSession.Canvas(_options, start, PlayerName), null);
         _cameraPlaced = false;
-        _zoom = 1f;
+        _zoom = _options.Zoom;   // 1 unless a scripted run asks for another
         _canvasPanel = CanvasPanel.None;
         _title = TitleScreen.Main;
         Window.Title = "Driftlanders - Creator Canvas";

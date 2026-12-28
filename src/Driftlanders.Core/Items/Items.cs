@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using Driftlanders.Core.World;
 
@@ -102,6 +103,14 @@ public enum ItemId : byte
     MaplePlanks = 91, MapleWall = 92, MaplePlatform = 93, MapleDoor = 94, MapleFence = 95, MapleFenceGate = 96, MapleFloor = 97, MapleFloorA = 98, MapleStairs = 99, MapleWallStairs = 100, MapleRailStairs = 101,
     /// <summary>Pine building pieces (Miller, 0.4.4): every oak one again but the post (one Wooden Post serves all woods).</summary>
     PinePlanks = 102, PineWall = 103, PinePlatform = 104, PineDoor = 105, PineFence = 106, PineFenceGate = 107, PineFloor = 108, PineFloorA = 109, PineStairs = 110, PineWallStairs = 111, PineRailStairs = 112,
+    /// <summary>
+    /// Oathstone (Miller, 0.5.1): the dark aetheric stone of the Taurians, veined with glowing amber, to build dungeons of.
+    /// Four finishes (polished, squared bricks, hex bricks, cobbled), each a core block, wall, platform, floors and stair block.
+    /// </summary>
+    OathPolishedBlock = 113, OathPolishedWall = 114, OathPolishedPlatform = 115, OathPolishedFloor = 116, OathPolishedFloorA = 117, OathPolishedStairs = 118,
+    OathBrickBlock = 119, OathBrickWall = 120, OathBrickPlatform = 121, OathBrickFloor = 122, OathBrickFloorA = 123, OathBrickStairs = 124,
+    OathHexBlock = 125, OathHexWall = 126, OathHexPlatform = 127, OathHexFloor = 128, OathHexFloorA = 129, OathHexStairs = 130,
+    OathCobbleBlock = 131, OathCobbleWall = 132, OathCobblePlatform = 133, OathCobbleFloor = 134, OathCobbleFloorA = 135, OathCobbleStairs = 136,
 }
 
 /// <summary>
@@ -131,7 +140,8 @@ public static class ItemCatalog
     /// <summary>Seconds between one tilling and the next with a Stone Hoe (Miller, 0.3.1); a Fero Hoe waits 20% less.</summary>
     public const float HoeCooldown = 1.5f;
 
-    static readonly Catalog<ItemId, Item> Defs = new(d => d.Id,
+    static readonly Catalog<ItemId, Item> Defs = new(d => d.Id, Join(new Item[]
+        {
         new AxeItem(ItemId.SimpleAxe, "Worn Hatchet", "Chops down trees, and takes placed wood back. Swing it at a creature to fight.") { Damage = HatchetDamage },
         new ShovelItem(ItemId.SimpleShovel, "Simple Spade", "A flat stone lashed to a stick with plant fibre. Digs up grass, dirt and gravel."),
         new PickaxeItem(ItemId.SimplePickaxe, "Simple Pickaxe", "Breaks stone, and the ore in it. The only thing that cracks a Doom Dropper.") { Damage = PickaxeDamage },
@@ -244,7 +254,29 @@ public static class ItemCatalog
         new FloorItem(ItemId.PineFloorA, "Pine Floor A", "Pine flooring, long, wide boards, cut in triangles on the edges of a tile. Lay it like Oak Floor A. Crafts into Pine Floor B one for one.", BuildMaterial.Pine, FloorShape.Triangle),
         new StairsItem(ItemId.PineStairs, "Pine Stair Block", "A solid flight of pine stairs that fills a tile and climbs one block. Press R to turn it before you put it down.", BlockCatalog.PineStairs),
         new WallStairsItem(ItemId.PineWallStairs, "Pine Wall Stairs", "Pine plank steps built into the side of any wall, window frame or fence. Point at a wall, press R to turn them, right click to build.", Wood.Pine),
-        new StairsItem(ItemId.PineRailStairs, "Railed Pine Stair Block", "A Pine Stair Block with a fence rail along each side, so you can't walk off its edges. Press R to turn it before you put it down.", BlockCatalog.PineRailStairs));
+        new StairsItem(ItemId.PineRailStairs, "Railed Pine Stair Block", "A Pine Stair Block with a fence rail along each side, so you can't walk off its edges. Press R to turn it before you put it down.", BlockCatalog.PineRailStairs),
+        }, Oathstone()));
+
+    static Item[] Join(Item[] first, Item[] more) => first.Concat(more).ToArray();
+
+    /// <summary>The Oathstone pieces (Miller, 0.5.1): the same six for each finish. Nothing breaks them, and nothing is crafted into them: they are a dungeon builder's.</summary>
+    static Item[] Oathstone()
+    {
+        var items = new List<Item>();
+        for (int v = 0; v < BuildMaterial.Oathstones.Count; v++)
+        {
+            var made = BuildMaterial.Oathstones[v];
+            ItemId Id(int piece) => (ItemId)((int)ItemId.OathPolishedBlock + v * 6 + piece);
+            string n = made.Name, look = made.Look;
+            items.Add(new CoreBlockItem(Id(0), $"{n} Block", $"A block of Oathstone, {look}. Place it as a block to build with. Nothing can break it.", BlockCatalog.OathstoneBlocks[v]));
+            items.Add(new RunItem(Id(1), $"{n} Wall", $"A wall of Oathstone, {look}. Pick a tile, then a second one in line with it, to run a wall between them. Nothing can break it.", (WallKind)((int)WallKind.OathPolishedWall + v)));
+            items.Add(new PlatformItem(Id(2), $"{n} Platform", $"A slab of Oathstone, {look}, a hex wide. Lay it like an Oak Platform. Nothing can break it.", BlockCatalog.OathstonePlatforms[v]));
+            items.Add(new FloorItem(Id(3), $"{n} Floor B", $"Oathstone flooring, {look}, cut in kites. Lay it like Oak Floor. Nothing can break it.", made));
+            items.Add(new FloorItem(Id(4), $"{n} Floor A", $"Oathstone flooring, {look}, cut in triangles on the edges of a tile. Lay it like Oak Floor A. Nothing can break it.", made, FloorShape.Triangle));
+            items.Add(new StairsItem(Id(5), $"{n} Stair Block", $"A solid flight of Oathstone stairs, {look}, that fills a tile and climbs one block. Press R to turn it before you put it down. Nothing can break it.", BlockCatalog.OathstoneStairs[v]));
+        }
+        return items.ToArray();
+    }
 
     public static Item Get(ItemId id) => Defs.Get(id);
 

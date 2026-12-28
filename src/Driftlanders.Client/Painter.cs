@@ -273,7 +273,8 @@ public sealed class Painter
             ref var it = ref items[_order[k]];
             if (it.Kind != 0 || it.Tex == null) continue;
             float a = it.Color.A / 255f;
-            if (_masks[k] is { } mask) { Put(sb, mask, it, Color.White * a); continue; }
+            // A mask may be only part of its picture (Oathstone's amber, 0.5.1): the rest of the picture still hides what glows behind it.
+            if (_masks[k] is { } mask) { Put(sb, it.Tex, it, Color.Black * a); Put(sb, mask, it, Color.White * a); continue; }
             Reach(it, out float ax, out float ay, out float bx, out float by);
             if (bx <= x0 || ax >= x1 || by <= y0 || ay >= y1) continue;
             Put(sb, it.Tex, it, Color.Black * a);

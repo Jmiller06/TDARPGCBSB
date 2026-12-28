@@ -34,7 +34,8 @@ public sealed partial class Art
 
     /// <summary>The twelve floor pieces (six kites, six triangles) of a make.</summary>
     public Texture2D[] FloorPiecesOf(BuildMaterial made) =>
-        made == BuildMaterial.Stone ? StoneFloorPieces
+        OathOf(made) is { } oath ? oath.FloorPieces
+        : made == BuildMaterial.Stone ? StoneFloorPieces
         : made == BuildMaterial.Marble ? MarbleFloorPieces
         : made == BuildMaterial.Cosmium ? CosmiumFloorPieces
         : Of(made.Wood).FloorPieces;
