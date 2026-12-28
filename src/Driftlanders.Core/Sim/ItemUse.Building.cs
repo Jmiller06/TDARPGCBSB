@@ -149,7 +149,7 @@ public static partial class ItemUse
     public const int MaxWallLength = SimConfig.PlaceRange * 2;
 
     /// <summary>Longest wall one placement can make in this world (on a Creator Canvas, much longer).</summary>
-    public static int MaxWallLengthIn(IslandWorld world) => world.PlaceRange * 2;
+    public static int MaxWallLengthIn(IslandWorld world) => Math.Min(world.PlaceRange * 2, 250);   // (a wall's length travels as one byte)
 
     /// <summary>
     /// Why a wall can't run from cell (q, r, level) for <paramref name="length"/>

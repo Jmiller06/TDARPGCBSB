@@ -48,7 +48,7 @@ public sealed partial class IslandWorld
     (int Level, BlockKind Kind)? GrowFeature(int q, int r)
     {
         var gen = Gen(q, r);
-        if (IsCanvas || !gen.Ground || (q, r) == SpawnTile) return null;
+        if (IsArea || !gen.Ground || (q, r) == SpawnTile) return null;
         bool stony = gen.Surface is TileKind.Stone or TileKind.Gravel or TileKind.Marble;
         float roll = Hash.Unit(Seed, q, r, salt: 60);
         bool rocky = gen.Biome == Biome.Rocky;
@@ -207,7 +207,7 @@ public sealed partial class IslandWorld
 
     ColumnGen Generate(int q, int r)
     {
-        if (IsCanvas) return CanvasColumn(q, r);
+        if (IsArea) return CanvasColumn(q, r);
         var (u, v) = Units(q, r);
         if (IslandAt(u, v) is not { } island) return default;
         float margin = CoastMargin(island, u, v);
@@ -293,6 +293,7 @@ public sealed partial class IslandWorld
         if (level == g.Bottom) return TileKind.Aetherroot;
         if (level == g.Height - 1) return g.Surface;
         if (level >= g.Height - 1 - g.Soil) return g.Biome == Biome.Rocky && g.Surface == TileKind.Gravel ? TileKind.Gravel : TileKind.Dirt;
+        if (IsArea) return TileKind.Stone;   // a canvas or dungeon area: plain rock, no ore
         float ore = Hash.Unit(Seed, q, r, salt: 300 + level);
         if (ore < 0.035f) return TileKind.IncendiumOre;
         if (ore < 0.10f) return TileKind.FeroOre;

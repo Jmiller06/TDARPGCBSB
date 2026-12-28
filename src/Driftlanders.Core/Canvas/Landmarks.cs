@@ -46,7 +46,7 @@ public static class Landmarks
     /// </summary>
     public static bool Shelters(IslandWorld world, float x, float y, float z)
     {
-        if (world.IsCanvas) return false;
+        if (world.IsArea) return false;
         if (world.AltarArea is not { } area)
         {
             if (Sim.Herald.Spot(world) == null) return false;   // no altar (yet): its middle platform isn't there
@@ -74,14 +74,14 @@ public static class Landmarks
     {
         var ops = WithLandmarks(fresh, saved);
         foreach (var op in ops) fresh.Edits.Apply(op);
-        if (!fresh.IsCanvas) fresh.ArrivalTile = ArrivalBy(fresh);
+        if (!fresh.IsArea) fresh.ArrivalTile = ArrivalBy(fresh);
         return ops;
     }
 
     /// <summary>The edits of a save as they are once the landmarks are in: unchanged when they are there already.</summary>
     public static List<EditOp> WithLandmarks(IslandWorld world, IReadOnlyList<EditOp> saved)
     {
-        if (world.IsCanvas) return saved.ToList();
+        if (world.IsArea) return saved.ToList();
         var (q0, r0, foot) = AltarSpot(world);
         var hexes = AltarHexes(world);
         var altar = new List<EditOp>();

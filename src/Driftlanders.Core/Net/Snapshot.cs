@@ -14,8 +14,10 @@ public readonly record struct PlayerSnapshot(int PeerId, int LastInputSeq, Playe
 /// </summary>
 public sealed class Snapshot
 {
-    public const byte FormatVersion = 6;   // 6 (0.4.1): talents; 3 (0.2.2): crouch and sprint byte per player; 4 (0.3.2): experience; 5 (0.3.3): equipment
+    public const byte FormatVersion = 7;   // 7 (0.5.1): which of the host's worlds it is of; 6 (0.4.1): talents; 3 (0.2.2): crouch and sprint byte per player; 4 (0.3.2): experience; 5 (0.3.3): equipment
 
+    /// <summary>Which of the host's worlds this is a picture of (0.5.1): 0 the sandbox world, others dungeon areas.</summary>
+    public int World { get; init; }
     public int Tick { get; init; }
     public float TimeOfDay { get; init; }
     public List<PlayerSnapshot> Players { get; init; } = new();
@@ -25,6 +27,7 @@ public sealed class Snapshot
         using var ms = new MemoryStream(16 + Players.Count * 48);
         using var w = new BinaryWriter(ms);
         w.Write(FormatVersion);
+        w.Write(World);
         w.Write(Tick);
         w.Write(TimeOfDay);
         w.Write((byte)Players.Count);
@@ -58,6 +61,7 @@ public sealed class Snapshot
         {
             using var r = new BinaryReader(new MemoryStream(data));
             if (r.ReadByte() != FormatVersion) return null;
+            int world = r.ReadInt32();
             int tick = r.ReadInt32();
             float tod = r.ReadSingle();
             int count = r.ReadByte();
@@ -87,7 +91,7 @@ public sealed class Snapshot
                 if (worn.Length != wornCount) return null;
                 players.Add(new PlayerSnapshot(peer, seq, s, wornCount > 0 ? worn : null));
             }
-            return new Snapshot { Tick = tick, TimeOfDay = tod, Players = players };
+            return new Snapshot { World = world, Tick = tick, TimeOfDay = tod, Players = players };
         }
         catch (EndOfStreamException)
         {

@@ -58,6 +58,8 @@ public sealed class Mobs
 
     /// <summary>Do Grablins turn up at night? (Off in tests and set-up scenes that want none.)</summary>
     public bool GrablinsOut = true;
+    /// <summary>Do creatures turn up by themselves (Sporks by day, Grablins by night, Doom Droppers from the sky)? Not in a dungeon area (0.5.1).</summary>
+    public bool Wild = true;
 
     public IReadOnlyList<Mob> All => _list;
 
@@ -133,17 +135,17 @@ public sealed class Mobs
         if (_spawnTimer <= 0f)
         {
             _spawnTimer = SpawnEvery;
-            if (daylight) foreach (var p in players.Values) Spork.TrySpawnNear(this, world, p);
+            if (daylight && Wild) foreach (var p in players.Values) Spork.TrySpawnNear(this, world, p);
         }
         // Night Grablins creep out of the dark (Miller, 0.3.2).
         _grablinTimer -= dt;
         if (_grablinTimer <= 0f)
         {
             _grablinTimer = Grablin.SpawnEvery;
-            if (night && GrablinsOut) foreach (var p in players.Values) Grablin.TrySpawnNear(this, world, p);
+            if (night && GrablinsOut && Wild) foreach (var p in players.Values) Grablin.TrySpawnNear(this, world, p);
         }
         _hits.Clear();
-        StepDoom(world, dt, players, nowDays);
+        if (Wild) StepDoom(world, dt, players, nowDays);
 
         var tick = new MobTick(world, dt, players, held, nowDays, daylight);
         for (int i = _list.Count - 1; i >= 0; i--)

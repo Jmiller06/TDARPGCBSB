@@ -25,6 +25,19 @@ public sealed class HostSim
 
     public IslandWorld World { get; }
     public DayNightClock Clock { get; }
+
+    /// <summary>
+    /// Which of the host's worlds this is (0.5.1, see <see cref="HostRealm"/>): 0 for the sandbox world, another
+    /// number for each dungeon area being played. It goes out with snapshots so a player between worlds can tell
+    /// late news of the one they left from news of the one they are in.
+    /// </summary>
+    public int WorldId { get; init; }
+
+    /// <summary>A dungeon area: its world is sealed, so nothing in it is dug, taken or built.</summary>
+    public bool Sealed => World.IsDungeon;
+
+    /// <summary>Is anyone in this world?</summary>
+    public bool HasPlayers => _states.Count > 0;
     public int Tick { get; private set; }
 
     /// <summary>
@@ -216,6 +229,42 @@ public sealed class HostSim
         foreach (var op in edits) { World.Edits.Apply(op); _pendingEdits.Add(op); }
     }
 
+    /// <summary>
+    /// Takes a player out of this world with everything that is theirs, to be put into another of the host's worlds
+    /// (0.5.1). Nothing of them waits here, and nothing is saved here for them. Null if they aren't in this world.
+    /// </summary>
+    public Traveller? TakeOut(int id)
+    {
+        if (!_states.TryGetValue(id, out var state) || !_inventories.TryGetValue(id, out var inv)) return null;
+        var t = new Traveller(id, state, inv, _names.GetValueOrDefault(id, ""), _held.GetValueOrDefault(id), _offOut.Contains(id),
+            _queues.GetValueOrDefault(id), _greeted.Contains(id), _lastUse.GetValueOrDefault(id, -10));
+        _states.Remove(id);
+        _prevStates.Remove(id);
+        _queues.Remove(id);
+        _inventories.Remove(id);
+        _lastUse.Remove(id);
+        _names.Remove(id);
+        _held.Remove(id);
+        _offOut.Remove(id);
+        _greeted.Remove(id);
+        _buriedFor.Remove(id);
+        return t;
+    }
+
+    /// <summary>Puts a player taken out of another world into this one, standing where <paramref name="at"/> says.</summary>
+    public void PutIn(Traveller t, PlayerState at)
+    {
+        _states[t.Id] = at;
+        _prevStates[t.Id] = at;
+        if (t.Id != HostId) _queues[t.Id] = t.Queue ?? new HostInputQueue();
+        _inventories[t.Id] = t.Inventory;
+        _lastUse[t.Id] = t.LastUse;
+        _names[t.Id] = t.Name;
+        _held[t.Id] = t.Held;
+        if (t.OffOut) _offOut.Add(t.Id); else _offOut.Remove(t.Id);
+        if (t.Greeted) _greeted.Add(t.Id);
+    }
+
     /// <summary>A player left. If they had a name, their place and items wait for them and go into the save.</summary>
     public void RemovePlayer(int id)
     {
@@ -322,6 +371,7 @@ public sealed class HostSim
     /// <summary>One player uses an item where they face. Validated here, whatever the client claims.</summary>
     public void Use(int id, ItemId item)
     {
+        if (Sealed) return;   // a dungeon: nothing is dug, taken or built (0.5.1)
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
         if (Now - _lastUse.GetValueOrDefault(id, -10) < SimConfig.UseCooldown * 0.8) return; // a little slack for jitter
         _lastUse[id] = Now;
@@ -334,6 +384,7 @@ public sealed class HostSim
     /// <summary>One player uses an item on the face they picked with the mouse.</summary>
     public void UseAt(int id, ItemId item, Pick pick)
     {
+        if (Sealed) return;   // a dungeon: nothing is dug, taken or built (0.5.1)
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
         if (Now - _lastUse.GetValueOrDefault(id, -10) < CooldownFor(item, s.Talents) * 0.8) return;
         _lastUse[id] = Now;
@@ -371,12 +422,15 @@ public sealed class HostSim
                         : "Nothing comes: there is no ground behind you, or too many creatures about.";
                 }
                 break;
+            case "/structure" when Sealed:
+                reply = "Nothing can be built in a dungeon.";
+                break;
             case "/structure":
                 // Lays a structure exported from the Creator Canvas into the world in front of whoever asks (0.4.2).
                 reply = PlaceStructure(id, s, line.Split(' ', 2) is { Length: 2 } parts ? parts[1].Trim() : "");
                 break;
             case "/help":
-                reply = "Commands: /doom calls a Doom Dropper down on you. /grablin sets a Night Grablin on you. /structure NAME builds an exported structure in front of you.";
+                reply = "Commands: /doom calls a Doom Dropper down on you. /grablin sets a Night Grablin on you. /structure NAME builds an exported structure in front of you. /dungeon NAME takes you into a dungeon, /dungeon join PLAYER into the one a friend is in, /leave back out.";
                 break;
             default:
                 reply = $"No such command: {command}. Try /help.";
@@ -397,7 +451,7 @@ public sealed class HostSim
         if (s.Mode != PlayerMode.Walking || !ItemCatalog.Exists(item) || !inv.Has(item) || ItemCatalog.Get(item).Damage <= 0) return;
         if (Now - _lastUse.GetValueOrDefault(id, -10) < CooldownFor(item, s.Talents) * 0.8) return;
         _lastUse[id] = Now;
-        if (tryUse)
+        if (tryUse && !Sealed)
         {
             int before = inv.Version, firstEdit = _pendingEdits.Count;
             ItemUse.Use(World, item, s, inv, Clock.TotalDays, id, _pendingEdits);
@@ -415,7 +469,7 @@ public sealed class HostSim
         s.FaceX = dirX; s.FaceY = dirY;
         _states[id] = s;
         World.Mobs.Attack(World, s, dirX, dirY, s.Talents.Damage(item, ItemCatalog.Get(item).Damage), out int counter, out float knockX, out float knockY, ItemCatalog.Get(item).Tool, id, target);
-        ItemUse.Slash(World, s, dirX, dirY, _pendingEdits);   // and cuts what grows or lies in its arc
+        if (!Sealed) ItemUse.Slash(World, s, dirX, dirY, _pendingEdits);   // and cuts what grows or lies in its arc
         // Experience for each creature this swing killed (0.3.2).
         int xp = 0;
         xp += World.Mobs.KillExperience;
@@ -489,6 +543,7 @@ public sealed class HostSim
     /// <summary>One player takes the torch they picked back into their inventory.</summary>
     public void TakeAt(int id, Pick pick)
     {
+        if (Sealed) return;   // a dungeon: nothing is dug, taken or built (0.5.1)
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
         int before = inv.Version;
         ItemUse.PickUpTorch(World, s, inv, pick, _pendingEdits);
@@ -498,6 +553,7 @@ public sealed class HostSim
     /// <summary>One player runs a wall from a cell along a hex axis.</summary>
     public void PlaceWall(int id, int q, int r, int level, int dir, int length, WallKind kind = WallKind.OakWall)
     {
+        if (Sealed) return;   // a dungeon: nothing is dug, taken or built (0.5.1)
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
         int before = inv.Version;
         ItemUse.PlaceWall(World, s, inv, q, r, level, dir, length, _pendingEdits, kind);
@@ -507,6 +563,7 @@ public sealed class HostSim
     /// <summary>One player takes up one piece of a tile's Oak Floor with a hatchet.</summary>
     public void TakeFloorPiece(int id, ItemId tool, int q, int r, int level, int piece)
     {
+        if (Sealed) return;   // a dungeon: nothing is dug, taken or built (0.5.1)
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
         ItemUse.TakeFloorPiece(World, s, inv, tool, q, r, level, piece, _pendingEdits);
     }
@@ -514,6 +571,7 @@ public sealed class HostSim
     /// <summary>One player swaps the wall sections of a run for another kind.</summary>
     public void SwapWalls(int id, int q, int r, int level, int dir, int length, WallKind kind)
     {
+        if (Sealed) return;   // a dungeon: nothing is dug, taken or built (0.5.1)
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
         int before = inv.Version;
         ItemUse.SwapWalls(World, s, inv, q, r, level, dir, length, kind, _pendingEdits);
@@ -523,6 +581,7 @@ public sealed class HostSim
     /// <summary>One player hangs a door on the section from a cell toward a neighbour.</summary>
     public void PlaceDoor(int id, int q, int r, int level, int dir, DoorKind kind = DoorKind.OakDoor)
     {
+        if (Sealed) return;   // a dungeon: nothing is dug, taken or built (0.5.1)
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
         int before = inv.Version;
         ItemUse.PlaceDoor(World, s, inv, q, r, level, dir, _pendingEdits, kind);
@@ -532,6 +591,7 @@ public sealed class HostSim
     /// <summary>One player puts Oak Stairs in a cell, climbing toward a neighbour, or a piece of furniture turned that many sixths.</summary>
     public void PlaceStairs(int id, int q, int r, int level, int dir, ItemId item = ItemId.OakStairs)
     {
+        if (Sealed) return;   // a dungeon: nothing is dug, taken or built (0.5.1)
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
         int before = inv.Version;
         ItemUse.PlaceStairs(World, s, inv, q, r, level, dir, _states.Values, _pendingEdits, item);
@@ -541,6 +601,7 @@ public sealed class HostSim
     /// <summary>One player builds Oak Wall Stairs into a wall section.</summary>
     public void PlaceWallStairs(int id, int q, int r, int dir, int level, bool up, bool left, Wood wood = Wood.Oak)
     {
+        if (Sealed) return;   // a dungeon: nothing is dug, taken or built (0.5.1)
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
         int before = inv.Version;
         ItemUse.PlaceWallStairs(World, s, inv, q, r, dir, level, up, left, _pendingEdits, wood);
@@ -550,6 +611,7 @@ public sealed class HostSim
     /// <summary>One player lays Oak Floor over the area between two tiles.</summary>
     public void PlaceFloor(int id, int aq, int ar, int level, int bq, int br, int piece = 255, ItemId item = ItemId.OakFloor)
     {
+        if (Sealed) return;   // a dungeon: nothing is dug, taken or built (0.5.1)
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
         int before = inv.Version;
         if (piece <= ItemUse.WholeTile) ItemUse.PlaceFloorPiece(World, s, inv, aq, ar, level, piece, _pendingEdits, item);
@@ -560,6 +622,7 @@ public sealed class HostSim
     /// <summary>One player opens, shuts or (take) takes down a door.</summary>
     public void UseDoor(int id, int q, int r, int level, int dir, bool take)
     {
+        if (Sealed && take) return;   // doors open and shut in a dungeon, but stay where they hang
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
         ItemUse.UseDoor(World, s, inv, q, r, dir, level, take, _pendingEdits);
     }
@@ -567,6 +630,7 @@ public sealed class HostSim
     /// <summary>One player lies down to sleep on the cot in cell (q, r, level).</summary>
     public void Sleep(int id, int q, int r, int level)
     {
+        if (Sealed) return;   // a dungeon: nothing is dug, taken or built (0.5.1)
         if (!_states.TryGetValue(id, out var s)) return;
         if (!ItemUse.Sleep(World, ref s, q, r, level, _states.Where(kv => kv.Key != id).Select(kv => kv.Value))) return;
         _states[id] = s;
@@ -580,7 +644,8 @@ public sealed class HostSim
     public void Respawn(int id, bool atCot)
     {
         if (!_states.TryGetValue(id, out var s) || s.Mode != PlayerMode.Dead) return;
-        if (!atCot || !PlayerSim.RespawnAtCot(ref s, World)) PlayerSim.Respawn(ref s, World);
+        // In a dungeon there is one way back: the area's arrival point (checkpoints come later). Your cot is in another world.
+        if (Sealed || !atCot || !PlayerSim.RespawnAtCot(ref s, World)) PlayerSim.Respawn(ref s, World);
         _buriedFor.Remove(id);
         SetState(id, s);
     }
@@ -589,7 +654,7 @@ public sealed class HostSim
     PlayerState Revived(PlayerState s)
     {
         if (s.Mode != PlayerMode.Dead) return s;
-        if (!PlayerSim.RespawnAtCot(ref s, World)) PlayerSim.Respawn(ref s, World);
+        if (Sealed || !PlayerSim.RespawnAtCot(ref s, World)) PlayerSim.Respawn(ref s, World);
         return s;
     }
 
@@ -644,6 +709,7 @@ public sealed class HostSim
     /// <summary>A player puts fuel in a Stone Kiln, takes unlit fuel out, or switches which fuel it lights (0.2.4).</summary>
     public void UseKiln(int id, int q, int r, int level, KilnAction action)
     {
+        if (Sealed) return;   // a dungeon: nothing is dug, taken or built (0.5.1)
         if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
         if (ItemUse.UseKiln(World, s, inv, q, r, level, action, _pendingEdits)) InventoryChanged?.Invoke(id);
     }
@@ -683,8 +749,8 @@ public sealed class HostSim
             _states[id] = s;
         }
 
-        // A cot taken up or broken is no longer anyone's spawn point.
-        foreach (var id in _states.Keys.ToList())
+        // A cot taken up or broken is no longer anyone's spawn point. (Not in a dungeon: their cot is in another world.)
+        foreach (var id in Sealed ? new List<int>() : _states.Keys.ToList())
         {
             var s = _states[id];
             if (!s.HasSpawn || PlayerSim.SpawnCotStands(World, s)) continue;
@@ -693,8 +759,9 @@ public sealed class HostSim
         }
 
         float timeWas = Clock.TimeOfDay;
+        if (Sealed) clockScale = 0f;   // no day or night in a dungeon: its light is what the designer set
         if (clockScale > 0f) Clock.Advance(SimConfig.TickSeconds * clockScale);
-        SleepThroughNight();
+        if (_states.Count > 0) SleepThroughNight();
         // Past midnight, waking or sleeping: some of the nodes broken on Rocky islands are back (0.4.4).
         if (Clock.TimeOfDay < timeWas) ItemUse.RegrowNodes(World, _rng, _pendingEdits);
         Tick++;
@@ -723,7 +790,7 @@ public sealed class HostSim
         });
         if (World.Drops.Version != _dropsSeen) { _dropsSeen = World.Drops.Version; DropsChanged?.Invoke(); }
 
-        ItemUse.GrowSaplings(World, Clock.TotalDays, _states.Values, _pendingEdits);
+        if (!Sealed) ItemUse.GrowSaplings(World, Clock.TotalDays, _states.Values, _pendingEdits);
 
         // Gravel left hanging by this tick's digging comes down, on whoever is under it.
         _settled.Clear();
@@ -749,9 +816,12 @@ public sealed class HostSim
             _buriedFor[id] = air;
         }
 
-        ItemUse.SproutGrass(World, Clock.TotalDays, _states.Values, _pendingEdits);
-        if (Tick % SimConfig.GrassSpreadTicks == 0) GrassSpread.Minute(World, _states.Values, Tick / SimConfig.GrassSpreadTicks, _pendingEdits);
-        ItemUse.GrowGrubs(World, Clock.TotalDays, _pendingEdits);
+        if (!Sealed)
+        {
+            ItemUse.SproutGrass(World, Clock.TotalDays, _states.Values, _pendingEdits);
+            if (Tick % SimConfig.GrassSpreadTicks == 0) GrassSpread.Minute(World, _states.Values, Tick / SimConfig.GrassSpreadTicks, _pendingEdits);
+            ItemUse.GrowGrubs(World, Clock.TotalDays, _pendingEdits);
+        }
         ItemUse.SettleFloors(World, _pendingEdits);
         ItemUse.SettleWallStairs(World, _pendingEdits);
 
@@ -765,6 +835,7 @@ public sealed class HostSim
     /// <summary>The world as of this tick, to send to every joined player.</summary>
     public Snapshot Snapshot() => new()
     {
+        World = WorldId,
         Tick = Tick,
         TimeOfDay = Clock.TimeOfDay,
         Players = _states.Select(kv => new PlayerSnapshot(kv.Key, LastInputSeq(kv.Key), kv.Value,
@@ -772,9 +843,11 @@ public sealed class HostSim
     };
 
     /// <summary>The world as it stands, to write to disk. Players who left are kept in it.</summary>
-    public WorldSave ToSave()
+    /// <param name="elsewhere">Players of this world who are in one of the host's other worlds just now (a dungeon), as they are to be saved here.</param>
+    public WorldSave ToSave(IEnumerable<PlayerSave>? elsewhere = null)
     {
         var save = WorldSave.Capture(World, Clock);
+        if (elsewhere != null) save.Players.AddRange(elsewhere);
         foreach (var (id, s) in _states)
         {
             string name = _names.GetValueOrDefault(id, "");
@@ -786,3 +859,10 @@ public sealed class HostSim
         return save;
     }
 }
+
+/// <summary>
+/// A player on their way from one of the host's worlds to another (0.5.1): who they are, how they stand and everything
+/// they carry. See <see cref="HostSim.TakeOut"/> and <see cref="HostSim.PutIn"/>.
+/// </summary>
+public sealed record Traveller(int Id, PlayerState State, Inventory Inventory, string Name, ItemId Held, bool OffOut,
+    HostInputQueue? Queue, bool Greeted, double LastUse);

@@ -61,7 +61,7 @@ public sealed partial class IslandWorld
     {
         // Decided by what the seed grew, not by what's there now, so digging nearby never conjures a tree.
         var gen = Gen(q, r);
-        if (IsCanvas || !gen.Surface.IsGrass()) return null;
+        if (IsArea || !gen.Surface.IsGrass()) return null;
         bool woods = gen.Biome == Biome.Woodlands;
 
         var (sx, sy) = SpawnTile;
