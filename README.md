@@ -34,6 +34,11 @@ What's in it (0.3):
   babies; Doom Droppers, stone skulls, fall on you from the sky. Hatchets and pickaxes are your weapons.
 - **Living.** Health, food, a Simple Cot to sleep until dawn and to wake at when you die, item drops, a chat box
   (Enter) with a few slash commands, sound effects and music.
+- **Dungeons (0.5.1, foundations).** Hand-built, instanced places apart from the sandbox world. The Dungeon Builder
+  (title screen, F5) keeps each dungeon as a project of areas, each built on a canvas of its own size with open sky,
+  solid rock or black void round it, with arrival points and exits between areas, and Test Play. In a world,
+  `/dungeon NAME` goes in, `/dungeon join PLAYER` goes into the run a friend is in, `/leave` comes back out. Nothing
+  can be dug, taken or built inside. Some players can be in a dungeon while others stay in the world.
 - **Saving and co-op.** Worlds are saved. Single player offline, or host or join by IP with 2 to 8 players,
   host-authoritative with client prediction. The game updates itself from GitHub Releases.
 

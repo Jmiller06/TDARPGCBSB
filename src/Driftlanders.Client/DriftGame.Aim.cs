@@ -200,7 +200,17 @@ public sealed partial class DriftGame
     System.Collections.Generic.IEnumerable<(int Q, int R)> Nearby(PlayerState s)
     {
         // On a Creator Canvas: the whole canvas, and a little of the sky round it.
-        if (_session?.World is { IsCanvas: true } canvasWorld) return canvasWorld.CanvasHexes(4);
+        if (_session?.World is { IsCanvas: true } canvasWorld)
+        {
+            // (Of a big dungeon area, only what is on screen: the mouse is never anywhere else.)
+            if (_editArea == null || _renderer == null) return canvasWorld.CanvasHexes(4);
+            var renderer = _renderer;
+            return canvasWorld.CanvasHexes(4).Where(h =>
+            {
+                var v = renderer.WorldToView(Iso.HexCenter(h.Q, h.R));
+                return v.X > -80 && v.X < WorldRenderer.ViewW + 80 && v.Y > -80 && v.Y < WorldRenderer.ViewH + 260;
+            });
+        }
         return NearbyHexes(s);
     }
 
@@ -214,7 +224,7 @@ public sealed partial class DriftGame
     }
 
     bool WouldActHere(ItemId item, Pick p) =>
-        _session?.World is { } w && _session.MyState is { } s && _session.MyInventory.Has(item)
+        _session?.World is { IsDungeon: false } w && _session.MyState is { } s && _session.MyInventory.Has(item)   // nothing is dug or built in a dungeon (0.5.1)
         && (!w.IsCanvas || !ItemCatalog.Get(item).IsPlaceable || ItemUse.BlockCell(w, p).Level <= _layer)   // nothing put where the layer selector hides it
         && ItemUse.WouldActAt(w, item, s, p, _session.AllPlayers());
 }

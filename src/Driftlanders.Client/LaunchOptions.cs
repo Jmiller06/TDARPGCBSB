@@ -206,6 +206,15 @@ public sealed class LaunchOptions
     public int? CanvasLayer;
     public float ExportAt;
 
+    /// <summary>Test aids for dungeons (0.5.1): go into a dungeon once the world has started (--dungeon=NAME or NAME:AREA; a joined
+    /// player asks the host by chat), open the Dungeon Builder (--builder, --builder=NAME for a project's area list, --builder=NAME:AREA
+    /// for an area on the canvas), Test Play a dungeon (--test-play=NAME or NAME:AREA), open a marker's settings on the canvas
+    /// (--marker=N), pick a marker tool (--marker-tool=exit), and move the canvas's view (--pan=x,y in screen pixels).</summary>
+    public string? Dungeon, Builder, TestPlay, MarkerTool;
+    public bool BuilderOpen;
+    public int? Marker;
+    public (float X, float Y)? Pan;
+
     public bool AutoStart => Solo || Host || JoinAddress != null;
 
     /// <summary>A number as it is written on the command line: a point for the decimals whatever the PC's language.</summary>
@@ -227,6 +236,12 @@ public sealed class LaunchOptions
                 case "no-atlas": WorldRenderer.NoAtlas = true; break;
                 case "perf": o.Perf = true; Driftlanders.Client.Perf.On = true; break;
                 case "canvas": o.Canvas = true; o.CanvasFile = string.IsNullOrWhiteSpace(val) ? null : val; break;
+                case "dungeon": o.Dungeon = val; break;
+                case "builder": o.BuilderOpen = true; o.Builder = string.IsNullOrWhiteSpace(val) ? null : val; break;
+                case "test-play": o.TestPlay = val; break;
+                case "marker": if (int.TryParse(val, out var mk)) o.Marker = mk; break;
+                case "marker-tool": o.MarkerTool = val; break;
+                case "pan": { var xy = (val ?? "").Split(','); if (xy.Length == 2 && Number(xy[0], out float px) && Number(xy[1], out float py)) o.Pan = (px, py); } break;
                 case "canvas-layer": if (int.TryParse(val, out var cl)) o.CanvasLayer = cl; break;
                 case "canvas-panel": o.CanvasPanel = val; break;
                 case "export-as": o.ExportAs = val; break;

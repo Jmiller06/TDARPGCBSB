@@ -85,6 +85,15 @@ public sealed partial class DriftGame
     /// <summary>Puts the camera on whoever is followed and picks the picture the world is drawn into this frame (a bigger one when zoomed out).</summary>
     RenderTarget2D AimCamera(IslandWorld world, GameSession session, double dt, out IReadOnlyList<PlayerVisual> players)
     {
+        // Put into another world (a dungeon area, or back out of one, 0.5.1): everything drawn is built anew for it, behind a short fade.
+        if (_worldSeen != session.WorldChanges)
+        {
+            if (_renderer != null) _worldFade = 1f;
+            _worldSeen = session.WorldChanges;
+            _renderer = null;
+            _cameraPlaced = false;
+            _placeTarget = null;
+        }
         if (_renderer == null)
         {
             _renderer = new WorldRenderer(world, _art, _font);
@@ -514,6 +523,17 @@ public sealed partial class DriftGame
         {
             float k = _sleepFade * _sleepFade * (3f - 2f * _sleepFade);
             _sb.Draw(_art.Pixel, new Rectangle(0, 0, WorldRenderer.ViewW, WorldRenderer.ViewH), new Color(4, 6, 16) * k);
+        }
+        // Walking into another area (0.5.1): the new one comes up out of black.
+        if (_worldFade > 0.001f)
+        {
+            _sb.Draw(_art.Pixel, new Rectangle(0, 0, WorldRenderer.ViewW, WorldRenderer.ViewH), Color.Black * MathF.Min(1f, _worldFade * 1.4f));
+            _worldFade = MathF.Max(0f, _worldFade - 1f / 30f);
+        }
+        if (session.World is { IsDungeon: true })
+        {
+            string where = session.Testing != null ? $"TEST PLAY: {session.AreaName}   Esc: back to the builder" : session.AreaName ?? "";
+            _font.Draw(_sb, where, new Vector2((WorldRenderer.ViewW - _font.Measure(where)) / 2, 27), new Color(255, 230, 150));
         }
         bool canvas = session.World is { IsCanvas: true };
         if (canvas) DrawCanvasHud(session);

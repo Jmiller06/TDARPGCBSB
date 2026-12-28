@@ -106,6 +106,7 @@ public sealed partial class DriftGame
     /// <summary>Saves the world to disk. Returns whether it is safely saved (false: not the host, a confirmation is needed, or the write failed).</summary>
     bool SaveGame()
     {
+        if (_session is { Testing: not null } or { World.IsCanvas: true }) { _menuNote = "Nothing to save here."; return false; }   // a test or a canvas is never the saved world
         if (_session is not { IsHost: true } session || session.ToSave() is not { } save)
         {
             _menuNote = "Only the host can save the world.";
@@ -170,11 +171,13 @@ public sealed partial class DriftGame
             if (Pressed(keys, Keys.Escape)) _title = TitleScreen.Main;
             return true;
         }
+        if (UpdateBuilderKeys(keys)) return true;
         return false;
     }
 
     void OnTextInput(object? sender, TextInputEventArgs e)
     {
+        if (BuilderTextInput(e)) return;
         if (CanvasTextInput(e)) return;
         if (_session != null && _chat.Open && !_menuOpen && !_optionsOpen)
         {
@@ -249,6 +252,7 @@ public sealed partial class DriftGame
         DrawSkyBackdrop();
         int cx = WorldRenderer.ViewW / 2;
         if (_optionsOpen) DrawOptions();
+        else if (_builder != BuilderScreen.None) DrawBuilder();
         else if (_title == TitleScreen.ChooseWorld)
         {
             DrawCentered(_chooseForHost ? "HOST A WORLD" : "SINGLE PLAYER", 70, Color.White, 3);
@@ -262,16 +266,17 @@ public sealed partial class DriftGame
         else
         {
             DrawCentered("DRIFTLANDERS", 70, Color.White, 3);
-            if (_updater.Status.Length > 0) DrawCentered(_updater.Status, 312, new Color(30, 70, 40), 1);
+            if (_updater.Status.Length > 0) DrawCentered(_updater.Status, 338, new Color(30, 70, 40), 1);
             Button(new Rectangle(cx - 90, 126, 180, 24), "Single player  (F1)", () => ChooseWorld(false), !_joinOpen);
             Button(new Rectangle(cx - 90, 160, 180, 24), "Host a world  (F2)", () => ChooseWorld(true), !_joinOpen);
             Button(new Rectangle(cx - 90, 194, 180, 24), "Join by IP  (F3)", OpenJoin, !_joinOpen);
             Button(new Rectangle(cx - 90, 228, 180, 24), "Creator Canvas  (F4)", () => StartCanvas(), !_joinOpen);
-            Button(new Rectangle(cx - 90, 262, 180, 24), "Exit to Desktop", Exit, !_joinOpen);
+            Button(new Rectangle(cx - 90, 262, 180, 24), "Dungeon Builder  (F5)", OpenBuilder, !_joinOpen);
+            Button(new Rectangle(cx - 90, 296, 180, 24), "Exit to Desktop", Exit, !_joinOpen);
             Button(new Rectangle(WorldRenderer.ViewW - 84, 8, 76, 20), "Options", OpenOptions, !_joinOpen);
             string who = PlayerName.Length > 0 ? $"Playing as {PlayerName}" : "No display name set";
             _font.Draw(_sb, who, new Vector2(WorldRenderer.ViewW - _font.Measure(who) - 8, 32), new Color(40, 60, 90));
-            if (_menuStatus.Length > 0 && !_joinOpen) DrawCentered(_menuStatus, 300, new Color(150, 30, 30), 1);
+            if (_menuStatus.Length > 0 && !_joinOpen) DrawCentered(_menuStatus, 326, new Color(150, 30, 30), 1);
             if (_joinOpen)
             {
                 // Over the title screen, whose buttons wait while it's up.

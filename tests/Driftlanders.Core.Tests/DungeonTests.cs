@@ -344,4 +344,17 @@ public class DungeonTests
         Assert.Equal((oq - 3, or), Hex.FromPixel(back.X, back.Y));
         Assert.Same(sim, realm.SimOf(HostSim.HostId));
     }
+
+    [Fact]
+    public void TheMessageThatPutsAPlayerInAnotherWorldComesBackAsItWas()
+    {
+        var bytes = TwoRooms().Area("Vault")!.Encode();
+        var back = EnterWorldMsg.Decode(new EnterWorldMsg(7, 42, 900, bytes).Encode()[1..])!.Value;
+        Assert.Equal((7, 42, 900), (back.World, back.Seed, back.Tick));
+        Assert.Equal(bytes, back.Area);
+        Assert.Empty(EnterWorldMsg.Decode(new EnterWorldMsg(0, 42, 3, System.Array.Empty<byte>()).Encode()[1..])!.Value.Area);
+        Assert.Null(EnterWorldMsg.Decode(new byte[] { 1, 2, 3 }));
+        // A snapshot says which world it is of.
+        Assert.Equal(5, Snapshot.Decode(new Snapshot { World = 5, Tick = 1 }.Encode())!.World);
+    }
 }

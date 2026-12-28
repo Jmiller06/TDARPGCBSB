@@ -17,6 +17,14 @@ public sealed partial class WorldRenderer
         var top = Color.Lerp(nightTop, dayTop, brightness);
         var bottom = Color.Lerp(nightBottom, dayBottom, brightness);
 
+        // A dungeon area with nothing round it (0.5.1): black, and no clouds.
+        if (_world.Surroundings == Driftlanders.Core.Dungeons.Surroundings.Void)
+        {
+            sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: ToTarget);
+            sb.Draw(_art.Pixel, new Rectangle(0, 0, ViewW, ViewH), Color.Black);
+            sb.End();
+            return;
+        }
         sb.Begin(samplerState: SamplerState.PointClamp, transformMatrix: ToTarget);
         for (int y = 0; y < ViewH; y += 4)
             sb.Draw(_art.Pixel, new Rectangle(0, y, ViewW, 4), Color.Lerp(top, bottom, y / (float)ViewH));

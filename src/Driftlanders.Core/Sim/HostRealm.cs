@@ -234,7 +234,7 @@ public sealed class HostRealm
         float x = cx, y = cy;
         if (n > 0)
         {
-            float angle = n * 2.4f, ring = Hex.Width * 0.45f;
+            float angle = n * 2.4f, ring = Hex.Width * 0.7f;
             float rx = cx + MathF.Cos(angle) * ring, ry = cy + MathF.Sin(angle) * ring;
             if (to.World.FloorBelowAtPixel(rx, ry, (spot?.Level ?? 0) + 0.5f) != IslandWorld.NoGround) { x = rx; y = ry; }
         }
