@@ -144,7 +144,7 @@ public sealed partial class WorldRenderer
         // Indoors, beams and logs in front of you inside the lens are left out.
         bool faint = false;
         // (0.4: anything that stands in a cell, furniture and torches too, goes with its storey or its building.)
-        if (_under.LensHidesBlock(q, r, level) && _under.Touched((q, r, level))) faint = true;   // pushed up against it, or the foot of a building you are behind: it shows faintly
+        if (_under.LensHidesBlock(q, r, level) && _under.Touched((q, r, level))) faint = true;   // pushed up against it: it shows faintly
         else if (_under.LensHidesBlock(q, r, level)) return;
         var tint = Tint(level + 1);
         if (faint) tint *= TouchAlpha;

@@ -528,6 +528,8 @@ public sealed partial class DriftGame
         {
             float t = (float)_elapsed;
             if (_options.Bot == "edge" && t < 6f) return new Vector2(1, 0.5f);
+            if (_options.Bot == "north") return t < 1f ? Vector2.Zero : new Vector2(0, -1);   // straight up the screen, to watch what a building in front does (0.5)
+            if (_options.Bot == "south") return t < 1f ? Vector2.Zero : new Vector2(0, 1);
             return new Vector2(MathF.Cos(t * 1.5f), MathF.Sin(t * 1.5f));
         }
         var v = Vector2.Zero;

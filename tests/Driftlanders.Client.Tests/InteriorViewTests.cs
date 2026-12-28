@@ -133,22 +133,40 @@ public class InteriorViewTests
     }
 
     [Fact]
-    public void BehindTheHouseOnlyItsFoundationIsLeft()
+    public void BehindTheHouseAllOfItIsLeftOut()
     {
+        // Miller, 0.5: "have the whole structure vanish in this case rather than cutting away elements of it".
         var view = From(0, -3, 0);
         Assert.False(view.Indoors);
         foreach (var (q, r, dir) in Ring())
             for (int up = 0; up < 4; up++)
             {
                 Assert.True(view.LensHidesWall(q, r, dir, _lv + up));
-                Assert.Equal(up == 0, view.TouchedWall(q, r, dir, _lv + up));   // the lowest course shows faintly
+                Assert.False(view.TouchedWall(q, r, dir, _lv + up));   // no faint lowest course any more
             }
-        Assert.False(view.DeckHidden((_q, _r, _lv)));           // the ground floor stays
+        Assert.True(view.DeckHidden((_q, _r, _lv)));            // the ground floor goes too
         Assert.True(view.DeckHidden((_q, _r, _lv + 2)));
         Assert.True(view.DeckHidden((_q, _r, _lv + 4)));
         Assert.True(view.LensHidesBlock(_q - 1, _r, _lv));      // the cot goes with its building
         Assert.False(view.Touched((_q - 1, _r, _lv)));
         Assert.False(view.LensHidesBlock(_q + 5, _r - 1, _lv)); // the post is another structure, and not in the way
+    }
+
+    /// <summary>A building right up to the height limit hangs over you on screen from a long way south: its Core Blocks go with the rest.</summary>
+    [Fact]
+    public void ATallBuildingInFrontGoesWholeCoreBlocksAndAll()
+    {
+        void Do(EditOp op) => _world.Edits.Apply(op);
+        foreach (var (q, r, dir) in Ring())
+            for (int level = _lv + 4; level < IslandWorld.MaxLevel; level++) Do(new EditOp(EditKind.PlaceWall, q, r, Data: (byte)dir, Level: level));
+        for (int level = _lv; level < IslandWorld.MaxLevel; level++) Do(new EditOp(EditKind.PlaceBlock, _q, _r + 2, Data: (byte)BlockKind.MapleBeam, Level: level));
+        var view = From(0, -6, 0);
+        for (int level = _lv; level < IslandWorld.MaxLevel; level++)
+        {
+            Assert.True(view.LensHidesBlock(_q, _r + 2, level));
+            Assert.False(view.Touched((_q, _r + 2, level)));
+        }
+        Assert.True(view.DeckHidden((_q, _r, _lv)));
     }
 
     [Fact]

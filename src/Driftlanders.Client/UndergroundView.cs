@@ -130,7 +130,7 @@ public sealed class UndergroundView
         _touchedWalls.Clear();
         // Above ground nothing is ever cut or faded, whatever stands in front of anyone: a player
         // behind something shows through it as a ghost instead (WorldRenderer.BodyGhostAlpha).
-        if (viewer is not { } v) { _deck.Clear(); _lensBlocks.Clear(); _lensWalls.Clear(); _faintBlocks.Clear(); _faintWalls.Clear(); Inside = null; _lensKey = (int.MinValue, 0, 0, 0); return; }
+        if (viewer is not { } v) { _deck.Clear(); _lensBlocks.Clear(); _lensWalls.Clear(); Inside = null; _lensKey = (int.MinValue, 0, 0, 0); return; }
         var (pq, pr) = Hex.FromPixel(v.X, v.Y);
         int floor = _world.FloorBelowAtPixel(v.X, v.Y, v.Z + 0.01f);
         int zi = floor == IslandWorld.NoGround ? (int)MathF.Floor(v.Z) : floor;
@@ -230,14 +230,14 @@ public sealed class UndergroundView
     /// Is this hidden cell of ground, or hidden log or beam, one the local player is pushed up
     /// against? Then it is drawn faintly, so they can see what is stopping them.
     /// </summary>
-    public bool Touched((int Q, int R, int Level) cell) => _touched.Contains(cell) || _faintBlocks.Contains(cell);
+    public bool Touched((int Q, int R, int Level) cell) => _touched.Contains(cell);
 
     /// <summary>Likewise for a hidden wall section (from (q, r) toward neighbour dir, at this level).</summary>
     public bool TouchedWall(int q, int r, int dir, int level)
     {
-        if (_touchedWalls.Count + _faintWalls.Count == 0) return false;
+        if (_touchedWalls.Count == 0) return false;
         var (hq, hr, hd) = WorldEdits.WallHome(q, r, dir);
-        return _touchedWalls.Contains((hq, hr, hd, level)) || _faintWalls.Contains((hq, hr, hd, level));
+        return _touchedWalls.Contains((hq, hr, hd, level));
     }
 
     /// <summary>The hidden things the local player's body is up against, at the heights their body is at.</summary>
@@ -364,10 +364,7 @@ public sealed class UndergroundView
 
     readonly HashSet<(int, int, int)> _lensBlocks = new();
     readonly HashSet<(int, int, int, int)> _lensWalls = new();
-    /// <summary>Of what is left out, the foot of a building you are behind: shown faintly, so you can see where it stands.</summary>
-    readonly HashSet<(int, int, int)> _faintBlocks = new();
-    readonly HashSet<(int, int, int, int)> _faintWalls = new();
-    /// <summary>The buildings left out down to their foundations last time: one stays so until you are a little clear of it.</summary>
+    /// <summary>The buildings left out whole last time, for standing in front of you: one stays so until you are a little clear of it.</summary>
     readonly HashSet<int> _behind = new();
     readonly HashSet<int> _behindWas = new();
     (int, int, int, int) _lensKey = (int.MinValue, 0, 0, 0);
@@ -381,8 +378,8 @@ public sealed class UndergroundView
     ///    whose far side from the camera they stand on, and each post, beam and pillar nearer the camera than
     ///    they are. What is behind or beside them stays, and so does the furniture round them.
     /// 2. Any other building that stands between them and the camera, covering them on screen, is left out
-    ///    whole but for its foundation: its ground floor, and its lowest course of walls, doors and blocks
-    ///    drawn faintly.
+    ///    whole, down to its ground floor (0.5; until then its ground floor stayed and its lowest course showed
+    ///    faintly). A piece of it they walk into still shows faintly, like anything left out.
     ///
     /// Furniture, crafting stations and torches are part of the building and storey they are in, and go with it.
     /// </summary>
@@ -393,7 +390,7 @@ public sealed class UndergroundView
         if (key == _lensKey) return;
         _lensKey = key;
         _deckWas.Clear(); _deckWas.UnionWith(_deck);
-        _deck.Clear(); _lensBlocks.Clear(); _lensWalls.Clear(); _faintBlocks.Clear(); _faintWalls.Clear();
+        _deck.Clear(); _lensBlocks.Clear(); _lensWalls.Clear();
         _behindWas.Clear(); _behindWas.UnionWith(_behind); _behind.Clear();
         Inside = null;
         // The level their feet are at, not the floor far under them: on stairs up a wall they are where they stand.
@@ -430,11 +427,10 @@ public sealed class UndergroundView
                 if (MathF.Abs(b.X - a.X) < 0.5f) return Iso.Depth((ax + bx) / 2f, (ay + by) / 2f) > mine + 1f;
                 return a.Y + (me.X - a.X) * (b.Y - a.Y) / (b.X - a.X) > me.Y + 1f;
             }
-            void HideWall(int q, int r, int dir, int level, bool faint = false)
+            void HideWall(int q, int r, int dir, int level)
             {
                 var home = WorldEdits.WallHome(q, r, dir);
                 _lensWalls.Add((home.X, home.Y, home.Dir, level));
-                if (faint) _faintWalls.Add((home.X, home.Y, home.Dir, level));
             }
 
             if (Inside is { } inside)
@@ -493,29 +489,20 @@ public sealed class UndergroundView
                     }
                 if (!covers) continue;
                 _behind.Add(t.Id);
-                // Its foundation: what stands on its ground floor or lower, and what stands on the ground itself.
-                bool Foot(int q, int r, int level) => level <= t.GroundFloor || _world.GroundAt(q, r, level - 1);
-                foreach (var (q, r, dir, level) in t.Walls)
-                {
-                    bool foot = false;
-                    foreach (var (eq, er) in Structures.WallEnds(q, r, dir)) foot |= Foot(eq, er, level);
-                    HideWall(q, r, dir, level, foot);
-                }
-                foreach (var d in t.Doors) HideWall(d.Q, d.R, d.Dir, d.Level, Foot(d.Q, d.R, d.Level));
-                foreach (var (q, r, level, kind) in t.Blocks)
-                {
-                    _lensBlocks.Add((q, r, level));
-                    if ((kind.IsSolid() || kind.IsStairs()) && Foot(q, r, level)) _faintBlocks.Add((q, r, level));
-                }
-                foreach (var (q, r, level) in t.Floors)
-                    if (level > t.GroundFloor) _deck.Add((q, r, level));
-                // Fences and gates in it are no foundation: they go whole, like its furniture (Miller, 0.4.1).
+                // All of it goes, down to its ground floor (Miller, 0.5: "have the whole structure vanish in this case
+                // rather than cutting away elements of it"; before that its ground floor stayed and its lowest course
+                // showed faintly, which left a tall building standing as a stump).
+                foreach (var (q, r, dir, level) in t.Walls) HideWall(q, r, dir, level);
+                foreach (var d in t.Doors) HideWall(d.Q, d.R, d.Dir, d.Level);
+                foreach (var (q, r, level, _) in t.Blocks) _lensBlocks.Add((q, r, level));
+                foreach (var (q, r, level) in t.Floors) _deck.Add((q, r, level));
+                // Fences and gates in it go with it (Miller, 0.4.1).
                 foreach (var (q, r, dir, level) in t.Fences) HideWall(q, r, dir, level);
                 foreach (var d in t.Gates) HideWall(d.Q, d.R, d.Dir, d.Level);
             }
         }
         // Has what is left out really changed? Lights are repainted on it.
-        long sum = _lensBlocks.Count * 31L + _lensWalls.Count + _faintBlocks.Count * 7L;
+        long sum = _lensBlocks.Count * 31L + _lensWalls.Count;
         foreach (var b in _lensBlocks) sum += b.GetHashCode();
         foreach (var w in _lensWalls) sum += w.GetHashCode() * 3L;
         if (sum != _lensSum) { _lensSum = sum; LensStamp++; }
