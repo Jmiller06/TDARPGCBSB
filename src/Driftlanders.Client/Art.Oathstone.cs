@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Driftlanders.Core.Items;
 using Driftlanders.Core.World;
 using Microsoft.Xna.Framework;
@@ -69,7 +70,7 @@ public sealed partial class Art
     /// A stone picture in Oathstone: its shape and its light, the colour from the texture. A top seen from above is
     /// squashed to half its depth on screen (<paramref name="flat"/>), so the texture is read two rows at a time there.
     /// </summary>
-    Texture2D Reoath(GraphicsDevice gd, Texture2D stone, Color[,] tex, bool flat, int ox = 0, int oy = 0, float lift = 1.25f)
+    Texture2D Reoath(GraphicsDevice gd, Texture2D stone, Color[,] tex, bool flat, int ox = 0, int oy = 0, float lift = 1.25f, bool hexSides = false)
     {
         var data = new Color[stone.Width * stone.Height];
         stone.GetData(data);
@@ -84,7 +85,8 @@ public sealed partial class Art
             float lum = (c.R + c.G + c.B) / 3f;
             if (lum < 40f) continue;   // ink
             int x = i % stone.Width, y = i / stone.Width;
-            var a = Tiled(tex, x + ox, (flat ? y * 2 : y) + oy);
+            // The three sides of a hex block (hexSides): each column's rows start where its side does, so courses follow the block's edges.
+            var a = Tiled(tex, x + ox, (flat ? y * 2 : hexSides ? y - WallTop(x, stone.Width) : y) + oy);
             if (IsAmber(a)) { data[i] = new Color(a.R, a.G, a.B, c.A); glow[i] = Color.White; any = true; continue; }
             // The stone's own joints and grain go; how each face catches the light stays. Lifted a little: the texture is near black.
             var lit = Shade(a, lift * (1f - (1f - lum / most) * 0.75f));
@@ -97,11 +99,11 @@ public sealed partial class Art
     }
 
     /// <summary>One pixel of an Oathstone wall's face, laid out as <see cref="StoneWallPixel"/>: a lit top edge over the texture.</summary>
-    static Color OathWallPixel(Color[,] tex, int u, int v, float light)
+    static Color OathWallPixel(Color[,] tex, int u, int v, float light, int oy = 5)
     {
         if (v < 0 || v >= WallTexH) return Color.Transparent;
-        var c = Tiled(tex, u, v + 5);
-        if (IsAmber(c)) return v < WallCap ? Shade(Tiled(tex, u + 7, v + 20) is var s && !IsAmber(s) ? s : OathDark, 1.9f) : c;
+        var c = Tiled(tex, u, v + oy);
+        if (IsAmber(c)) return v < WallCap ? Shade(Tiled(tex, u + 7, v + oy + 15) is var s && !IsAmber(s) ? s : OathDark, 1.9f) : c;
         return Shade(c, v == 0 ? 2.1f : v < WallCap ? 1.8f : light * 1.25f);
     }
 
@@ -116,6 +118,82 @@ public sealed partial class Art
         if (any) { var m = Own(new Texture2D(gd, w, h)); m.SetData(data); _glowMasks[t] = m; }
         return t;
     }
+
+    // ---- Lined up from block to block (Miller, 0.5.1: "I'd really like the textures to line up so that the blocks all
+    // tesselate well"). The texture is laid over the world, not over each piece: across the ground one texture pixel to a
+    // screen pixel and two rows to a screen row, up a side one to one with height. A piece takes the part of it under
+    // where it stands, so a pattern runs on unbroken from a tile to its neighbour, onto a floor or platform beside it,
+    // and up a wall from one level to the next. The pictures are made as they are first asked for and kept.
+
+    readonly Dictionary<(Texture2D? Shape, int Finish, int Mode, int Ox, int Oy), Texture2D> _oathAt = new();
+
+    static int Wrap(float v, int size) => (((int)MathF.Floor(v) % size) + size) % size;
+
+    Texture2D OathAt(Texture2D? shape, int finish, int mode, float x, float y, Func<int, int, Texture2D> make)
+    {
+        var tex = _oathTex[finish - 1];
+        int ox = Wrap(x, tex.GetLength(0)), oy = Wrap(y, tex.GetLength(1));
+        var key = (shape, finish, mode, ox, oy);
+        return _oathAt.TryGetValue(key, out var t) ? t : _oathAt[key] = make(ox, oy);
+    }
+
+    /// <summary>A piece that lies flat (a floor slice, a platform's top, a block's top) in a finish: <paramref name="at"/> is where its picture's top-left is on the ground, on screen with no height taken off.</summary>
+    public Texture2D OathFlat(Texture2D shape, int finish, Vector2 at) =>
+        OathAt(shape, finish, 1, at.X, at.Y * 2, (ox, oy) => Reoath(_gd, shape, _oathTex[finish - 1], flat: true, ox, oy));
+
+    /// <summary>A piece that stands up (a block's sides, a platform's edge, a stair block) in a finish: its picture's left edge is at screen <paramref name="x"/>, its foot at <paramref name="level"/>.</summary>
+    public Texture2D OathUpright(Texture2D shape, int finish, float x, int level, bool hexSides = false) =>
+        OathAt(shape, finish, hexSides ? 2 : 3, x, -(level + 1) * LevelPx, (ox, oy) => Reoath(_gd, shape, _oathTex[finish - 1], flat: false, ox, oy, hexSides: hexSides));
+
+    /// <summary>The top of a tile of Oathstone ground in the hex centred at <paramref name="c"/> on screen.</summary>
+    public Texture2D OathTop(TileKind kind, Vector2 c) =>
+        OathAt(null, kind.Oath(), 4, c.X - Iso.HexW / 2, (c.Y - Iso.HexH / 2) * 2, (ox, oy) => MakeOath(_gd, Iso.HexW, Iso.HexH, (x, y) => !InHex(x, y) ? Color.Transparent
+            : OathGround(kind, x + ox, y * 2 + oy, 1.5f)));   // the top catches the light: clearly brighter than any side
+
+    /// <summary>One level of the three front sides of a cell of Oathstone ground there, laid out as <see cref="CellWalls"/>.</summary>
+    public Texture2D OathSides(TileKind kind, Vector2 c, int level) =>
+        OathAt(null, kind.Oath(), 5, c.X - Iso.HexW / 2, -(level + 1) * LevelPx, (ox, oy) => MakeOath(_gd, Iso.HexW, Iso.HexW / 4 + LevelPx, (x, y) =>
+        {
+            int row = y - WallTop(x, Iso.HexW);
+            return row < 0 || row >= LevelPx ? Color.Transparent : OathGround(kind, x + ox, row + oy, FaceLight[WallFace(x, Iso.HexW)] + 0.12f);
+        }));
+
+    /// <summary>
+    /// A wall section of a finish, laid out as an Oak Wall's pictures: <paramref name="dir"/> 0 down to the south-east,
+    /// 1 up to the north-east, 2 north (end on), 3 due east. Its picture's left edge is at screen <paramref name="x"/>.
+    /// </summary>
+    public Texture2D OathWall(int finish, int dir, float x, int level)
+    {
+        var tex = _oathTex[finish - 1];
+        // A face's first row under its cap is the top of its level, as a cell's side's first row is.
+        return OathAt(null, finish, 10 + dir, x, -(level + 1) * LevelPx - WallCap, (ox, oy) => dir switch
+        {
+            0 => MakeOath(_gd, WallRun, WallRise + WallTexH, (px, py) => OathWallPixel(tex, px + ox, py - (int)MathF.Round(WallRise * ((px + 0.5f) / WallRun) - 0.5f), 0.92f, oy)),
+            1 => MakeOath(_gd, WallRun, WallRise + WallTexH, (px, py) => OathWallPixel(tex, px + ox, py - (int)MathF.Round(WallRise * (1f - (px + 0.5f) / WallRun) - 0.5f), 0.68f, oy)),
+            2 => MakeOath(_gd, WallNorthW, WallNorthStep + WallTexH, (px, py) =>
+            {
+                bool side = px == 0 || px == WallNorthW - 1;
+                if (py < WallNorthStep) return Shade(OathDark, side ? 1.3f : py == WallNorthStep - 1 ? 1.8f : 2.1f);
+                var c = OathWallPixel(tex, px + ox, py - WallNorthStep, 0.78f, oy);
+                return IsAmber(c) ? c : Shade(c, side ? 0.8f : 1f);
+            }),
+            _ => MakeOath(_gd, EastRun, WallTexH, (px, py) => OathWallPixel(tex, px + ox, py, 0.80f, oy)),
+        });
+    }
+
+    /// <summary>The sides and top of a solid block standing in the hex centred at <paramref name="c"/> on screen: an Oathstone one takes its part of the texture from there.</summary>
+    public (Texture2D Walls, Texture2D Top) SolidBlockLook(BlockKind kind, Vector2 c, int level) =>
+        BlockCatalog.Find(kind)?.Material is { Oath: > 0 } oath
+            ? (OathUpright(PillarWalls, oath.Oath, c.X - LogW / 2, level, hexSides: true), OathFlat(PillarTop, oath.Oath, new Vector2(c.X - LogW / 2, c.Y - LogH / 2)))
+            : SolidBlockLook(kind);
+
+    /// <summary>Floor piece <paramref name="piece"/> (0 to 11) of a make, on the tile centred at <paramref name="c"/> on screen.</summary>
+    public Texture2D FloorPiece(BuildMaterial made, int piece, Vector2 c) =>
+        made.Oath > 0 ? OathFlat(StoneFloorPieces[piece], made.Oath, new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2)) : FloorPiecesOf(made)[piece];
+
+    /// <summary>The top of a tile of ground in the hex centred at <paramref name="c"/>, and one level of its sides.</summary>
+    public Texture2D TopOf(TileKind kind, int variant, Vector2 c) => kind.Oath() > 0 ? OathTop(kind, c) : Tops[(int)kind, variant];
+    public Texture2D SidesOf(TileKind kind, Vector2 c, int level) => kind.Oath() > 0 ? OathSides(kind, c, level) : CellWalls[(int)kind];
 
     void BuildOathstoneArt(GraphicsDevice gd)
     {

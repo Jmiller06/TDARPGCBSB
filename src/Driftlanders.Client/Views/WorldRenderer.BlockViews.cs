@@ -71,7 +71,7 @@ public sealed partial class WorldRenderer
 
         public override void Draw(Painter sb, in BlockSpot s)
         {
-            var (walls, top) = Art.SolidBlockLook(s.Kind);
+            var (walls, top) = Art.SolidBlockLook(s.Kind, s.C, s.Level);
             float topY = s.C.Y - (s.Level + 1) * Art.LevelPx;
             sb.Draw(walls, new Vector2(s.C.X - Art.LogW / 2, topY), s.Color);
             sb.Draw(top, new Vector2(s.C.X - Art.LogW / 2, topY - Art.LogH / 2), s.Color);
@@ -91,18 +91,20 @@ public sealed partial class WorldRenderer
         public override void Draw(Painter sb, in BlockSpot s)
         {
             var wood = Art.Of(Type.Material.Wood);
-            var oath = Art.OathOf(Type.Material);
-            var deck = oath != null ? oath.Platform : Cosmium ? Art.CosmiumPlatform : Marble ? Art.MarblePlatform : Stone ? Art.StonePlatform : wood.Platform;
+            // An Oathstone one takes its part of the texture from where it lies (0.5.1), so it lines up with what is beside it.
+            int oath = Type.Material.Oath;
+            var flatAt = new Vector2(s.C.X - Iso.HexW / 2, s.C.Y - Iso.HexH / 2);
+            var deck = oath > 0 ? Art.OathFlat(Art.StonePlatform, oath, flatAt) : Cosmium ? Art.CosmiumPlatform : Marble ? Art.MarblePlatform : Stone ? Art.StonePlatform : wood.Platform;
             // A low one (0.4.1) lies on the bottom of its cell, its top a quarter up; the others fill the top quarter of the cell below.
             float lift = s.Kind.IsLowPlatform() ? Art.PlatformThick : 0;
             var deckAt = new Vector2(s.C.X - Iso.HexW / 2, s.C.Y - s.Level * Art.LevelPx - lift - Iso.HexH / 2);
             if (sb.Recording && deck.Width == Iso.HexW)
             {
                 sb.Floor(s.Level, s.Row);
-                sb.Draw(oath != null ? oath.PlatformTop : Cosmium ? Art.CosmiumPlatformTop : Marble ? Art.MarblePlatformTop : Stone ? Art.StonePlatformTop : wood.PlatformTop, deckAt, s.Color);
+                sb.Draw(oath > 0 ? Art.OathFlat(Art.StonePlatformTop, oath, flatAt) : Cosmium ? Art.CosmiumPlatformTop : Marble ? Art.MarblePlatformTop : Stone ? Art.StonePlatformTop : wood.PlatformTop, deckAt, s.Color);
                 if (Cosmium) R.DrawTwinkles(sb, deckAt, Art.CosmiumTopSpots, Art.CosmiumTopStars, s, s.Color);
                 sb.Cell(s.Level - 1, s.Row + 0.99f);   // at the front edge of its hex: in front of whoever stands under it, behind the ground next door
-                sb.Draw(oath != null ? oath.PlatformEdge : Cosmium ? Art.CosmiumPlatformEdge : Marble ? Art.MarblePlatformEdge : Stone ? Art.StonePlatformEdge : wood.PlatformEdge, deckAt, s.Color);
+                sb.Draw(oath > 0 ? Art.OathUpright(Art.StonePlatformEdge, oath, flatAt.X, s.Level - 1) : Cosmium ? Art.CosmiumPlatformEdge : Marble ? Art.MarblePlatformEdge : Stone ? Art.StonePlatformEdge : wood.PlatformEdge, deckAt, s.Color);
                 sb.Floor(s.Level, s.Row);
             }
             else
@@ -173,7 +175,8 @@ public sealed partial class WorldRenderer
         public override void Draw(Painter sb, in BlockSpot s)
         {
             int dir = s.Kind.StairDir();
-            var flight = (Art.OathOf(Type.Material) is { } oath ? oath.Stairs : Type.Material == BuildMaterial.Marble ? Art.MarbleStairs : Type.Stone ? Art.StoneStairs : Art.Of(Type.Material.Wood).Stairs)[dir];
+            var flight = (Type.Material == BuildMaterial.Marble ? Art.MarbleStairs : Type.Stone || Type.Material.Oath > 0 ? Art.StoneStairs : Art.Of(Type.Material.Wood).Stairs)[dir];
+            if (Type.Material.Oath > 0) flight = Art.OathUpright(flight, Type.Material.Oath, s.C.X - Iso.HexW / 2, s.Level);   // its part of the texture, from where it stands (0.5.1)
             var at = new Vector2(s.C.X - Iso.HexW / 2, s.C.Y - (s.Level + 1) * Art.LevelPx - Iso.HexH / 2);
             sb.Draw(flight, at, s.Color);
             R.Note(flight, at, null, s.Color, s.Seen);

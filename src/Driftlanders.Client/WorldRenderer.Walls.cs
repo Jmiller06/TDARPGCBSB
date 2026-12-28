@@ -210,7 +210,13 @@ public sealed partial class WorldRenderer
         if (w.Stone) { se = _art.StoneWallSouthEast; ne = _art.StoneWallNorthEast; north = _art.StoneWallNorth; }
         if (w.Marble) { se = _art.MarbleWallSouthEast; ne = _art.MarbleWallNorthEast; north = _art.MarbleWallNorth; }
         var east = w.Marble ? _art.MarbleWallEast : w.Stone ? _art.StoneWallEast : w.Window ? _art.WindowEast : w.Fence ? (w.Bare ? wood.FenceEastBare : wood.FenceEast) : wood.WallEast;
-        if (w.Oath > 0) { var oath = _art.Oathstones[w.Oath - 1]; se = oath.WallSouthEast; ne = oath.WallNorthEast; north = oath.WallNorth; east = oath.WallEast; }
+        if (w.Oath > 0)
+        {
+            // Each takes its part of the texture from where its picture's left edge is, and from its level (0.5.1).
+            se = _art.OathWall(w.Oath, 0, w.Foot.X, w.Level); ne = _art.OathWall(w.Oath, 1, w.Foot.X, w.Level);
+            north = _art.OathWall(w.Oath, 2, w.Foot.X - Art.WallNorthW / 2, w.Level);
+            east = _art.OathWall(w.Oath, 3, w.Dir == Hex.West ? w.Foot.X - Art.EastRun : w.Foot.X, w.Level);
+        }
         // The face's bottom row sits a pixel below the line between the two centres.
         float top = w.Foot.Y + 1 - Art.WallTexH;
         const int Q = Art.WallRun / 4;

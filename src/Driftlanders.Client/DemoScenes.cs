@@ -725,8 +725,9 @@ public sealed class DemoScenes
             _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, q0, r0 + 1, Peer: WorldEdits.FloorPeer(made, FloorShape.Kite), Data: WorldEdits.WholeFloor, Level: lv));
             _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, q0, r0 + 2, Peer: WorldEdits.FloorPeer(made, FloorShape.Kite), Data: WorldEdits.WholeFloor, Level: lv));
             _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, q0 + 1, r0 + 2, Peer: WorldEdits.FloorPeer(made, FloorShape.Triangle), Data: WorldEdits.WholeFloor, Level: lv));
-            _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, q0 + 2, r0 + 2, Peer: WorldEdits.FloorPeer(made, FloorShape.Triangle), Data: 0b010101, Level: lv));
-            foreach (var (gq, gr, up) in new[] { (q0, r0 + 5, 0), (q0 + 1, r0 + 4, 0), (q0 + 2, r0 + 4, 0), (q0 + 1, r0 + 5, 0), (q0 + 2, r0 + 5, 0), (q0 + 1, r0 + 4, 1), (q0 + 3, r0 + 3, 0) })
+            _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, q0 + 2, r0 + 2, Peer: WorldEdits.FloorPeer(made, FloorShape.Triangle), Data: WorldEdits.WholeFloor, Level: lv));
+            _host.ApplyEdit(new EditOp(EditKind.PlaceFloor, q0 + 3, r0 + 2, Peer: WorldEdits.FloorPeer(made, FloorShape.Kite), Data: 0b010101, Level: lv));
+            foreach (var (gq, gr, up) in new[] { (q0, r0 + 4, 0), (q0, r0 + 5, 0), (q0 + 1, r0 + 4, 0), (q0 + 2, r0 + 3, 0), (q0 + 2, r0 + 4, 0), (q0 + 1, r0 + 5, 0), (q0 + 3, r0 + 3, 0), (q0 + 3, r0 + 4, 0), (q0 + 2, r0 + 5, 0), (q0, r0 + 4, 1), (q0 + 1, r0 + 4, 1), (q0 + 2, r0 + 3, 1), (q0 + 3, r0 + 3, 1) })
                 _host.ApplyEdit(new EditOp(EditKind.FillGround, gq, gr, Data: (byte)((int)TileKind.OathPolished + v), Level: lv + up));
             for (int piece = 0; piece < 6; piece++) inv?.Add((ItemId)((int)ItemId.OathPolishedBlock + v * 6 + piece), 20);
         }
