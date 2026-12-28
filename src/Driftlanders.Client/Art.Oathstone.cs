@@ -19,7 +19,7 @@ public sealed class StoneSet
 /// Oathstone (Miller, 0.5.1): "the Aetheric Stone of the Taurians", near-black basalt veined with glowing amber, in four
 /// finishes: polished, squared bricks, hex bricks, cobbles. Each finish is a tiling texture from PixelLab
 /// (art/terrain/oathstone_*.png); the pieces are the stone ones' shapes and light with that texture laid over them, and
-/// the walls are the texture itself. The amber always looks lit (a glow mask, as Cosmium has for all of itself).
+/// the walls are the texture itself. It gives no light and does not glow in the dark (Miller, 0.5.1): at night it is as dark as any stone.
 /// </summary>
 public sealed partial class Art
 {
@@ -76,8 +76,6 @@ public sealed partial class Art
         stone.GetData(data);
         float most = 1f;
         foreach (var c in data) if (c.A > 0) most = MathF.Max(most, (c.R + c.G + c.B) / 3f);
-        var glow = new Color[data.Length];
-        bool any = false;
         for (int i = 0; i < data.Length; i++)
         {
             var c = data[i];
@@ -87,14 +85,13 @@ public sealed partial class Art
             int x = i % stone.Width, y = i / stone.Width;
             // The three sides of a hex block (hexSides): each column's rows start where its side does, so courses follow the block's edges.
             var a = Tiled(tex, x + ox, (flat ? y * 2 : hexSides ? y - WallTop(x, stone.Width) : y) + oy);
-            if (IsAmber(a)) { data[i] = new Color(a.R, a.G, a.B, c.A); glow[i] = Color.White; any = true; continue; }
+            if (IsAmber(a)) { data[i] = new Color(a.R, a.G, a.B, c.A); continue; }
             // The stone's own joints and grain go; how each face catches the light stays. Lifted a little: the texture is near black.
             var lit = Shade(a, lift * (1f - (1f - lum / most) * 0.75f));
             data[i] = new Color(lit.R, lit.G, lit.B, c.A);
         }
         var t = Own(new Texture2D(gd, stone.Width, stone.Height));
         t.SetData(data);
-        if (any) { var m = Own(new Texture2D(gd, stone.Width, stone.Height)); m.SetData(glow); _glowMasks[t] = m; }
         return t;
     }
 
@@ -107,17 +104,8 @@ public sealed partial class Art
         return Shade(c, v == 0 ? 2.1f : v < WallCap ? 1.8f : light * 1.25f);
     }
 
-    /// <summary>A picture made pixel by pixel from an Oathstone texture, its amber marked to glow.</summary>
-    Texture2D MakeOath(GraphicsDevice gd, int w, int h, Func<int, int, Color> pixel)
-    {
-        var t = Make(gd, w, h, pixel);
-        var data = new Color[w * h];
-        t.GetData(data);
-        bool any = false;
-        for (int i = 0; i < data.Length; i++) { bool amber = data[i].A > 0 && IsAmber(data[i]); any |= amber; data[i] = amber ? Color.White : Color.Transparent; }
-        if (any) { var m = Own(new Texture2D(gd, w, h)); m.SetData(data); _glowMasks[t] = m; }
-        return t;
-    }
+    /// <summary>A picture made pixel by pixel from an Oathstone texture.</summary>
+    Texture2D MakeOath(GraphicsDevice gd, int w, int h, Func<int, int, Color> pixel) => Make(gd, w, h, pixel);
 
     // ---- Lined up from block to block (Miller, 0.5.1: "I'd really like the textures to line up so that the blocks all
     // tesselate well"). The texture is laid over the world, not over each piece: across the ground one texture pixel to a
