@@ -49,7 +49,7 @@ public sealed partial class IslandWorld
     {
         var gen = Gen(q, r);
         if (IsArea || !gen.Ground || (q, r) == SpawnTile) return null;
-        bool stony = gen.Surface is TileKind.Stone or TileKind.Gravel or TileKind.Marble;
+        bool stony = gen.Surface is TileKind.Stone or TileKind.Gravel or TileKind.Marble or TileKind.Basalt;
         float roll = Hash.Unit(Seed, q, r, salt: 60);
         bool rocky = gen.Biome == Biome.Rocky;
         float node = rocky ? stony ? RockyNodeOnStone : RockyNodeOnDirt : stony ? NodeOnStone : NodeOnGrass, rock = stony ? RockOnStone : RockOnGrass;
@@ -223,6 +223,7 @@ public sealed partial class IslandWorld
             else if (n > 0.6f) surface = TileKind.Marble;
             else if (n < 0.3f) surface = TileKind.Dirt;
             else surface = TileKind.Stone;
+            if (surface is TileKind.Stone or TileKind.Marble && BasaltField(u, v)) surface = TileKind.Basalt;
         }
         else if (island.Biome == Biome.Woodlands)
         {
@@ -281,6 +282,16 @@ public sealed partial class IslandWorld
         return new ColumnGen(true, (sbyte)height, (sbyte)-depth, surface, (byte)soil, island.Biome);
     }
 
+    /// <summary>
+    /// Basalt in the Rocky biome (Miller, 0.5.1: "Mix the basalt terrain into the rocky biome"): fields of it among the
+    /// stone and marble. Basalt stands in columns, so a field is basalt from its top down to the Aetherroot (ore aside):
+    /// a cliff or ravine cut through one shows the columns all the way down.
+    /// </summary>
+    bool BasaltField(float u, float v) => ValueNoise.Fbm(Seed + 223, u / 5f, v / 5f, 2) > BasaltOver;
+
+    /// <summary>How high the noise must be for basalt: about a fifth of Rocky rock.</summary>
+    public const float BasaltOver = 0.6f;
+
     /// <summary>How many cells of rock lie under a Woodlands island's soil at least (one more in places).</summary>
     public const int WoodlandsRock = 1;
 
@@ -301,6 +312,7 @@ public sealed partial class IslandWorld
         if (g.Biome == Biome.Rocky)
         {
             var (u, v) = Units(q, r);
+            if (BasaltField(u, v)) return TileKind.Basalt;
             if (ValueNoise.Fbm(Seed + 211, u / 4f + level * 0.37f, v / 4f - level * 0.23f, 2) > 0.58f) return TileKind.Marble;
         }
         return TileKind.Stone;

@@ -63,4 +63,37 @@ public class BasaltTests
         Assert.Equal(WorldEdits.WholeFloor, copy.BoardsTakenWith(4, 3, 1, ToolKind.Pickaxe));
         Assert.Equal(0, copy.BoardsOf(4, 3, 1, BuildMaterial.Marble) | copy.BoardsOf(4, 3, 1, BuildMaterial.Stone));
     }
+
+    /// <summary>Miller, 0.5.1: "Mix the basalt terrain into the rocky biome".</summary>
+    [Theory]
+    [InlineData(5)] [InlineData(42)] [InlineData(1234)]
+    public void RockyIslandsHaveFieldsOfBasaltThatRunFromTopToBottom(int seed)
+    {
+        var world = new IslandWorld(seed);
+        var island = world.NearRocky;
+        int basaltTops = 0, rockTops = 0, where = 0;
+        float reach = island.Radius * 1.2f;
+        var seen = new System.Collections.Generic.HashSet<(int, int)>();
+        for (float v = island.CenterY - reach; v <= island.CenterY + reach; v += 0.5f)
+            for (float u = island.CenterX - reach; u <= island.CenterX + reach; u += 0.5f)
+            {
+                var (q, r) = Hex.FromPixel(u * IslandWorld.UnitSize, v * IslandWorld.UnitSize);
+                var g = world.Gen(q, r);
+                if (!g.Ground || world.IslandAtTile(q, r) != island || !seen.Add((q, r))) continue;
+                if (g.Surface.IsRock()) rockTops++;
+                if (g.Surface != TileKind.Basalt) continue;
+                basaltTops++;
+                // Under a basalt top there is no stone or marble: basalt (and ore) down to the Aetherroot.
+                for (int level = g.Bottom + 1; level < g.Height; level++)
+                    Assert.True(world.GeneratedCell(q, r, level) is TileKind.Basalt or TileKind.Sky or TileKind.IncendiumOre or TileKind.FeroOre, $"{world.GeneratedCell(q, r, level)} under basalt");
+                where++;
+            }
+        Assert.InRange(basaltTops / (float)rockTops, 0.08f, 0.40f);
+        // None on the start island.
+        var (sq, sr) = world.SpawnTile;
+        for (int dq = -20; dq <= 20; dq++)
+            for (int dr = -20; dr <= 20; dr++)
+                for (int level = -12; level < 3; level++)
+                    Assert.NotEqual(TileKind.Basalt, world.GeneratedCell(sq + dq, sr + dr, level));
+    }
 }
