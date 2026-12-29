@@ -78,6 +78,8 @@ public static class SimConfig
 
     /// <summary>Time of day sleepers wake at: dawn (0.2.4).</summary>
     public const float DawnTime = 0.25f;
+    /// <summary>Time of day a sleeper who lay down by day wakes at: dusk (Miller, 0.5.1).</summary>
+    public const float DuskTime = 0.75f;
     /// <summary>Seconds the screen takes to fade out once enough players are asleep, before the night is skipped.</summary>
     public const float SleepFadeSeconds = 2.5f;
     /// <summary>How far from a cot (in hexes) you can lie down on it.</summary>

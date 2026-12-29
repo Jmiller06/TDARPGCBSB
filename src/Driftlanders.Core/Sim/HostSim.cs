@@ -663,7 +663,8 @@ public sealed class HostSim
 
     /// <summary>
     /// Once at least half of everyone has been asleep for <see cref="SimConfig.SleepFadeSeconds"/> (the screen
-    /// fades out meanwhile), the clock jumps to the next dawn and the sleepers wake (Miller, 0.2.4).
+    /// fades out meanwhile), the clock jumps on and the sleepers wake (Miller, 0.2.4): by day to the next dusk, by
+    /// night to the next dawn (0.5.1).
     /// </summary>
     void SleepThroughNight()
     {
@@ -671,8 +672,10 @@ public sealed class HostSim
         _asleepFor += SimConfig.TickSeconds;
         if (_asleepFor < SimConfig.SleepFadeSeconds) return;
         _asleepFor = 0;
-        Clock.Advance(ItemUse.UntilDawn(Clock.TimeOfDay) * SimConfig.DayLengthSeconds);
-        Clock.TimeOfDay = SimConfig.DawnTime;   // exactly, whatever the float sums came to
+        // By day to the next dusk, by night to the next dawn (Miller, 0.5.1).
+        float wake = ItemUse.WakeTime(Clock.TimeOfDay);
+        Clock.Advance(ItemUse.UntilWake(Clock.TimeOfDay) * SimConfig.DayLengthSeconds);
+        Clock.TimeOfDay = wake;   // exactly, whatever the float sums came to
         foreach (var id in _states.Keys.ToList())
         {
             var s = _states[id];

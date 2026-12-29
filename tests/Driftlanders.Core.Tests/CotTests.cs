@@ -125,12 +125,30 @@ public class CotTests
         Assert.InRange(host.Clock.TotalDays - daysBefore, 0.34, 0.37);   // 0.9 to the next day's 0.25
     }
 
+    /// <summary>Miller, 0.5.1: "If used during the day, it will take you to the next dusk, if used at night, to the next dawn."</summary>
     [Fact]
-    public void AfterDawnTheNextDawnIsTomorrow()
+    public void ByDayACotTakesYouToDuskAndByNightToDawn()
     {
-        Assert.Equal(0.95f, ItemUse.UntilDawn(0.3f), 3);
-        Assert.Equal(0.05f, ItemUse.UntilDawn(0.2f), 3);
-        Assert.Equal(1f, ItemUse.UntilDawn(SimConfig.DawnTime), 3);
+        Assert.Equal((SimConfig.DuskTime, 0.45f), (ItemUse.WakeTime(0.3f), MathF.Round(ItemUse.UntilWake(0.3f), 3)));
+        Assert.Equal((SimConfig.DuskTime, 0.5f), (ItemUse.WakeTime(SimConfig.DawnTime), MathF.Round(ItemUse.UntilWake(SimConfig.DawnTime), 3)));   // at dawn it is day
+        Assert.Equal((SimConfig.DuskTime, 0.05f), (ItemUse.WakeTime(0.7f), MathF.Round(ItemUse.UntilWake(0.7f), 3)));
+        Assert.Equal((SimConfig.DawnTime, 0.5f), (ItemUse.WakeTime(SimConfig.DuskTime), MathF.Round(ItemUse.UntilWake(SimConfig.DuskTime), 3)));   // at dusk it is night
+        Assert.Equal((SimConfig.DawnTime, 0.35f), (ItemUse.WakeTime(0.9f), MathF.Round(ItemUse.UntilWake(0.9f), 3)));
+        Assert.Equal((SimConfig.DawnTime, 0.05f), (ItemUse.WakeTime(0.2f), MathF.Round(ItemUse.UntilWake(0.2f), 3)));
+
+        // Lying down at mid morning: up at dusk the same day.
+        var host = Host(0.4f, 1, out int q, out int r, out int top);
+        double daysBefore = host.Clock.TotalDays;
+        host.Sleep(HostSim.HostId, q + 1, r, top);
+        Assert.Contains(Run(host, SimConfig.SleepFadeSeconds + 0.5f), o => o.Kind == EditKind.Dawn);
+        Assert.Equal(PlayerMode.Walking, host.States[HostSim.HostId].Mode);
+        Assert.InRange(host.Clock.TimeOfDay, SimConfig.DuskTime, SimConfig.DuskTime + 0.01f);
+        Assert.InRange(host.Clock.TotalDays - daysBefore, 0.34, 0.36);
+        // And straight back to bed: dawn.
+        Run(host, 1f);
+        host.Sleep(HostSim.HostId, q + 1, r, top);
+        Run(host, SimConfig.SleepFadeSeconds + 0.5f);
+        Assert.InRange(host.Clock.TimeOfDay, SimConfig.DawnTime, SimConfig.DawnTime + 0.01f);
     }
 
     [Theory]
