@@ -45,6 +45,10 @@ public static partial class ItemUse
     public static int OreChunks(IslandWorld world, int q, int r, int level) => 1 + (int)(Hash.Mix(world.Seed, q, r, 700 + level) % 3);
 
     /// <summary>One tool hit on a cell of ground. Enough hits dig the cell out, and it drops as a block (plus chunks, for ore).</summary>
+    /// <summary>The block a cell of ground leaves when dug out. Ore leaves a block of the rock it lay in: stone, marble or basalt (0.5.1).</summary>
+    public static ItemId BlockLeftBy(IslandWorld world, TileKind kind, int q, int r, int level) =>
+        ItemCatalog.ItemFor(ItemCatalog.OreIn(kind) != ItemId.None ? world.OreHost(q, r, level) : kind);
+
     internal static UseResult Dig(IslandWorld world, ItemId item, int q, int r, int level, int peer, List<EditOp> edits)
     {
         if (!CanDig(world, item, q, r, level)) return default;
@@ -62,7 +66,8 @@ public static partial class ItemUse
         world.Edits.Apply(op);
         edits.Add(op);
         var (cx, cy) = Hex.Center(q, r);
-        world.Drops.Spawn(ItemCatalog.ItemFor(kind), 1, cx, cy, level + 0.3f, 4f);
+        // Ore leaves a block of the rock it lay in: stone, marble or basalt (0.5.1).
+        world.Drops.Spawn(BlockLeftBy(world, kind, q, r, level), 1, cx, cy, level + 0.3f, 4f);
         if (ItemCatalog.OreIn(kind) is var ore && ore != ItemId.None)
         {
             int n = OreChunks(world, q, r, level);

@@ -96,4 +96,39 @@ public class BasaltTests
                 for (int level = -12; level < 3; level++)
                     Assert.NotEqual(TileKind.Basalt, world.GeneratedCell(sq + dq, sr + dr, level));
     }
+
+    /// <summary>Miller, 0.5.1: ore variants that blend in with the other stone types. Ore lies in the rock the seed grows round it.</summary>
+    [Fact]
+    public void OreLiesInTheRockRoundItAndLeavesThatRocksBlock()
+    {
+        var world = new IslandWorld(42);
+        var island = world.NearRocky;
+        var hosts = new System.Collections.Generic.Dictionary<TileKind, (int Q, int R, int Level)>();
+        float reach = island.Radius;
+        for (float v = island.CenterY - reach; v <= island.CenterY + reach; v += 1f)
+            for (float u = island.CenterX - reach; u <= island.CenterX + reach; u += 1f)
+            {
+                var (q, r) = Hex.FromPixel(u * IslandWorld.UnitSize, v * IslandWorld.UnitSize);
+                var g = world.Gen(q, r);
+                if (!g.Ground) continue;
+                for (int level = g.Bottom + 1; level < g.Height; level++)
+                {
+                    var kind = world.GeneratedCell(q, r, level);
+                    var host = world.OreHost(q, r, level);
+                    if (kind is TileKind.IncendiumOre or TileKind.FeroOre) hosts[host] = (q, r, level);
+                    else if (level < g.Height - 1 && kind is TileKind.Stone or TileKind.Marble or TileKind.Basalt) Assert.Equal(kind, host);   // rock under the surface is its own host
+                }
+            }
+        Assert.Equal(new[] { TileKind.Stone, TileKind.Marble, TileKind.Basalt }, hosts.Keys.OrderBy(k => (int)k));
+        // Off Rocky islands it is always stone.
+        var (sq, sr) = world.SpawnTile;
+        Assert.Equal(TileKind.Stone, world.OreHost(sq, sr, -2));
+        // Dug out, ore in basalt leaves a Basalt Block and its ore.
+        var (bq, br, bl) = hosts[TileKind.Basalt];
+        Assert.Equal(ItemId.BasaltBlock, ItemUse.BlockLeftBy(world, world.GeneratedCell(bq, br, bl), bq, br, bl));
+        var (mq, mr, ml) = hosts[TileKind.Marble];
+        Assert.Equal(ItemId.MarbleBlock, ItemUse.BlockLeftBy(world, world.GeneratedCell(mq, mr, ml), mq, mr, ml));
+        var (tq, tr, tl) = hosts[TileKind.Stone];
+        Assert.Equal(ItemId.StoneBlock, ItemUse.BlockLeftBy(world, world.GeneratedCell(tq, tr, tl), tq, tr, tl));
+    }
 }

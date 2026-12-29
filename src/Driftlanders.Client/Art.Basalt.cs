@@ -237,6 +237,31 @@ public sealed partial class Art
         return t;
     }
 
+    // ---- Ore in marble and basalt (Miller, 0.5.1: "variants for the ores... to make them blend in better with the
+    // other stone types"). Only the ore itself, to lay over the top and sides of the rock it lies in: the same lumps, in
+    // the same places, as ore in plain stone shows.
+
+    readonly Dictionary<(TileKind, int), Texture2D> _oreOver = new();
+
+    public Texture2D OreTop(TileKind ore, int variant) => _oreOver.TryGetValue((ore, variant), out var t) ? t : _oreOver[(ore, variant)] =
+        Make(_gd, Iso.HexW, Iso.HexH, (x, y) =>
+        {
+            if (!InHex(x, y)) return Color.Transparent;
+            float r = Hash.Unit(variant * 31 + (int)ore, x, y, 77), blob = Hash.Unit(variant * 31 + (int)ore, x / 2, y / 2, 78);
+            return ore == TileKind.IncendiumOre ? blob < 0.2f ? (r < 0.5f ? IncendiumCore : IncendiumHot) : Color.Transparent
+                : blob < 0.22f ? (r < 0.5f ? FeroRust : FeroDark) : Color.Transparent;
+        });
+
+    public Texture2D OreSides(TileKind ore) => _oreOver.TryGetValue((ore, -1), out var t) ? t : _oreOver[(ore, -1)] =
+        Make(_gd, Iso.HexW, Iso.HexW / 4 + LevelPx, (x, y) =>
+        {
+            int ry = y - WallTop(x, Iso.HexW), salt = (int)ore * 2;
+            if (ry < 0 || ry >= LevelPx) return Color.Transparent;
+            float n = Hash.Unit(salt, x, y, 31), blob = Hash.Unit(salt, x / 2, ry / 2, 41);
+            if (ore == TileKind.IncendiumOre) return blob < 0.24f ? (n < 0.4f ? IncendiumCore : IncendiumHot) : Color.Transparent;
+            return blob < 0.26f ? Shade(n < 0.5f ? FeroRust : FeroDark, FaceLight[WallFace(x, Iso.HexW)]) : Color.Transparent;
+        });
+
     static bool IsJoint(Color c) => c.R + c.G + c.B < 120;
 
     /// <summary>The bottom row of the hex in column x of a tile's top: where its front edge is.</summary>

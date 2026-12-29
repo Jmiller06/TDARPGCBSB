@@ -308,15 +308,25 @@ public sealed partial class IslandWorld
         float ore = Hash.Unit(Seed, q, r, salt: 300 + level);
         if (ore < 0.035f) return TileKind.IncendiumOre;
         if (ore < 0.10f) return TileKind.FeroOre;
-        // Rocky islands (0.3.3): big seams of marble through the stone.
-        if (g.Biome == Biome.Rocky)
-        {
-            var (u, v) = Units(q, r);
-            if (BasaltField(u, v)) return TileKind.Basalt;
-            if (ValueNoise.Fbm(Seed + 211, u / 4f + level * 0.37f, v / 4f - level * 0.23f, 2) > 0.58f) return TileKind.Marble;
-        }
-        return TileKind.Stone;
+        return RockAt(g, q, r, level);
     }
+
+    /// <summary>The rock the seed grows at a level of a column where it grows rock, ore aside: stone, or on a Rocky island marble in seams and basalt in fields.</summary>
+    TileKind RockAt(ColumnGen g, int q, int r, int level)
+    {
+        if (IsArea || g.Biome != Biome.Rocky) return TileKind.Stone;
+        var (u, v) = Units(q, r);
+        if (BasaltField(u, v)) return TileKind.Basalt;
+        // Rocky islands (0.3.3): big seams of marble through the stone.
+        return ValueNoise.Fbm(Seed + 211, u / 4f + level * 0.37f, v / 4f - level * 0.23f, 2) > 0.58f ? TileKind.Marble : TileKind.Stone;
+    }
+
+    /// <summary>
+    /// The rock an ore cell lies in (Miller, 0.5.1: ore "variants... to make them blend in better with the other stone
+    /// types"): the rock the seed would have grown there had there been no ore. Ore in a seam of marble is marble with
+    /// ore in it, ore in a field of basalt is basalt with ore in it, and digging it leaves that rock's block.
+    /// </summary>
+    public TileKind OreHost(int q, int r, int level) => RockAt(Gen(q, r), q, r, level);
 
     /// <summary>
     /// How dangerous the sky is here, from 0 at the start island upward.

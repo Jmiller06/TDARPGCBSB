@@ -225,7 +225,10 @@ public sealed partial class WorldRenderer
         // A tool just hit it: it jolts down a pixel.
         float jolt = GroundHitUntil != null && GroundHitUntil.TryGetValue((q, r, level), out var until) && Now < until ? 1f : 0f;
         var wallAt = new Vector2(c.X - W / 2, c.Y - (level + 1) * Art.LevelPx + jolt);
-        var walls = _art.SidesOf(kind, c, level);
+        // Ore in marble or basalt (0.5.1): that rock's own sides and top, with the ore laid over them.
+        var ore = kind is TileKind.IncendiumOre or TileKind.FeroOre && _world.OreHost(q, r, level) is var host && host != TileKind.Stone ? kind : TileKind.Sky;
+        var looks = ore != TileKind.Sky ? _world.OreHost(q, r, level) : kind;
+        var walls = _art.SidesOf(looks, c, level);
         for (int f = 0; f < 3; f++)
         {
             int show = f == 0 ? fl : f == 1 ? fm : fr;
@@ -234,6 +237,7 @@ public sealed partial class WorldRenderer
             // (A side is as shaded as the foot of the open space it stands against.)
             var sideTint = pits && show == 1 ? Shaded(tint, f == 0 ? PitShade(lq, lr, level) : f == 1 ? PitShade(mq, mr, level) : PitShade(rq, rr, level)) : tint;
             sb.Draw(walls, wallAt + new Vector2(part.X, 0), part, show == 2 ? cut : show == 3 ? half : sideTint);
+            if (ore != TileKind.Sky && show != 2) sb.Draw(_art.OreSides(ore), wallAt + new Vector2(part.X, 0), part, show == 3 ? half : sideTint);
             Note(walls, wallAt + new Vector2(part.X, 0), part, tint, new SeenTag(Seen.GroundSide, q, r, level, f == 0 ? Hex.SouthWest : f == 1 ? Hex.South : Hex.SouthEast));
         }
         // Root tips hang under the island's lowest cell where it faces open sky.
@@ -251,8 +255,9 @@ public sealed partial class WorldRenderer
         if (ft != 0)
         {
             var topAt = new Vector2(c.X - Iso.HexW / 2, c.Y - Iso.HexH / 2 - (level + 1) * Art.LevelPx + jolt);
-            sb.Draw(_art.TopOf(kind, variant, c), topAt, ft == 2 ? cut : ft == 3 ? half : topTint);
-            Note(_art.TopOf(kind, variant, c), topAt, null, tint, new SeenTag(Seen.GroundTop, q, r, level));
+            sb.Draw(_art.TopOf(looks, variant, c), topAt, ft == 2 ? cut : ft == 3 ? half : topTint);
+            if (ore != TileKind.Sky && ft != 2) sb.Draw(_art.OreTop(ore, variant), topAt, ft == 3 ? half : topTint);
+            Note(_art.TopOf(looks, variant, c), topAt, null, tint, new SeenTag(Seen.GroundTop, q, r, level));
             // A thin black rim wherever the surface stops: next door there's no ground at this
             // level, or more ground on top of it. A level patch of hexes ends up with one outline.
             // A block shown at half strength gets its whole top edged, so it reads as a block and not as a haze.
