@@ -573,8 +573,7 @@ public sealed partial class DriftGame
             int w = _font.Measure(session.Status);
             _font.Draw(_sb, session.Status, new Vector2((WorldRenderer.ViewW - w) / 2, 170), Color.White);
         }
-        string help = canvas ? "" : session.IsHost ? "E interact  Click use  Right click place  Space jump  I items  T talents  Z zoom  Esc" : "E interact  Click use  Right click place  Space jump  I items  T talents  Z zoom  Esc";
-        _font.Draw(_sb, help, new Vector2(WorldRenderer.ViewW - _font.Measure(help) - 4, 3), Color.White * 0.6f);
+        // (The controls that were listed along the top are in the pause menu's Help now: Miller, 0.5.1.)
         if (_wallNote.Length == 0 && session.World is { } hw && session.MyState is { } hs)
         {
             if (GravelFall.BuriedCell(hw, hs) != null) _wallNote = "Buried! Dig yourself out with a spade.";

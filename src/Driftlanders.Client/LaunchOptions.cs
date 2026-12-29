@@ -179,7 +179,7 @@ public sealed class LaunchOptions
     /// <summary>Display name for this run, instead of the one saved in Options.</summary>
     public string? Name;
     /// <summary>Test aids: start with the in-game menu or Options open, show a title sub-screen ("choose"), save after this many seconds.</summary>
-    public bool Menu, Options;
+    public bool Menu, Options, Help;
     public string? Screen;
     public float SaveAt;
     /// <summary>Test aid: extra items every player starts with.</summary>
@@ -272,6 +272,7 @@ public sealed class LaunchOptions
                 case "data-dir": if (!string.IsNullOrEmpty(val)) GameData.Dir = val; break;
                 case "menu": o.Menu = true; break;
                 case "options": o.Options = true; break;
+                case "help-screen": o.Menu = o.Help = true; break;
                 case "screen": o.Screen = val; break;
                 case "save-at": if (Number(val, out float sa)) o.SaveAt = sa; break;
                 case "give":

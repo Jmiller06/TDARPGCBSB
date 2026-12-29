@@ -140,7 +140,7 @@ public sealed partial class DriftGame : Game
         {
             if (_options.Solo || _options.Host) StartWorld(_options.Host, _options.Load);
             else { _address = _options.JoinAddress!; StartJoin(); }
-            if (_session != null) { _menuOpen = _options.Menu; if (_options.Options) OpenOptions(); }
+            if (_session != null) { _menuOpen = _options.Menu; _helpOpen = _options.Help; if (_options.Options) OpenOptions(); }
         }
         else
         {
