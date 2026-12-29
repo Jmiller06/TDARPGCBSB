@@ -140,6 +140,44 @@ public class DungeonTests
         Assert.Equal(Surroundings.Void, nothing.Surroundings);
     }
 
+    /// <summary>Miller, 0.5.1: "a new area to not have a ground, just a single starter block ... unless it is a stone surroundings".</summary>
+    [Fact]
+    public void ANewAreaHasNoFloorButOneStarterBlockUnlessItIsInRock()
+    {
+        foreach (var around in new[] { Surroundings.Sky, Surroundings.Void })
+        {
+            var area = AreaDef.New("Loft", 23, 15, around);
+            Assert.Equal(new[] { AreaDef.StarterBlock }, area.Edits);
+            foreach (bool edit in new[] { true, false })
+            {
+                var world = area.CreateWorld(edit);
+                var (oq, or) = world.CanvasOrigin;
+                Assert.Equal(0, world.ColumnTop(oq, or));                       // the starter block, its top where a floor's would be
+                Assert.Equal(TileKind.Stone, world.CellKind(oq, or, -1));
+                Assert.Equal(TileKind.Sky, world.CellKind(oq, or, -2));          // one block, not a column
+                foreach (var (q, r) in world.CanvasHexes())
+                    if ((q, r) != (oq, or)) Assert.False(world.IsGround(q, r));
+                Assert.True(world.OnCanvas(oq + 5, or));                       // the area is as big as it was asked to be all the same
+            }
+            // It is an edit like any other: saved, sent, and the builder may take it out again.
+            var back = AreaDef.FromJson(area.ToJson())!;
+            Assert.True(back.Bare && !back.HasFloor && back.Edits.Count == 1);
+            Assert.True(AreaDef.Decode(area.Encode())!.Bare);
+            Assert.True(area.Clone("Copy").Bare);
+        }
+
+        var cave = AreaDef.New("Cave", 23, 15, Surroundings.Rock);
+        Assert.Empty(cave.Edits);
+        var rock = cave.CreateWorld(edit: true);
+        var (cq, cr) = rock.CanvasOrigin;
+        Assert.True(rock.IsGround(cq + 5, cr) && rock.ColumnTop(cq + 5, cr) == 0);
+
+        // An area made before this keeps its floor (its file says nothing of being bare).
+        var old = AreaDef.FromJson(new AreaDef { Name = "Hall" }.ToJson())!;
+        var hall = old.CreateWorld(edit: true);
+        Assert.True(old.HasFloor && hall.IsGround(hall.CanvasOrigin.Q + 5, hall.CanvasOrigin.R));
+    }
+
     /// <summary>Miller, 0.5.1: "change the background and dimensions of a dungeon area after creation".</summary>
     [Fact]
     public void AnAreasSizeAndSurroundingsCanBeChangedAfterItIsMade()

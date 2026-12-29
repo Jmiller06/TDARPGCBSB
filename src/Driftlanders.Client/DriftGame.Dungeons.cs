@@ -145,8 +145,7 @@ public sealed partial class DriftGame
         string name = Blueprint.CleanName(_bText);
         if (name.Length == 0) { _builderNote = "Type a name for the area first."; return; }
         if (_dungeon.Area(name) != null) { _builderNote = $"There is an area called {name} already."; return; }
-        var area = new AreaDef { Name = name, Cols = _newCols, Rows = _newRows, Surroundings = _newAround, Dark = _newAround != Surroundings.Sky };
-        area.Markers.Add(new Marker(MarkerKind.Arrival, "Arrival 1", 0, 0, 0));
+        var area = AreaDef.New(name, _newCols, _newRows, _newAround);
         _dungeon.Areas.Add(area);
         if (_dungeon.StartArea.Length == 0) _dungeon.StartArea = name;
         SaveProject();
@@ -533,7 +532,10 @@ public sealed partial class DriftGame
                 Button(new Rectangle(bx, panel.Y + 146, 56, 19), on ? $"[{around}]" : around.ToString(), () => _newAround = around, !on);
                 bx += 60;
             }
-            string what = _newAround == Surroundings.Sky ? "A grass floor floating in the open sky." : _newAround == Surroundings.Rock ? "A stone floor with solid rock on every side." : "A stone floor with black nothing round it.";
+            bool floored = _reshaping is { Bare: false };   // an area made before new ones stopped having a floor
+            string what = _newAround == Surroundings.Rock ? "A stone floor with solid rock on every side."
+                : _newAround == Surroundings.Sky ? (floored ? "A grass floor floating in the open sky." : "Open sky. No floor: build out from one starter block.")
+                : floored ? "A stone floor with black nothing round it." : "Black nothing. No floor: build out from one starter block.";
             _font.Draw(_sb, what, new Vector2(panel.X + 16, panel.Y + 172), Color.White * 0.5f);
             if (_builderNote.Length > 0) _font.Draw(_sb, Fit(_builderNote, panel.Width - 32), new Vector2(panel.X + 16, panel.Y + 186), new Color(255, 200, 140));
             if (_reshaping is { } shaped)
@@ -557,6 +559,20 @@ public sealed partial class DriftGame
     {
         if (_editArea is not { } area) return;
         int w = WorldRenderer.ViewW;
+        if (session.World is { Floorless: true } bare && _renderer != null)
+        {
+            // No floor shows how big the area is, so a faint line does (at the level a floor's top would be).
+            var (bq, br) = bare.CanvasOrigin;
+            var mid = Iso.HexCenter(bq, br);
+            var nw = _renderer.WorldToView(mid + Iso.ToScreen(-bare.HalfWidth, -bare.North));
+            var se = _renderer.WorldToView(mid + Iso.ToScreen(bare.HalfWidth, bare.South));
+            var edge = (bare.Surroundings == Surroundings.Void ? Color.White : new Color(20, 40, 80)) * 0.35f;
+            int x0 = (int)nw.X, y0 = (int)nw.Y, x1 = (int)se.X, y1 = (int)se.Y;
+            _sb.Draw(_art.Pixel, new Rectangle(x0, y0, x1 - x0, 1), edge);
+            _sb.Draw(_art.Pixel, new Rectangle(x0, y1, x1 - x0 + 1, 1), edge);
+            _sb.Draw(_art.Pixel, new Rectangle(x0, y0, 1, y1 - y0), edge);
+            _sb.Draw(_art.Pixel, new Rectangle(x1, y0, 1, y1 - y0), edge);
+        }
         _sb.Draw(_art.Pixel, new Rectangle(0, 0, w, CanvasBarH), new Color(10, 14, 24, 215));
         _sb.Draw(_art.Pixel, new Rectangle(0, CanvasBarH, w, 1), PanelLine);
         string title = Fit(area.Name.ToUpperInvariant(), 96);

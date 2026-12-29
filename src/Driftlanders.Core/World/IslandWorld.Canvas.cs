@@ -46,6 +46,9 @@ public sealed partial class IslandWorld
     /// <summary>What lies round the floor of a canvas or area.</summary>
     public Dungeons.Surroundings Surroundings { get; private init; }
 
+    /// <summary>An area with no floor of its own: only what is built in it is there (0.5.1).</summary>
+    public bool Floorless { get; private init; }
+
     /// <summary>A canvas or area lit as at midnight, whatever the clock says elsewhere.</summary>
     public bool IsDark { get; private init; }
 
@@ -71,7 +74,7 @@ public sealed partial class IslandWorld
         {
             IsCanvas = edit, IsDungeon = !edit,
             PlaceRange = edit ? AreaReach : Sim.SimConfig.PlaceRange,
-            Surroundings = area.Surroundings, IsDark = area.Dark,
+            Surroundings = area.Surroundings, IsDark = area.Dark, Floorless = !area.HasFloor,
             HalfWidth = cols * Hex.ColStep / 2f, North = rows * Hex.Width / 2f, South = rows * Hex.Width / 2f,
         };
         world.Mobs.Wild = false;   // nothing turns up by itself in a dungeon
@@ -120,7 +123,7 @@ public sealed partial class IslandWorld
 
     /// <summary>The canvas's column at a hex: flat grass over a little dirt and Aetherroot, or open sky off its edges.</summary>
     ColumnGen CanvasColumn(int q, int r) => OnCanvas(q, r)
-        ? new ColumnGen(true, 0, -CanvasDepth, Surroundings == Dungeons.Surroundings.Sky ? TileKind.Grass : TileKind.Stone, (byte)(Surroundings == Dungeons.Surroundings.Sky ? 1 : 0))
+        ? Floorless ? default : new ColumnGen(true, 0, -CanvasDepth, Surroundings == Dungeons.Surroundings.Sky ? TileKind.Grass : TileKind.Stone, (byte)(Surroundings == Dungeons.Surroundings.Sky ? 1 : 0))
         : Surroundings == Dungeons.Surroundings.Rock ? new ColumnGen(true, RockRim, -CanvasDepth, TileKind.Stone, 0)
         : default;
 }

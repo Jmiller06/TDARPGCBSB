@@ -62,6 +62,31 @@ public sealed class AreaDef
     /// <summary>Lit as at midnight (only what the designer placed gives light) instead of as at noon.</summary>
     public bool Dark { get; set; }
 
+    /// <summary>
+    /// No floor is made for it: everything in it is built (Miller, 0.5.1: "a new area to not have a ground, just a single
+    /// starter block ... unless it is a stone surroundings"). An area in rock has its stone floor all the same. Areas made
+    /// before this have their floor still.
+    /// </summary>
+    public bool Bare { get; set; }
+
+    /// <summary>Does a floor come with the area, under what is built?</summary>
+    public bool HasFloor => !Bare || Surroundings == Surroundings.Rock;
+
+    /// <summary>The block a new area without a floor starts with: stone in the middle, its top at the floor's level.</summary>
+    public static readonly EditOp StarterBlock = new(EditKind.FillGround, 0, 0, Data: (byte)TileKind.Stone, Level: -1);
+
+    /// <summary>
+    /// A new area as the builder makes one: an arrival point in its middle and, in the sky or the void, nothing under it
+    /// but one starter block to build out from. In rock it has its stone floor.
+    /// </summary>
+    public static AreaDef New(string name, int cols, int rows, Surroundings around)
+    {
+        var area = new AreaDef { Name = name, Cols = cols, Rows = rows, Surroundings = around, Dark = around != Surroundings.Sky, Bare = true };
+        area.Markers.Add(new Marker(MarkerKind.Arrival, "Arrival 1", 0, 0, 0));
+        if (!area.HasFloor) area.Edits.Add(StarterBlock);
+        return area;
+    }
+
     /// <summary>The edits, relative to the middle hex and the floor, as in a structure.</summary>
     public List<EditOp> Edits { get; } = new();
     public List<Marker> Markers { get; } = new();
@@ -114,7 +139,7 @@ public sealed class AreaDef
     /// <summary>A copy that shares nothing with this one.</summary>
     public AreaDef Clone(string? name = null)
     {
-        var copy = new AreaDef { Name = name ?? Name, Floor = Floor, Cols = Cols, Rows = Rows, Surroundings = Surroundings, Dark = Dark };
+        var copy = new AreaDef { Name = name ?? Name, Floor = Floor, Cols = Cols, Rows = Rows, Surroundings = Surroundings, Dark = Dark, Bare = Bare };
         copy.Edits.AddRange(Edits);
         copy.Markers.AddRange(Markers);
         return copy;
@@ -149,6 +174,7 @@ public sealed class AreaDef
         [JsonPropertyName("rows")] public int Rows { get; set; } = DefaultRows;
         [JsonPropertyName("surroundings")] public string Surroundings { get; set; } = "Sky";
         [JsonPropertyName("dark")] public bool Dark { get; set; }
+        [JsonPropertyName("bare")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Bare { get; set; }
         [JsonPropertyName("markers")] public List<MarkerModel> Markers { get; set; } = new();
         /// <summary>The blocks, in the structure file's own layout, so the two stay one format.</summary>
         [JsonPropertyName("structure")] public JsonElement Structure { get; set; }
@@ -173,7 +199,7 @@ public sealed class AreaDef
         bp.Edits.AddRange(Edits);
         var model = new FileModel
         {
-            Name = Name, Floor = Floor, Cols = Cols, Rows = Rows, Surroundings = Surroundings.ToString(), Dark = Dark,
+            Name = Name, Floor = Floor, Cols = Cols, Rows = Rows, Surroundings = Surroundings.ToString(), Dark = Dark, Bare = Bare,
             Structure = JsonDocument.Parse(bp.ToJson()).RootElement.Clone(),
         };
         foreach (var m in Markers)
@@ -194,7 +220,7 @@ public sealed class AreaDef
             if (model == null || model.Format != Format || model.Version > FormatVersion) return null;
             var area = new AreaDef
             {
-                Name = model.Name ?? "", Floor = model.Floor, Cols = model.Cols, Rows = model.Rows, Dark = model.Dark,
+                Name = model.Name ?? "", Floor = model.Floor, Cols = model.Cols, Rows = model.Rows, Dark = model.Dark, Bare = model.Bare,
                 Surroundings = Enum.TryParse<Surroundings>(model.Surroundings, true, out var around) ? around : Surroundings.Sky,
             };
             if (model.Structure.ValueKind == JsonValueKind.Object && Blueprint.FromJson(model.Structure.GetRawText()) is { } bp) area.Edits.AddRange(bp.Edits);
@@ -230,6 +256,7 @@ public sealed class AreaDef
             Wire.WriteString(w, m.TargetArea);
             Wire.WriteString(w, m.TargetArrival);
         }
+        w.Write(Bare);
         w.Flush();
         return ms.ToArray();
     }
@@ -259,6 +286,7 @@ public sealed class AreaDef
                 string toArea = Wire.ReadString(r, 80), toArrival = Wire.ReadString(r, 80);
                 if (kind <= (byte)MarkerKind.Exit) area.Markers.Add(new Marker((MarkerKind)kind, name, q, rr, level, toArea, toArrival));
             }
+            area.Bare = r.ReadBoolean();
             return area;
         }
         catch (Exception e) when (e is EndOfStreamException or IOException or ArgumentException) { return null; }
