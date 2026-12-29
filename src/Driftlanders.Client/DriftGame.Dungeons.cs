@@ -37,6 +37,8 @@ public sealed partial class DriftGame
     int _newCols = AreaDef.DefaultCols, _newRows = AreaDef.DefaultRows;
     Surroundings _newAround;
     AreaDef? _confirmDelete;
+    /// <summary>The area whose size and surroundings the New Area panel is changing (null: it is making a new one).</summary>
+    AreaDef? _reshaping;
 
     /// <summary>The marker a click on the canvas puts down next, the marker whose settings are open, and where each marker was drawn last.</summary>
     MarkerKind? _markerTool;
@@ -112,10 +114,33 @@ public sealed partial class DriftGame
         _bText = _dungeon.FreeAreaName();
         _newCols = AreaDef.DefaultCols; _newRows = AreaDef.DefaultRows; _newAround = Surroundings.Sky;
         _builderNote = "";
+        _reshaping = null;
+    }
+
+    /// <summary>Opens the size and surroundings of an area that exists, to change them (Miller, 0.5.1).</summary>
+    void OpenReshape(AreaDef area)
+    {
+        if (_dungeon == null) return;
+        _builder = BuilderScreen.NewArea;
+        _bTextFor = BuilderText.None;
+        _reshaping = area;
+        (_newCols, _newRows) = area.Size;
+        _newAround = area.Surroundings;
+        _builderNote = "";
+    }
+
+    void ApplyReshape()
+    {
+        if (_dungeon == null || _reshaping is not { } area) return;
+        var (edits, markers) = area.Reshape(_newCols, _newRows, _newAround);
+        _reshaping = null;
+        _builder = BuilderScreen.Areas;
+        SaveProject(edits + markers == 0 ? $"{area.Name} changed." : $"{area.Name} changed. Off the smaller floor: {edits} built piece{(edits == 1 ? "" : "s")} and {markers} marker{(markers == 1 ? "" : "s")} removed.");
     }
 
     void CreateArea()
     {
+        if (_reshaping != null) { ApplyReshape(); return; }
         if (_dungeon == null) return;
         string name = Blueprint.CleanName(_bText);
         if (name.Length == 0) { _builderNote = "Type a name for the area first."; return; }
@@ -242,7 +267,7 @@ public sealed partial class DriftGame
         if (Pressed(keys, Keys.Escape))
         {
             if (_bTextFor == BuilderText.Rename) { _renaming = null; _bTextFor = BuilderText.None; _builderNote = ""; }
-            else if (_builder == BuilderScreen.NewArea) { _builder = BuilderScreen.Areas; _bTextFor = BuilderText.None; _builderNote = ""; }
+            else if (_builder == BuilderScreen.NewArea) { _builder = BuilderScreen.Areas; _bTextFor = BuilderText.None; _builderNote = ""; _reshaping = null; }
             else if (_builder == BuilderScreen.Areas) OpenBuilder();
             else CloseBuilder();
         }
@@ -440,7 +465,7 @@ public sealed partial class DriftGame
             Button(new Rectangle(panel.X + 52, panel.Y + 9, 16, 16), "-", () => { d.Tier = Math.Max(1, d.Tier - 1); SaveProject(); }, d.Tier > 1);
             Button(new Rectangle(panel.X + 70, panel.Y + 9, 16, 16), "+", () => { d.Tier = Math.Min(9, d.Tier + 1); SaveProject(); });
             _font.Draw(_sb, "Areas", new Vector2(panel.X + 16, panel.Y + 38), Color.White * 0.8f);
-            _font.Draw(_sb, "Click an area to build in it. Start marks where a run begins.", new Vector2(panel.X + 60, panel.Y + 38), Color.White * 0.5f);
+            _font.Draw(_sb, "Click an area to build in it, or its size to change it.", new Vector2(panel.X + 60, panel.Y + 38), Color.White * 0.5f);
             const int rows = 8;
             _areaScroll = Math.Clamp(_areaScroll, 0, Math.Max(0, d.Areas.Count - rows));
             if (d.Areas.Count == 0) _font.Draw(_sb, "No areas yet. An area is one room, or a cluster of rooms.", new Vector2(panel.X + 16, panel.Y + 58), Color.White * 0.55f);
@@ -453,7 +478,7 @@ public sealed partial class DriftGame
                 if (_renaming == area) TextBox(new Rectangle(panel.X + 16, y, 150, 19), _bText, true);
                 else Button(new Rectangle(panel.X + 16, y, 150, 19), Fit(area.Name, 142), () => OpenArea(area), free);
                 var (cols, rws) = area.Size;
-                _font.Draw(_sb, $"{cols}x{rws} {area.Surroundings.ToString().ToLowerInvariant()}", new Vector2(panel.X + 172, y + 6), Color.White * 0.6f);
+                Button(new Rectangle(panel.X + 169, y, 78, 19), $"{cols}x{rws} {area.Surroundings.ToString().ToLowerInvariant()}", () => OpenReshape(area), free);
                 int x = panel.X + 250;
                 Button(new Rectangle(x, y, 40, 19), start ? "Start*" : "Start", () => { d.StartArea = area.Name; SaveProject(); }, free && !start); x += 43;
                 Button(new Rectangle(x, y, 34, 19), "Test", () => StartTestPlay(area), free); x += 37;
@@ -482,9 +507,10 @@ public sealed partial class DriftGame
         else if (_dungeon is { } nd && _builder == BuilderScreen.NewArea)
         {
             var panel = new Rectangle(cx - 160, 60, 320, 240);
-            Panel(panel, "NEW AREA");
+            Panel(panel, _reshaping != null ? "CHANGE AREA" : "NEW AREA");
             _font.Draw(_sb, "Name", new Vector2(panel.X + 16, panel.Y + 40), Color.White * 0.8f);
-            TextBox(new Rectangle(panel.X + 16, panel.Y + 52, panel.Width - 32, 20), _bText, true);
+            if (_reshaping != null) _font.Draw(_sb, Fit(_reshaping.Name, panel.Width - 32), new Vector2(panel.X + 16, panel.Y + 58), new Color(255, 230, 150));
+            else TextBox(new Rectangle(panel.X + 16, panel.Y + 52, panel.Width - 32, 20), _bText, true);
             void Stepper(string label, int y, int value, int min, int max, Action<int> set)
             {
                 _font.Draw(_sb, label, new Vector2(panel.X + 16, y + 6), Color.White * 0.8f);
@@ -510,8 +536,17 @@ public sealed partial class DriftGame
             string what = _newAround == Surroundings.Sky ? "A grass floor floating in the open sky." : _newAround == Surroundings.Rock ? "A stone floor with solid rock on every side." : "A stone floor with black nothing round it.";
             _font.Draw(_sb, what, new Vector2(panel.X + 16, panel.Y + 172), Color.White * 0.5f);
             if (_builderNote.Length > 0) _font.Draw(_sb, Fit(_builderNote, panel.Width - 32), new Vector2(panel.X + 16, panel.Y + 186), new Color(255, 200, 140));
-            Button(new Rectangle(cx - 124, panel.Bottom - 34, 120, 22), "Create  (Enter)", CreateArea, Blueprint.CleanName(_bText).Length > 0);
-            Button(new Rectangle(cx + 4, panel.Bottom - 34, 120, 22), "Back  (Esc)", () => { _builder = BuilderScreen.Areas; _bTextFor = BuilderText.None; _builderNote = ""; });
+            if (_reshaping is { } shaped)
+            {
+                // What is built stays where it is, measured from the middle. A smaller floor drops what it leaves off its edge: say so first.
+                var (lostEdits, lostMarkers) = shaped.OffFloor(_newCols, _newRows);
+                string warn = lostEdits + lostMarkers == 0 ? "The floor grows or shrinks evenly round its middle." : $"Lost off the edge: {lostEdits} piece{(lostEdits == 1 ? "" : "s")}, {lostMarkers} marker{(lostMarkers == 1 ? "" : "s")}.";
+                _font.Draw(_sb, Fit(warn, panel.Width - 32), new Vector2(panel.X + 16, panel.Y + 188), lostEdits + lostMarkers == 0 ? Color.White * 0.5f : new Color(255, 200, 140));
+                bool changed = (_newCols, _newRows) != shaped.Size || _newAround != shaped.Surroundings;
+                Button(new Rectangle(cx - 124, panel.Bottom - 34, 120, 22), "Apply  (Enter)", ApplyReshape, changed);
+            }
+            else Button(new Rectangle(cx - 124, panel.Bottom - 34, 120, 22), "Create  (Enter)", CreateArea, Blueprint.CleanName(_bText).Length > 0);
+            Button(new Rectangle(cx + 4, panel.Bottom - 34, 120, 22), "Back  (Esc)", () => { _builder = BuilderScreen.Areas; _bTextFor = BuilderText.None; _builderNote = ""; _reshaping = null; });
         }
     }
 

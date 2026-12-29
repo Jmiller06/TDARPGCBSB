@@ -85,6 +85,32 @@ public sealed class AreaDef
         }
     }
 
+    /// <summary>Is a hex, measured from the area's middle, on a floor of this many columns and rows? (As <see cref="IslandWorld.OnCanvas"/> has it.)</summary>
+    public static bool OnFloor(int q, int r, int cols, int rows)
+    {
+        var (x, y) = Hex.Center(q, r);
+        return MathF.Abs(x) <= cols * Hex.ColStep / 2f && MathF.Abs(y) <= rows * Hex.Width / 2f;
+    }
+
+    /// <summary>How many edits and markers lie off a floor of this size: what <see cref="Reshape"/> to it would drop.</summary>
+    public (int Edits, int Markers) OffFloor(int cols, int rows) =>
+        (Edits.Count(op => !OnFloor(op.Q, op.R, cols, rows)), Markers.Count(m => !OnFloor(m.Q, m.R, cols, rows)));
+
+    /// <summary>
+    /// Changes the area's size and what lies round it after it was made (Miller, 0.5.1). Everything is measured from
+    /// the middle, so the floor grows or shrinks evenly on every side and what is built stays where it is. What a
+    /// smaller floor leaves hanging off its edge is dropped, markers too; returns how many of each.
+    /// </summary>
+    public (int Edits, int Markers) Reshape(int cols, int rows, Surroundings around)
+    {
+        cols = Math.Clamp(cols, MinCols, MaxCols); rows = Math.Clamp(rows, MinRows, MaxRows);
+        var lost = OffFloor(cols, rows);
+        Edits.RemoveAll(op => !OnFloor(op.Q, op.R, cols, rows));
+        Markers.RemoveAll(m => !OnFloor(m.Q, m.R, cols, rows));
+        Cols = cols; Rows = rows; Surroundings = around;
+        return lost;
+    }
+
     /// <summary>A copy that shares nothing with this one.</summary>
     public AreaDef Clone(string? name = null)
     {

@@ -140,6 +140,39 @@ public class DungeonTests
         Assert.Equal(Surroundings.Void, nothing.Surroundings);
     }
 
+    /// <summary>Miller, 0.5.1: "change the background and dimensions of a dungeon area after creation".</summary>
+    [Fact]
+    public void AnAreasSizeAndSurroundingsCanBeChangedAfterItIsMade()
+    {
+        var area = new AreaDef { Name = "Hall", Cols = 23, Rows = 15, Surroundings = Surroundings.Sky };
+        area.Edits.Add(new EditOp(EditKind.PlaceBlock, 0, 0, Data: (byte)BlockKind.StonePillar, Level: 0));     // in the middle
+        area.Edits.Add(new EditOp(EditKind.PlaceBlock, 9, -4, Data: (byte)BlockKind.StonePillar, Level: 0));    // out by the east edge
+        area.Markers.Add(new Marker(MarkerKind.Arrival, "Arrival 1", 0, 1, 0));
+        area.Markers.Add(new Marker(MarkerKind.Exit, "Exit 1", -9, 5, 0));
+        Assert.True(AreaDef.OnFloor(9, -4, 23, 15) && AreaDef.OnFloor(-9, 5, 23, 15));
+
+        // Bigger, and in rock: nothing is lost, and what was built is where it was.
+        Assert.Equal((0, 0), area.OffFloor(40, 30));
+        Assert.Equal((0, 0), area.Reshape(40, 30, Surroundings.Rock));
+        Assert.Equal((40, 30, Surroundings.Rock, 2, 2), (area.Cols, area.Rows, area.Surroundings, area.Edits.Count, area.Markers.Count));
+        var world = area.CreateWorld(edit: true);
+        var (oq, or) = world.CanvasOrigin;
+        Assert.Equal(BlockKind.StonePillar, world.Edits.BlockAt(oq + 9, or - 4, world.NaturalHeight(oq + 9, or - 4)));
+        Assert.True(world.OnCanvas(oq + 15, or - 7));
+        Assert.Equal(Surroundings.Rock, world.Surroundings);
+
+        // Smaller: what the floor leaves off its edge goes, and the count says so beforehand.
+        Assert.Equal((1, 1), area.OffFloor(9, 7));
+        Assert.Equal((1, 1), area.Reshape(9, 7, Surroundings.Void));
+        Assert.Equal(new[] { (0, 0) }, area.Edits.Select(e => (e.Q, e.R)));
+        Assert.Equal(new[] { "Arrival 1" }, area.Markers.Select(m => m.Name));
+        // Out of range sizes are held to the limits, and it survives its file.
+        area.Reshape(1000, 1, Surroundings.Sky);
+        Assert.Equal((AreaDef.MaxCols, AreaDef.MinRows), (area.Cols, area.Rows));
+        var back = AreaDef.FromJson(area.ToJson())!;
+        Assert.Equal((area.Cols, area.Rows, Surroundings.Sky, 1, 1), (back.Cols, back.Rows, back.Surroundings, back.Edits.Count, back.Markers.Count));
+    }
+
     [Fact]
     public void WhatIsBuiltOnAnAreaCanvasIsCapturedAndBuiltAgainInThePlayedWorld()
     {

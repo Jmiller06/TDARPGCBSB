@@ -116,6 +116,7 @@ public sealed partial class DriftGame : Game
                 {
                     string areaName = open.Split(':', 2)[1];
                     if (areaName == "new") OpenNewArea();
+                    else if (areaName.StartsWith("size=") && _dungeon.Area(areaName[5..]) is { } toShape) { OpenReshape(toShape); _newCols = Math.Max(Driftlanders.Core.Dungeons.AreaDef.MinCols, _newCols - 8); }   // test aid: NAME:size=AREA
                     else if (_dungeon.Area(areaName) is { } onCanvas)
                     {
                         OpenArea(onCanvas);
