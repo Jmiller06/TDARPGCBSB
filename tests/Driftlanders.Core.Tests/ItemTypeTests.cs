@@ -13,11 +13,11 @@ public class ItemTypeTests
         (ItemId.SimpleAxe, "Worn Hatchet", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Axe, 1f, ItemCatalog.HatchetDamage, 0),
         (ItemId.SimpleShovel, "Simple Spade", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Shovel, 1f, 0, 0),
         (ItemId.SimplePickaxe, "Simple Pickaxe", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Pickaxe, 1f, ItemCatalog.PickaxeDamage, 0),
-        (ItemId.FeroAxe, "Fero Hatchet", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Axe, ItemCatalog.FeroSpeed, ItemCatalog.FeroHatchetDamage, 0),
-        (ItemId.FeroShovel, "Fero Spade", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Shovel, ItemCatalog.FeroSpeed, 0, 0),
+        (ItemId.FeroAxe, "Sky Ferium Hatchet", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Axe, ItemCatalog.FeroSpeed, ItemCatalog.FeroHatchetDamage, 0),
+        (ItemId.FeroShovel, "Sky Ferium Spade", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Shovel, ItemCatalog.FeroSpeed, 0, 0),
         (ItemId.StoneHoe, "Stone Hoe", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Hoe, 1f, 0, 0),   // 0.3.1
-        (ItemId.FeroHoe, "Fero Hoe", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Hoe, 1f, 0, 0),
-        (ItemId.FeroPickaxe, "Fero Pickaxe", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Pickaxe, ItemCatalog.FeroSpeed, ItemCatalog.FeroPickaxeDamage, 0),
+        (ItemId.FeroHoe, "Sky Ferium Hoe", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Hoe, 1f, 0, 0),
+        (ItemId.FeroPickaxe, "Sky Ferium Pickaxe", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Pickaxe, ItemCatalog.FeroSpeed, ItemCatalog.FeroPickaxeDamage, 0),
         (ItemId.OakLog, "Oak Log", ItemCategory.Material, BlockKind.OakLog, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.OakBeam, "Oak Beam", ItemCategory.Material, BlockKind.OakBeam, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.OakPlanks, "Oak Planks", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
@@ -51,7 +51,7 @@ public class ItemTypeTests
         (ItemId.MarbleStairs, "Marble Stair Block", ItemCategory.Material, BlockKind.MarbleStairs0, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.MarbleRailStairs, "Railed Marble Stair Block", ItemCategory.Material, BlockKind.MarbleRailStairs0, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.Charcoal, "Charcoal", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
-        (ItemId.FeroIngot, "Fero Ingot", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.FeroIngot, "Sky Ferium", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.CookedSpam, "Cooked Spam", ItemCategory.Material, BlockKind.None, false, true, TileKind.Sky, ToolKind.None, 1f, 0, 10),
         (ItemId.OakPost, "Wooden Post", ItemCategory.Material, BlockKind.OakPost, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.Fiber, "Fiber", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
@@ -65,7 +65,7 @@ public class ItemTypeTests
         (ItemId.MarbleBlock, "Marble Block", ItemCategory.Material, BlockKind.None, true, false, TileKind.Marble, ToolKind.None, 1f, 0, 0),
         (ItemId.Rock, "Rock", ItemCategory.Material, BlockKind.Rock, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.Incendium, "Incendium", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
-        (ItemId.Fero, "Fero", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.Fero, "Sky Fero", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.GrablinFur, "Grablin Fur", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.GrablinFurCloak, "Grablin Fur Cloak", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),   // 0.3.3
         (ItemId.GrablinFurHat, "Grablin Fur Hat", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
@@ -165,6 +165,8 @@ public class ItemTypeTests
         (ItemId.BasaltWall, "Basalt Wall", ItemCategory.Material, BlockKind.None, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.BasaltStairs, "Basalt Stair Block", ItemCategory.Material, BlockKind.BasaltStairs0, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
         (ItemId.BasaltRailStairs, "Railed Basalt Stair Block", ItemCategory.Material, BlockKind.BasaltRailStairs0, true, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
+        (ItemId.DeepFero, "Fero", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),   // 0.5.1: Fero from under the ground; 12 and 45 became Sky Fero and Sky Ferium
+        (ItemId.Ferium, "Ferium", ItemCategory.Material, BlockKind.None, false, false, TileKind.Sky, ToolKind.None, 1f, 0, 0),
     };
 
     [Fact]

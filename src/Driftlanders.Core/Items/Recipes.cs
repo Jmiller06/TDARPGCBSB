@@ -166,7 +166,9 @@ public static class RecipeCatalog
         new(106, new[] { new ItemStack(ItemId.BasaltBrick, 8) }, new ItemStack(ItemId.BasaltStairs, 1), M),
         new(107, new[] { new ItemStack(ItemId.BasaltStairs, 1), new ItemStack(ItemId.OakFence, 2) }, new ItemStack(ItemId.BasaltRailStairs, 1)),
         new(108, new[] { new ItemStack(ItemId.BasaltFloor, 1) }, new ItemStack(ItemId.BasaltFloorA, 1)),
-        new(109, new[] { new ItemStack(ItemId.BasaltFloorA, 1) }, new ItemStack(ItemId.BasaltFloor, 1)));
+        new(109, new[] { new ItemStack(ItemId.BasaltFloorA, 1) }, new ItemStack(ItemId.BasaltFloor, 1)),
+        // Fero from under the ground smelts to Ferium (Miller, 0.5.1); recipe 36 is now Sky Fero to Sky Ferium.
+        new(110, new[] { new ItemStack(ItemId.DeepFero, 1) }, new ItemStack(ItemId.Ferium, 1), K));
 
     public static IReadOnlyList<Recipe> All => Recipes.All;
 

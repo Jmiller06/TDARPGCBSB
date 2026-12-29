@@ -131,4 +131,52 @@ public class BasaltTests
         var (tq, tr, tl) = hosts[TileKind.Stone];
         Assert.Equal(ItemId.StoneBlock, ItemUse.BlockLeftBy(world, world.GeneratedCell(tq, tr, tl), tq, tr, tl));
     }
+
+    /// <summary>
+    /// Miller, 0.5.1: surface nodes are Sky Fero, smelted to Sky Ferium, which the old Fero tools are now made of;
+    /// "underground Fero ores... require at least a Sky Ferium Pickaxe to mine", give Fero, and smelt to Ferium.
+    /// </summary>
+    [Fact]
+    public void SkyFeroComesFromNodesAndFeroFromUnderTheGroundNeedsASkyFeriumPickaxe()
+    {
+        Assert.Equal(new[] { 12, 45, 150, 151 }, new[] { (int)ItemId.Fero, (int)ItemId.FeroIngot, (int)ItemId.DeepFero, (int)ItemId.Ferium });
+        Assert.Equal(new[] { "Sky Fero", "Sky Ferium", "Fero", "Ferium" }, new[] { ItemId.Fero, ItemId.FeroIngot, ItemId.DeepFero, ItemId.Ferium }.Select(i => ItemCatalog.Get(i).Name));
+        Assert.Equal(ItemId.Fero, BlockCatalog.FeroNode.BreaksInto);
+        Assert.Equal("Sky Fero Node", BlockCatalog.FeroNode.Name);
+        Assert.Equal(ItemId.DeepFero, ItemCatalog.OreIn(TileKind.FeroOre));
+        // Smelting: each to its own bar.
+        Assert.Equal(ItemId.Fero, RecipeCatalog.Making(ItemId.FeroIngot).Single().Inputs.Single().Id);
+        var ferium = RecipeCatalog.Making(ItemId.Ferium).Single();
+        Assert.Equal((ItemId.DeepFero, 1, CraftStation.Kiln, 110), (ferium.Inputs.Single().Id, ferium.Inputs.Single().Count, ferium.Station, ferium.Id));
+        // The tools are made of Sky Ferium.
+        foreach (var tool in new[] { ItemId.FeroAxe, ItemId.FeroShovel, ItemId.FeroPickaxe, ItemId.FeroHoe })
+        {
+            Assert.StartsWith("Sky Ferium ", ItemCatalog.Get(tool).Name);
+            Assert.Contains(RecipeCatalog.Making(tool).Single().Inputs, x => x.Id == ItemId.FeroIngot && x.Count == 5);
+        }
+        Assert.Equal((0, 1, 0), (ItemCatalog.PickTier(ItemId.SimplePickaxe), ItemCatalog.PickTier(ItemId.FeroPickaxe), ItemCatalog.PickTier(ItemId.FeroAxe)));
+
+        // A cell of Fero ore and a cell of Incendium ore somewhere under the start island.
+        var world = new IslandWorld(7);
+        var (sq, sr) = world.SpawnTile;
+        (int Q, int R, int L)? fero = null, incendium = null;
+        for (int dq = -15; dq <= 15 && (fero == null || incendium == null); dq++)
+            for (int dr = -15; dr <= 15; dr++)
+                for (int level = -12; level < 3; level++)
+                {
+                    var kind = world.GeneratedCell(sq + dq, sr + dr, level);
+                    if (kind == TileKind.FeroOre) fero ??= (sq + dq, sr + dr, level);
+                    if (kind == TileKind.IncendiumOre) incendium ??= (sq + dq, sr + dr, level);
+                }
+        var (fq, fr, fl) = fero!.Value;
+        Assert.False(ItemUse.CanDig(world, ItemId.SimplePickaxe, fq, fr, fl));
+        Assert.True(ItemUse.CanDig(world, ItemId.FeroPickaxe, fq, fr, fl));
+        Assert.True(ItemUse.TooHardFor(world, ItemId.SimplePickaxe, new Pick(fq, fr, fl)));     // it shimmers
+        Assert.False(ItemUse.TooHardFor(world, ItemId.FeroPickaxe, new Pick(fq, fr, fl)));
+        Assert.False(ItemUse.TooHardFor(world, ItemId.SimpleShovel, new Pick(fq, fr, fl)));     // a spade just does nothing
+        // Incendium ore and stone still come away with a Simple Pickaxe.
+        var (iq, ir, il) = incendium!.Value;
+        Assert.True(ItemUse.CanDig(world, ItemId.SimplePickaxe, iq, ir, il));
+        Assert.False(ItemUse.TooHardFor(world, ItemId.SimplePickaxe, new Pick(iq, ir, il)));
+    }
 }

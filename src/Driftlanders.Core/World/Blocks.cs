@@ -241,7 +241,7 @@ public static class BlockCatalog
     public static readonly LooseBlock Rock = new("Rock", ItemId.Rock, BlockKind.Rock) { Sound = HitSound.Stone };
     public static readonly LooseBlock IncendiumNode = new("Incendium Node", ItemId.None, BlockKind.IncendiumNode) { Hits = 3, BreaksInto = ItemId.Incendium, Light = BlockLight.Glow, Sound = HitSound.Stone };
     /// <summary>Fero Node (Miller, 0.4.4): only a pickaxe breaks it, into 1 to 3 Fero, 2 to 5 rocks and now and then Blood Quartz.</summary>
-    public static readonly LooseBlock FeroNode = new("Fero Node", ItemId.None, BlockKind.FeroNode)
+    public static readonly LooseBlock FeroNode = new("Sky Fero Node", ItemId.None, BlockKind.FeroNode)
         { Hits = 3, BreaksInto = ItemId.Fero, Rocks = (2, 5), Bonus = new BonusDrop(One: 0.20f, Two: 0.05f, ItemId.BloodQuartz), OnlyWith = ToolKind.Pickaxe, Sound = HitSound.Stone };
     /// <summary>Stone Node (Miller, 0.4.4): a pickaxe breaks it into 2 to 5 stone, and one time in six something finer.</summary>
     public static readonly LooseBlock StoneNode = new("Stone Node", ItemId.None, BlockKind.StoneNode, BlockKind.SmallHermitNode, BlockKind.BigHermitNode)

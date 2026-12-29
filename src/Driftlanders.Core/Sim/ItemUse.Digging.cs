@@ -34,9 +34,15 @@ public static partial class ItemUse
         var kind = world.CellKind(q, r, level);
         bool match = ItemCatalog.ToolOf(item) switch { ToolKind.Shovel => kind.IsSoil(), ToolKind.Pickaxe => kind.IsRock(), _ => false };
         if (!match) return false;
+        if (ItemCatalog.PickTier(item) < ItemCatalog.PickTierFor(kind)) return false;   // Fero ore: a Sky Ferium Pickaxe or better (0.5.1)
         if (level == world.NaturalHeight(q, r) - 1 && (world.TreeAt(q, r) != null || world.Edits.HasSapling(q, r))) return false;
         return true;
     }
+
+    /// <summary>Is the ground picked rock too hard for this pickaxe (Fero ore under a Simple Pickaxe; 0.5.1)? The blow only makes it shimmer.</summary>
+    public static bool TooHardFor(IslandWorld world, ItemId item, Pick p) =>
+        !p.IsHung && !p.IsWall && ItemCatalog.ToolOf(item) == ToolKind.Pickaxe && Picked(world, p) == BlockKind.None && world.GroundAt(p.Q, p.R, p.Level)
+        && ItemCatalog.PickTier(item) < ItemCatalog.PickTierFor(world.CellKind(p.Q, p.R, p.Level));
 
     public static int HitsToDig(TileKind kind) =>
         kind.IsSoil() ? SimConfig.SoilHits : kind is TileKind.Stone or TileKind.Marble or TileKind.Basalt ? SimConfig.RockHits : SimConfig.OreHits;
