@@ -181,7 +181,7 @@ public sealed partial class DriftGame
         ArrowButton(new Rectangle(box.Right + 3, 3, 16, 18), true, LayerUp, free && _layer < TopLayer);
         ArrowButton(new Rectangle(box.Right + 22, 3, 16, 18), false, LayerDown, free && _layer > BottomLayer);
 
-        string help = "Right click: place  Click a tool: take  Del: remove  I: all  R: turn  PgUp/PgDn: layer  Ctrl+S: save";
+        string help = "Right click: place  Middle click: copy  Click a tool: take  Del: remove  I: all  R: turn  PgUp/PgDn: layer  Ctrl+S: save";
         _font.Draw(_sb, help, new Vector2((w - _font.Measure(help)) / 2, CanvasBarH + 4), Color.White * 0.55f);
         if (_elapsed - _canvasNoteAt < 6 && _canvasNote.Length > 0)
         {

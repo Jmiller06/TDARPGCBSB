@@ -435,4 +435,31 @@ public class CanvasTests
         var (sq, sr) = world.World.SpawnTile;
         Assert.False(world.CanvasErase(HostSim.HostId, new Pick(sq, sr, world.World.NaturalHeight(sq, sr) - 1)));
     }
+
+    /// <summary>Miller, 0.5.1: in the builders a middle click copies the block selected to the hotbar. The item that builds what is picked.</summary>
+    [Fact]
+    public void WhatIsPickedOnTheCanvasNamesTheItemThatBuildsIt()
+    {
+        var world = IslandWorld.CreateCanvas();
+        var (q, r) = world.SpawnTile;
+        int top = world.NaturalHeight(q, r);
+        // The ground itself, and ground put there.
+        Assert.Equal(ItemCatalog.ItemFor(world.CellKind(q, r, top - 1)), ItemUse.ItemOf(world, new Pick(q, r, top - 1)));
+        world.Edits.Apply(new EditOp(EditKind.FillGround, q + 3, r, Data: (byte)TileKind.Basalt, Level: top));
+        Assert.Equal(ItemId.BasaltBlock, ItemUse.ItemOf(world, new Pick(q + 3, r, top)));
+        // A block.
+        world.Edits.Apply(new EditOp(EditKind.PlaceBlock, q + 1, r, Data: (byte)BlockKind.BasaltPillar, Level: top));
+        Assert.Equal(ItemId.BasaltPillar, ItemUse.ItemOf(world, new Pick(q + 1, r, top)));
+        // A wall section.
+        var (hq, hr, hd) = WorldEdits.WallHome(q, r - 2, 0);
+        world.Edits.Apply(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)(hd | (int)WallKind.BasaltWall << 2), Level: top));
+        Assert.Equal(ItemId.BasaltWall, ItemUse.ItemOf(world, new Pick(hq, hr, top, (sbyte)(Pick.WallSide + hd))));
+        // A floor, by its make and its cut.
+        world.Edits.Apply(new EditOp(EditKind.PlaceFloor, q - 2, r, Peer: WorldEdits.FloorPeer(BuildMaterial.Basalt, FloorShape.Triangle), Data: WorldEdits.WholeFloor, Level: top));
+        var onFloor = new Pick(q - 2, r, top - 1);
+        Assert.NotNull(ItemUse.FloorPicked(world, onFloor));
+        Assert.Equal(BuildMaterial.Basalt.FloorOf(FloorShape.Triangle), ItemUse.ItemOf(world, onFloor));
+        // Empty air names nothing.
+        Assert.Equal(ItemId.None, ItemUse.ItemOf(world, new Pick(q, r, top + 6)));
+    }
 }

@@ -304,6 +304,31 @@ public static partial class ItemUse
     /// <summary>The item a kind of wall section is placed from and comes back as.</summary>
     public static ItemId WallItem(WallKind kind) => ItemCatalog.First<RunItem>(i => i.Wall == kind)?.Id ?? ItemId.OakWall;
 
+    /// <summary>
+    /// The item that builds what is picked, or None (Miller, 0.5.1: in the builders the middle mouse button copies the
+    /// block selected to the hotbar): wall stairs or the wall section, the floor's make and cut, the block, or else the
+    /// ground itself. What no item makes (a rock, a node, a tree) gives None.
+    /// </summary>
+    public static ItemId ItemOf(IslandWorld world, Pick p)
+    {
+        if (p.IsWall)
+        {
+            if (world.Edits.WallStairAt(p.Q, p.R, p.WallDir, p.Level) is { } flight)
+                return flight.Wood switch { Wood.Maple => ItemId.MapleWallStairs, Wood.Pine => ItemId.PineWallStairs, _ => ItemId.OakWallStairs };
+            return world.Edits.HasWall(p.Q, p.R, p.WallDir, p.Level) ? WallItem(world.Edits.WallKindAt(p.Q, p.R, p.WallDir, p.Level)) : ItemId.None;
+        }
+        var kind = Picked(world, p);
+        if (!p.IsHung && kind == BlockKind.None && FloorPicked(world, p) is { } boards)
+        {
+            var shape = world.Edits.ShapeAt(boards.Q, boards.R, boards.Level);
+            foreach (var made in BuildMaterial.All)
+                if (world.Edits.BoardsOf(boards.Q, boards.R, boards.Level, made) != 0) return made.FloorOf(shape);
+            return ItemId.None;
+        }
+        if (kind != BlockKind.None) return ItemCatalog.ItemFor(kind);
+        return world.GroundAt(p.Q, p.R, p.Level) ? ItemCatalog.ItemFor(world.CellKind(p.Q, p.R, p.Level)) : ItemId.None;
+    }
+
     /// <summary>The kind of wall section an item runs, if it runs one.</summary>
     public static WallKind? WallKindOf(ItemId item) => (ItemCatalog.Find(item) as RunItem)?.Wall;
 

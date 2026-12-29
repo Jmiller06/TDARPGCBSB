@@ -28,7 +28,11 @@ public sealed class ToolbarPanel : UiPanel
     public override Rectangle Rect => Rectangle.Union(SlotRect(0), SlotRect(Toolbar.Slots - 1));
     public override bool Shown => true;
     /// <summary>On a slot (the gaps between slots are not the bar).</summary>
-    public override bool Contains(Point m) => SlotAt(m) >= 0;
+    public override bool Contains(Point m) => SlotAt(m) >= 0 || OnCopySlot(m);
+
+    /// <summary>The copy slot, a little apart to the left of slot 1. It shows once something has been copied.</summary>
+    public static Rectangle CopyRect { get { var first = SlotRect(0); return new Rectangle(first.X - SlotSize - 8, first.Y, SlotSize, SlotSize); } }
+    public bool OnCopySlot(Point m) => Toolbar.Copied != ItemId.None && CopyRect.Contains(m);
 
     /// <summary>The slot under a point, or -1.</summary>
     public static int SlotAt(Point m)
@@ -89,6 +93,14 @@ public sealed class ToolbarPanel : UiPanel
     public override void Draw(SpriteBatch sb, Inventory inv)
     {
         Color panelBg = Bg, line = Line;
+        if (Toolbar.Copied != ItemId.None)
+        {
+            var r = CopyRect;
+            bool sel = Toolbar.Selected == Toolbar.CopySlot;
+            sb.Draw(Art.Pixel, r, sel ? new Color(70, 90, 130) * 0.92f : panelBg);
+            Outline(sb, r, sel ? new Color(255, 230, 150) : line);
+            sb.Draw(Art.Icons[Toolbar.Copied], new Vector2(r.X + 3, r.Y + 3), Color.White * (inv.Count(Toolbar.Copied) > 0 ? 1f : 0.35f));
+        }
         // Toolbar.
         for (int i = 0; i < Toolbar.Slots; i++)
         {

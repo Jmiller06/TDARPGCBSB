@@ -21,9 +21,17 @@ public sealed class Toolbar
     public const int Slots = 10;
     readonly ItemId[] _slots = new ItemId[Slots];
 
+    /// <summary>
+    /// The copy slot (Miller, 0.5.1): in the builders a middle click puts the block under the mouse here, to the left
+    /// of slot 1, and selects it. It is not one of the ten, has no key, and is not saved.
+    /// </summary>
+    public const int CopySlot = -1;
+    public ItemId Copied { get; set; }
+
+    /// <summary>The slot in use: 0 to 9, or <see cref="CopySlot"/>.</summary>
     public int Selected { get; set; }
-    public ItemId this[int i] => _slots[i];
-    public ItemId SelectedItem => _slots[Selected];
+    public ItemId this[int i] => i == CopySlot ? Copied : _slots[i];
+    public ItemId SelectedItem => this[Selected];
 
     /// <summary>Puts an item in a slot. An item lives in one slot at a time, so it moves if it was elsewhere.</summary>
     public void Assign(int slot, ItemId item)
@@ -43,7 +51,7 @@ public sealed class Toolbar
     {
         var data = new byte[Slots + 1];
         for (int i = 0; i < Slots; i++) data[i] = (byte)_slots[i];
-        data[Slots] = (byte)Selected;
+        data[Slots] = (byte)Math.Max(0, Selected);
         return data;
     }
 

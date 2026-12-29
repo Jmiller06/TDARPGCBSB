@@ -554,7 +554,7 @@ public sealed partial class DriftGame
 
         DrawMarkers(area);
 
-        string help = "W A S D: move the view  Right click: place  Del: remove  Click a marker: its settings  Ctrl+S: save";
+        string help = "W A S D: move the view  Right click: place  Middle click: copy  Del: remove  Click a marker: its settings  Ctrl+S: save";
         _font.Draw(_sb, help, new Vector2((w - _font.Measure(help)) / 2, CanvasBarH + 4), Color.White * 0.55f);
         if (_elapsed - _canvasNoteAt < 6 && _canvasNote.Length > 0)
         {
