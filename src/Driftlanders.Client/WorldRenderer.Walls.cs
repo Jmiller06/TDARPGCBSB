@@ -63,7 +63,7 @@ public sealed partial class WorldRenderer
             // the post whichever way it leaves, so the post stands in front of the wall's end and the wall reads as joined to it.
             if (i == 0 && postA) depth = h - 0.01f + bias;
             if (i == 3 && postB) depth = h + dh - 0.01f + bias;
-            _actors.Add(new Actor(depth, null, null, Wall: new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence, Bare: Bare(i), Window: isWindow, Tag: tag, Stone: isStone, Level: level, Depth: depth, Trim: trim, Marble: isMarble, Wood: made.Wood())));
+            _actors.Add(new Actor(depth, null, null, Wall: new WallPiece(foot, dir, i, color, clip, covered, Fence: isFence, Bare: Bare(i), Window: isWindow, Tag: tag, Stone: isStone, Level: level, Depth: depth, Trim: trim, Marble: isMarble, Wood: made.Wood(), Oath: made.Oath(), Basalt: made == WallKind.BasaltWall)));
         }
     }
 
@@ -210,6 +210,14 @@ public sealed partial class WorldRenderer
         if (w.Stone) { se = _art.StoneWallSouthEast; ne = _art.StoneWallNorthEast; north = _art.StoneWallNorth; }
         if (w.Marble) { se = _art.MarbleWallSouthEast; ne = _art.MarbleWallNorthEast; north = _art.MarbleWallNorth; }
         var east = w.Marble ? _art.MarbleWallEast : w.Stone ? _art.StoneWallEast : w.Window ? _art.WindowEast : w.Fence ? (w.Bare ? wood.FenceEastBare : wood.FenceEast) : wood.WallEast;
+        if (w.Oath > 0 || w.Basalt)
+        {
+            int finish = w.Basalt ? Art.BasaltTiles : w.Oath;
+            // Each takes its part of the texture from where its picture's left edge is, and from its level (0.5.1).
+            se = _art.OathWall(finish, 0, w.Foot.X, w.Level); ne = _art.OathWall(finish, 1, w.Foot.X, w.Level);
+            north = _art.OathWall(finish, 2, w.Foot.X - Art.WallNorthW / 2, w.Level);
+            east = _art.OathWall(finish, 3, w.Dir == Hex.West ? w.Foot.X - Art.EastRun : w.Foot.X, w.Level);
+        }
         // The face's bottom row sits a pixel below the line between the two centres.
         float top = w.Foot.Y + 1 - Art.WallTexH;
         const int Q = Art.WallRun / 4;

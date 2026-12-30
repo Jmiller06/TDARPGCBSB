@@ -42,12 +42,21 @@ public static partial class ItemUse
         return true;
     }
 
-    /// <summary>How far the clock must run on, as a fraction of a day, to reach the next dawn. A whole day when it is dawn now.</summary>
-    public static float UntilDawn(float timeOfDay)
+    /// <summary>
+    /// When sleepers wake (Miller, 0.5.1: "If used during the day, it will take you to the next dusk, if used at night,
+    /// to the next dawn"). Day runs from dawn up to dusk; from dusk round to dawn is night.
+    /// </summary>
+    public static float WakeTime(float timeOfDay)
     {
-        float d = SimConfig.DawnTime - timeOfDay;
-        d -= MathF.Floor(d);
-        return d < 0.0005f ? 1f : d;
+        timeOfDay -= MathF.Floor(timeOfDay);
+        return timeOfDay >= SimConfig.DawnTime && timeOfDay < SimConfig.DuskTime ? SimConfig.DuskTime : SimConfig.DawnTime;
+    }
+
+    /// <summary>How far the clock must run on, as a fraction of a day, for the sleepers to wake: never more than half a day.</summary>
+    public static float UntilWake(float timeOfDay)
+    {
+        float d = WakeTime(timeOfDay) - timeOfDay;
+        return d - MathF.Floor(d);
     }
 
     /// <summary>Are enough players asleep to sleep the night away? At least one, and at least half of everyone (Miller, 0.2.4).</summary>

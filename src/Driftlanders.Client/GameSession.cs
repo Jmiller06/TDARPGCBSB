@@ -39,7 +39,9 @@ public sealed partial class GameSession : IDisposable
         private set { _world = value; if (value != null) value.Edits.BeforeApply = BeforeEdit; }
     }
     IslandWorld? _world;
-    public readonly DayNightClock Clock = new();
+    /// <summary>The clock of the world this player is in (a dungeon area has one of its own, standing still).</summary>
+    public DayNightClock Clock => _host?.Clock ?? _clock;
+    readonly DayNightClock _clock = new();
     public string Status { get; private set; } = "Connecting...";
     /// <summary>Set when the session should end, with the reason shown in the menu.</summary>
     public string? EndReason { get; private set; }
@@ -50,8 +52,20 @@ public sealed partial class GameSession : IDisposable
     double _myLastUse = -10;
     string _myName = "";
 
-    /// <summary>Host and single player: the world's rules and everyone's true state.</summary>
+    /// <summary>Host and single player: the rules and everyone's true state in the world this player is in now.</summary>
     HostSim? _host;
+    /// <summary>Host and single player: every world this machine runs (0.5.1), the sandbox world and the dungeon areas being played.</summary>
+    HostRealm? _realm;
+    /// <summary>Which of the host's worlds this player is in: 0 the sandbox world, others dungeon areas.</summary>
+    int _worldId;
+    /// <summary>The dungeon area this player is in, or null in the sandbox world.</summary>
+    public string? AreaName { get; private set; }
+    /// <summary>The Dungeon Builder's Test Play: the dungeon being tried out. Leaving it ends the test.</summary>
+    public Driftlanders.Core.Dungeons.DungeonDef? Testing { get; private set; }
+    /// <summary>Test Play: the player walked out of the dungeon (or left it), so the test is over.</summary>
+    public bool TestOver { get; private set; }
+    /// <summary>Counts up each time this player is put into another world, for the game to rebuild what it draws with.</summary>
+    public int WorldChanges { get; private set; }
     DemoScenes? _demo;
 
     // Client only.
@@ -69,7 +83,8 @@ public sealed partial class GameSession : IDisposable
 
     readonly List<PlayerVisual> _visuals = new();
 
-    IReadOnlyDictionary<int, string> Names => _host?.Names ?? _clientNames;
+    IReadOnlyDictionary<int, string> Names => _realm != null ? _hostNames : _clientNames;
+    readonly Dictionary<int, string> _hostNames = new();   // host: everyone's name, whichever world they are in
     IReadOnlyDictionary<int, ItemId> Held => _host?.Held ?? _clientHeld;
     readonly HashSet<int> _clientOffOut = new();   // the host's latest list of who holds Alt, plus me (0.4.1)
     bool OffOut(int id) => _host != null ? _host.OffOut.Contains(id) : _clientOffOut.Contains(id);
@@ -143,20 +158,17 @@ public sealed partial class GameSession : IDisposable
     /// A Creator Canvas (Miller, 0.4.2): a flat patch of ground to design structures on, offline, at noon, with
     /// every placeable in hand. <paramref name="start"/>, if given, is built on it to begin with.
     /// </summary>
-    public static GameSession Canvas(LaunchOptions options, Blueprint? start, string name = "")
+    /// <param name="area">A dungeon area to build in (0.5.1): the canvas takes its size, surroundings and light, and starts with what it holds.</param>
+    public static GameSession Canvas(LaunchOptions options, Blueprint? start, string name = "", Driftlanders.Core.Dungeons.AreaDef? area = null)
     {
         var s = new GameSession(options, null) { _myId = HostId, Status = "", _myName = name };
-        s.Clock.TimeOfDay = options.StartTime ?? 0.5f;
-        s.World = IslandWorld.CreateCanvas();
+        s._clock.TimeOfDay = options.StartTime ?? (area is { Dark: true } ? 0f : 0.5f);
+        s.World = area != null ? area.CreateWorld(edit: true) : IslandWorld.CreateCanvas();
         if (start != null) { var (oq, or) = s.World.CanvasOrigin; start.ApplyTo(s.World, oq, or); }
-        var host = s._host = new HostSim(s.World, s.Clock);
-        host.InventoryChanged += s.SendInventory;
-        host.NamesChanged += s.SendNames;
-        host.HeldChanged += s.SendHeld;
-        host.DropsChanged += () => s.SendDrops();
-        host.EditsApplied += s.OnHostEdits;
+        var host = s.Adopt(new HostSim(s.World, s._clock));
         host.AddPlayer(HostId);
         s.MyInventory = host.InventoryOf(HostId)!;
+        if (area == null) s._demo = DemoScenes.Start(host, options);   // test aid: a demo scene set up on the canvas
         host.SetHostName(name);
         Console.WriteLine($"[drift] creator canvas{(start is { IsEmpty: false } ? $", {start.Edits.Count} edits loaded" : "")}");
         return s;
@@ -174,26 +186,58 @@ public sealed partial class GameSession : IDisposable
         return (s, null);
     }
 
+    /// <summary>
+    /// The Dungeon Builder's Test Play (0.5.1): a dungeon played alone and offline, going in at <paramref name="area"/>,
+    /// by the very same rules as a dungeon entered from a world. The world outside is a bare stand-in that nobody
+    /// sees: walking out of the dungeon (or /leave) ends the test (<see cref="TestOver"/>).
+    /// </summary>
+    public static GameSession TestPlay(LaunchOptions options, Driftlanders.Core.Dungeons.DungeonDef dungeon, string area, string name = "")
+    {
+        var s = new GameSession(options, null) { _myId = HostId, Status = "", _myName = name, Testing = dungeon };
+        s.World = new IslandWorld(1);
+        var host = s.Adopt(new HostSim(s.World, s._clock));
+        s._realm!.DungeonByName = asked => string.Equals(asked, dungeon.Name, StringComparison.OrdinalIgnoreCase) ? dungeon : GameData.LoadDungeon(asked);
+        host.ExtraStartItems.AddRange(options.Give);
+        host.AddPlayer(HostId);
+        s.MyInventory = host.InventoryOf(HostId)!;
+        host.SetHostName(name);
+        var (ok, note) = s._realm.Enter(HostId, dungeon, area);
+        if (!ok) { s.TestOver = true; s.EndReason = note; }
+        Console.WriteLine($"[drift] test play of {dungeon.Name}, area {s.AreaName ?? "-"}");
+        return s;
+    }
+
+    /// <summary>Host: takes a world's rules as the world everyone starts in, and listens to everything the host runs.</summary>
+    HostSim Adopt(HostSim home)
+    {
+        _host = home;
+        var realm = _realm = new HostRealm(home);
+        realm.InventoryChanged += SendInventory;
+        realm.NamesChanged += SendNames;
+        realm.HeldChanged += SendHeld;
+        realm.DropsChanged += sim => SendDrops(sim);
+        realm.EditsApplied += OnHostEdits;
+        realm.Moved += OnMoved;
+        realm.LeftDungeon += id => { if (id == HostId && Testing != null) TestOver = true; };
+        return home;
+    }
+
     /// <summary>Host: build the world, new or from a save, and put the host in it.</summary>
     void StartWorld(int seed, WorldSave? save)
     {
         if (save == null)
         {
-            if (_options.StartTime is { } tod) Clock.TimeOfDay = tod;
+            if (_options.StartTime is { } tod) _clock.TimeOfDay = tod;
             World = new IslandWorld(seed);
             if (!_options.NoAltar) Driftlanders.Core.Canvas.Landmarks.Raise(World, System.Array.Empty<EditOp>());
         }
-        else World = save.Restore(Clock, landmarks: true);
+        else World = save.Restore(_clock, landmarks: true);
 
-        var host = _host = new HostSim(World, Clock);
+        var host = Adopt(new HostSim(World, _clock));
         host.StructureByName = GameData.LoadStructure;
+        _realm!.DungeonByName = GameData.LoadDungeon;
         host.ExtraStartItems.AddRange(_options.Give);
         if (_options.StartLogs > 0) host.ExtraStartItems.Add((ItemId.OakLog, _options.StartLogs));
-        host.InventoryChanged += SendInventory;
-        host.NamesChanged += SendNames;
-        host.HeldChanged += SendHeld;
-        host.DropsChanged += () => SendDrops();
-        host.EditsApplied += OnHostEdits;
 
         host.AddPlayer(HostId);
         MyInventory = host.InventoryOf(HostId)!;
@@ -292,7 +336,7 @@ public sealed partial class GameSession : IDisposable
     }
 
     /// <summary>Host: the world as it stands, to write to disk. Players who left are kept in it.</summary>
-    public WorldSave? ToSave() => _host?.ToSave();
+    public WorldSave? ToSave() => _realm?.ToSave();
 
     /// <summary>Host of a shared world: the try at opening the port on the router, for the menu to report.</summary>
     public PortForward? Forward { get; private set; }
@@ -304,7 +348,7 @@ public sealed partial class GameSession : IDisposable
     }
 
     public int MyId => _myId;
-    public int PlayerCount => _host != null ? _host.States.Count : _remoteHistory.Count + (_prediction != null ? 1 : 0);
+    public int PlayerCount => _realm != null ? _realm.Sims.Sum(sim => sim.States.Count) : _remoteHistory.Count + (_prediction != null ? 1 : 0);
     public PlayerState? MyState => _host != null ? (_host.States.TryGetValue(HostId, out var s) ? s : null) : _prediction?.State;
     public ClientPrediction? Prediction => _prediction;
     public int Tick => _host?.Tick ?? _latestTick;

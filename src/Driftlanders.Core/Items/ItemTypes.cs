@@ -112,7 +112,7 @@ public abstract class ToolItem : Item
 
     public sealed override bool WouldActAt(in UseTarget t) =>
         !t.Pick.IsWall && ItemUse.Picked(t.World, t.Pick) is var kind && kind.IsLoose() ? BlockCatalog.Get(kind).GivesWayTo(Tool) || t.DiggingOut && WouldWorkAt(t)
-            : WouldWorkAt(t) || !t.DiggingOut && ItemUse.StrikesUnbreakable(t.World, t.Pick);
+            : WouldWorkAt(t) || !t.DiggingOut && (ItemUse.StrikesUnbreakable(t.World, t.Pick) || ItemUse.TooHardFor(t.World, Id, t.Pick));
 
     public sealed override UseResult UseAt(in UseTarget t, in UseAction a)
     {
@@ -126,7 +126,7 @@ public abstract class ToolItem : Item
         }
         var done = WorkAt(t, a);
         // Struck something nothing breaks (Miller, 0.4.2): it shimmers blue, so you can see it will never give.
-        if (done.Outcome == UseOutcome.Nothing && !t.DiggingOut && ItemUse.StrikesUnbreakable(t.World, t.Pick))
+        if (done.Outcome == UseOutcome.Nothing && !t.DiggingOut && (ItemUse.StrikesUnbreakable(t.World, t.Pick) || ItemUse.TooHardFor(t.World, Id, t.Pick)))
         {
             a.Edits.Add(new EditOp(EditKind.Shimmer, t.Pick.Q, t.Pick.R, Peer: a.Peer, Level: t.Pick.Level));
             return new UseResult(UseOutcome.Shimmered, t.Pick.Q, t.Pick.R);
@@ -208,6 +208,8 @@ public sealed class PickaxeItem : DiggingToolItem
 {
     public PickaxeItem(ItemId id, string name, string description) : base(id, name, description) { }
     public override ToolKind Tool => ToolKind.Pickaxe;
+    /// <summary>How hard a rock it breaks: 0 a Simple Pickaxe, 1 a Sky Ferium one (Fero ore needs 1; 0.5.1).</summary>
+    public int Tier { get; init; }
 }
 
 // ---------------------------------------------------------------- things you put down

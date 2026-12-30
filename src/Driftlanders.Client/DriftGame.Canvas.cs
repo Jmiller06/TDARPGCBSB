@@ -16,6 +16,10 @@ namespace Driftlanders.Client;
 /// </summary>
 public sealed partial class DriftGame
 {
+    /// <summary>The count of world changes of the session that what is drawn was built for, and the fade that covers a change (0.5.1).</summary>
+    int _worldSeen;
+    float _worldFade;
+
     /// <summary>Is the game showing a Creator Canvas?</summary>
     bool OnCanvas => _session?.World is { IsCanvas: true };
 
@@ -24,7 +28,7 @@ public sealed partial class DriftGame
     /// <summary>The layer selector's range: the canvas's Aetherroot up to the top of the sky that can be built in.</summary>
     const int BottomLayer = -IslandWorld.CanvasDepth, TopLayer = IslandWorld.MaxLevel - 1;
 
-    enum CanvasPanel { None, Export, Import, Reset, Exit }
+    enum CanvasPanel { None, Export, Import, Reset, Exit, Marker }
     CanvasPanel _canvasPanel;
     string _exportName = "", _canvasNote = "";
     double _canvasNoteAt = -100;
@@ -41,7 +45,7 @@ public sealed partial class DriftGame
         if (_session != null) { Music.Stop(); Sfx.StopLoops(); _session.Dispose(); _session = null; }
         Begin(GameSession.Canvas(_options, start, PlayerName), null);
         _cameraPlaced = false;
-        _zoom = 1f;
+        _zoom = _options.Zoom;   // 1 unless a scripted run asks for another
         _canvasPanel = CanvasPanel.None;
         _title = TitleScreen.Main;
         Window.Title = "Driftlanders - Creator Canvas";
@@ -51,6 +55,7 @@ public sealed partial class DriftGame
 
     void SaveCanvas()
     {
+        if (_editArea != null) { SaveArea(); return; }   // a dungeon area's canvas saves into its project (0.5.1)
         if (_session?.CanvasBlueprint() is not { } bp) return;
         CanvasSay(GameData.SaveCanvas(bp) ?? $"Canvas saved ({bp.Edits.Count} pieces).");
     }
@@ -98,8 +103,9 @@ public sealed partial class DriftGame
     void ExitCanvas() => EndSession("");
 
     /// <summary>Keys on the canvas that the play code doesn't take: the layer, Escape, typing a name. True if they were used up.</summary>
-    bool UpdateCanvasKeys(KeyboardState keys)
+    bool UpdateCanvasKeys(KeyboardState keys, double dt)
     {
+        if (UpdateAreaKeys(keys, dt)) return true;
         bool ctrl = keys.IsKeyDown(Keys.LeftControl) || keys.IsKeyDown(Keys.RightControl);
         if (_canvasPanel == CanvasPanel.Export)
         {
@@ -142,14 +148,15 @@ public sealed partial class DriftGame
     // ---------------------------------------------------------------- drawing
 
     /// <summary>Where the camera looks on the canvas: its middle, a little down so the buttons along the top don't cover it.</summary>
-    static Vector2 CanvasCamera(IslandWorld world)
+    Vector2 CanvasCamera(IslandWorld world)
     {
         var (q, r) = world.CanvasOrigin;
-        return Iso.HexCenter(q, r) + new Vector2(0, -8);
+        return Iso.HexCenter(q, r) + new Vector2(0, -8) + (_editArea != null ? _canvasPan : Vector2.Zero);
     }
 
     void DrawCanvasHud(GameSession session)
     {
+        if (_editArea != null) { DrawAreaHud(session); return; }
         int w = WorldRenderer.ViewW;
         _sb.Draw(_art.Pixel, new Rectangle(0, 0, w, CanvasBarH), new Color(10, 14, 24, 215));
         _sb.Draw(_art.Pixel, new Rectangle(0, CanvasBarH, w, 1), PanelLine);
@@ -174,7 +181,7 @@ public sealed partial class DriftGame
         ArrowButton(new Rectangle(box.Right + 3, 3, 16, 18), true, LayerUp, free && _layer < TopLayer);
         ArrowButton(new Rectangle(box.Right + 22, 3, 16, 18), false, LayerDown, free && _layer > BottomLayer);
 
-        string help = "Right click: place  Click a tool: take  Del: remove  I: all  R: turn  PgUp/PgDn: layer  Ctrl+S: save";
+        string help = "Right click: place  Middle click: copy  Click a tool: take  Del: remove  I: all  R: turn  PgUp/PgDn: layer  Ctrl+S: save";
         _font.Draw(_sb, help, new Vector2((w - _font.Measure(help)) / 2, CanvasBarH + 4), Color.White * 0.55f);
         if (_elapsed - _canvasNoteAt < 6 && _canvasNote.Length > 0)
         {
@@ -205,6 +212,9 @@ public sealed partial class DriftGame
         _sb.Draw(_art.Pixel, new Rectangle(0, CanvasBarH + 1, WorldRenderer.ViewW, WorldRenderer.ViewH), Dim);
         switch (_canvasPanel)
         {
+            case CanvasPanel.Marker:
+                DrawMarkerPanel();
+                break;
             case CanvasPanel.Export:
             {
                 var panel = new Rectangle(cx - 160, 70, 320, 170);
@@ -261,6 +271,7 @@ public sealed partial class DriftGame
                 var panel = new Rectangle(cx - 140, 100, 280, 120);
                 Panel(panel, reset ? "RESET CANVAS?" : "EXIT TO MENU?");
                 string line = reset ? "Clears everything built. The saved canvas is kept." : "Anything not saved with Save is lost.";
+                if (!reset && _editArea != null) line = "Changes since the last Save are lost.";
                 _font.Draw(_sb, line, new Vector2(cx - _font.Measure(line) / 2, panel.Y + 44), Color.White * 0.8f);
                 if (reset) Button(new Rectangle(cx - 124, panel.Bottom - 34, 120, 22), "Reset", ResetCanvas);
                 else

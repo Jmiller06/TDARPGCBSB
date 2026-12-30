@@ -15,8 +15,8 @@ public class BlockCatalogTests
         foreach (var kind in Enum.GetValues<BlockKind>())
             if (kind != BlockKind.None) Assert.NotNull(BlockCatalog.Find(kind));
         Assert.Null(BlockCatalog.Find(BlockKind.None));
-        Assert.Null(BlockCatalog.Find((BlockKind)200));   // from a newer version: unknown, and nothing solid
-        Assert.False(((BlockKind)200).IsSolid());
+        Assert.Null(BlockCatalog.Find((BlockKind)250));   // from a newer version: unknown, and nothing solid
+        Assert.False(((BlockKind)250).IsSolid());
     }
 
     [Fact]
@@ -154,7 +154,7 @@ public class BlockCatalogTests
         // 0.4.4 Rope Ladder.
         Assert.Equal(84, (int)ItemId.RopeLadder);
         Assert.Equal(new[] { 108, 109, 110, 111, 112, 113 }, BlockCatalog.RopeLadder.Kinds.Select(k => (int)k).ToArray());
-        Assert.Equal(Enumerable.Range(0, 113).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
+        Assert.Equal(Enumerable.Range(0, 152).ToArray(), Enum.GetValues<ItemId>().Select(i => (int)i).OrderBy(i => i).ToArray());
     }
 
     [Fact]

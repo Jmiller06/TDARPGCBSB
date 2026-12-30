@@ -95,6 +95,9 @@ public sealed class InventoryUi
     /// <summary>Watches the inventory for new items: toasts, and the first free quick slot for each new kind of item.</summary>
     public void Sync(Inventory inv, double now) => _bar.Sync(inv, now);
 
+    /// <summary>Puts an item in the copy slot to the left of the bar and selects it (a middle click in the builders; 0.5.1).</summary>
+    public void CopyToBar(ItemId item) { Toolbar.Copied = item; _bar.Select(Toolbar.CopySlot); }
+
     static readonly Keys[] NumberKeys =
     {
         Keys.D1, Keys.D2, Keys.D3, Keys.D4, Keys.D5, Keys.D6, Keys.D7, Keys.D8, Keys.D9, Keys.D0,
@@ -168,6 +171,7 @@ public sealed class InventoryUi
                 _list.ClickTabs(m);
                 if (_list.Hovered != ItemId.None) { _ui.DragItem = _list.Hovered; _ui.DragFromSlot = -1; _ui.DragStart = m; }
             }
+            if (_bar.OnCopySlot(m)) _bar.Select(Toolbar.CopySlot);
             for (int i = 0; i < Toolbar.Slots; i++)
             {
                 if (!SlotRect(i).Contains(m)) continue;

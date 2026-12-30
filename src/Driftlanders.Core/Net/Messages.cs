@@ -72,6 +72,8 @@ public enum Msg : byte
     Equip = 30,
     /// <summary>Player to host: put a talent point in this talent (0.4.1).</summary>
     LearnTalent = 31,
+    /// <summary>Host to one player: you are in another of my worlds now, the sandbox world or a dungeon area (0.5.1). Its edits and drops follow.</summary>
+    EnterWorld = 32,
 }
 
 /// <summary>
@@ -186,6 +188,30 @@ public static class Wire
         if (bytes.Length != size - 1) throw new EndOfStreamException();
         return maxChars > 0 && Utf8.GetCharCount(bytes) > maxChars ? "" : Utf8.GetString(bytes);
     }
+}
+
+/// <summary>
+/// Host to one player: you have gone into another of the host's worlds (0.5.1). <paramref name="Area"/> is the dungeon
+/// area's bytes (<see cref="Dungeons.AreaDef.Encode"/>, without its blocks: everything in the world follows as edits),
+/// or empty for the sandbox world, which grows from <paramref name="Seed"/>.
+/// </summary>
+public readonly record struct EnterWorldMsg(int World, int Seed, int Tick, byte[] Area) : IMessage<EnterWorldMsg>
+{
+    public static Msg Type => Msg.EnterWorld;
+
+    public byte[] Encode()
+    {
+        var m = this;
+        return Wire.Packet(Type, w => { w.Write(m.World); w.Write(m.Seed); w.Write(m.Tick); w.Write(m.Area.Length); w.Write(m.Area); });
+    }
+    public static EnterWorldMsg? Decode(byte[] payload) =>
+        Wire.Read<EnterWorldMsg>(payload, r =>
+        {
+            int world = r.ReadInt32(), seed = r.ReadInt32(), tick = r.ReadInt32(), n = r.ReadInt32();
+            if (n < 0 || n > 1_000_000) return null;
+            var area = r.ReadBytes(n);
+            return area.Length == n ? new EnterWorldMsg(world, seed, tick, area) : null;
+        });
 }
 
 public readonly record struct WelcomeMsg(int PlayerId, int Seed, int Tick) : IMessage<WelcomeMsg>

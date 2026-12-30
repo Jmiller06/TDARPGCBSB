@@ -57,18 +57,19 @@ public sealed partial class Art
         for (int v = 0; v < FringeVariants; v++) Fringes[v] = MakeFringe(gd, v);
 
         var steel = new Dictionary<char, Color> { ['o'] = Ink, ['S'] = new Color(170, 176, 186), ['W'] = new Color(230, 236, 240), ['H'] = new Color(150, 104, 62) };
-        var fero = new Dictionary<char, Color> { ['o'] = Ink, ['S'] = FeroRust, ['W'] = new Color(226, 150, 96), ['H'] = new Color(150, 104, 62) };
-        Icons[ItemId.FeroAxe] = TryLoad("icon_fero_axe.png") ?? FromRows(gd, AxeRows, fero);
+        // Sky Ferium tools (0.5.1): stone tools edged with meteoric iron. The stand-ins are stone grey with a dark blue-grey head.
+        var fero = new Dictionary<char, Color> { ['o'] = Ink, ['S'] = SkyFeroMid, ['W'] = SkyFeroGlint, ['H'] = new Color(150, 104, 62) };
+        Icons[ItemId.FeroAxe] = TryLoad("icon_sky_ferium_axe.png") ?? FromRows(gd, AxeRows, fero);
         Icons[ItemId.SimpleShovel] = TryLoad("icon_simple_shovel.png") ?? FromRows(gd, ShovelRows, steel);
-        Icons[ItemId.FeroShovel] = TryLoad("icon_fero_shovel.png") ?? FromRows(gd, ShovelRows, fero);
+        Icons[ItemId.FeroShovel] = TryLoad("icon_sky_ferium_shovel.png") ?? FromRows(gd, ShovelRows, fero);
         Icons[ItemId.SimplePickaxe] = TryLoad("icon_simple_pickaxe.png") ?? FromRows(gd, PickaxeRows, steel);
-        Icons[ItemId.FeroPickaxe] = TryLoad("icon_fero_pickaxe.png") ?? FromRows(gd, PickaxeRows, fero);
+        Icons[ItemId.FeroPickaxe] = TryLoad("icon_sky_ferium_pickaxe.png") ?? FromRows(gd, PickaxeRows, fero);
         // Hoes (0.3.1): a blade lashed with fiber to the top of the handle, hanging down to the right.
         var fiber = new Color(206, 188, 124);
         Icons[ItemId.StoneHoe] = TryLoad("icon_stone_hoe.png") ?? FromRows(gd, HoeRows,
             new() { ['o'] = Ink, ['S'] = new Color(132, 134, 142), ['W'] = new Color(184, 186, 194), ['D'] = new Color(98, 100, 110), ['H'] = new Color(150, 104, 62), ['F'] = fiber });
-        Icons[ItemId.FeroHoe] = TryLoad("icon_fero_hoe.png") ?? FromRows(gd, HoeRows,
-            new() { ['o'] = Ink, ['S'] = FeroRust, ['W'] = new Color(226, 150, 96), ['D'] = FeroDark, ['H'] = new Color(150, 104, 62), ['F'] = fiber });
+        Icons[ItemId.FeroHoe] = TryLoad("icon_sky_ferium_hoe.png") ?? FromRows(gd, HoeRows,
+            new() { ['o'] = Ink, ['S'] = SkyFeroMid, ['W'] = SkyFeroGlint, ['D'] = SkyFeroDark, ['H'] = new Color(150, 104, 62), ['F'] = fiber });
 
         Icons[ItemId.GrassBlock] = TryLoad("icon_grass_block.png") ?? MakeBlockIcon(gd, TileKind.Grass);
         Icons[ItemId.LushGrassBlock] = TryLoad("icon_lush_grass_block.png") ?? MakeBlockIcon(gd, TileKind.GrassDark);
@@ -77,10 +78,16 @@ public sealed partial class Art
         Icons[ItemId.StoneBlock] = TryLoad("icon_stone_block.png") ?? MakeBlockIcon(gd, TileKind.Stone);
         Icons[ItemId.MarbleBlock] = TryLoad("icon_marble_block.png") ?? MakeBlockIcon(gd, TileKind.Marble);
         Icons[ItemId.Aetherite] = TryLoad("icon_aetherite.png") ?? MakeBlockIcon(gd, TileKind.Aetherite);
+        Icons[ItemId.BasaltBlock] = TryLoad("icon_basalt_block.png") ?? MakeBlockIcon(gd, TileKind.Basalt);
+        for (int v = 0; v < 4; v++)
+            Icons[(ItemId)((int)ItemId.OathPolishedGround + v)] = TryLoad($"icon_{System.IO.Path.GetFileNameWithoutExtension(OathFiles[v])}_ground.png") ?? MakeBlockIcon(gd, (TileKind)((int)TileKind.OathPolished + v));
 
         Icons[ItemId.Incendium] = TryLoad("icon_incendium.png") ?? FromRows(gd, ChunkRows,
             new() { ['o'] = Ink, ['A'] = IncendiumHot, ['B'] = new Color(214, 84, 30), ['W'] = IncendiumCore });
-        Icons[ItemId.Fero] = TryLoad("icon_fero.png") ?? FromRows(gd, ChunkRows,
+        // Sky Fero (0.5.1) is meteoric iron, dark and glinting; Fero from under the ground keeps the rusty chunk.
+        Icons[ItemId.Fero] = TryLoad("icon_sky_fero.png") ?? FromRows(gd, ChunkRows,
+            new() { ['o'] = Ink, ['A'] = SkyFeroMid, ['B'] = SkyFeroDark, ['W'] = SkyFeroGlint });
+        Icons[ItemId.DeepFero] = TryLoad("icon_fero.png") ?? FromRows(gd, ChunkRows,
             new() { ['o'] = Ink, ['A'] = FeroRust, ['B'] = FeroDark, ['W'] = new Color(214, 140, 92) });
         Icons[ItemId.RawSpam] = TryLoad("icon_raw_spam.png") ?? FromRows(gd, SpamRows,
             new() { ['o'] = Ink, ['P'] = new Color(238, 150, 150), ['p'] = new Color(208, 112, 118), ['W'] = new Color(252, 214, 208), ['f'] = new Color(250, 236, 220) });
@@ -124,7 +131,12 @@ public sealed partial class Art
         NodeSprite = TryLoad("incendium_node.png") ?? FromRows(gd, NodeRows, stone);
         RockMasks = new[] { MaskOf(gd, RockSprites[0]), MaskOf(gd, RockSprites[1]) };
         NodeMask = MaskOf(gd, NodeSprite);
-        FeroNodeSprite = TryLoad("fero_node.png") ?? FromRows(gd, FeroNodeRows, new(stone) { ['A'] = new Color(196, 98, 50), ['C'] = new Color(236, 156, 98), ['B'] = FeroDark });
+        // Sky Fero Node (Miller, 0.5.1: "more like meteorites that fell from the sky than natural upheavals, so give them a little crater"): a pitted dark lump in a scorched dish with a thrown-up rim.
+        FeroNodeSprite = TryLoad("sky_fero_node.png") ?? FromRows(gd, SkyFeroNodeRows, new()
+        {
+            ['o'] = Ink, ['M'] = SkyFeroMid, ['m'] = SkyFeroDark, ['H'] = new Color(128, 136, 154), ['G'] = SkyFeroGlint, ['p'] = new Color(24, 25, 32),
+            ['r'] = new Color(118, 104, 92), ['R'] = new Color(84, 72, 64), ['e'] = new Color(48, 42, 40), ['E'] = new Color(34, 30, 30), ['a'] = new Color(224, 120, 50),
+        });
         FeroNodeMask = MaskOf(gd, FeroNodeSprite);
         var lump = TryLoad("stone_node.png") ?? FromRows(gd, StoneNodeRows, stone);
         StoneNodeSprites = new[] { lump, Resized(gd, lump, 1f - Core.Sim.StoneHermit.SizeOff), Resized(gd, lump, 1f + Core.Sim.StoneHermit.SizeOff) };
@@ -188,6 +200,7 @@ public sealed partial class Art
         TileKind.Aetherroot => AetherDark,
         TileKind.Marble => new Color(214, 212, 206),
         TileKind.Aetherite => new Color(208, 214, 222),
+        TileKind.Basalt => BasaltMid,
         _ => new Color(126, 92, 62),   // earth under grass
     };
 
@@ -196,6 +209,13 @@ public sealed partial class Art
     /// </summary>
     Texture2D MakeCellWall(GraphicsDevice gd, TileKind kind)
     {
+        if (kind == TileKind.Basalt) return MakeBasaltSides(gd, 0, 0, 0);
+        if (kind.Oath() > 0)
+            return MakeOath(gd, Iso.HexW, Iso.HexW / 4 + LevelPx, (x, y) =>
+            {
+                int row = y - WallTop(x, Iso.HexW);
+                return row < 0 || row >= LevelPx ? Color.Transparent : OathGround(kind, x + 19, row + 27, (FaceLight[WallFace(x, Iso.HexW)] + 0.3f) * (row == LevelPx - 1 ? 0.86f : 1f));
+            });
         int salt = (int)kind * 2;
         var veins = kind == TileKind.Aetherite ? AetheriteVeins(Iso.HexW, LevelPx, 500) : null;
         var stone = kind == TileKind.Aetherite ? _aetheriteStone : null;
@@ -275,6 +295,8 @@ public sealed partial class Art
         int part = IconBlockPart(x, y, out _);
         if (part == 0) return Color.Transparent;
         if (part == 5) return Ink;
+        if (kind == TileKind.Basalt) return part == 1 ? Shade(Tiled(_basaltTex, x + 6, y * 2 + 4), 1.5f) : Shade(Tiled(_basaltTex, x + 6, 30), (FaceLight[part - 2] + 0.14f) * 1.5f);
+        if (kind.Oath() > 0) return part == 1 ? OathGround(kind, x + 20, y * 2 + 14, 1.9f) : OathGround(kind, x + 20, y + 30, (FaceLight[part - 2] + 0.14f) * 1.9f);
         float n = Hash.Unit((int)kind, x, y, 88);
         if (part == 1)
         {
@@ -586,6 +608,24 @@ public sealed partial class Art
         ".oDDDDDDDDBBDo.",
         "..ooooooooooo..",
     };
+
+    /// <summary>A Sky Fero Node (0.5.1): a meteorite, pitted and glinting, sat in the crater it made. The dish is 25 wide; its middle row is the hex's.</summary>
+    static readonly string[] SkyFeroNodeRows =
+    {
+        ".........ooooooo.........",
+        ".......ooMHHHMMMoo.......",
+        "......oMHGHMMpMMmmo......",
+        ".....oMHHMpMMMGMmmmo.....",
+        "..rrroMHMMMMpMMMmpmmorrr.",
+        ".rrRRoMMpMMGMMMmmmmmoRRrr",
+        "rrReeEommMMMMpmmmpmoEeeRr",
+        "rRReeeEoommmmmmmmooEeeeRr",
+        ".rRReeeEEoooooooEEeaeeRr.",
+        "..rrRReeeeEEEEEeeeeRRrr..",
+        "....rrrRRRRRRRRRRRrrr....",
+    };
+
+    public static readonly Color SkyFeroMid = new(78, 84, 100), SkyFeroDark = new(46, 49, 62), SkyFeroGlint = new(206, 218, 236);
 
     /// <summary>A plain surface lump of stone (0.4.4).</summary>
     static readonly string[] StoneNodeRows =

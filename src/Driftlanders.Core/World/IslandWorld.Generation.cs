@@ -48,8 +48,8 @@ public sealed partial class IslandWorld
     (int Level, BlockKind Kind)? GrowFeature(int q, int r)
     {
         var gen = Gen(q, r);
-        if (IsCanvas || !gen.Ground || (q, r) == SpawnTile) return null;
-        bool stony = gen.Surface is TileKind.Stone or TileKind.Gravel or TileKind.Marble;
+        if (IsArea || !gen.Ground || (q, r) == SpawnTile) return null;
+        bool stony = gen.Surface is TileKind.Stone or TileKind.Gravel or TileKind.Marble or TileKind.Basalt;
         float roll = Hash.Unit(Seed, q, r, salt: 60);
         bool rocky = gen.Biome == Biome.Rocky;
         float node = rocky ? stony ? RockyNodeOnStone : RockyNodeOnDirt : stony ? NodeOnStone : NodeOnGrass, rock = stony ? RockOnStone : RockOnGrass;
@@ -207,7 +207,7 @@ public sealed partial class IslandWorld
 
     ColumnGen Generate(int q, int r)
     {
-        if (IsCanvas) return CanvasColumn(q, r);
+        if (IsArea) return CanvasColumn(q, r);
         var (u, v) = Units(q, r);
         if (IslandAt(u, v) is not { } island) return default;
         float margin = CoastMargin(island, u, v);
@@ -223,6 +223,7 @@ public sealed partial class IslandWorld
             else if (n > 0.6f) surface = TileKind.Marble;
             else if (n < 0.3f) surface = TileKind.Dirt;
             else surface = TileKind.Stone;
+            if (surface is TileKind.Stone or TileKind.Marble && BasaltField(u, v)) surface = TileKind.Basalt;
         }
         else if (island.Biome == Biome.Woodlands)
         {
@@ -281,6 +282,16 @@ public sealed partial class IslandWorld
         return new ColumnGen(true, (sbyte)height, (sbyte)-depth, surface, (byte)soil, island.Biome);
     }
 
+    /// <summary>
+    /// Basalt in the Rocky biome (Miller, 0.5.1: "Mix the basalt terrain into the rocky biome"): fields of it among the
+    /// stone and marble. Basalt stands in columns, so a field is basalt from its top down to the Aetherroot (ore aside):
+    /// a cliff or ravine cut through one shows the columns all the way down.
+    /// </summary>
+    bool BasaltField(float u, float v) => ValueNoise.Fbm(Seed + 223, u / 5f, v / 5f, 2) > BasaltOver;
+
+    /// <summary>How high the noise must be for basalt: about a fifth of Rocky rock.</summary>
+    public const float BasaltOver = 0.6f;
+
     /// <summary>How many cells of rock lie under a Woodlands island's soil at least (one more in places).</summary>
     public const int WoodlandsRock = 1;
 
@@ -293,17 +304,29 @@ public sealed partial class IslandWorld
         if (level == g.Bottom) return TileKind.Aetherroot;
         if (level == g.Height - 1) return g.Surface;
         if (level >= g.Height - 1 - g.Soil) return g.Biome == Biome.Rocky && g.Surface == TileKind.Gravel ? TileKind.Gravel : TileKind.Dirt;
+        if (IsArea) return TileKind.Stone;   // a canvas or dungeon area: plain rock, no ore
         float ore = Hash.Unit(Seed, q, r, salt: 300 + level);
         if (ore < 0.035f) return TileKind.IncendiumOre;
         if (ore < 0.10f) return TileKind.FeroOre;
-        // Rocky islands (0.3.3): big seams of marble through the stone.
-        if (g.Biome == Biome.Rocky)
-        {
-            var (u, v) = Units(q, r);
-            if (ValueNoise.Fbm(Seed + 211, u / 4f + level * 0.37f, v / 4f - level * 0.23f, 2) > 0.58f) return TileKind.Marble;
-        }
-        return TileKind.Stone;
+        return RockAt(g, q, r, level);
     }
+
+    /// <summary>The rock the seed grows at a level of a column where it grows rock, ore aside: stone, or on a Rocky island marble in seams and basalt in fields.</summary>
+    TileKind RockAt(ColumnGen g, int q, int r, int level)
+    {
+        if (IsArea || g.Biome != Biome.Rocky) return TileKind.Stone;
+        var (u, v) = Units(q, r);
+        if (BasaltField(u, v)) return TileKind.Basalt;
+        // Rocky islands (0.3.3): big seams of marble through the stone.
+        return ValueNoise.Fbm(Seed + 211, u / 4f + level * 0.37f, v / 4f - level * 0.23f, 2) > 0.58f ? TileKind.Marble : TileKind.Stone;
+    }
+
+    /// <summary>
+    /// The rock an ore cell lies in (Miller, 0.5.1: ore "variants... to make them blend in better with the other stone
+    /// types"): the rock the seed would have grown there had there been no ore. Ore in a seam of marble is marble with
+    /// ore in it, ore in a field of basalt is basalt with ore in it, and digging it leaves that rock's block.
+    /// </summary>
+    public TileKind OreHost(int q, int r, int level) => RockAt(Gen(q, r), q, r, level);
 
     /// <summary>
     /// How dangerous the sky is here, from 0 at the start island upward.

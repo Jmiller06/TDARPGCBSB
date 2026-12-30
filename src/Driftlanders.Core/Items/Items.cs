@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using Driftlanders.Core.World;
 
@@ -102,6 +103,24 @@ public enum ItemId : byte
     MaplePlanks = 91, MapleWall = 92, MaplePlatform = 93, MapleDoor = 94, MapleFence = 95, MapleFenceGate = 96, MapleFloor = 97, MapleFloorA = 98, MapleStairs = 99, MapleWallStairs = 100, MapleRailStairs = 101,
     /// <summary>Pine building pieces (Miller, 0.4.4): every oak one again but the post (one Wooden Post serves all woods).</summary>
     PinePlanks = 102, PineWall = 103, PinePlatform = 104, PineDoor = 105, PineFence = 106, PineFenceGate = 107, PineFloor = 108, PineFloorA = 109, PineStairs = 110, PineWallStairs = 111, PineRailStairs = 112,
+    /// <summary>
+    /// Oathstone (Miller, 0.5.1): the dark aetheric stone of the Taurians, veined with glowing amber, to build dungeons of.
+    /// Four finishes (polished, squared bricks, hex bricks, cobbled), each a core block, wall, platform, floors and stair block.
+    /// </summary>
+    OathPolishedBlock = 113, OathPolishedWall = 114, OathPolishedPlatform = 115, OathPolishedFloor = 116, OathPolishedFloorA = 117, OathPolishedStairs = 118,
+    OathBrickBlock = 119, OathBrickWall = 120, OathBrickPlatform = 121, OathBrickFloor = 122, OathBrickFloorA = 123, OathBrickStairs = 124,
+    OathHexBlock = 125, OathHexWall = 126, OathHexPlatform = 127, OathHexFloor = 128, OathHexFloorA = 129, OathHexStairs = 130,
+    OathCobbleBlock = 131, OathCobbleWall = 132, OathCobblePlatform = 133, OathCobbleFloor = 134, OathCobbleFloorA = 135, OathCobbleStairs = 136,
+    /// <summary>Oathstone as ground (Miller, 0.5.1): a full terrain block of each finish.</summary>
+    OathPolishedGround = 137, OathBrickGround = 138, OathHexGround = 139, OathCobbleGround = 140,
+    /// <summary>Basalt (Miller, 0.5.1): a stone type like marble, dark, with every stone piece cut from it.</summary>
+    BasaltBlock = 141, BasaltPillar = 142, BasaltBrick = 143, BasaltPlatform = 144, BasaltFloor = 145, BasaltFloorA = 146, BasaltWall = 147, BasaltStairs = 148, BasaltRailStairs = 149,
+    /// <summary>
+    /// Fero from under the ground and the Ferium smelted from it (Miller, 0.5.1). <see cref="Fero"/> (12) and
+    /// <see cref="FeroIngot"/> (45) are now Sky Fero, out of the meteorite nodes on the surface, and Sky Ferium: the
+    /// numbers stay with what players already hold, which made the tools that are now Sky Ferium tools.
+    /// </summary>
+    DeepFero = 150, Ferium = 151,
 }
 
 /// <summary>
@@ -131,15 +150,16 @@ public static class ItemCatalog
     /// <summary>Seconds between one tilling and the next with a Stone Hoe (Miller, 0.3.1); a Fero Hoe waits 20% less.</summary>
     public const float HoeCooldown = 1.5f;
 
-    static readonly Catalog<ItemId, Item> Defs = new(d => d.Id,
+    static readonly Catalog<ItemId, Item> Defs = new(d => d.Id, Join(new Item[]
+        {
         new AxeItem(ItemId.SimpleAxe, "Worn Hatchet", "Chops down trees, and takes placed wood back. Swing it at a creature to fight.") { Damage = HatchetDamage },
         new ShovelItem(ItemId.SimpleShovel, "Simple Spade", "A flat stone lashed to a stick with plant fibre. Digs up grass, dirt and gravel."),
         new PickaxeItem(ItemId.SimplePickaxe, "Simple Pickaxe", "Breaks stone, and the ore in it. The only thing that cracks a Doom Dropper.") { Damage = PickaxeDamage },
-        new AxeItem(ItemId.FeroAxe, "Fero Hatchet", "A hatchet with a Fero head. Chops 20% faster and hits 20% harder.") { Speed = FeroSpeed, Damage = FeroHatchetDamage },
-        new ShovelItem(ItemId.FeroShovel, "Fero Spade", "A spade with a crude cast Fero blade. Digs 20% faster.") { Speed = FeroSpeed },
+        new AxeItem(ItemId.FeroAxe, "Sky Ferium Hatchet", "A stone hatchet edged with Sky Ferium. Chops 20% faster and hits 20% harder.") { Speed = FeroSpeed, Damage = FeroHatchetDamage },
+        new ShovelItem(ItemId.FeroShovel, "Sky Ferium Spade", "A stone spade edged with Sky Ferium. Digs 20% faster.") { Speed = FeroSpeed },
         new HoeItem(ItemId.StoneHoe, "Stone Hoe", "A stone blade lashed to a stick. Use it on grass or dirt to till it into soil, where Grub Root Seeds will grow.") { Cooldown = HoeCooldown },
-        new HoeItem(ItemId.FeroHoe, "Fero Hoe", "A hoe with a Fero blade. Tills 20% faster.") { Cooldown = HoeCooldown * 0.8f },
-        new PickaxeItem(ItemId.FeroPickaxe, "Fero Pickaxe", "A pickaxe with a Fero head. Breaks stone 20% faster and hits 25% harder.") { Speed = FeroSpeed, Damage = FeroPickaxeDamage },
+        new HoeItem(ItemId.FeroHoe, "Sky Ferium Hoe", "A stone hoe edged with Sky Ferium. Tills 20% faster.") { Cooldown = HoeCooldown * 0.8f },
+        new PickaxeItem(ItemId.FeroPickaxe, "Sky Ferium Pickaxe", "A stone pickaxe tipped with Sky Ferium. Breaks stone 20% faster, hits 25% harder, and is the least that will break Fero ore out of the rock.") { Speed = FeroSpeed, Damage = FeroPickaxeDamage, Tier = 1 },
         new CoreBlockItem(ItemId.OakLog, "Oak Log", "Sturdy wood from an oak. Place it as a block to build up.", BlockCatalog.OakLog) { Class = MaterialClass.WoodLog },
         new CoreBlockItem(ItemId.OakBeam, "Oak Beam", "A log cut square, with smooth planed faces. Place it as a block to build with.", BlockCatalog.OakBeam) { Class = MaterialClass.WoodBeam },
         new MaterialItem(ItemId.OakPlanks, "Oak Planks", "Boards sawn from an oak beam.") { Class = MaterialClass.WoodPlanks },
@@ -152,7 +172,7 @@ public static class ItemCatalog
         new RunItem(ItemId.WoodWindowFrame, "Wood Window Frame", "An empty four-pane window frame of sticks bound with fiber. Run it like a wall, in line with walls. Light comes through; you don't.", WallKind.WoodWindowFrame),
         new StairsItem(ItemId.OakStairs, "Oak Stair Block", "A solid flight of stairs that fills a tile and climbs one block. Press R to turn it before you put it down. Walk up and down it without jumping. It needs a tile of its own, clear of walls.", BlockCatalog.OakStairs),
         new WallStairsItem(ItemId.OakWallStairs, "Oak Wall Stairs", "Plank steps built into the side of any wall, window frame or fence, with a brace along their outer edge. Point at a wall, press R to turn them, right click to build. They climb one block along the wall."),
-        new FurnitureItem(ItemId.SimpleCot, "Simple Cot", "A low cot of sticks lashed together, with fiber woven across it. Press R to turn it before you put it down on a floor. Press E on it to sleep until dawn.", BlockCatalog.SimpleCot),
+        new FurnitureItem(ItemId.SimpleCot, "Simple Cot", "A low cot of sticks lashed together, with fiber woven across it. Press R to turn it before you put it down on a floor. Press E on it to sleep: by day until dusk, by night until dawn.", BlockCatalog.SimpleCot),
         new FurnitureItem(ItemId.Workbench, "Workbench", "A sturdy plank table with some simple hand tools on it: a crafting station. Recipes that need fiber can only be made near one. Press R to turn it before you put it down; press E on it to craft.", BlockCatalog.Workbench),
         new FurnitureItem(ItemId.MasonrySlab, "Masonry Slab", "A slab of stone topped with planks, with chisels and a saw laid on it: a crafting station for cutting stone. Press R to turn it before you put it down; press E on it to craft.", BlockCatalog.MasonrySlab),
         new FurnitureItem(ItemId.StoneKiln, "Stone Kiln", "A six-sided brick furnace, open at the top: a crafting station for cooking and smelting. Feed it Charcoal or Incendium; each craft in it burns some. Press E on it to craft and to fuel it.", BlockCatalog.StoneKiln),
@@ -172,7 +192,7 @@ public static class ItemCatalog
         new StairsItem(ItemId.MarbleStairs, "Marble Stair Block", "A solid flight of marble stairs that fills a tile and climbs one block. Press R to turn it before you put it down. It needs a tile of its own, clear of walls.", BlockCatalog.MarbleStairs),
         new StairsItem(ItemId.MarbleRailStairs, "Railed Marble Stair Block", "A Marble Stair Block with an oak fence rail along each side, so you can't walk off its edges. You can still jump onto a rail or over it. Press R to turn it before you put it down.", BlockCatalog.MarbleRailStairs),
         new MaterialItem(ItemId.Charcoal, "Charcoal", "Wood burned black in a kiln. Fuel for a Stone Kiln: one piece lasts 5 crafts."),
-        new MaterialItem(ItemId.FeroIngot, "Fero Ingot", "A bar of Fero smelted in a kiln. Makes Fero tools."),
+        new MaterialItem(ItemId.FeroIngot, "Sky Ferium", "A bar of Sky Fero smelted in a kiln. Makes Sky Ferium tools."),
         new ConsumableItem(ItemId.CookedSpam, "Cooked Spam", "A slab of Spork meat cooked in a kiln. Eat it to get 10 health back.", heals: 10),
         new CoreBlockItem(ItemId.OakPost, "Wooden Post", "A slim post of sticks bound with fiber. Place it like a log; it takes up less room.", BlockCatalog.OakPost),
         new MaterialItem(ItemId.Fiber, "Fiber", "Tough strands from tall grass. Binds tools and fences together."),
@@ -186,7 +206,7 @@ public static class ItemCatalog
         new GroundItem(ItemId.MarbleBlock, "Marble Block", "A block of white marble from a Rocky island. Put it back on the ground, or cut it at a Masonry Slab.", TileKind.Marble),
         new LooseItem(ItemId.Rock, "Rock", "A loose stone. Good for simple tools; set it down anywhere flat.", BlockCatalog.Rock),
         new MaterialItem(ItemId.Incendium, "Incendium", "A chunk of fiery orange ore. It glows in the dark. Fuel for a Stone Kiln: one piece lasts 10 crafts."),
-        new MaterialItem(ItemId.Fero, "Fero", "A chunk of rusty iron ore. Smelt it in a kiln into a Fero Ingot."),
+        new MaterialItem(ItemId.Fero, "Sky Fero", "A pitted chunk of iron that fell out of the sky, broken from a Sky Fero Node. Smelt it in a kiln into Sky Ferium."),
         new MaterialItem(ItemId.GrablinFur, "Grablin Fur", "A scruffy tuft of green fur from a Night Grablin. It smells of mischief. Woven with fiber at a Workbench, it makes a cloak."),
         new WearableItem(ItemId.GrablinFurCloak, "Grablin Fur Cloak", "A shaggy green cloak of Grablin fur stitched with fiber. Worn on your back, every blow on you does 1 less damage.", WearSpot.Back) { Armor = 1 },
         new WearableItem(ItemId.GrablinFurHat, "Grablin Fur Hat", "A soft, pointed cap of green Grablin fur whose tip flops forward. Worn on your head, every blow on you does 1 less damage.", WearSpot.Head) { Armor = 1 },
@@ -213,7 +233,7 @@ public static class ItemCatalog
         new FloorItem(ItemId.MarbleFloorA, "Marble Floor A", "Polished marble tiles, cut in triangles on the edges of a tile. Lay them like Oak Floor A. A pickaxe takes them up.", BuildMaterial.Marble, FloorShape.Triangle),
         new FloorItem(ItemId.CosmiumFloorA, "Cosmium Floor A", "Slices of Cosmium, dark purple and full of stars, cut in triangles on the edges of a tile. Nothing can break them.", BuildMaterial.Cosmium, FloorShape.Triangle),
         new FurnitureItem(ItemId.AetherCrystal, "Aether Crystal", "A great faceted crystal of clear blue, floating gently up and down inside a ring of gold that never touches it. It gives off a soft blue light. Nothing can break it.", BlockCatalog.AetherCrystal),
-        new MaterialItem(ItemId.BloodQuartz, "Blood Quartz", "A cloudy red crystal encrusted with Fero, found now and then in Fero Nodes, and once in a while in plain stone ones. No use for it yet."),
+        new MaterialItem(ItemId.BloodQuartz, "Blood Quartz", "A cloudy red crystal encrusted with Fero, found now and then in Sky Fero Nodes, and once in a while in plain stone ones. No use for it yet."),
         new ConsumableItem(ItemId.RawHermitMeat, "Raw Hermit Meat", "A flaky white stick of Stone Hermit meat, red down one side. Eat it to get 3 health back, or cook it in a kiln.", heals: 3),
         new ConsumableItem(ItemId.CookedHermitMeat, "Cooked Hermit Meat", "Stone Hermit meat, seared golden in a kiln. Eat it to get 15 health back.", heals: 15),
         new LadderItem(ItemId.RopeLadder, "Rope Ladder", "Rungs of stick on fiber rope. Right click the side of a wall or block to hang it there, and click it again to hang another under it, as far down as there is room. Walk into it to climb; let go to slide down. Hold Shift to hang it on the far side of a block. A hatchet takes it down.", BlockCatalog.RopeLadder),
@@ -244,7 +264,51 @@ public static class ItemCatalog
         new FloorItem(ItemId.PineFloorA, "Pine Floor A", "Pine flooring, long, wide boards, cut in triangles on the edges of a tile. Lay it like Oak Floor A. Crafts into Pine Floor B one for one.", BuildMaterial.Pine, FloorShape.Triangle),
         new StairsItem(ItemId.PineStairs, "Pine Stair Block", "A solid flight of pine stairs that fills a tile and climbs one block. Press R to turn it before you put it down.", BlockCatalog.PineStairs),
         new WallStairsItem(ItemId.PineWallStairs, "Pine Wall Stairs", "Pine plank steps built into the side of any wall, window frame or fence. Point at a wall, press R to turn them, right click to build.", Wood.Pine),
-        new StairsItem(ItemId.PineRailStairs, "Railed Pine Stair Block", "A Pine Stair Block with a fence rail along each side, so you can't walk off its edges. Press R to turn it before you put it down.", BlockCatalog.PineRailStairs));
+        new StairsItem(ItemId.PineRailStairs, "Railed Pine Stair Block", "A Pine Stair Block with a fence rail along each side, so you can't walk off its edges. Press R to turn it before you put it down.", BlockCatalog.PineRailStairs),
+        }, Oathstone().Concat(Basalt()).Concat(new Item[]
+        {
+            new MaterialItem(ItemId.DeepFero, "Fero", "A chunk of rusty iron ore from under the ground. It takes a Sky Ferium Pickaxe or better to break it out. Smelt it in a kiln into Ferium."),
+            new MaterialItem(ItemId.Ferium, "Ferium", "A bar of Fero smelted in a kiln. No use for it yet."),
+        }).ToArray()));
+
+    /// <summary>Basalt (Miller, 0.5.1): the marble pieces again, of dark basalt. After Oathstone in the catalog, so the order of what came before holds.</summary>
+    static Item[] Basalt() => new Item[]
+    {
+        new GroundItem(ItemId.BasaltBlock, "Basalt Block", "A block of dark basalt, standing in many-sided columns. Put it back on the ground, or cut it at a Masonry Slab.", TileKind.Basalt),
+        new CoreBlockItem(ItemId.BasaltPillar, "Basalt Pillar", "A smooth column of dark basalt. Place it as a block to build with; a pickaxe takes it back.", BlockCatalog.BasaltPillar),
+        new MaterialItem(ItemId.BasaltBrick, "Basalt Brick", "A small block of dressed basalt, for building."),
+        new PlatformItem(ItemId.BasaltPlatform, "Basalt Platform", "A flat floor of basalt slabs, a hex wide. Lay it like an Oak Platform; a pickaxe takes it back.", BlockCatalog.BasaltPlatform),
+        new FloorItem(ItemId.BasaltFloor, "Basalt Floor B", "Dark basalt tiles, cut in kites. Lay them like Oak Floor: right click a part of a tile, or hold and drag out an area. A pickaxe takes them up.", BuildMaterial.Basalt),
+        new FloorItem(ItemId.BasaltFloorA, "Basalt Floor A", "Dark basalt tiles, cut in triangles on the edges of a tile. Lay them like Oak Floor A. A pickaxe takes them up.", BuildMaterial.Basalt, FloorShape.Triangle),
+        new RunItem(ItemId.BasaltWall, "Basalt Wall", "A wall of basalt bricks. Pick a tile, then a second one in line with it, to run a wall between them. A pickaxe takes it down.", WallKind.BasaltWall),
+        new StairsItem(ItemId.BasaltStairs, "Basalt Stair Block", "A solid flight of basalt stairs that fills a tile and climbs one block. Press R to turn it before you put it down. It needs a tile of its own, clear of walls.", BlockCatalog.BasaltStairs),
+        new StairsItem(ItemId.BasaltRailStairs, "Railed Basalt Stair Block", "A Basalt Stair Block with an oak fence rail along each side, so you can't walk off its edges. You can still jump onto a rail or over it. Press R to turn it before you put it down.", BlockCatalog.BasaltRailStairs),
+    };
+
+    static Item[] Join(Item[] first, Item[] more) => first.Concat(more).ToArray();
+
+    /// <summary>The Oathstone pieces (Miller, 0.5.1): the same six for each finish. Nothing breaks them, and nothing is crafted into them: they are a dungeon builder's.</summary>
+    static Item[] Oathstone()
+    {
+        var items = new List<Item>();
+        for (int v = 0; v < BuildMaterial.Oathstones.Count; v++)
+        {
+            var made = BuildMaterial.Oathstones[v];
+            ItemId Id(int piece) => (ItemId)((int)ItemId.OathPolishedBlock + v * 6 + piece);
+            string n = made.Name, look = made.Look;
+            items.Add(new CoreBlockItem(Id(0), $"{n} Block", $"A block of Oathstone, {look}. Place it as a block to build with. Nothing can break it.", BlockCatalog.OathstoneBlocks[v]));
+            items.Add(new RunItem(Id(1), $"{n} Wall", $"A wall of Oathstone, {look}. Pick a tile, then a second one in line with it, to run a wall between them. Nothing can break it.", (WallKind)((int)WallKind.OathPolishedWall + v)));
+            items.Add(new PlatformItem(Id(2), $"{n} Platform", $"A slab of Oathstone, {look}, a hex wide. Lay it like an Oak Platform. Nothing can break it.", BlockCatalog.OathstonePlatforms[v]));
+            items.Add(new FloorItem(Id(3), $"{n} Floor B", $"Oathstone flooring, {look}, cut in kites. Lay it like Oak Floor. Nothing can break it.", made));
+            items.Add(new FloorItem(Id(4), $"{n} Floor A", $"Oathstone flooring, {look}, cut in triangles on the edges of a tile. Lay it like Oak Floor A. Nothing can break it.", made, FloorShape.Triangle));
+            items.Add(new StairsItem(Id(5), $"{n} Stair Block", $"A solid flight of Oathstone stairs, {look}, that fills a tile and climbs one block. Press R to turn it before you put it down. Nothing can break it.", BlockCatalog.OathstoneStairs[v]));
+        }
+        // A full terrain block of each finish (Miller, 0.5.1), after the pieces: ground like Aetherite, filling its whole cell.
+        for (int v = 0; v < BuildMaterial.Oathstones.Count; v++)
+            items.Add(new GroundItem((ItemId)((int)ItemId.OathPolishedGround + v), $"{BuildMaterial.Oathstones[v].Name} Terrain Block",
+                $"Solid Oathstone ground, {BuildMaterial.Oathstones[v].Look}. Put it down like any block of ground. Nothing can break it.", (TileKind)((int)TileKind.OathPolished + v)));
+        return items.ToArray();
+    }
 
     public static Item Get(ItemId id) => Defs.Get(id);
 
@@ -264,13 +328,21 @@ public static class ItemCatalog
         TileKind.Stone or TileKind.IncendiumOre or TileKind.FeroOre => ItemId.StoneBlock,
         TileKind.Marble => ItemId.MarbleBlock,
         TileKind.Aetherite => ItemId.Aetherite,
+        TileKind.Basalt => ItemId.BasaltBlock,
+        _ when ground.Oath() > 0 => (ItemId)((int)ItemId.OathPolishedGround + ground.Oath() - 1),
         _ => ItemId.None,
     };
+
+    /// <summary>How good a pickaxe an item is: 0 a Simple Pickaxe (or no pickaxe), 1 a Sky Ferium one.</summary>
+    public static int PickTier(ItemId item) => Get(item) is PickaxeItem pick ? pick.Tier : 0;
+
+    /// <summary>The least pickaxe that breaks a kind of rock: 1 for Fero ore (Miller, 0.5.1: "at least a Sky Ferium Pickaxe"), 0 for the rest.</summary>
+    public static int PickTierFor(TileKind ground) => ground == TileKind.FeroOre ? 1 : 0;
 
     /// <summary>The ore chunks a cell of ground gives on top of its block, or None.</summary>
     public static ItemId OreIn(TileKind ground) => ground switch
     {
-        TileKind.IncendiumOre => ItemId.Incendium, TileKind.FeroOre => ItemId.Fero, _ => ItemId.None,
+        TileKind.IncendiumOre => ItemId.Incendium, TileKind.FeroOre => ItemId.DeepFero, _ => ItemId.None,
     };
 
     public static bool Exists(ItemId id) => Defs.Has(id);

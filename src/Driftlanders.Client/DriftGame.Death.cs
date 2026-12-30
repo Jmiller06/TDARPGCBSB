@@ -49,9 +49,11 @@ public sealed partial class DriftGame
             bool cot = session.HasSpawnCot;
             bool host = session.IsHost;
             int y = 222;   // below the body, which lies in the middle of the view
-            Button(new Rectangle(cx - 90, y, 180, 24), "Respawn at Origin", () => session.Respawn(false));
+            bool dungeon = session.World is { IsDungeon: true };   // one way back inside (0.5.1): the area's arrival point
+            if (dungeon) cot = true;
+            Button(new Rectangle(cx - 90, y, 180, 24), dungeon ? "Respawn at Checkpoint" : "Respawn at Origin", () => session.Respawn(false));
             y += 30;
-            if (cot) { Button(new Rectangle(cx - 90, y, 180, 24), "Respawn at Cot", () => session.Respawn(true)); y += 30; }
+            if (cot && !dungeon) { Button(new Rectangle(cx - 90, y, 180, 24), "Respawn at Cot", () => session.Respawn(true)); y += 30; }
             Button(new Rectangle(cx - 90, y, 180, 24), host ? "Save and Quit" : "Quit to Title", SaveAndExit);
             if (!cot) DrawCentered("Sleep on a cot to respawn there.", y + 32, new Color(230, 180, 170), 1);
             else if (!host) DrawCentered("The host saves the world.", y + 32, new Color(230, 180, 170), 1);

@@ -85,6 +85,15 @@ public sealed partial class DriftGame
     /// <summary>Puts the camera on whoever is followed and picks the picture the world is drawn into this frame (a bigger one when zoomed out).</summary>
     RenderTarget2D AimCamera(IslandWorld world, GameSession session, double dt, out IReadOnlyList<PlayerVisual> players)
     {
+        // Put into another world (a dungeon area, or back out of one, 0.5.1): everything drawn is built anew for it, behind a short fade.
+        if (_worldSeen != session.WorldChanges)
+        {
+            if (_renderer != null) _worldFade = 1f;
+            _worldSeen = session.WorldChanges;
+            _renderer = null;
+            _cameraPlaced = false;
+            _placeTarget = null;
+        }
         if (_renderer == null)
         {
             _renderer = new WorldRenderer(world, _art, _font);
@@ -302,14 +311,15 @@ public sealed partial class DriftGame
         if (session.MyState is { Mode: PlayerMode.Sleeping })
         {
             var (asleep, all) = session.SleepCount();
-            _wallNote = (ItemUse.EnoughAsleep(asleep, all) ? "Sleeping until dawn..."
-                : $"Asleep: {asleep} of {all} players. Half must sleep to pass the night. Move to get up.") + " Spawn point set to this cot.";
+            bool toDusk = ItemUse.WakeTime(session.Clock.TimeOfDay) == SimConfig.DuskTime;
+            _wallNote = (ItemUse.EnoughAsleep(asleep, all) ? toDusk ? "Sleeping until dusk..." : "Sleeping until dawn..."
+                : $"Asleep: {asleep} of {all} players. Half must sleep to pass the {(toDusk ? "day" : "night")}. Move to get up.") + " Spawn point set to this cot.";
         }
         else if (_heraldNear && _wallNote.Length == 0)
             _wallNote = "E: talk to the Herald of Serenity.";
         else if (_cotTarget != null && _wallNote.Length == 0)
             _wallNote = _cotProblem ?? (world.Edits.BlockAt(_cotTarget.Value.Q, _cotTarget.Value.R, _cotTarget.Value.Level) is var fk && fk.StationOf() != CraftStation.None
-                ? $"E: craft at the {BlockCatalog.Get(fk).Name}." : "E: sleep on the cot until dawn and make it your spawn point.");
+                ? $"E: craft at the {BlockCatalog.Get(fk).Name}." : ItemUse.WakeTime(session.Clock.TimeOfDay) == SimConfig.DuskTime ? "E: sleep on the cot until dusk and make it your spawn point." : "E: sleep on the cot until dawn and make it your spawn point.");
         else if (_doorTarget is { } nd && _wallNote.Length == 0)
             _wallNote = (nd.IsOpen ? "E: shut the " : "E: open the ") + (nd.IsGate ? "gate." : "door.");
     }
@@ -515,6 +525,17 @@ public sealed partial class DriftGame
             float k = _sleepFade * _sleepFade * (3f - 2f * _sleepFade);
             _sb.Draw(_art.Pixel, new Rectangle(0, 0, WorldRenderer.ViewW, WorldRenderer.ViewH), new Color(4, 6, 16) * k);
         }
+        // Walking into another area (0.5.1): the new one comes up out of black.
+        if (_worldFade > 0.001f)
+        {
+            _sb.Draw(_art.Pixel, new Rectangle(0, 0, WorldRenderer.ViewW, WorldRenderer.ViewH), Color.Black * MathF.Min(1f, _worldFade * 1.4f));
+            _worldFade = MathF.Max(0f, _worldFade - 1f / 30f);
+        }
+        if (session.World is { IsDungeon: true })
+        {
+            string where = session.Testing != null ? $"TEST PLAY: {session.AreaName}   Esc: back to the builder" : session.AreaName ?? "";
+            _font.Draw(_sb, where, new Vector2((WorldRenderer.ViewW - _font.Measure(where)) / 2, 27), new Color(255, 230, 150));
+        }
         bool canvas = session.World is { IsCanvas: true };
         if (canvas) DrawCanvasHud(session);
         else
@@ -553,8 +574,7 @@ public sealed partial class DriftGame
             int w = _font.Measure(session.Status);
             _font.Draw(_sb, session.Status, new Vector2((WorldRenderer.ViewW - w) / 2, 170), Color.White);
         }
-        string help = canvas ? "" : session.IsHost ? "E interact  Click use  Right click place  Space jump  I items  T talents  Z zoom  Esc" : "E interact  Click use  Right click place  Space jump  I items  T talents  Z zoom  Esc";
-        _font.Draw(_sb, help, new Vector2(WorldRenderer.ViewW - _font.Measure(help) - 4, 3), Color.White * 0.6f);
+        // (The controls that were listed along the top are in the pause menu's Help now: Miller, 0.5.1.)
         if (_wallNote.Length == 0 && session.World is { } hw && session.MyState is { } hs)
         {
             if (GravelFall.BuriedCell(hw, hs) != null) _wallNote = "Buried! Dig yourself out with a spade.";

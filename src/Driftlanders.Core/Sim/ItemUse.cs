@@ -78,12 +78,15 @@ public static partial class ItemUse
     /// </summary>
     public static bool StrikesUnbreakable(IslandWorld world, Pick p)
     {
-        if (p.IsWall || p.IsHung) return false;
-        // Floor slices that nothing breaks (Cosmium) on the tile picked.
-        if (FloorPicked(world, p) is { } c && world.Edits.BoardsOf(c.Q, c.R, c.Level, BuildMaterial.Cosmium) != 0) return true;
+        if (p.IsHung) return false;
+        if (p.IsWall) return world.Edits.HasWall(p.Q, p.R, p.WallDir, p.Level) && world.Edits.WallKindAt(p.Q, p.R, p.WallDir, p.Level).Material().Unbreakable;   // an Oathstone wall (0.5.1)
+        // Floor slices that nothing breaks (Cosmium, Oathstone) on the tile picked.
+        if (FloorPicked(world, p) is { } c)
+            foreach (var made in BuildMaterial.All)
+                if (made.Unbreakable && world.Edits.BoardsOf(c.Q, c.R, c.Level, made) != 0) return true;
         var kind = Picked(world, p);
         if (kind != BlockKind.None) return !kind.IsLoose() && kind.Material() is { Unbreakable: true };
-        return world.GroundAt(p.Q, p.R, p.Level) && world.CellKind(p.Q, p.R, p.Level) is TileKind.Aetherite or TileKind.Aetherroot;
+        return world.GroundAt(p.Q, p.R, p.Level) && world.CellKind(p.Q, p.R, p.Level) is var ground && (ground is TileKind.Aetherite or TileKind.Aetherroot || ground.Oath() > 0);
     }
 
     /// <summary>

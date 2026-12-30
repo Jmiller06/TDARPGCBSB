@@ -23,40 +23,103 @@ public sealed partial class GameSession
     void OnPeerJoined(int id)
     {
         Console.WriteLine($"[drift] player {id} joined");
-        var host = _host!;
+        var host = _realm!.Home;   // everyone arrives in the sandbox world
         host.AddPlayer(id);
-        _net!.SendTo(id, new WelcomeMsg(id, World!.Seed, host.Tick).Encode(), DeliveryMethod.ReliableOrdered);
+        _net!.SendTo(id, new WelcomeMsg(id, host.World.Seed, host.Tick).Encode(), DeliveryMethod.ReliableOrdered);
         // Then everything players have changed so far, and their starting items.
-        _net.SendTo(id, Wire.Packet(Msg.Edits, EditOp.EncodeList(World.Edits.ToOps())), DeliveryMethod.ReliableOrdered);
+        _net.SendTo(id, Wire.Packet(Msg.Edits, EditOp.EncodeList(host.World.Edits.ToOps())), DeliveryMethod.ReliableOrdered);
         SendInventory(id);
-        SendDrops(id);
+        SendDrops(host, id);
+    }
+
+    /// <summary>
+    /// Host: a player went from one of this machine's worlds to another (0.5.1). For this player the session now shows
+    /// that world; a joined player is told which world it is and then sent everything in it, as a newcomer would be.
+    /// </summary>
+    void OnMoved(int id, HostSim from, HostSim to)
+    {
+        var area = _realm!.AreaOf(to);
+        if (id == HostId)
+        {
+            _host = to;
+            World = to.World;
+            _worldId = to.WorldId;
+            AreaName = area?.Name;
+            ForgetWorldEffects();
+            WorldChanges++;
+            Console.WriteLine($"[drift] now in {(area != null ? $"dungeon area {area.Name}" : "the sandbox world")}");
+            return;
+        }
+        if (_net == null) return;
+        byte[] bytes = System.Array.Empty<byte>();
+        if (area != null)
+        {
+            var bare = area.Clone();
+            bare.Edits.Clear();   // what is built there goes out with the world's edits, as it stands now
+            bytes = bare.Encode();
+        }
+        _net.SendTo(id, new EnterWorldMsg(to.WorldId, to.World.Seed, to.Tick, bytes).Encode(), DeliveryMethod.ReliableOrdered);
+        _net.SendTo(id, Wire.Packet(Msg.Edits, EditOp.EncodeList(to.World.Edits.ToOps())), DeliveryMethod.ReliableOrdered);
+        SendDrops(to, id);
+        _net.SendTo(id, MobsPacket(to), DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>What is only true of the world just left: shakes, puffs, shimmers and swings in flight.</summary>
+    void ForgetWorldEffects()
+    {
+        TreeShakeUntil.Clear();
+        GroundHitUntil.Clear();
+        KilnPuffs.Clear();
+        Shimmers.Clear();
+        SwingStart.Clear();
+        SlashStart.Clear();
+    }
+
+    /// <summary>Host: the joined players who are in one of this machine's worlds.</summary>
+    IEnumerable<int> PeersIn(HostSim sim) => sim.States.Keys.Where(id => id != HostId);
+
+    /// <summary>Host: a packet to every joined player in one world.</summary>
+    void SendToWorld(HostSim sim, byte[] packet, DeliveryMethod method, byte channel = 0)
+    {
+        if (!HasPeers) return;
+        foreach (int id in PeersIn(sim)) _net!.SendTo(id, packet, method, channel);
+    }
+
+    /// <summary>The creatures of a world, with which world it is in front so that late news of a world someone left is not taken for the one they are in.</summary>
+    static byte[] MobsPacket(HostSim sim)
+    {
+        var mobs = sim.World.Mobs.Encode();
+        var body = new byte[mobs.Length + 4];
+        BitConverter.TryWriteBytes(body, sim.WorldId);
+        Buffer.BlockCopy(mobs, 0, body, 4, mobs.Length);
+        return Wire.Packet(Msg.Mobs, body);
     }
 
     void OnPeerLeft(int id)
     {
         Console.WriteLine($"[drift] player {id} left");
-        _host!.RemovePlayer(id);
+        _realm!.RemovePlayer(id);
     }
 
     /// <summary>Host: send the whole list of dropped items, to one player or (0) everyone.</summary>
-    void SendDrops(int to = 0)
+    void SendDrops(HostSim sim, int to = 0)
     {
         if (!HasPeers) return;
-        var packet = Wire.Packet(Msg.Drops, World!.Drops.Encode());
-        if (to == 0) _net!.Send(packet, DeliveryMethod.ReliableOrdered);
+        var packet = Wire.Packet(Msg.Drops, sim.World.Drops.Encode());
+        if (to == 0) SendToWorld(sim, packet, DeliveryMethod.ReliableOrdered);
         else _net!.SendTo(to, packet, DeliveryMethod.ReliableOrdered);
     }
 
     void SendInventory(int id)
     {
-        if (_net == null || id == HostId || _host?.InventoryOf(id) is not { } inv) return;
+        if (_net == null || id == HostId || _realm?.SimOf(id).InventoryOf(id) is not { } inv) return;
         _net.SendTo(id, Wire.Packet(Msg.Inventory, inv.Encode()), DeliveryMethod.ReliableOrdered);
     }
 
     void SendHeld()
     {
         if (!HasPeers) return;
-        _net!.Send(new HeldAllMsg(_host!.Held.ToList(), _host.OffOut.ToList()).Encode(), DeliveryMethod.ReliableOrdered);
+        _net!.Send(new HeldAllMsg(_realm!.Held.ToList(), _realm.OffOut.ToList()).Encode(), DeliveryMethod.ReliableOrdered);
     }
 
     // ---------------------------------------------------------------- chat
@@ -78,15 +141,16 @@ public sealed partial class GameSession
     {
         text = Chat.Clean(text);
         if (text.Length == 0 || World == null) return;
-        if (_host != null) HostChat(_host, HostId, text);
+        if (_realm != null) HostChat(HostId, text);
         else _net!.Send(new ChatMsg(0, text).Encode(), DeliveryMethod.ReliableOrdered);
     }
 
     /// <summary>Host: a line from one player goes to everyone; a command's answer goes back to that player alone.</summary>
-    void HostChat(HostSim host, int from, string text)
+    void HostChat(int from, string text)
     {
-        host.Now = _now;
-        if (host.Say(from, text, out string? reply) is { } line)
+        var realm = _realm!;
+        realm.SimOf(from).Now = _now;
+        if (realm.Say(from, text, out string? reply) is { } line)
         {
             AddChat(from, line);
             if (HasPeers) _net!.Send(new ChatMsg(from, line).Encode(), DeliveryMethod.ReliableOrdered);
@@ -99,39 +163,47 @@ public sealed partial class GameSession
     /// <summary>Host: tell everyone who is who (and what they hold, for players who just arrived).</summary>
     void SendNames()
     {
+        _hostNames.Clear();
+        foreach (var (who, name) in _realm!.Names) _hostNames[who] = name;
         SendHeld();
         if (!HasPeers) return;
-        _net!.Send(new NamesMsg(_host!.Names.ToList()).Encode(), DeliveryMethod.ReliableOrdered);
+        _net!.Send(new NamesMsg(_hostNames.ToList()).Encode(), DeliveryMethod.ReliableOrdered);
     }
 
-    void OnHostEdits(IReadOnlyList<EditOp> edits)
+    void OnHostEdits(HostSim sim, IReadOnlyList<EditOp> edits)
     {
-        foreach (var op in edits) OnEditEffect(op);
-        if (HasPeers) _net!.Send(Wire.Packet(Msg.Edits, EditOp.EncodeList(edits)), DeliveryMethod.ReliableOrdered);
+        if (sim == _host) foreach (var op in edits) OnEditEffect(op);   // seen and heard only in the world this player is in
+        SendToWorld(sim, Wire.Packet(Msg.Edits, EditOp.EncodeList(edits)), DeliveryMethod.ReliableOrdered);
     }
 
     void HostTick(Vector2 localMove, bool jump, bool fastTime)
     {
-        var host = _host!;
-        host.Now = _now;
+        var realm = _realm!;
+        foreach (var sim in realm.Sims) sim.Now = _now;
         _demo?.Tick(_now);
-        host.Step(localMove.X, localMove.Y, jump, _options.Still ? 0f : fastTime ? FastTimeScale : 1f, _sprint, _crouch);
-        if (HasPeers) _net!.Send(Wire.Packet(Msg.Snapshot, host.Snapshot().Encode()), DeliveryMethod.Sequenced, channel: 2);
-        // Creatures go out 15 times a second; once more when the last one is gone.
-        int mobs = World!.Mobs.All.Count;
-        if (HasPeers && host.Tick % 2 == 0 && (mobs > 0 || _mobsSent > 0))
+        realm.Step(localMove.X, localMove.Y, jump, _options.Still ? 0f : fastTime ? FastTimeScale : 1f, _sprint, _crouch);
+        if (!HasPeers) return;
+        // Each joined player hears of the world they are in, and of no other.
+        foreach (var sim in realm.Sims)
         {
-            _net!.Send(Wire.Packet(Msg.Mobs, World.Mobs.Encode()), DeliveryMethod.Sequenced, channel: 1);
-            _mobsSent = mobs;
+            if (!PeersIn(sim).Any()) continue;
+            SendToWorld(sim, Wire.Packet(Msg.Snapshot, sim.Snapshot().Encode()), DeliveryMethod.Sequenced, channel: 2);
+            // Creatures go out 15 times a second; once more when the last one is gone.
+            int mobs = sim.World.Mobs.All.Count;
+            if (sim.Tick % 2 == 0 && (mobs > 0 || _mobsSent.GetValueOrDefault(sim.WorldId) > 0))
+            {
+                SendToWorld(sim, MobsPacket(sim), DeliveryMethod.Sequenced, channel: 1);
+                _mobsSent[sim.WorldId] = mobs;
+            }
         }
     }
-    int _mobsSent;
+    readonly Dictionary<int, int> _mobsSent = new();
 
     // ---------------------------------------------------------------- messages
 
     void OnReceived(int from, Msg type, byte[] payload)
     {
-        if (_host != null) OnHostReceived(_host, from, type, payload);
+        if (_realm != null) OnHostReceived(_realm.SimOf(from), from, type, payload);
         else OnClientReceived(type, payload);
     }
 
@@ -176,7 +248,7 @@ public sealed partial class GameSession
             if (c.Host.Hello(c.From, m.Name)) Console.WriteLine($"[drift] player {c.From} is {c.Host.Names[c.From]}, back where they left off");
         })
         .On<HeldMsg>((c, m) => c.Host.SetHeld(c.From, m.Item, m.OffOut))
-        .On<ChatMsg>((c, m) => HostChat(c.Host, c.From, m.Text));
+        .On<ChatMsg>((c, m) => HostChat(c.From, m.Text));
 
     /// <summary>Client: news from the host.</summary>
     void OnClientReceived(Msg type, byte[] payload) => (_clientRouter ??= ClientRoutes()).Route(type, this, payload);
@@ -194,6 +266,24 @@ public sealed partial class GameSession
             Console.WriteLine($"[drift] welcomed as player {g._myId} into world with seed {welcome.Seed}");
             g._net!.Send(new HelloMsg(g._myName).Encode(), DeliveryMethod.ReliableOrdered);
         })
+        .On<EnterWorldMsg>((g, enter) =>
+        {
+            // Into another of the host's worlds (0.5.1): a dungeon area built from what the host sent, or the sandbox world again.
+            IslandWorld? world = enter.Area.Length == 0 ? new IslandWorld(enter.Seed) : Driftlanders.Core.Dungeons.AreaDef.Decode(enter.Area)?.CreateWorld(edit: false);
+            if (world == null) return;
+            g.AreaName = enter.Area.Length == 0 ? null : Driftlanders.Core.Dungeons.AreaDef.Decode(enter.Area)!.Name;
+            g.World = world;
+            g._worldId = enter.World;
+            g._prediction = null;
+            g._remoteHistory.Clear();
+            g._clientWorn.Clear();
+            g._latestTick = -1;
+            g._renderTick = enter.Tick;
+            g._gotEdits = false;
+            g.ForgetWorldEffects();
+            g.WorldChanges++;
+            Console.WriteLine($"[drift] now in {(g.AreaName != null ? $"dungeon area {g.AreaName}" : "the sandbox world")}");
+        })
         .OnBytes(Msg.Snapshot, (g, payload) => g.OnSnapshot(payload))
         .OnBytes(Msg.Edits, (g, payload) =>
         {
@@ -205,7 +295,7 @@ public sealed partial class GameSession
             g._quietEdits = false;
         })
         .OnBytes(Msg.Inventory, (g, payload) => { if (Inventory.Decode(payload) is { } inv) g.MyInventory.CopyFrom(inv); })
-        .OnBytes(Msg.Mobs, (g, payload) => g.World?.Mobs.Decode(payload))
+        .OnBytes(Msg.Mobs, (g, payload) => { if (payload.Length >= 4 && BitConverter.ToInt32(payload, 0) == g._worldId) g.World?.Mobs.Decode(payload[4..]); })
         .On<ChatMsg>((g, said) => { if (Chat.Clean(said.Text) is { Length: > 0 } shown) g.AddChat(said.From, shown); })
         .OnBytes(Msg.Drops, (g, payload) => g.World?.Drops.Decode(payload))
         .On<NamesMsg>((g, names) =>
@@ -229,9 +319,9 @@ public sealed partial class GameSession
     {
         if (World == null) return; // not welcomed yet
         var snap = Snapshot.Decode(data);
-        if (snap == null || snap.Tick <= _latestTick) return;
+        if (snap == null || snap.World != _worldId || snap.Tick <= _latestTick) return;
         _latestTick = snap.Tick;
-        Clock.TimeOfDay = snap.TimeOfDay;
+        _clock.TimeOfDay = snap.TimeOfDay;
 
         var present = new HashSet<int>();
         foreach (var p in snap.Players)

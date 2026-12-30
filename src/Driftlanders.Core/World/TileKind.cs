@@ -25,6 +25,10 @@ public enum TileKind : byte
     FertileTilledSoil,
     /// <summary>Aetherite (Miller, 0.4.2): marble-like stone veined pale blue and gold. Never generated; nothing breaks it yet.</summary>
     Aetherite,
+    /// <summary>Oathstone (Miller, 0.5.1) as ground, a kind for each finish: polished, squared bricks, hex bricks, cobbles. Never generated; nothing breaks it.</summary>
+    OathPolished, OathBrick, OathHex, OathCobble,
+    /// <summary>Basalt (Miller, 0.5.1): dark stone standing in many-sided columns, like the Giant's Causeway. A pickaxe digs it. Not generated yet.</summary>
+    Basalt,
 }
 
 public static class TileKindExtensions
@@ -41,6 +45,9 @@ public static class TileKindExtensions
     /// <summary>Worked with a hoe: where Grub Root Seeds grow (plain or fertile).</summary>
     public static bool IsTilled(this TileKind kind) => kind is TileKind.TilledSoil or TileKind.FertileTilledSoil;
 
+    /// <summary>For Oathstone ground: its finish, 1 to 4 (see <see cref="BuildMaterial.Oath"/>). Else 0.</summary>
+    public static int Oath(this TileKind kind) => kind is >= TileKind.OathPolished and <= TileKind.OathCobble ? kind - TileKind.OathPolished + 1 : 0;
+
     /// <summary>Rock a pickaxe digs.</summary>
-    public static bool IsRock(this TileKind kind) => kind is TileKind.Stone or TileKind.IncendiumOre or TileKind.FeroOre or TileKind.Marble;
+    public static bool IsRock(this TileKind kind) => kind is TileKind.Stone or TileKind.IncendiumOre or TileKind.FeroOre or TileKind.Marble or TileKind.Basalt;
 }

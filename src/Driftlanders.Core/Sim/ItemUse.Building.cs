@@ -149,7 +149,7 @@ public static partial class ItemUse
     public const int MaxWallLength = SimConfig.PlaceRange * 2;
 
     /// <summary>Longest wall one placement can make in this world (on a Creator Canvas, much longer).</summary>
-    public static int MaxWallLengthIn(IslandWorld world) => world.PlaceRange * 2;
+    public static int MaxWallLengthIn(IslandWorld world) => Math.Min(world.PlaceRange * 2, 250);   // (a wall's length travels as one byte)
 
     /// <summary>
     /// Why a wall can't run from cell (q, r, level) for <paramref name="length"/>
@@ -243,7 +243,9 @@ public static partial class ItemUse
     {
         if (dir < 0 || dir > 7 || !world.Edits.HasWall(q, r, dir, level)) return false;
         var (hq, hr, hd) = WorldEdits.WallHome(q, r, dir);
-        return world.Edits.WallKindAt(hq, hr, hd, level) != kind && world.Edits.WallStairAt(hq, hr, hd, level) == null;
+        var was = world.Edits.WallKindAt(hq, hr, hd, level);
+        if (was.Material().Unbreakable && !world.IsCanvas) return false;   // nothing takes an Oathstone wall out, but a builder on a canvas (0.5.1)
+        return was != kind && world.Edits.WallStairAt(hq, hr, hd, level) == null;
     }
 
     /// <summary>How many sections of a run would be swapped for <paramref name="kind"/>: one of that item each.</summary>
@@ -301,6 +303,31 @@ public static partial class ItemUse
     /// <summary>Host: runs a wall from cell (q, r, level) for length steps toward dir, if allowed.</summary>
     /// <summary>The item a kind of wall section is placed from and comes back as.</summary>
     public static ItemId WallItem(WallKind kind) => ItemCatalog.First<RunItem>(i => i.Wall == kind)?.Id ?? ItemId.OakWall;
+
+    /// <summary>
+    /// The item that builds what is picked, or None (Miller, 0.5.1: in the builders the middle mouse button copies the
+    /// block selected to the hotbar): wall stairs or the wall section, the floor's make and cut, the block, or else the
+    /// ground itself. What no item makes (a rock, a node, a tree) gives None.
+    /// </summary>
+    public static ItemId ItemOf(IslandWorld world, Pick p)
+    {
+        if (p.IsWall)
+        {
+            if (world.Edits.WallStairAt(p.Q, p.R, p.WallDir, p.Level) is { } flight)
+                return flight.Wood switch { Wood.Maple => ItemId.MapleWallStairs, Wood.Pine => ItemId.PineWallStairs, _ => ItemId.OakWallStairs };
+            return world.Edits.HasWall(p.Q, p.R, p.WallDir, p.Level) ? WallItem(world.Edits.WallKindAt(p.Q, p.R, p.WallDir, p.Level)) : ItemId.None;
+        }
+        var kind = Picked(world, p);
+        if (!p.IsHung && kind == BlockKind.None && FloorPicked(world, p) is { } boards)
+        {
+            var shape = world.Edits.ShapeAt(boards.Q, boards.R, boards.Level);
+            foreach (var made in BuildMaterial.All)
+                if (world.Edits.BoardsOf(boards.Q, boards.R, boards.Level, made) != 0) return made.FloorOf(shape);
+            return ItemId.None;
+        }
+        if (kind != BlockKind.None) return ItemCatalog.ItemFor(kind);
+        return world.GroundAt(p.Q, p.R, p.Level) ? ItemCatalog.ItemFor(world.CellKind(p.Q, p.R, p.Level)) : ItemId.None;
+    }
 
     /// <summary>The kind of wall section an item runs, if it runs one.</summary>
     public static WallKind? WallKindOf(ItemId item) => (ItemCatalog.Find(item) as RunItem)?.Wall;

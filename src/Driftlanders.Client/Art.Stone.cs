@@ -322,7 +322,7 @@ public sealed partial class Art
             "................",
             "................",
         }, brick);
-        Icons[ItemId.FeroIngot] = TryLoad("icon_fero_ingot.png") ?? FromRows(gd, new[]
+        Icons[ItemId.FeroIngot] = FromRows(gd, new[]
         {
             "................",
             "................",
@@ -341,6 +341,10 @@ public sealed partial class Art
             "................",
             "................",
         }, new() { ['o'] = Ink, ['L'] = new Color(226, 150, 96), ['W'] = new Color(250, 204, 160), ['M'] = FeroRust, ['D'] = FeroDark });
+        // 0.5.1: that rusty bar is Ferium, smelted from Fero out of the ground; Sky Ferium is the same bar in cool blue steel.
+        var rustyBar = Icons[ItemId.FeroIngot];
+        Icons[ItemId.Ferium] = TryLoad("icon_ferium.png") ?? rustyBar;
+        Icons[ItemId.FeroIngot] = TryLoad("icon_sky_ferium.png") ?? Recolor(gd, rustyBar, c => c.A == 0 || c == Ink ? c : c.R > 240 ? SkyFeroGlint : c.R > 200 ? new Color(150, 162, 184) : c == FeroRust ? SkyFeroMid : SkyFeroDark);
         Icons[ItemId.Charcoal] = TryLoad("icon_charcoal.png") ?? FromRows(gd, ChunkRows,
             new() { ['o'] = Ink, ['A'] = new Color(58, 56, 64), ['B'] = new Color(36, 34, 40), ['W'] = new Color(104, 102, 112) });
         Icons[ItemId.CookedSpam] = TryLoad("icon_cooked_spam.png") ?? FromRows(gd, SpamRows,

@@ -121,6 +121,8 @@ public sealed partial class Art : IDisposable
         Driftlanders.Core.World.BlockKind.StonePillar => (PillarWalls, PillarTop),
         Driftlanders.Core.World.BlockKind.MarblePillar => (MarblePillarWalls, MarblePillarTop),
         Driftlanders.Core.World.BlockKind.AetheritePillar => (AetheritePillarWalls, AetheritePillarTop),
+        Driftlanders.Core.World.BlockKind.BasaltPillar => (Basalt.BlockWalls, Basalt.BlockTop),
+        _ when Driftlanders.Core.World.BlockCatalog.Find(kind)?.Material is { Oath: > 0 } oath => (Oathstones[oath.Oath - 1].BlockWalls, Oathstones[oath.Oath - 1].BlockTop),
         _ => (LogWalls, LogTop),
     };
     /// <summary>
@@ -180,6 +182,11 @@ public sealed partial class Art : IDisposable
         Pixel = Make(gd, 1, 1, (_, _) => Color.White);
         TalentGlyph = TryLoad(System.IO.Path.Combine("ui", "talent_glyph.png"));
         _aetheriteStone = LoadPixels(System.IO.Path.Combine("terrain", "aetherite.png"));
+        _oathTex[BasaltTiles - 1] = BasaltHexTiles(floor: false);
+        _oathTex[BasaltFloorTiles - 1] = BasaltHexTiles(floor: true);
+        _basaltFlat = LoadPixels(System.IO.Path.Combine("terrain", "basalt_grid.png")) ?? GridBasalt();   // 144 x 96, on the hex grid
+        _basaltTex = WithDepth(_basaltFlat);
+        for (int v = 0; v < 4; v++) _oathTex[v] = LoadPixels(System.IO.Path.Combine("terrain", OathFiles[v])) ?? PlainOathstone(v);
 
         int kinds = Enum.GetValues<TileKind>().Length;
         Tops = new Texture2D[kinds, TileVariants];
@@ -263,6 +270,8 @@ public sealed partial class Art : IDisposable
         BuildMarbleArt(gd);
         BuildAetheriteArt(gd);
         BuildCosmiumArt(gd);
+        BuildOathstoneArt(gd);
+        BuildBasaltArt(gd);
         BuildGrubArt(gd);
         DoorFace = TryLoad("door_oak.png") ?? Make(gd, DoorTexW, DoorTexH, DoorPixel);
         Icons[ItemId.OakDoor] = TryLoad("icon_oak_door.png") ?? MakeDoorIcon(gd);
@@ -375,6 +384,8 @@ public sealed partial class Art : IDisposable
         TileKind.FertileTilledSoil => new Color(84, 58, 38),
         TileKind.Marble => MarbleWhite,
         TileKind.Aetherite => AetheriteWhite,
+        _ when k.Oath() > 0 => OathDark,
+        TileKind.Basalt => BasaltMid,
         _ => Color.Magenta,
     };
 
@@ -408,6 +419,11 @@ public sealed partial class Art : IDisposable
     {
         if (kind == TileKind.TilledSoil) return MakeTilledTop(gd, variant);
         if (kind == TileKind.FertileTilledSoil) return MakeTilledTop(gd, variant, fertile: true);
+        if (kind == TileKind.Basalt) return Make(gd, Iso.HexW, Iso.HexH, (x, y) => InHex(x, y) ? BasaltTopPixel(x, y, variant * 21, variant * 22) : Color.Transparent);
+        // Oathstone ground (0.5.1): the finish's texture seen from above, twice as many rows squashed into the foreshortened top.
+        if (kind.Oath() > 0)
+            return MakeOath(gd, Iso.HexW, Iso.HexH, (x, y) => !InHex(x, y) ? Color.Transparent
+                : OathGround(kind, x + variant * 21, y * 2 + variant * 23, !InHex(x, y + 1) || !InHex(x + 1, y) ? 1.16f : 1.25f));
         var baseC = TileColor(kind);
         var veins = kind == TileKind.Aetherite && _aetheriteStone == null ? AetheriteVeins(Iso.HexW, Iso.HexH, 300 + variant) : null;
         return Make(gd, Iso.HexW, Iso.HexH, (x, y) =>

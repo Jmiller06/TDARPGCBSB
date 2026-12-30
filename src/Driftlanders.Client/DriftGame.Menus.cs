@@ -22,6 +22,8 @@ public sealed partial class DriftGame
     bool _menuOpen;
     /// <summary>Options is up, over the title screen or over the in-game menu.</summary>
     bool _optionsOpen;
+    /// <summary>The Help panel is up (Miller, 0.5.1: the controls moved off the top of the screen into the pause menu).</summary>
+    bool _helpOpen;
     /// <summary>The Join by IP box is up, over the title screen.</summary>
     bool _joinOpen;
     string _nameEdit = "";
@@ -106,6 +108,7 @@ public sealed partial class DriftGame
     /// <summary>Saves the world to disk. Returns whether it is safely saved (false: not the host, a confirmation is needed, or the write failed).</summary>
     bool SaveGame()
     {
+        if (_session is { Testing: not null } or { World.IsCanvas: true }) { _menuNote = "Nothing to save here."; return false; }   // a test or a canvas is never the saved world
         if (_session is not { IsHost: true } session || session.ToSave() is not { } save)
         {
             _menuNote = "Only the host can save the world.";
@@ -135,7 +138,7 @@ public sealed partial class DriftGame
 
     void CloseMenus()
     {
-        _menuOpen = _optionsOpen = false;
+        _menuOpen = _optionsOpen = _helpOpen = false;
         _copied = false;
         _menuNote = "";
         _confirmOverwrite = false;
@@ -153,6 +156,7 @@ public sealed partial class DriftGame
         if (_session != null)
         {
             if (!_menuOpen) return false;
+            if (_helpOpen) { if (Pressed(keys, Keys.Escape)) _helpOpen = false; return true; }
             if (Pressed(keys, Keys.Escape)) CloseMenus();
             return true;
         }
@@ -170,11 +174,13 @@ public sealed partial class DriftGame
             if (Pressed(keys, Keys.Escape)) _title = TitleScreen.Main;
             return true;
         }
+        if (UpdateBuilderKeys(keys)) return true;
         return false;
     }
 
     void OnTextInput(object? sender, TextInputEventArgs e)
     {
+        if (BuilderTextInput(e)) return;
         if (CanvasTextInput(e)) return;
         if (_session != null && _chat.Open && !_menuOpen && !_optionsOpen)
         {
@@ -249,6 +255,7 @@ public sealed partial class DriftGame
         DrawSkyBackdrop();
         int cx = WorldRenderer.ViewW / 2;
         if (_optionsOpen) DrawOptions();
+        else if (_builder != BuilderScreen.None) DrawBuilder();
         else if (_title == TitleScreen.ChooseWorld)
         {
             DrawCentered(_chooseForHost ? "HOST A WORLD" : "SINGLE PLAYER", 70, Color.White, 3);
@@ -262,16 +269,17 @@ public sealed partial class DriftGame
         else
         {
             DrawCentered("DRIFTLANDERS", 70, Color.White, 3);
-            if (_updater.Status.Length > 0) DrawCentered(_updater.Status, 312, new Color(30, 70, 40), 1);
+            if (_updater.Status.Length > 0) DrawCentered(_updater.Status, 338, new Color(30, 70, 40), 1);
             Button(new Rectangle(cx - 90, 126, 180, 24), "Single player  (F1)", () => ChooseWorld(false), !_joinOpen);
             Button(new Rectangle(cx - 90, 160, 180, 24), "Host a world  (F2)", () => ChooseWorld(true), !_joinOpen);
             Button(new Rectangle(cx - 90, 194, 180, 24), "Join by IP  (F3)", OpenJoin, !_joinOpen);
             Button(new Rectangle(cx - 90, 228, 180, 24), "Creator Canvas  (F4)", () => StartCanvas(), !_joinOpen);
-            Button(new Rectangle(cx - 90, 262, 180, 24), "Exit to Desktop", Exit, !_joinOpen);
+            Button(new Rectangle(cx - 90, 262, 180, 24), "Dungeon Builder  (F5)", OpenBuilder, !_joinOpen);
+            Button(new Rectangle(cx - 90, 296, 180, 24), "Exit to Desktop", Exit, !_joinOpen);
             Button(new Rectangle(WorldRenderer.ViewW - 84, 8, 76, 20), "Options", OpenOptions, !_joinOpen);
             string who = PlayerName.Length > 0 ? $"Playing as {PlayerName}" : "No display name set";
             _font.Draw(_sb, who, new Vector2(WorldRenderer.ViewW - _font.Measure(who) - 8, 32), new Color(40, 60, 90));
-            if (_menuStatus.Length > 0 && !_joinOpen) DrawCentered(_menuStatus, 300, new Color(150, 30, 30), 1);
+            if (_menuStatus.Length > 0 && !_joinOpen) DrawCentered(_menuStatus, 326, new Color(150, 30, 30), 1);
             if (_joinOpen)
             {
                 // Over the title screen, whose buttons wait while it's up.
@@ -289,21 +297,23 @@ public sealed partial class DriftGame
         _sb.Begin(samplerState: SamplerState.PointClamp);
         _sb.Draw(_art.Pixel, new Rectangle(0, 0, WorldRenderer.ViewW, WorldRenderer.ViewH), Dim);
         if (_optionsOpen) DrawOptions();
+        else if (_helpOpen) DrawHelp();
         else
         {
             int cx = WorldRenderer.ViewW / 2;
             bool host = _session?.IsHost == true;
-            var panel = new Rectangle(cx - 110, 70, 220, 186);
+            var panel = new Rectangle(cx - 110, 56, 220, 216);
             Panel(panel, _session?.IsOffline == true ? "PAUSED" : "MENU");
-            Button(new Rectangle(cx - 90, 104, 180, 24), "Options", OpenOptions);
-            Button(new Rectangle(cx - 90, 134, 180, 24), host ? "Save and Exit to Title" : "Exit to Title", SaveAndExit);
-            Button(new Rectangle(cx - 90, 164, 180, 24), "Return to Game  (Esc)", CloseMenus);
+            Button(new Rectangle(cx - 90, 90, 180, 24), "Options", OpenOptions);
+            Button(new Rectangle(cx - 90, 120, 180, 24), "Help", () => _helpOpen = true);
+            Button(new Rectangle(cx - 90, 150, 180, 24), host ? "Save and Exit to Title" : "Exit to Title", SaveAndExit);
+            Button(new Rectangle(cx - 90, 180, 180, 24), "Return to Game  (Esc)", CloseMenus);
             // Hosting a shared world: how opening the port went, and the address to give out.
             var forward = _session?.Forward;
             string note = _menuNote.Length > 0 ? _menuNote : forward != null ? forward.Note : host ? "" : "The host saves the world.";
             if (forward?.PublicAddress is { } publicIp)
-                Button(new Rectangle(cx - 90, 226, 180, 18), _copied ? "Copied" : "Copy my IP", () => { Clipboard.SetText(publicIp); _copied = true; });
-            int y = 200;
+                Button(new Rectangle(cx - 90, 244, 180, 18), _copied ? "Copied" : "Copy my IP", () => { Clipboard.SetText(publicIp); _copied = true; });
+            int y = 214;
             foreach (var line in note.Split('\n'))
             {
                 _font.Draw(_sb, line, new Vector2(cx - _font.Measure(line) / 2, y), _menuNote == "World saved." ? new Color(170, 240, 160) : new Color(255, 225, 150));
@@ -329,6 +339,68 @@ public sealed partial class DriftGame
             _font.Draw(_sb, _menuStatus, new Vector2(panel.X + 16, panel.Y + 96), new Color(255, 140, 140));
         Button(new Rectangle(panel.X + 16, panel.Bottom - 32, 128, 22), "Join  (Enter)", () => { StartJoin(); if (_session != null) _joinOpen = false; });
         Button(new Rectangle(panel.Right - 16 - 128, panel.Bottom - 32, 128, 22), "Back  (Esc)", () => _joinOpen = false);
+    }
+
+    /// <summary>The default controls, as the Help panel lists them: a heading (no key), or a key and what it does.</summary>
+    static readonly (string Key, string Does)[][] HelpColumns =
+    {
+        new[]
+        {
+            ("MOVING", ""),
+            ("W A S D / Arrows", "Walk"),
+            ("Space", "Jump"),
+            ("Shift", "Sprint"),
+            ("Ctrl", "Crouch"),
+            ("Ctrl twice", "Stay crouched"),
+            ("", ""),
+            ("USING THINGS", ""),
+            ("Left click", "Use the held item"),
+            ("Right click", "Place or pick up"),
+            ("E", "Interact"),
+            ("Alt (hold)", "Use the off hand"),
+            ("R", "Turn a piece"),
+            ("Shift (hold)", "Pick a hidden block"),
+        },
+        new[]
+        {
+            ("ITEMS AND PANELS", ""),
+            ("1 to 0 / Wheel", "Toolbar slot"),
+            ("I", "Inventory"),
+            ("Tab", "Next inventory tab"),
+            ("C", "Character"),
+            ("T", "Talents"),
+            ("Shift + Craft", "Craft 5"),
+            ("", ""),
+            ("OTHER", ""),
+            ("Enter", "Chat"),
+            ("Z", "Zoom"),
+            ("F11", "Borderless full screen"),
+            ("F3", "Debug readout"),
+            ("Esc", "Menu"),
+        },
+    };
+
+    /// <summary>Help (Miller, 0.5.1): the default controls, in two columns.</summary>
+    void DrawHelp()
+    {
+        int cx = WorldRenderer.ViewW / 2;
+        var panel = new Rectangle(cx - 280, 34, 560, 292);
+        Panel(panel, "HELP");
+        for (int col = 0; col < HelpColumns.Length; col++)
+        {
+            int x = panel.X + 24 + col * 272, y = panel.Y + 44;
+            foreach (var (key, does) in HelpColumns[col])
+            {
+                if (does.Length == 0) _font.Draw(_sb, key, new Vector2(x, y), new Color(255, 230, 150));
+                else
+                {
+                    _font.Draw(_sb, key, new Vector2(x, y), Color.White);
+                    _font.Draw(_sb, does, new Vector2(x + 116, y), Color.White * 0.7f);
+                }
+                y += 14;
+            }
+        }
+        Button(new Rectangle(cx - 60, panel.Bottom - 32, 120, 22), "Back  (Esc)", () => _helpOpen = false);
     }
 
     void DrawOptions()

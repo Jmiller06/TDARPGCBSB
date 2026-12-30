@@ -34,17 +34,27 @@ public static partial class ItemUse
         var kind = world.CellKind(q, r, level);
         bool match = ItemCatalog.ToolOf(item) switch { ToolKind.Shovel => kind.IsSoil(), ToolKind.Pickaxe => kind.IsRock(), _ => false };
         if (!match) return false;
+        if (ItemCatalog.PickTier(item) < ItemCatalog.PickTierFor(kind)) return false;   // Fero ore: a Sky Ferium Pickaxe or better (0.5.1)
         if (level == world.NaturalHeight(q, r) - 1 && (world.TreeAt(q, r) != null || world.Edits.HasSapling(q, r))) return false;
         return true;
     }
 
+    /// <summary>Is the ground picked rock too hard for this pickaxe (Fero ore under a Simple Pickaxe; 0.5.1)? The blow only makes it shimmer.</summary>
+    public static bool TooHardFor(IslandWorld world, ItemId item, Pick p) =>
+        !p.IsHung && !p.IsWall && ItemCatalog.ToolOf(item) == ToolKind.Pickaxe && Picked(world, p) == BlockKind.None && world.GroundAt(p.Q, p.R, p.Level)
+        && ItemCatalog.PickTier(item) < ItemCatalog.PickTierFor(world.CellKind(p.Q, p.R, p.Level));
+
     public static int HitsToDig(TileKind kind) =>
-        kind.IsSoil() ? SimConfig.SoilHits : kind is TileKind.Stone or TileKind.Marble ? SimConfig.RockHits : SimConfig.OreHits;
+        kind.IsSoil() ? SimConfig.SoilHits : kind is TileKind.Stone or TileKind.Marble or TileKind.Basalt ? SimConfig.RockHits : SimConfig.OreHits;
 
     /// <summary>How many ore chunks a cell gives: 1 to 3, fixed by the cell so it can't be rerolled.</summary>
     public static int OreChunks(IslandWorld world, int q, int r, int level) => 1 + (int)(Hash.Mix(world.Seed, q, r, 700 + level) % 3);
 
     /// <summary>One tool hit on a cell of ground. Enough hits dig the cell out, and it drops as a block (plus chunks, for ore).</summary>
+    /// <summary>The block a cell of ground leaves when dug out. Ore leaves a block of the rock it lay in: stone, marble or basalt (0.5.1).</summary>
+    public static ItemId BlockLeftBy(IslandWorld world, TileKind kind, int q, int r, int level) =>
+        ItemCatalog.ItemFor(ItemCatalog.OreIn(kind) != ItemId.None ? world.OreHost(q, r, level) : kind);
+
     internal static UseResult Dig(IslandWorld world, ItemId item, int q, int r, int level, int peer, List<EditOp> edits)
     {
         if (!CanDig(world, item, q, r, level)) return default;
@@ -62,7 +72,8 @@ public static partial class ItemUse
         world.Edits.Apply(op);
         edits.Add(op);
         var (cx, cy) = Hex.Center(q, r);
-        world.Drops.Spawn(ItemCatalog.ItemFor(kind), 1, cx, cy, level + 0.3f, 4f);
+        // Ore leaves a block of the rock it lay in: stone, marble or basalt (0.5.1).
+        world.Drops.Spawn(BlockLeftBy(world, kind, q, r, level), 1, cx, cy, level + 0.3f, 4f);
         if (ItemCatalog.OreIn(kind) is var ore && ore != ItemId.None)
         {
             int n = OreChunks(world, q, r, level);

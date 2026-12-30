@@ -25,7 +25,7 @@ public sealed class Herald : Mob
     /// <summary>Where the Herald floats in a world: over the middle of the altar's middle Cosmium platform, or null with no altar there.</summary>
     public static (float X, float Y, float Z)? Spot(IslandWorld world)
     {
-        if (world.IsCanvas) return null;
+        if (world.IsArea) return null;
         var (q, r, foot) = Canvas.Landmarks.AltarSpot(world);
         // The altar's highest Cosmium platform on its middle hex (a low one, two levels up as Miller built it).
         foreach (var (level, kind) in world.Edits.BlocksIn(q, r).OrderByDescending(b => b.Key))

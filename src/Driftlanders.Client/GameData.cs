@@ -161,4 +161,73 @@ public static class GameData
         try { return File.Exists(path) ? Blueprint.FromJson(File.ReadAllText(path)) : null; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
+
+    // ---------------------------------------------------------------- dungeons (0.5.1)
+
+    /// <summary>Where dungeon projects are kept, a folder each: the dungeon file and one file per area.</summary>
+    public static string DungeonsDir => Path.Combine(Dir, "dungeons");
+
+    static string DungeonDir(string name) => Path.Combine(DungeonsDir, Blueprint.CleanName(name));
+
+    /// <summary>The dungeon projects in the dungeons folder, by name, the one worked on last first.</summary>
+    public static List<string> ListDungeons()
+    {
+        var list = new List<(string Name, DateTime At)>();
+        try
+        {
+            if (Directory.Exists(DungeonsDir))
+                foreach (var d in Directory.GetDirectories(DungeonsDir))
+                {
+                    string file = Path.Combine(d, Driftlanders.Core.Dungeons.DungeonDef.FileName);
+                    if (File.Exists(file)) list.Add((Path.GetFileName(d), Directory.GetFiles(d).Max(File.GetLastWriteTime)));
+                }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return list.OrderByDescending(x => x.At).Select(x => x.Name).ToList();
+    }
+
+    /// <summary>A dungeon from the dungeons folder by name (any case), with all its areas, or null.</summary>
+    public static Driftlanders.Core.Dungeons.DungeonDef? LoadDungeon(string name)
+    {
+        name = Blueprint.CleanName(name);
+        if (name.Length == 0) return null;
+        try
+        {
+            string? dir = Directory.Exists(DungeonsDir)
+                ? Directory.GetDirectories(DungeonsDir).FirstOrDefault(d => string.Equals(Path.GetFileName(d), name, StringComparison.OrdinalIgnoreCase)) : null;
+            if (dir == null) return null;
+            string file = Path.Combine(dir, Driftlanders.Core.Dungeons.DungeonDef.FileName);
+            if (!File.Exists(file)) return null;
+            return Driftlanders.Core.Dungeons.DungeonDef.FromJson(File.ReadAllText(file), area =>
+            {
+                string path = Path.Combine(dir, Blueprint.CleanName(area) + Driftlanders.Core.Dungeons.AreaDef.Extension);
+                return File.Exists(path) ? File.ReadAllText(path) : null;
+            });
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>Writes a dungeon project: its file and every area's, and takes away the files of areas it no longer has.</summary>
+    /// <returns>Null when saved, or what went wrong.</returns>
+    public static string? SaveDungeon(Driftlanders.Core.Dungeons.DungeonDef dungeon)
+    {
+        string name = Blueprint.CleanName(dungeon.Name);
+        if (name.Length == 0) return "Give the dungeon a name first.";
+        string dir = DungeonDir(name);
+        try
+        {
+            Directory.CreateDirectory(dir);
+            var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var area in dungeon.Areas)
+            {
+                string path = Path.Combine(dir, Blueprint.CleanName(area.Name) + Driftlanders.Core.Dungeons.AreaDef.Extension);
+                keep.Add(Path.GetFileName(path));
+                if (Write(path, System.Text.Encoding.UTF8.GetBytes(area.ToJson())) is { } error) return error;
+            }
+            foreach (var old in Directory.GetFiles(dir, "*" + Driftlanders.Core.Dungeons.AreaDef.Extension))
+                if (!keep.Contains(Path.GetFileName(old))) File.Delete(old);
+            return Write(Path.Combine(dir, Driftlanders.Core.Dungeons.DungeonDef.FileName), System.Text.Encoding.UTF8.GetBytes(dungeon.ToJson()));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return $"Could not save: {e.Message}"; }
+    }
 }

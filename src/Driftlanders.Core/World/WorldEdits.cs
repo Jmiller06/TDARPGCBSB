@@ -151,6 +151,10 @@ public enum WallKind : byte
     MarbleWall = 4,
     /// <summary>Maple and Pine (Miller, 0.4.4): an Oak Wall and an Oak Fence of each.</summary>
     MapleWall = 5, MapleFence = 6, PineWall = 7, PineFence = 8,
+    /// <summary>Oathstone (Miller, 0.5.1): a wall of each finish. Nothing takes them down.</summary>
+    OathPolishedWall = 9, OathBrickWall = 10, OathHexWall = 11, OathCobbleWall = 12,
+    /// <summary>A basalt brick wall (Miller, 0.5.1): a Stone Wall of basalt.</summary>
+    BasaltWall = 13,
 }
 
 public static class WallKindExtensions
@@ -168,14 +172,18 @@ public static class WallKindExtensions
     public static Wood Wood(this WallKind kind) => kind is WallKind.MapleWall or WallKind.MapleFence ? World.Wood.Maple : kind is WallKind.PineWall or WallKind.PineFence ? World.Wood.Pine : World.Wood.Oak;
 
     /// <summary>Stone or marble: a pickaxe takes it down.</summary>
-    public static bool IsStone(this WallKind kind) => kind is WallKind.StoneWall or WallKind.MarbleWall;
+    public static bool IsStone(this WallKind kind) => kind is WallKind.StoneWall or WallKind.MarbleWall or WallKind.BasaltWall;
 
     /// <summary>What a wall section is made of: that settles which tool takes it down.</summary>
     public static BuildMaterial Material(this WallKind kind) =>
-        kind == WallKind.StoneWall ? BuildMaterial.Stone : kind == WallKind.MarbleWall ? BuildMaterial.Marble : BuildMaterial.Of(kind.Wood());
+        kind == WallKind.StoneWall ? BuildMaterial.Stone : kind == WallKind.MarbleWall ? BuildMaterial.Marble : kind == WallKind.BasaltWall ? BuildMaterial.Basalt
+        : kind.Oath() is > 0 and var finish ? BuildMaterial.Oathstones[finish - 1] : BuildMaterial.Of(kind.Wood());
+
+    /// <summary>For an Oathstone wall: its finish, 1 to 4 (see <see cref="BuildMaterial.Oath"/>). Else 0.</summary>
+    public static int Oath(this WallKind kind) => kind is >= WallKind.OathPolishedWall and <= WallKind.OathCobbleWall ? kind - WallKind.OathPolishedWall + 1 : 0;
 
     /// <summary>The last wall kind there is: anything higher off the wire is clamped to it.</summary>
-    public const WallKind Last = WallKind.PineFence;
+    public const WallKind Last = WallKind.BasaltWall;
 }
 
 public sealed partial class WorldEdits

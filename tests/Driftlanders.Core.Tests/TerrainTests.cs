@@ -67,8 +67,10 @@ public class TerrainTests
         return (world, PlayerState.SpawnAt(x, y), q, r + 1);
     }
 
+    static Inventory Kit(ItemId tool) { var inv = TestKit.Starter(); if (inv.Count(tool) == 0) inv.Add(tool); return inv; }
+
     static UseOutcome Hit(IslandWorld world, ItemId tool, PlayerState s, int q, int r) =>
-        ItemUse.UseAt(world, tool, s, TestKit.Starter(), new Pick(q, r, world.NaturalHeight(q, r) - 1), 0, 1, new[] { s }, new List<EditOp>()).Outcome;
+        ItemUse.UseAt(world, tool, s, Kit(tool), new Pick(q, r, world.NaturalHeight(q, r) - 1), 0, 1, new[] { s }, new List<EditOp>()).Outcome;
 
     [Fact]
     public void ShovelDigsSoilPickaxeDigsStoneNothingDigsAetherroot()
@@ -82,7 +84,7 @@ public class TerrainTests
         {
             int top = world.NaturalHeight(q, r);
             var kind = world.CellKind(q, r, top - 1);
-            var right = kind.IsSoil() ? ItemId.SimpleShovel : ItemId.SimplePickaxe;
+            var right = kind.IsSoil() ? ItemId.SimpleShovel : kind == TileKind.FeroOre ? ItemId.FeroPickaxe : ItemId.SimplePickaxe;   // Fero ore: a Sky Ferium Pickaxe (0.5.1)
             var wrong = kind.IsSoil() ? ItemId.SimplePickaxe : ItemId.SimpleShovel;
             // Stand level with it so it stays in reach: our own hex is dug down alongside.
             var (pq, pr) = Hex.FromPixel(s.X, s.Y);
@@ -282,7 +284,7 @@ public class TerrainTests
         var inv = Inventory.Starter();
         Assert.Equal(new[] { ItemId.SimpleAxe }, inv.Rows.Select(x => x.Id));
         Assert.Equal("Worn Hatchet", ItemCatalog.Get(ItemId.SimpleAxe).Name);
-        Assert.Equal("Fero Hatchet", ItemCatalog.Get(ItemId.FeroAxe).Name);
+        Assert.Equal("Sky Ferium Hatchet", ItemCatalog.Get(ItemId.FeroAxe).Name);
         var rock = ItemCatalog.Get(ItemId.Rock);
         Assert.Equal(ItemCategory.Material, rock.Category);
         Assert.True(rock.IsPlaceable);

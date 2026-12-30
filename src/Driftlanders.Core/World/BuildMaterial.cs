@@ -40,8 +40,46 @@ public sealed class BuildMaterial
     /// <summary>Cosmium (Miller, 0.4.2): a dark purple alloy full of stars, laid as platforms and floors. Indestructible.</summary>
     public static readonly BuildMaterial Cosmium = new("Cosmium", ToolKind.None, "nothing", HitSound.Stone, ItemId.CosmiumFloor, ItemId.CosmiumFloorA);
 
+    /// <summary>
+    /// Oathstone (Miller, 0.5.1): "the Aetheric Stone of the Taurians", crushed basalt bound with Amber Camphor resin and
+    /// infused with earth aetherite: near black, veined with glowing amber. Intact, it "cannot be destroyed by normal
+    /// means". Four finishes, each a make of its own: polished smooth, squared bricks, hex bricks, and looser cobbles.
+    /// </summary>
+    public static readonly BuildMaterial OathPolished = Oathstone(1, "Polished Oathstone", "polished smooth", ItemId.OathPolishedFloor);
+    public static readonly BuildMaterial OathBrick = Oathstone(2, "Oathstone Brick", "laid in squared bricks", ItemId.OathBrickFloor);
+    public static readonly BuildMaterial OathHex = Oathstone(3, "Oathstone Hex Brick", "laid in six-sided bricks", ItemId.OathHexFloor);
+    public static readonly BuildMaterial OathCobble = Oathstone(4, "Cobbled Oathstone", "loosely cobbled", ItemId.OathCobbleFloor);
+
+    static BuildMaterial Oathstone(int finish, string name, string look, ItemId floor) =>
+        new(name, ToolKind.None, "nothing", HitSound.Stone, floor, floor + 1) { Oath = finish, FloorCode = finish, Look = look };
+
+    /// <summary>The Oathstone finishes, in order: <see cref="Oath"/> 1 to 4.</summary>
+    public static IReadOnlyList<BuildMaterial> Oathstones { get; } = new[] { OathPolished, OathBrick, OathHex, OathCobble };
+
+    /// <summary>Which Oathstone finish it is, 1 to 4, or 0 for anything else. Saved with floors: only append.</summary>
+    public int Oath { get; private init; }
+
+    /// <summary>For Oathstone: how its finish reads in an item's description.</summary>
+    public string Look { get; private init; } = "";
+
+    /// <summary>Basalt (Miller, 0.5.1): built like stone and marble and taken back the same way, dark.</summary>
+    public static readonly BuildMaterial Basalt = new("Basalt", ToolKind.Pickaxe, "pickaxe", HitSound.Stone, ItemId.BasaltFloor, ItemId.BasaltFloorA) { FloorCode = 5 };
+
+    /// <summary>
+    /// What a floor of it carries in bits 3 to 5 of a PlaceFloor's Peer (0.5.1): 1 to 4 the Oathstone finishes, 5 Basalt;
+    /// 0 for the makes that came before, which are told apart their own older ways. Saved: only append.
+    /// </summary>
+    public int FloorCode { get; private init; }
+
+    /// <summary>The make with that floor code, or null.</summary>
+    public static BuildMaterial? OfFloorCode(int code)
+    {
+        if (code > 0) foreach (var m in All) if (m.FloorCode == code) return m;
+        return null;
+    }
+
     /// <summary>Every make that has a floor item (Aetherite has none, so it isn't listed).</summary>
-    public static IReadOnlyList<BuildMaterial> All { get; } = new[] { Oak, Stone, Marble, Cosmium, Maple, Pine };
+    public static IReadOnlyList<BuildMaterial> All { get; } = new[] { Oak, Stone, Marble, Cosmium, Maple, Pine, OathPolished, OathBrick, OathHex, OathCobble, Basalt };
 
     /// <summary>Nothing breaks what is made of it (a tool striking it only makes it shimmer).</summary>
     public bool Unbreakable => TakenWith == ToolKind.None;

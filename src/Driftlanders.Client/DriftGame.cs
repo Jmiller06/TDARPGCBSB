@@ -99,7 +99,38 @@ public sealed partial class DriftGame : Game
         _light = new RenderTarget2D(GraphicsDevice, WorldRenderer.ViewW, WorldRenderer.ViewH);
         Window.TextInput += OnTextInput;
 
-        if (_options.Canvas)
+        if (_options.TestPlay is { } testing && GameData.LoadDungeon(testing.Split(':')[0]) is { } tested)
+        {
+            // Test aid: straight into a Test Play of a dungeon.
+            _dungeon = tested;
+            if ((tested.Area(testing.Contains(':') ? testing.Split(':', 2)[1] : "") ?? tested.Start) is { } first) StartTestPlay(first);
+        }
+        else if (_options.BuilderOpen)
+        {
+            // Test aid: straight into the Dungeon Builder, at its project list, a project's areas, or an area on the canvas.
+            OpenBuilder();
+            if (_options.Builder is { } open)
+            {
+                OpenProject(open.Split(':')[0]);
+                if (open.Contains(':') && _dungeon != null)
+                {
+                    string areaName = open.Split(':', 2)[1];
+                    if (areaName == "new") OpenNewArea();
+                    else if (areaName.StartsWith("new=")) { OpenNewArea(); var made = areaName[4..].Split(','); _bText = made[0]; if (made.Length > 1 && Enum.TryParse<Driftlanders.Core.Dungeons.Surroundings>(made[1], true, out var madeIn)) _newAround = madeIn; CreateArea(); }   // test aid: NAME:new=AREA[,sky|rock|void]
+                    else if (areaName.StartsWith("size=") && _dungeon.Area(areaName[5..]) is { } toShape) { OpenReshape(toShape); _newCols = Math.Max(Driftlanders.Core.Dungeons.AreaDef.MinCols, _newCols - 8); }   // test aid: NAME:size=AREA
+                    else if (_dungeon.Area(areaName) is { } onCanvas)
+                    {
+                        OpenArea(onCanvas);
+                        if (_options.CanvasLayer is { } areaLayer) _layer = areaLayer;
+                        if (_options.Pan is { } pan) _canvasPan = new Vector2(pan.X, pan.Y);
+                        if (_options.Marker is { } marker) OpenMarker(marker);
+                        if (_options.MarkerTool is { } tool && Enum.TryParse<Driftlanders.Core.Dungeons.MarkerKind>(tool, true, out var kind)) PickMarkerTool(kind);
+                        if (_options.CanvasPanel is { } areaPanel && Enum.TryParse<CanvasPanel>(areaPanel, true, out var ap)) _canvasPanel = ap;
+                    }
+                }
+            }
+        }
+        else if (_options.Canvas)
         {
             // Test aid: straight into the Creator Canvas, with a structure file on it if one is named.
             StartCanvas(_options.CanvasFile is { } file ? GameData.ReadBlueprint(file) : null, fresh: _options.CanvasFile == null);
@@ -111,7 +142,7 @@ public sealed partial class DriftGame : Game
         {
             if (_options.Solo || _options.Host) StartWorld(_options.Host, _options.Load);
             else { _address = _options.JoinAddress!; StartJoin(); }
-            if (_session != null) { _menuOpen = _options.Menu; if (_options.Options) OpenOptions(); }
+            if (_session != null) { _menuOpen = _options.Menu; _helpOpen = _options.Help; if (_options.Options) OpenOptions(); }
         }
         else
         {
@@ -139,6 +170,8 @@ public sealed partial class DriftGame : Game
     {
         if (session == null) { _menuStatus = error ?? "Something went wrong."; Console.WriteLine($"[drift] {_menuStatus}"); return; }
         _session = session;
+        _worldSeen = session.WorldChanges;
+        _worldFade = 0f;
         _crouchToggle.Reset();
         _ui = new InventoryUi(_art, _font) { Open = _options.OpenInventory };
         _ui.CraftRequested = (recipe, times) => _session?.Craft(recipe, times);
@@ -174,6 +207,9 @@ public sealed partial class DriftGame : Game
         _session?.Dispose();
         _session = null;
         _renderer = null;
+        _editArea = null;
+        _markerTool = null;
+        _markerSel = -1;
         _menuStatus = reason;
         CloseMenus();
         _title = TitleScreen.Main;
@@ -184,6 +220,31 @@ public sealed partial class DriftGame : Game
 
     bool Pressed(KeyboardState k, Keys key) => k.IsKeyDown(key) && !_prevKeys.IsKeyDown(key);
 
+    /// <summary>
+    /// F11 (Miller, 0.5.1): borderless full screen. The window covers the desktop at the desktop's own resolution and
+    /// the display mode is never switched, so there is no flicker and Alt+Tab is instant. F11 again brings the window back as it was.
+    /// </summary>
+    void ToggleBorderless()
+    {
+        _graphics.HardwareModeSwitch = false;
+        if (!_graphics.IsFullScreen)
+        {
+            _windowed = (Window.ClientBounds.Width, Window.ClientBounds.Height);   // as it is now, after any resizing by hand
+            var desktop = GraphicsAdapter.DefaultAdapter.CurrentDisplayMode;
+            _graphics.PreferredBackBufferWidth = desktop.Width;
+            _graphics.PreferredBackBufferHeight = desktop.Height;
+            _graphics.IsFullScreen = true;
+        }
+        else
+        {
+            _graphics.IsFullScreen = false;
+            (_graphics.PreferredBackBufferWidth, _graphics.PreferredBackBufferHeight) = _windowed;
+        }
+        _graphics.ApplyChanges();
+    }
+
+    (int W, int H) _windowed;
+
     protected override void Update(GameTime gameTime)
     {
         Perf.StartUpdate();
@@ -193,7 +254,7 @@ public sealed partial class DriftGame : Game
         var mouse = Mouse.GetState();
         var pad = GamePad.GetState(PlayerIndex.One);
 
-        if (Pressed(keys, Keys.F11)) _graphics.ToggleFullScreen();
+        if (Pressed(keys, Keys.F11)) ToggleBorderless();
 
         // A button clicked last frame acts now, then this frame's click is noted for the buttons drawn next.
         if (_pending is { } action) { _pending = null; action(); }
@@ -219,6 +280,7 @@ public sealed partial class DriftGame : Game
             else if (Pressed(keys, Keys.F2)) ChooseWorld(true);
             else if (Pressed(keys, Keys.F3)) OpenJoin();
             else if (Pressed(keys, Keys.F4)) StartCanvas();
+            else if (Pressed(keys, Keys.F5)) OpenBuilder();
         }
         else
         {
@@ -226,9 +288,15 @@ public sealed partial class DriftGame : Game
             UpdateDeath(_session);
             bool ctrl = keys.IsKeyDown(Keys.LeftControl) || keys.IsKeyDown(Keys.RightControl);
             // Test aids: lines said at the start, and a line left half typed.
-            if (_options.Say is { } say && _elapsed > 0.4) { _options.Say = null; foreach (string line in say.Split('|')) _session.Say(line); }
+            if (_options.Say is { } say && _elapsed > 0.4 && _session.World != null) { _options.Say = null; foreach (string line in say.Split('|')) _session.Say(line); }
+            if (_options.Dungeon is { } goInto && _elapsed > 0.6 && _session.World != null) { _options.Dungeon = null; _session.Say("/dungeon " + goInto); }
             if (_options.ChatType is { } typing && _elapsed > 0.5) { _options.ChatType = null; _chat.Show(_elapsed); _chat.Paste(typing, _elapsed); }
-            if (OnCanvas && UpdateCanvasKeys(keys))
+            if (_session.Testing != null && (_session.TestOver || (Pressed(keys, Keys.Escape) && !ui.Open && !ui.CharacterOpen && !ui.TalentsOpen && !_chat.Open && !_dialogue.Open)))
+            {
+                // Test Play (0.5.1): Escape, or walking out of the dungeon, goes back to the builder.
+                EndTestPlay(_session.TestOver ? _session.EndReason ?? "You walked out of the dungeon: the test is over." : "");
+            }
+            else if (OnCanvas && UpdateCanvasKeys(keys, dt))
             {
                 UpdatePlay(dt, default, mouse, pad);
             }
@@ -266,7 +334,19 @@ public sealed partial class DriftGame : Game
             else if (Pressed(keys, Keys.Enter)) _chat.Show(_elapsed);
             else if (Pressed(keys, Keys.Escape) && (ui.Open || ui.CharacterOpen || ui.TalentsOpen)) { ui.Open = false; ui.CharacterOpen = false; ui.TalentsOpen = false; }
             else if (Pressed(keys, Keys.Escape)) { _menuOpen = true; _menuNote = ""; }
-            else UpdatePlay(dt, keys, mouse, pad);
+            else
+            {
+                // A click on an area's canvas that is for a marker (0.5.1) is not also a click on the world.
+                // (Test aid: with a marker tool out, the scripted click puts the marker down.)
+                bool scripted = _markerTool != null && _options.FakeMouse != null && _options.ClickEvery > 0 && _elapsed > 1.5 && _elapsed - _lastFakeClick >= _options.ClickEvery;
+                if (scripted && AreaClick(MousePoint(mouse))) { _lastFakeClick = _elapsed; _fakeClicks++; }
+                else if (_clicked && AreaClick(MousePoint(mouse)))
+                {
+                    _clicked = false;
+                    mouse = new MouseState(mouse.X, mouse.Y, mouse.ScrollWheelValue, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released);
+                }
+                UpdatePlay(dt, keys, mouse, pad);
+            }
         }
 
         if (_options.Log && _session != null)
@@ -283,7 +363,7 @@ public sealed partial class DriftGame : Game
         _prevKeys = keys;
         _prevMouse = mouse;
 
-        if (_options.ExportAt > 0 && _elapsed >= _options.ExportAt && OnCanvas) { _options.ExportAt = 0; ExportCanvas(); SaveCanvas(); }
+        if (_options.ExportAt > 0 && _elapsed >= _options.ExportAt && OnCanvas) { _options.ExportAt = 0; if (_editArea == null) ExportCanvas(); SaveCanvas(); }
         if (_options.QuitAfter > 0 && _elapsed >= _options.QuitAfter)
         {
             _options.QuitAfter = 0;

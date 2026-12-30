@@ -217,6 +217,104 @@ public class CanvasTests
     }
 
     [Fact]
+    public void OathstoneIdsStayPut()
+    {
+        // Saved and sent: only append.
+        Assert.Equal(new[] { 113, 119, 125, 131, 136 }, new[] { (int)ItemId.OathPolishedBlock, (int)ItemId.OathBrickBlock, (int)ItemId.OathHexBlock, (int)ItemId.OathCobbleBlock, (int)ItemId.OathCobbleStairs });
+        Assert.Equal(new[] { 154, 165, 176, 187, 197 }, new[] { (int)BlockKind.OathPolishedBlock, (int)BlockKind.OathBrickBlock, (int)BlockKind.OathHexBlock, (int)BlockKind.OathCobbleBlock, (int)BlockKind.OathCobbleStairs7 });
+        Assert.Equal(new[] { 9, 12 }, new[] { (int)WallKind.OathPolishedWall, (int)WallKind.OathCobbleWall });
+        Assert.Equal(new[] { 1, 2, 3, 4 }, BuildMaterial.Oathstones.Select(m => m.Oath).ToArray());
+    }
+
+    [Fact]
+    public void EveryOathstoneFinishHasItsSixPiecesInTheKitAndNothingBreaksThem()
+    {
+        var host = NewCanvas();
+        var w = host.World;
+        var (oq, or) = w.CanvasOrigin;
+        var inv = host.InventoryOf(HostSim.HostId)!;
+        var shimmers = new List<EditOp>();
+        host.EditsApplied += ops => shimmers.AddRange(ops.Where(o => o.Kind == EditKind.Shimmer));
+        for (int v = 0; v < 4; v++)
+        {
+            var made = BuildMaterial.Oathstones[v];
+            ItemId Id(int piece) => (ItemId)((int)ItemId.OathPolishedBlock + v * 6 + piece);
+            for (int piece = 0; piece < 6; piece++)
+            {
+                Assert.True(inv.Has(Id(piece)), $"{Id(piece)} in the canvas kit");
+                Assert.Contains("Oathstone", ItemCatalog.Get(Id(piece)).Name);
+                Assert.DoesNotContain(RecipeCatalog.All, r => r.Output.Id == Id(piece));
+            }
+            Assert.True(made.Unbreakable);
+            Assert.Same(made, BuildMaterial.OfFloor(Id(3)));
+            Assert.Same(made, BuildMaterial.OfFloor(Id(4)));
+            var wall = (WallKind)((int)WallKind.OathPolishedWall + v);
+            Assert.Same(made, wall.Material());
+            Assert.Equal(Id(1), ItemUse.WallItem(wall));
+            Assert.Same(made, BlockCatalog.OathstoneBlocks[v].Material);
+            Assert.Equal(Id(0), ItemCatalog.ItemFor(BlockCatalog.OathstoneBlocks[v].Kind));
+            Assert.Equal(Id(2), ItemCatalog.ItemFor(BlockCatalog.OathstonePlatforms[v].Low));
+            Assert.Equal(Id(5), ItemCatalog.ItemFor(BlockCatalog.OathstoneStairs[v].Turned(7)));
+            Assert.True(BlockCatalog.OathstoneBlocks[v].Kind.IsSolid() && BlockCatalog.OathstoneStairs[v].Kind.IsStairs() && BlockCatalog.OathstonePlatforms[v].Kind.IsPlatform());
+
+            // A row for each finish: a block, a floor of each cut, a wall; then a pickaxe at them.
+            int r = or - 4 + v * 2;
+            host.UseAt(HostSim.HostId, Id(0), new Pick(oq - 3, r, -1));
+            host.PlaceFloor(HostSim.HostId, oq - 1, r, 0, oq - 1, r, ItemUse.WholeTile, Id(3));
+            host.PlaceFloor(HostSim.HostId, oq, r, 0, oq, r, ItemUse.WholeTile, Id(4));
+            host.PlaceWall(HostSim.HostId, oq + 2, r, 0, 0, 1, wall);
+            Run(host, 30);
+            Assert.Equal(BlockCatalog.OathstoneBlocks[v].Kind, w.Edits.BlockAt(oq - 3, r, 0));
+            Assert.Equal(WorldEdits.WholeFloor, w.Edits.BoardsOf(oq - 1, r, 0, made));
+            Assert.Equal(WorldEdits.WholeFloor, w.Edits.BoardsOf(oq, r, 0, made));
+            Assert.Equal(FloorShape.Triangle, w.Edits.ShapeAt(oq, r, 0));
+            Assert.True(w.Edits.HasWall(oq + 2, r, 0, 0));
+            Assert.Equal(wall, w.Edits.WallKindAt(oq + 2, r, 0, 0));
+            Assert.Equal(0, w.Edits.BoardsTakenWith(oq, r, 0, ToolKind.Pickaxe));
+            int before = shimmers.Count;
+            host.UseAt(HostSim.HostId, ItemId.FeroPickaxe, new Pick(oq - 3, r, 0));
+            Run(host, 30);
+            host.UseAt(HostSim.HostId, ItemId.FeroPickaxe, new Pick(oq, r, -1));
+            Run(host, 30);
+            Assert.Equal(BlockCatalog.OathstoneBlocks[v].Kind, w.Edits.BlockAt(oq - 3, r, 0));
+            Assert.Equal(WorldEdits.WholeFloor, w.Edits.BoardsOf(oq, r, 0, made));
+            Assert.Equal(2, shimmers.Count - before);
+        }
+        // A full terrain block of each finish: ground like Aetherite, and a pickaxe only makes it shimmer.
+        Assert.Equal(new[] { 14, 17, 137, 140 }, new[] { (int)TileKind.OathPolished, (int)TileKind.OathCobble, (int)ItemId.OathPolishedGround, (int)ItemId.OathCobbleGround });
+        for (int v = 0; v < 4; v++)
+        {
+            var ground = (TileKind)((int)TileKind.OathPolished + v);
+            var item = (ItemId)((int)ItemId.OathPolishedGround + v);
+            Assert.True(inv.Has(item));
+            Assert.Equal(item, ItemCatalog.ItemFor(ground));
+            Assert.False(ground.IsRock() || ground.IsSoil());
+            host.UseAt(HostSim.HostId, item, new Pick(oq + 4, or - 4 + v * 2, -1));
+            Run(host, 30);
+            Assert.Equal(ground, w.CellKind(oq + 4, or - 4 + v * 2, 0));
+            int before = shimmers.Count;
+            host.UseAt(HostSim.HostId, ItemId.FeroPickaxe, new Pick(oq + 4, or - 4 + v * 2, 0));
+            Run(host, 30);
+            Assert.Equal(ground, w.CellKind(oq + 4, or - 4 + v * 2, 0));
+            Assert.Equal(1, shimmers.Count - before);
+        }
+        // Saved and loaded, every piece is still of its own finish.
+        var copy = new WorldEdits();
+        foreach (var op in w.Edits.ToOps()) copy.Apply(op);
+        for (int v = 0; v < 4; v++)
+        {
+            var made = BuildMaterial.Oathstones[v];
+            int r = or - 4 + v * 2;
+            Assert.Equal(WorldEdits.WholeFloor, copy.BoardsOf(oq - 1, r, 0, made));
+            Assert.Equal(WorldEdits.WholeFloor, copy.BoardsOf(oq, r, 0, made));
+            Assert.Equal(FloorShape.Triangle, copy.ShapeAt(oq, r, 0));
+            Assert.Equal(0, copy.BoardsOf(oq, r, 0, BuildMaterial.Oak));
+            Assert.Equal((WallKind)((int)WallKind.OathPolishedWall + v), copy.WallKindAt(oq + 2, r, 0, 0));
+            Assert.Equal(BlockCatalog.OathstoneBlocks[v].Kind, copy.BlockAt(oq - 3, r, 0));
+        }
+    }
+
+    [Fact]
     public void CosmiumPlatformsAndFloorsGoDownAndNothingTakesThemUp()
     {
         var host = NewCanvas();
@@ -336,5 +434,32 @@ public class CanvasTests
         world.AddPlayer(HostSim.HostId);
         var (sq, sr) = world.World.SpawnTile;
         Assert.False(world.CanvasErase(HostSim.HostId, new Pick(sq, sr, world.World.NaturalHeight(sq, sr) - 1)));
+    }
+
+    /// <summary>Miller, 0.5.1: in the builders a middle click copies the block selected to the hotbar. The item that builds what is picked.</summary>
+    [Fact]
+    public void WhatIsPickedOnTheCanvasNamesTheItemThatBuildsIt()
+    {
+        var world = IslandWorld.CreateCanvas();
+        var (q, r) = world.SpawnTile;
+        int top = world.NaturalHeight(q, r);
+        // The ground itself, and ground put there.
+        Assert.Equal(ItemCatalog.ItemFor(world.CellKind(q, r, top - 1)), ItemUse.ItemOf(world, new Pick(q, r, top - 1)));
+        world.Edits.Apply(new EditOp(EditKind.FillGround, q + 3, r, Data: (byte)TileKind.Basalt, Level: top));
+        Assert.Equal(ItemId.BasaltBlock, ItemUse.ItemOf(world, new Pick(q + 3, r, top)));
+        // A block.
+        world.Edits.Apply(new EditOp(EditKind.PlaceBlock, q + 1, r, Data: (byte)BlockKind.BasaltPillar, Level: top));
+        Assert.Equal(ItemId.BasaltPillar, ItemUse.ItemOf(world, new Pick(q + 1, r, top)));
+        // A wall section.
+        var (hq, hr, hd) = WorldEdits.WallHome(q, r - 2, 0);
+        world.Edits.Apply(new EditOp(EditKind.PlaceWall, hq, hr, Data: (byte)(hd | (int)WallKind.BasaltWall << 2), Level: top));
+        Assert.Equal(ItemId.BasaltWall, ItemUse.ItemOf(world, new Pick(hq, hr, top, (sbyte)(Pick.WallSide + hd))));
+        // A floor, by its make and its cut.
+        world.Edits.Apply(new EditOp(EditKind.PlaceFloor, q - 2, r, Peer: WorldEdits.FloorPeer(BuildMaterial.Basalt, FloorShape.Triangle), Data: WorldEdits.WholeFloor, Level: top));
+        var onFloor = new Pick(q - 2, r, top - 1);
+        Assert.NotNull(ItemUse.FloorPicked(world, onFloor));
+        Assert.Equal(BuildMaterial.Basalt.FloorOf(FloorShape.Triangle), ItemUse.ItemOf(world, onFloor));
+        // Empty air names nothing.
+        Assert.Equal(ItemId.None, ItemUse.ItemOf(world, new Pick(q, r, top + 6)));
     }
 }

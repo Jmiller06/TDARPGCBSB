@@ -100,6 +100,16 @@ public sealed partial class DriftGame
         if (_options.Bot is not ("build" or "dig"))
             _placeTarget = (_options.Bot == null && IsActive || _options.FakeMouse != null) && !overUi ? HoveredFace(m) : null;
 
+        // In the builders the middle button copies what is under the mouse to the slot left of the bar, and selects it (Miller, 0.5.1).
+        bool middle = IsActive && !overUi && mouse.MiddleButton == ButtonState.Pressed && _prevMouse.MiddleButton == ButtonState.Released;
+        if (_options.CopyAt > 0 && _elapsed >= _options.CopyAt) { _options.CopyAt = 0; middle = true; }
+        if (canvas && middle && _placeTarget is { } copyFrom && session.World is { } copyWorld && ItemUse.ItemOf(copyWorld, copyFrom) is var copied && copied != ItemId.None)
+        {
+            ui.CopyToBar(copied);
+            item = _inHand = copied;
+            placing = ItemCatalog.Get(item).Places != BlockKind.None || ItemCatalog.Get(item).Fills != TileKind.Sky;
+        }
+
         bool pillaring = AimForHeldItem(session, item, placing, crouch, overUi, m);
 
         var raw = ReadPlayInput(keys, mouse, overUi);
