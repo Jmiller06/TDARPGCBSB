@@ -220,6 +220,31 @@ public sealed partial class DriftGame : Game
 
     bool Pressed(KeyboardState k, Keys key) => k.IsKeyDown(key) && !_prevKeys.IsKeyDown(key);
 
+    /// <summary>
+    /// F11 (Miller, 0.5.1): borderless full screen. The window covers the desktop at the desktop's own resolution and
+    /// the display mode is never switched, so there is no flicker and Alt+Tab is instant. F11 again brings the window back as it was.
+    /// </summary>
+    void ToggleBorderless()
+    {
+        _graphics.HardwareModeSwitch = false;
+        if (!_graphics.IsFullScreen)
+        {
+            _windowed = (Window.ClientBounds.Width, Window.ClientBounds.Height);   // as it is now, after any resizing by hand
+            var desktop = GraphicsAdapter.DefaultAdapter.CurrentDisplayMode;
+            _graphics.PreferredBackBufferWidth = desktop.Width;
+            _graphics.PreferredBackBufferHeight = desktop.Height;
+            _graphics.IsFullScreen = true;
+        }
+        else
+        {
+            _graphics.IsFullScreen = false;
+            (_graphics.PreferredBackBufferWidth, _graphics.PreferredBackBufferHeight) = _windowed;
+        }
+        _graphics.ApplyChanges();
+    }
+
+    (int W, int H) _windowed;
+
     protected override void Update(GameTime gameTime)
     {
         Perf.StartUpdate();
@@ -229,7 +254,7 @@ public sealed partial class DriftGame : Game
         var mouse = Mouse.GetState();
         var pad = GamePad.GetState(PlayerIndex.One);
 
-        if (Pressed(keys, Keys.F11)) _graphics.ToggleFullScreen();
+        if (Pressed(keys, Keys.F11)) ToggleBorderless();
 
         // A button clicked last frame acts now, then this frame's click is noted for the buttons drawn next.
         if (_pending is { } action) { _pending = null; action(); }

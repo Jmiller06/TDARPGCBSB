@@ -374,7 +374,7 @@ public sealed partial class DriftGame
             ("OTHER", ""),
             ("Enter", "Chat"),
             ("Z", "Zoom"),
-            ("F11", "Full screen"),
+            ("F11", "Borderless full screen"),
             ("F3", "Debug readout"),
             ("Esc", "Menu"),
         },
