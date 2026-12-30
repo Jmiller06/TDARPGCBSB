@@ -24,6 +24,38 @@ public class EastDoorTests
         return (world, s, inv, q, r, top);
     }
 
+    /// <summary>
+    /// Miller, 0.5.1: "a door placed horizontally against a right core block opens northward and cannot be closed".
+    /// A west half's mark shared a bit with the swing as the edit was read, so every change left it open to the one side.
+    /// </summary>
+    [Theory]
+    [InlineData(Hex.East, false)]
+    [InlineData(Hex.East, true)]
+    [InlineData(Hex.West, false)]
+    [InlineData(Hex.West, true)]
+    public void AnEastOrWestDoorOpensAwayFromEitherSideAndShutsAgain(int line, bool fromNorth)
+    {
+        var (world, s, inv, q, r, top) = Start();
+        int aq = line == Hex.East ? q - 1 : q + 1, ar = line == Hex.East ? r - 1 : r - 2;
+        var edits = new List<EditOp>();
+        Assert.Equal(UseOutcome.Placed, ItemUse.PlaceDoor(world, s, inv, aq, ar, top, line, edits).Outcome);
+        if (fromNorth) (s.X, s.Y) = Hex.Center(q, r - 3);
+        for (int round = 0; round < 2; round++)
+        {
+            Assert.True(ItemUse.UseDoor(world, s, inv, aq, ar, line, top, take: false, edits));
+            var open = world.Edits.DoorAt(aq, ar, line, top)!.Value;
+            Assert.True(open.IsOpen);
+            // The free edge has gone to the far side of the door's line from whoever opened it.
+            Assert.Equal(fromNorth, open.Leaf.FY > open.Hinge.Y);
+            Assert.True(ItemUse.UseDoor(world, s, inv, aq, ar, line, top, take: false, edits));
+            Assert.False(world.Edits.DoorAt(aq, ar, line, top)!.Value.IsOpen);
+        }
+        // And everyone else, given the same edits, sees the same door.
+        var copy = new WorldEdits();
+        foreach (var op in edits) copy.Apply(op);
+        Assert.Equal(world.Edits.Doors.Single(), copy.Doors.Single());
+    }
+
     [Theory]
     [InlineData(Hex.East)]
     [InlineData(Hex.West)]

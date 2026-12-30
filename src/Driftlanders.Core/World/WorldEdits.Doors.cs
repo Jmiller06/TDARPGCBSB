@@ -181,7 +181,7 @@ public sealed partial class WorldEdits
             case EditKind.SetDoor:
             {
                 if (i < 0) return false;
-                int swing = Math.Clamp((op.Data >> 3) - 1, -1, 1);
+                int swing = Math.Clamp(((op.Data >> 3) & 3) - 1, -1, 1);   // two bits: bit 5 is the west mark, not part of the swing
                 if (_doors[i].Swing == swing) return false;
                 _doors[i] = _doors[i] with { Swing = (sbyte)swing };
                 return true;
