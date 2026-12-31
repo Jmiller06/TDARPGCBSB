@@ -233,6 +233,7 @@ public sealed partial class Art : IDisposable
         });
         LogTop = TryLoad("block_oak_log_top.png") ?? MakeLogTop(gd);
         LogWalls = MakeLogWall(gd);
+        MakeStars(gd);
         Icons[ItemId.SimpleAxe] = TryLoad("icon_simple_axe.png") ?? MakeAxeIcon(gd);
         BuildTerrainArt(gd);
         BuildFenceArt(gd);
@@ -865,6 +866,29 @@ public sealed partial class Art : IDisposable
     }
 
     static readonly Color Ink = new(28, 24, 30);
+
+    /// <summary>The favorites star (0.5.2), full and as an outline; white, to be tinted.</summary>
+    public Texture2D Star = null!, StarOutline = null!;
+
+    void MakeStars(GraphicsDevice gd)
+    {
+        string[] rows =
+        {
+            ".....#.....",
+            ".....#.....",
+            "....#o#....",
+            "....#o#....",
+            "####ooo####",
+            ".#ooooooo#.",
+            "..#ooooo#..",
+            "..#ooooo#..",
+            ".#ooo#ooo#.",
+            ".#o##.##o#.",
+            ".##.....##.",
+        };
+        Star = FromRows(gd, rows, new() { ['#'] = Color.White, ['o'] = Color.White });
+        StarOutline = FromRows(gd, rows, new() { ['#'] = Color.White });
+    }
 
     static Texture2D FromRows(GraphicsDevice gd, string[] rows, System.Collections.Generic.Dictionary<char, Color> palette)
     {

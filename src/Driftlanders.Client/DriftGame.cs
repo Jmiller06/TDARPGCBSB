@@ -175,6 +175,8 @@ public sealed partial class DriftGame : Game
         _crouchToggle.Reset();
         _ui = new InventoryUi(_art, _font) { Open = _options.OpenInventory };
         _ui.CraftRequested = (recipe, times) => _session?.Craft(recipe, times);
+        _ui.Favorites = GameData.Favorites;
+        _ui.FavoritesChanged = () => GameData.Favorites = _ui.Favorites;
         _ui.CharacterOpen = _options.OpenCharacter;
         _ui.EquipRequested = (item, slot) => _session?.Equip(item, slot);
         _ui.UnequipRequested = slot => _session?.Unequip(slot);

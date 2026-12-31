@@ -29,4 +29,16 @@ public class InventoryTabTests
         Assert.True(ItemListPanel.FilterLists("Building", ItemId.OakWall));
         Assert.Equal(new[] { "Craftable", "All" }, ItemListPanel.FilterLabels.Take(2));
     }
+
+    [Fact]
+    public void Favorites_lead_the_list_by_name_whether_you_have_any_or_not()
+    {
+        var rows = new System.Collections.Generic.List<ItemStack>
+        {
+            new(ItemId.Torch, 0), new(ItemId.OakLog, 5), new(ItemId.OakBeam, 0), new(ItemId.StoneWall, 2), new(ItemId.GrubRoot, 1), new(ItemId.OakAcorn, 0),
+        };
+        int n = ItemListPanel.Arrange(rows, new System.Collections.Generic.HashSet<ItemId> { ItemId.Torch, ItemId.StoneWall, ItemId.OakBeam, ItemId.Rock });
+        Assert.Equal(3, n);   // a favorite that is not on this tab counts for nothing
+        Assert.Equal(new[] { ItemId.OakBeam, ItemId.StoneWall, ItemId.Torch, ItemId.GrubRoot, ItemId.OakLog, ItemId.OakAcorn }, rows.Select(x => x.Id));
+    }
 }

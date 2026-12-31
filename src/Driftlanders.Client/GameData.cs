@@ -1,6 +1,7 @@
 using Driftlanders.Core.Canvas;
 using System.Linq;
 using System;
+using Driftlanders.Core.Items;
 using System.Collections.Generic;
 using System.IO;
 using Driftlanders.Core.Save;
@@ -64,6 +65,14 @@ public static class GameData
     {
         Settings[key] = Math.Clamp(value, 0f, 1f).ToString("0.0#", System.Globalization.CultureInfo.InvariantCulture);
         return SaveSettings();
+    }
+
+    /// <summary>The starred items (0.5.2), kept as item numbers. Ones this version doesn't know are left out.</summary>
+    public static HashSet<ItemId> Favorites
+    {
+        get => Settings.GetValueOrDefault("favorites", "").Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(x => byte.TryParse(x, out var id) ? (ItemId)id : ItemId.None).Where(ItemCatalog.Exists).ToHashSet();
+        set { Settings["favorites"] = string.Join(',', value.Select(x => (int)x).Order()); SaveSettings(); }
     }
 
     /// <summary>Letters, digits, spaces and a few marks, at most MaxNameLength long.</summary>

@@ -56,6 +56,9 @@ public sealed class InventoryUi
     public Action<ItemId, EquipSlot?>? EquipRequested { get => _ui.EquipRequested; set => _ui.EquipRequested = value; }
     /// <summary>Called to take off what is in a slot.</summary>
     public Action<EquipSlot>? UnequipRequested { get => _ui.UnequipRequested; set => _ui.UnequipRequested = value; }
+    /// <summary>The favorites (0.5.2), and what is called when one is added or taken off.</summary>
+    public System.Collections.Generic.HashSet<ItemId> Favorites { get => _ui.Favorites; set => _ui.Favorites = value; }
+    public Action? FavoritesChanged { get => _ui.FavoritesChanged; set => _ui.FavoritesChanged = value; }
     /// <summary>The item whose description and recipes are shown, or None.</summary>
     public ItemId Inspected => _ui.Inspected;
     /// <summary>Called when the player presses CRAFT on a recipe.</summary>

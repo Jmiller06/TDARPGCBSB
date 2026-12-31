@@ -222,29 +222,30 @@ public sealed class ItemListPanel : UiPanel
         string search = Ui.Search;
         if (search.Length > 0) ToAll();
         var match = Filters[_filter].Match;
-        var byName = Comparer<ItemStack>.Create((x, y) => string.Compare(ItemCatalog.Get(x.Id).Name, ItemCatalog.Get(y.Id).Name, StringComparison.OrdinalIgnoreCase));
-        if (Filters[_filter].Craftable)
-        {
-            foreach (var row in inv.Rows)
-                if (Craftable(inv, row.Id)) _visible.Add(row);
-            _visible.Sort(byName);
-            int had = _visible.Count;
-            foreach (var def in ItemCatalog.All)
-                if (!inv.Has(def.Id) && Craftable(inv, def.Id)) _visible.Add(new ItemStack(def.Id, 0));
-            _visible.Sort(had, _visible.Count - had, byName);
-            _scroll = Math.Clamp(_scroll, 0, Math.Max(0, _visible.Count - ListRows));
-            return;
-        }
-        // What you hold, by name (Miller, 0.4.1), then everything you have none of, faded and by name, so its
-        // recipes are a click away (Miller, 0.2.3). The search box keeps only names with what is typed in them.
+        // What you hold and everything you have none of (faded), so its recipes are a click away (Miller, 0.2.3). The
+        // Craftable tab keeps what you have the materials for, the search box names with what is typed in them.
+        bool Listed(Item def) => Filters[_filter].Craftable ? Craftable(inv, def.Id) : (match == null || match(def)) && Found(def, search);
         foreach (var row in inv.Rows)
-            if ((match == null || match(ItemCatalog.Get(row.Id))) && Found(ItemCatalog.Get(row.Id), search)) _visible.Add(row);
-        _visible.Sort(byName);
-        int own = _visible.Count;
+            if (Listed(ItemCatalog.Get(row.Id))) _visible.Add(row);
         foreach (var def in ItemCatalog.All)
-            if (!inv.Has(def.Id) && (match == null || match(def)) && Found(def, search)) _visible.Add(new ItemStack(def.Id, 0));
-        _visible.Sort(own, _visible.Count - own, byName);
+            if (!inv.Has(def.Id) && Listed(def)) _visible.Add(new ItemStack(def.Id, 0));
+        _favorites = Arrange(_visible, Ui.Favorites);
         _scroll = Math.Clamp(_scroll, 0, Math.Max(0, _visible.Count - ListRows));
+    }
+
+    /// <summary>How many rows at the top of the list are favorites.</summary>
+    int _favorites;
+
+    /// <summary>
+    /// Puts the list in order: the favorites, whether you have any or not (Miller, 0.5.2), then what you hold
+    /// (0.4.1), then what you have none of, each part by name. Returns how many are favorites.
+    /// </summary>
+    public static int Arrange(List<ItemStack> rows, IReadOnlySet<ItemId> favorites)
+    {
+        int Part(ItemStack x) => favorites.Contains(x.Id) ? 0 : x.Count > 0 ? 1 : 2;
+        rows.Sort((x, y) => Part(x) != Part(y) ? Part(x) - Part(y)
+            : string.Compare(ItemCatalog.Get(x.Id).Name, ItemCatalog.Get(y.Id).Name, StringComparison.OrdinalIgnoreCase));
+        return rows.Count(x => favorites.Contains(x.Id));
     }
 
     Rectangle FilterRect(int i)
@@ -297,6 +298,9 @@ public sealed class ItemListPanel : UiPanel
             float have = stack.Count > 0 ? 1f : 0.4f;   // none of it: faded
             sb.Draw(Art.Icons[stack.Id], new Vector2(r.X + 2, r.Y + 1), Color.White * have);
             Font.Draw(sb, def.Name, new Vector2(r.X + 22, r.Y + 5), Color.White * have);
+            if (row + _scroll < _favorites) sb.Draw(Art.Star, new Vector2(r.X + 26 + Font.Measure(def.Name), r.Y + 3), StarGold * (stack.Count > 0 ? 1f : 0.6f));
+            // A line under the last of the favorites, where the rest of the list begins.
+            if (row + _scroll == _favorites - 1 && _favorites < _visible.Count) sb.Draw(Art.Pixel, new Rectangle(r.X, r.Bottom, r.Width, 1), StarGold * 0.5f);
             string count = stack.Count > 0 ? $"x{stack.Count}" : "";
             Font.Draw(sb, count, new Vector2(r.Right - Font.Measure(count) - 4, r.Y + 5), Color.White * 0.8f);
             int slot = Toolbar.SlotOf(stack.Id);
