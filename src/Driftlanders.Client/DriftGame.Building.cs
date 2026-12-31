@@ -15,7 +15,7 @@ namespace Driftlanders.Client;
 /// <summary>While playing: running out walls and doors between two tiles, laying floors, and swapping standing wall sections.</summary>
 public sealed partial class DriftGame
 {
-    /// <summary>Walls take two picks: the tile one starts in, then a tile in line with it. Right click calls it off.</summary>
+    /// <summary>Walls take two picks: the tile one starts in, then a tile in line with it, both with a right click. Left click calls it off.</summary>
     void UpdateWallPlacing(GameSession session, bool walling, PlayInput input, Point mouseView, bool door = false)
     {
         _wallRun = null;
@@ -43,6 +43,7 @@ public sealed partial class DriftGame
             else if (_wallRun is { Dir: >= Hex.East } hexEw && SnapLineTo(ws.Q, ws.R, mx, my, only: hexEw.Dir) is { } along) _wallRun = along;
         }
         if (door && _wallRun is { } one) _wallRun = (one.Dir, 1);   // a door is one section long
+        if (_wallRun is { } way) _wallDir = way.Dir;
         if (press && _wallRun is not { } run) _wallStart = null;   // the same tile again: never mind
         else if (door)
         {
@@ -63,7 +64,7 @@ public sealed partial class DriftGame
 
     /// <summary>
     /// Oak Floor (Miller, 0.2.3): a click boards the one piece of a tile under the mouse; press, hold and drag
-    /// to another tile and the whole area between the two goes down on release. Right click calls a drag off.
+    /// to another tile and the whole area between the two goes down on release. The right button lays, a left click calls a drag off.
     /// </summary>
     void UpdateFloorPlacing(GameSession session, bool flooring, PlayInput input, Point mouseView)
     {
@@ -221,6 +222,8 @@ public sealed partial class DriftGame
     /// <summary>Building a wall: the cell picked first, and where the mouse would run it to.</summary>
     (int Q, int R, int Level)? _wallStart;
     (int Dir, int Length)? _wallRun;
+    /// <summary>The way the last wall or door was run: a new one is previewed that way before its first tile is picked.</summary>
+    int _wallDir;
     string _wallNote = "";
 
     /// <summary>

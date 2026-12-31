@@ -21,7 +21,27 @@ public sealed partial class DriftGame
 {
     /// <summary>This frame's buttons, as the play code sees them (real ones or a scripted run's).</summary>
     /// <param name="Fake">The click came from a test aid (--click), not the mouse.</param>
-    readonly record struct PlayInput(bool UsePressed, bool UseHeld, bool ClickPressed, bool ClickHeld, bool RightPressed, bool RightHeld, bool Fake = false);
+    public readonly record struct PlayInput(bool UsePressed, bool UseHeld, bool ClickPressed, bool ClickHeld, bool RightPressed, bool RightHeld, bool Fake = false)
+    {
+        /// <summary>
+        /// The buttons as the item in hand takes them. Everything placeable goes down with a RIGHT click (Miller, 0.4.1; walls,
+        /// doors, floors, wall stairs and seeds too since 0.5.2): with one in hand the right button is the "Click" and the
+        /// left is the "Right" that calls a wall or floor off. A test aid's click still places.
+        /// </summary>
+        public PlayInput For(ItemId item, bool overUi = false) => !PutDown(item) ? this : this with
+        {
+            ClickPressed = RightPressed || Fake && ClickPressed,
+            ClickHeld = RightHeld && !overUi || Fake && ClickHeld,
+            RightPressed = ClickPressed && !Fake,
+            RightHeld = ClickHeld && !Fake,
+        };
+    }
+
+    /// <summary>Is this an item that is put down in the world (so: right click, and a preview under the mouse)?</summary>
+    static bool PutDown(ItemId item) => ItemCatalog.Find(item) is { IsPlaceable: true };
+
+    /// <summary>A left click has just called a wall or floor off: it swings nothing until it is let go.</summary>
+    bool _calledOff;
 
     PlayInput ReadPlayInput(KeyboardState keys, MouseState mouse, bool overUi)
     {
@@ -95,7 +115,7 @@ public sealed partial class DriftGame
         if (offOut) item = offItem;
         else if (!inv.Has(item) && mainWeapon != ItemId.None) item = mainWeapon;
         _inHand = item;
-        bool placing = item != ItemId.None && (ItemCatalog.Get(item).Places != BlockKind.None || ItemCatalog.Get(item).Fills != TileKind.Sky);
+        bool placing = PutDown(item);
         bool overUi = ui.MouseOverUi(m) || CanvasOverUi(m);
         if (_options.Bot is not ("build" or "dig"))
             _placeTarget = (_options.Bot == null && IsActive || _options.FakeMouse != null) && !overUi ? HoveredFace(m) : null;
@@ -107,24 +127,30 @@ public sealed partial class DriftGame
         {
             ui.CopyToBar(copied);
             item = _inHand = copied;
-            placing = ItemCatalog.Get(item).Places != BlockKind.None || ItemCatalog.Get(item).Fills != TileKind.Sky;
+            placing = PutDown(item);
         }
 
-        bool pillaring = AimForHeldItem(session, item, placing, crouch, overUi, m);
+        // (Only what fills a cell goes under your feet.)
+        bool fillsCell = item != ItemId.None && (ItemCatalog.Get(item).Places != BlockKind.None || ItemCatalog.Get(item).Fills != TileKind.Sky);
+        bool pillaring = AimForHeldItem(session, item, fillsCell, crouch, overUi, m);
 
         var raw = ReadPlayInput(keys, mouse, overUi);
-        // Anything placeable goes down with a RIGHT click (Miller, 0.4.1): with one in hand the right button does what the
-        // left did (place, start and finish a wall, drag out a floor) and the left calls a wall or floor off, and swings
-        // the main hand's weapon if one is equipped (below). A test aid's click still places.
-        var input = placing
-            ? raw with
-            {
-                ClickPressed = raw.RightPressed || raw.Fake && raw.ClickPressed,
-                ClickHeld = raw.RightHeld && !overUi || raw.Fake && raw.ClickHeld,
-                RightPressed = raw.ClickPressed && !raw.Fake,
-                RightHeld = raw.ClickHeld && !raw.Fake,
-            }
-            : raw;
+        // With something placeable in hand the right button places and the left calls a wall or floor off, or swings the
+        // main hand's weapon if one is equipped (below).
+        var input = raw.For(item, overUi);
+        if (!raw.ClickHeld) _calledOff = false;
+        else if (placing && !raw.Fake && (_wallStart != null || _swapStart != null || _floorStart != null)) _calledOff = true;
+
+        // Right click with torches in hand takes the torch under the mouse back.
+        // A rock comes up with a right click whatever you hold (unless a wall is half way out: that click ends it).
+        if (raw.RightPressed && _wallStart == null && _placeTarget is { } torch && !(_frontKnown && _frontDoor != null) && session.World is { } tw && session.MyState is { } ts
+            && (item == ItemId.Torch || ItemUse.Picked(tw, torch) == BlockKind.Rock)
+            && ItemUse.CanPickUpTorch(tw, ts, torch))
+        {
+            session.TakeAt(torch);
+            input = input with { ClickPressed = false, ClickHeld = false };   // (taking it, not placing over it)
+        }
+
         bool wallStairs = ItemUse.WallStairsWood(item) != null && session.MyInventory.Has(item);
         if (_renderer != null) _renderer.PickWalls = ItemCatalog.ToolOf(item) is ToolKind.Axe or ToolKind.Pickaxe || wallStairs;   // (a pickaxe only ever picks Stone Walls: see HoveredFace)
         if (_renderer != null) _renderer.GroundRoundBlocks = ItemCatalog.Exists(item) && ItemCatalog.Get(item).Places.IsPlatform();
@@ -138,17 +164,11 @@ public sealed partial class DriftGame
 
         bool doorUsed = UseWithE(session, ui, input, item, m, overUi, building: walling || dooring || flooring);
 
-        // Right click with torches in hand takes the torch under the mouse back.
-        // A rock comes up with a right click whatever you hold.
-        if (raw.RightPressed && _placeTarget is { } torch && session.World is { } tw && session.MyState is { } ts
-            && (item == ItemId.Torch || ItemUse.Picked(tw, torch) == BlockKind.Rock)
-            && ItemUse.CanPickUpTorch(tw, ts, torch))
-        {
-            session.TakeAt(torch);
-            input = input with { ClickPressed = false, ClickHeld = false };   // (taking it, not placing over it)
-        }
+        // Where the preview of a held placeable goes: what the mouse selects, else whatever it is over, out of reach or not.
+        _pointMouse = m;
+        _pointTarget = !placing || overUi || !(_options.Bot == null && IsActive || _options.FakeMouse != null) ? null : _placeTarget ?? PointedAt(session, m);
 
-        // Use the selected item: left click on the world (not on the UI).
+        // Use the selected item: left click on the world (not on the UI), right click for what is put down.
         // Blocks: one per press, so a held button doesn't build a tower by accident. Tools: keep going while held.
         if (_wallStairsAim is { } build && input.ClickPressed && !doorUsed)
             session.PlaceWallStairs(build.Q, build.R, build.Dir, build.Level, build.Up, build.Left, build.Wood);
@@ -186,7 +206,8 @@ public sealed partial class DriftGame
                 if (input.ClickPressed) session.TakeFloorPiece(item, fat.Q, fat.R, boarded.Level, fat.Piece);
             }
         }
-        bool act = walling || dooring || flooring || wallStairs || doorUsed || overFloor || overStairs ? false : placing ? input.ClickPressed || _botWantsUse || (pillaring && input.ClickHeld && _placeTarget is { } pillarAt && WouldActHere(item, pillarAt))
+        bool seed = ItemCatalog.Find(item) is SeedItem;   // (held down, seeds go on being planted as the mouse moves)
+        bool act = walling || dooring || flooring || wallStairs || doorUsed || overFloor || overStairs ? false : placing ? input.ClickPressed || _botWantsUse || (seed && input.ClickHeld) || (pillaring && input.ClickHeld && _placeTarget is { } pillarAt && WouldActHere(item, pillarAt))
                            : input.ClickHeld || _botWantsUse;
         // A hatchet breaks one thing per click (Miller, 0.2.3): held down, it keeps at what it was aimed at when the button
         // went down (a tree takes several blows) and stops when that is gone, so it does not carry on into what was behind it.
@@ -248,11 +269,11 @@ public sealed partial class DriftGame
                 // all, the host still tries the tree you face first, as before.
                 session.Attack(swingWith, input.ClickHeld && !_botWantsUse ? AimFromMouse(session, m) : _botAim, tryUse: weapon && _placeTarget == null && _options.Bot != "fight");
             }
-            else if (_placeTarget == null && !placing) session.UseItem(item);
+            else if (_placeTarget == null && (!placing || seed && _botWantsUse)) session.UseItem(item);
         }
         // A left click with something placeable in hand (Miller, 0.4.1): the main hand's weapon swings, at a creature
         // under the mouse or toward the mouse; with no weapon there, nothing happens.
-        if (placing && raw.ClickHeld && !raw.Fake && mainWeapon != ItemId.None && !doorUsed && session.MyState is { Mode: PlayerMode.Walking } swinger)
+        if (placing && raw.ClickHeld && !raw.Fake && !_calledOff && mainWeapon != ItemId.None && !doorUsed && session.MyState is { Mode: PlayerMode.Walking } swinger)
         {
             if (aimMob != 0 && session.World!.Mobs.All.FirstOrDefault(x => x.Id == aimMob) is { } aimedAt)
                 session.Attack(mainWeapon, new Vector2(aimedAt.X - swinger.X, aimedAt.Y - swinger.Y), tryUse: false, target: aimMob);
@@ -345,7 +366,7 @@ public sealed partial class DriftGame
     /// </summary>
     bool UseWithE(GameSession session, InventoryUi ui, PlayInput input, ItemId item, Point m, bool overUi, bool building)
     {
-        // E interacts whatever is held, and never places or uses the held item; that is the left click's job
+        // E interacts whatever is held, and never places or uses the held item; that is the mouse's job
         // (Miller, 0.2.3). Doors: E works the one under the mouse, or failing that the nearest in reach.
         // A click with a hatchet out takes the door under the mouse down, as the hatchet's own use.
         bool doorUsed = false;

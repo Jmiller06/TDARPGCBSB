@@ -238,6 +238,7 @@ public sealed partial class GameSession : IDisposable
         _realm!.DungeonByName = GameData.LoadDungeon;
         host.ExtraStartItems.AddRange(_options.Give);
         if (_options.StartLogs > 0) host.ExtraStartItems.Add((ItemId.OakLog, _options.StartLogs));
+        if (_options.StartLogs > 0 && System.Enum.TryParse<ItemId>(_options.Select, true, out var held) && held is not (ItemId.None or ItemId.OakLog)) host.ExtraStartItems.Add((held, _options.StartLogs));   // (--select: some of what is held, too)
 
         host.AddPlayer(HostId);
         MyInventory = host.InventoryOf(HostId)!;

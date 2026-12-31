@@ -126,10 +126,15 @@ public sealed partial class WorldRenderer
             if (DoorTarget is { } dt && dt.Door.Q == d.Q && dt.Door.R == d.R && dt.Door.Dir == d.Dir && dt.Door.Level == d.Level)
                 AddDoor(d, dt.Color * 0.4f, 0.01f, glow: true);
         }
+    }
+
+    /// <summary>The preview of the door in hand.</summary>
+    void AddGhostDoor()
+    {
         if (GhostDoor is { } g)
         {
             var (hx, hy, hd) = WorldEdits.WallHome(g.Q, g.R, g.Dir);
-            AddDoor(new Door(hx, hy, (byte)hd, g.Level, g.Dir is >= 3 and < Hex.East, 0, GhostDoorKind), g.Color * 0.55f, 0.01f, 0f);
+            AddDoor(new Door(hx, hy, (byte)hd, g.Level, g.Dir is >= 3 and < Hex.East, 0, GhostDoorKind), g.Color * 0.6f, 0.01f, 0f);
         }
     }
 

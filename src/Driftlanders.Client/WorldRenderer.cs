@@ -86,8 +86,14 @@ public sealed partial class WorldRenderer
     public IReadOnlyDictionary<(int, int), double>? ShakeUntil;
     public double Now;
     /// <summary>The tile the local player is aiming at, outlined in this colour.</summary>
-    /// <summary>The selected face, outlined; with Ghost, a see-through log shows where a block would go.</summary>
-    public (Pick Pick, Color Color, bool Ghost)? Target;
+    /// <summary>The selected face, outlined.</summary>
+    public (Pick Pick, Color Color)? Target;
+
+    /// <summary>The block (or ground, or seed) in hand, shown see-through where the mouse points: in its own colours if it can go there, else red (0.5.2).</summary>
+    public (Pick Pick, bool Can)? GhostAt;
+
+    /// <summary>With a seed in hand: its picture, shown lying at the spot. Null for anything that is a block.</summary>
+    public Texture2D? GhostSeed;
     /// <summary>With Target: also outline the whole block it belongs to (in yellow), as for a face under the mouse.</summary>
     public bool TargetBlock;
     /// <summary>Is the local player underground this frame? (See UndergroundView.)</summary>
@@ -439,6 +445,7 @@ public sealed partial class WorldRenderer
         _paint.Direct(sb);
         DrawSmoke(_paint);
         DrawShimmers(_paint);
+        DrawPreviewOver(_paint, darkness);
         // The selection goes over everything, so it's never lost behind what stands in front.
         if (Target is { Pick.IsWall: false } sel) { DrawDepthMarker(_paint, sel.Pick); DrawOutline(_paint, sel.Pick, sel.Color); }
         // A wall or door being started on top of a wall: that wall's top edge is marked, like any other selection of it.
@@ -523,8 +530,10 @@ public sealed partial class WorldRenderer
                         if (d * Iso.HalfRow - (flight.Level + 1) * Art.LevelPx <= bottom + 2 * Iso.HexH) AddWallStairs(flight, Tint(flight.Level + 1), 0f, real: true);
                 }
         AddDoors(dMin, dMax, dHigh, bottom);
-        if (GhostWallStairs is { } gs) AddWallStairs(gs.Stair, gs.Color * 0.6f, 0.02f);
         if (StairsTarget is { } aimed) AddWallStairs(aimed.Stair, aimed.Color * 0.55f, 0.02f, overlay: true);
+        int previews = _actors.Count;
+        if (GhostWallStairs is { } gs) AddWallStairs(gs.Stair, gs.Color * 0.6f, 0.02f);
+        AddGhostDoor();
         foreach (var ghost in new[] { GhostWall, GhostWall2 })
         if (ghost is { } gw)
         {
@@ -532,9 +541,11 @@ public sealed partial class WorldRenderer
             {
                 var (sq, sr, sd) = Hex.RunSection(gw.Q, gw.R, gw.Dir, i);
                 var (hx, hy, hd) = WorldEdits.WallHome(sq, sr, sd);
-                AddWall(hx, hy, hd, gw.Level, gw.Color * 0.55f, 0.01f, GhostWallKind);
+                AddWall(hx, hy, hd, gw.Level, gw.Color * 0.6f, 0.01f, GhostWallKind);
             }
         }
+        _ghostActors.Clear();
+        for (int i = previews; i < _actors.Count; i++) _ghostActors.Add(_actors[i]);
         _lights.Clear();
         _bakesLeft = BakesPerFrame;
         _drawFrame++;
@@ -544,6 +555,7 @@ public sealed partial class WorldRenderer
     /// <summary>Hands every tile in view to the painter, with the marker and the preview of the block in hand. Returns how many tiles had something to draw.</summary>
     int RecordTiles(int dMin, int dMax, int dHigh, int qMin, int qMax, float bottom)
     {
+        var ghostHex = GhostSpot() is { } spot ? (spot.Q, spot.R) : ((int, int)?)null;
         _paint.Begin();
         int drawn = 0;
         for (int d = dMin; d <= dHigh; d++)
@@ -565,24 +577,62 @@ public sealed partial class WorldRenderer
                     if (onBlock) _paint.Draw(_art.LogOutline, new Vector2(mc.X - Art.LogW / 2, mc.Y - Art.LogH / 2), mk.Color * 0.9f);
                     else _paint.Draw(_art.TileOutline, new Vector2(mc.X - Iso.HexW / 2, mc.Y - Iso.HexH / 2), mk.Color * 0.8f);
                 }
-                if (Target is { Pick.IsWall: false } tg)
-                {
-                    var deckAt = GhostKind.IsPlatform() ? ItemUse.PlatformCell(_world, tg.Pick) : null;
-                    var rungs = GhostKind.IsLadder() ? ItemUse.LadderSpot(_world, tg.Pick) : null;   // against that side, or under the chain (0.4.4)
-                    var ghostKind = deckAt is { } dk ? GhostKind.AsPlatform(dk.High) : rungs is { } hang ? hang.Kind : GhostKind;   // high or low (0.4.1)
-                    var (gq, gr, gl) = deckAt is { } floor ? (floor.Q, floor.R, floor.Level) : rungs is { } foot ? (foot.Q, foot.R, foot.Level) : GhostKind.TorchFace() >= 0 ? (tg.Pick.Q, tg.Pick.R, tg.Pick.Level) : ItemUse.BlockCell(_world, tg.Pick);
-                    if (GhostFill != TileKind.Sky)
-                    {
-                        // A ground block in hand: a see-through cell of that ground where it would go (Miller, 0.2.3).
-                        var (fq, fr, fl) = tg.Pick.PlaceCell;
-                        if (tg.Ghost && fq == tx && fr == ty) DrawGhostCell(_paint, Iso.HexCenter(tx, ty), fl, GhostFill, Color.White * 0.6f);   // in its own colours, so you see which ground it is
-                    }
-                    else if (tg.Ghost && gq == tx && gr == ty) DrawLog(_paint, Iso.HexCenter(tx, ty), gl, tg.Color * 0.55f, ghostKind, 0.002f);
-                }
+                if (ghostHex == (tx, ty)) DrawGhostPiece(_paint);
             }
         }
         return drawn;
     }
+
+    /// <summary>Where the block, ground or seed in hand shows, and as which kind of block (a platform high or low, a ladder on its side).</summary>
+    (int Q, int R, int Level, BlockKind Kind)? GhostSpot()
+    {
+        if (GhostAt is not { Pick: { IsWall: false } pick }) return null;
+        if (GhostSeed == null && GhostFill != TileKind.Sky) { var (fq, fr, fl) = pick.PlaceCell; return (fq, fr, fl, BlockKind.None); }
+        if (GhostSeed == null)
+        {
+            if (GhostKind.IsPlatform() && ItemUse.PlatformCell(_world, pick) is { } deck) return (deck.Q, deck.R, deck.Level, GhostKind.AsPlatform(deck.High));   // high or low (0.4.1)
+            if (GhostKind.IsLadder() && ItemUse.LadderSpot(_world, pick) is { } rungs) return (rungs.Q, rungs.R, rungs.Level, rungs.Kind);   // against that side, or under the chain (0.4.4)
+            if (GhostKind.TorchFace() >= 0) return (pick.Q, pick.R, pick.Level, GhostKind);
+        }
+        var (q, r, level) = ItemUse.BlockCell(_world, pick);
+        return (q, r, level, GhostKind);
+    }
+
+    /// <summary>The see-through preview of the block, ground or seed in hand. Red where it can't go.</summary>
+    void DrawGhostPiece(Painter sb, float strength = 1f)
+    {
+        if (GhostSpot() is not { } at || GhostAt is not { } g) return;
+        var own = (g.Can ? Color.White : new Color(255, 110, 110)) * strength;   // in its own colours, so you see which it is, also on grass
+        var c = Iso.HexCenter(at.Q, at.R);
+        if (GhostSeed is { } seed)
+        {
+            sb.Cell(at.Level, c.Y / Iso.HalfRow + 0.002f);
+            sb.Draw(seed, c - new Vector2(seed.Width / 2, at.Level * Art.LevelPx + seed.Height - 4), own * 0.75f);
+        }
+        else if (GhostFill != TileKind.Sky) DrawGhostCell(sb, c, at.Level, GhostFill, own * 0.6f);
+        else DrawLog(sb, c, at.Level, own * 0.6f, at.Kind, 0.002f);
+    }
+
+    /// <summary>
+    /// The preview once more over everything, fainter: behind a tree or a wall you still see what you are about to
+    /// put down and where (Miller, 0.5.2).
+    /// </summary>
+    void DrawPreviewOver(Painter sb, float darkness)
+    {
+        const float Over = 0.5f;
+        DrawGhostPiece(sb, Over);
+        if (GhostFloor is { } gf)
+            foreach (var ((q, r), mask) in gf.Tiles) DrawBoards(sb, Iso.HexCenter(q, r), gf.Level, mask, gf.Color * (0.6f * Over));
+        foreach (var a in _ghostActors)
+            DrawActor(sb, a with
+            {
+                Wall = a.Wall is { } w ? w with { Color = w.Color * Over } : null,
+                Sprite = a.Sprite is { } s ? (s.Tex, s.At, s.Color * Over) : null,
+            }, darkness);
+    }
+
+    /// <summary>The parts of the wall, door or wall stairs being previewed, among <see cref="_actors"/>.</summary>
+    readonly List<Actor> _ghostActors = new();
 
     /// <summary>The selection's outline goes over everything, except a player standing on or in front of the selected cell: they are drawn again over it.</summary>
     void RedrawPlayersOverSelection(SpriteBatch sb, Matrix m, float darkness)
