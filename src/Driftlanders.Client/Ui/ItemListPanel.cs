@@ -222,6 +222,9 @@ public sealed class ItemListPanel : UiPanel
         else if (at >= _scroll + ListRows) _scroll = at - ListRows + 1;
     }
 
+    /// <summary>What can't be come by in play is listed only while you hold it (Miller, 0.5.2), as a builder on a canvas always does.</summary>
+    public static bool Shows(Inventory inv, ItemId item) => inv.Has(item) || Obtainable.Has(item);
+
     /// <summary>Works out the rows of the list under the tab that is chosen.</summary>
     public void Refresh(Inventory inv)
     {
@@ -234,7 +237,7 @@ public sealed class ItemListPanel : UiPanel
         foreach (var row in inv.Rows)
             if (Listed(ItemCatalog.Get(row.Id))) _visible.Add(row);
         foreach (var def in ItemCatalog.All)
-            if (!inv.Has(def.Id) && Listed(def)) _visible.Add(new ItemStack(def.Id, 0));
+            if (!inv.Has(def.Id) && Shows(inv, def.Id) && Listed(def)) _visible.Add(new ItemStack(def.Id, 0));
         _favorites = Arrange(_visible, Ui.Favorites);
         _scroll = Math.Clamp(_scroll, 0, Math.Max(0, _visible.Count - ListRows));
     }

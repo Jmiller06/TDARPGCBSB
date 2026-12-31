@@ -41,4 +41,16 @@ public class InventoryTabTests
         Assert.Equal(3, n);   // a favorite that is not on this tab counts for nothing
         Assert.Equal(new[] { ItemId.OakBeam, ItemId.StoneWall, ItemId.Torch, ItemId.GrubRoot, ItemId.OakLog, ItemId.OakAcorn }, rows.Select(x => x.Id));
     }
+
+    [Fact]
+    public void Unobtainable_items_are_listed_only_to_who_holds_them()
+    {
+        var play = Inventory.Starter();
+        Assert.True(ItemListPanel.Shows(play, ItemId.StoneWall));
+        Assert.False(ItemListPanel.Shows(play, ItemId.Aetherite));
+        Assert.False(ItemListPanel.Shows(play, ItemId.OathBrickWall));
+        var kit = new Inventory();
+        Driftlanders.Core.Canvas.CanvasKit.Fill(kit);
+        Assert.All(ItemCatalog.All, i => Assert.True(ItemListPanel.Shows(kit, i.Id), i.Name));
+    }
 }
