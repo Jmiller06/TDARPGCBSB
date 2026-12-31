@@ -111,7 +111,7 @@ public class StoneHermitTests
         int first = Back();
         Assert.InRange(first / (float)nodes.Count, 0.08f, 0.25f);
         Assert.Equal(first, sent.Count);   // everyone else hears of them
-        for (int i = 0; i < 60; i++) Midnight();
+        for (int i = 0; i < 120; i++) Midnight();   // (at 60, one in some 130 runs had a node still to come)
         Assert.Equal(nodes.Count - 2, Back());
         Assert.Equal(BlockKind.None, world.Edits.BlockAt(dug.Q, dug.R, dug.Level));
         Assert.Equal(BlockKind.OakBeam, world.Edits.BlockAt(built.Q, built.R, built.Level));
