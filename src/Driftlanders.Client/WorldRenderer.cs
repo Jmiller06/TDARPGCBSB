@@ -92,6 +92,9 @@ public sealed partial class WorldRenderer
     /// <summary>The block (or ground, or seed) in hand, shown see-through where the mouse points: in its own colours if it can go there, else red (0.5.2).</summary>
     public (Pick Pick, bool Can)? GhostAt;
 
+    /// <summary>The cells a drag of platforms, ground or blocks would fill, shown see-through in this colour (0.5.2).</summary>
+    public (List<(int Q, int R, int Level)> Cells, BlockKind Kind, Color Color)? GhostCells;
+
     /// <summary>With a seed in hand: its picture, shown lying at the spot. Null for anything that is a block.</summary>
     public Texture2D? GhostSeed;
     /// <summary>With Target: also outline the whole block it belongs to (in yellow), as for a face under the mouse.</summary>
@@ -556,6 +559,7 @@ public sealed partial class WorldRenderer
     int RecordTiles(int dMin, int dMax, int dHigh, int qMin, int qMax, float bottom)
     {
         var ghostHex = GhostSpot() is { } spot ? (spot.Q, spot.R) : ((int, int)?)null;
+        var dragged = GhostCells is { } gc ? System.Linq.Enumerable.ToLookup(gc.Cells, c => (c.Q, c.R)) : null;
         _paint.Begin();
         int drawn = 0;
         for (int d = dMin; d <= dHigh; d++)
@@ -578,6 +582,7 @@ public sealed partial class WorldRenderer
                     else _paint.Draw(_art.TileOutline, new Vector2(mc.X - Iso.HexW / 2, mc.Y - Iso.HexH / 2), mk.Color * 0.8f);
                 }
                 if (ghostHex == (tx, ty)) DrawGhostPiece(_paint);
+                if (dragged != null) foreach (var at in dragged[(tx, ty)]) DrawGhostCellAt(_paint, at);
             }
         }
         return drawn;
@@ -613,6 +618,15 @@ public sealed partial class WorldRenderer
         else DrawLog(sb, c, at.Level, own * 0.6f, at.Kind, 0.002f);
     }
 
+    /// <summary>One cell of a drag's preview (see <see cref="GhostCells"/>).</summary>
+    void DrawGhostCellAt(Painter sb, (int Q, int R, int Level) at, float strength = 1f)
+    {
+        if (GhostCells is not { } g) return;
+        var c = Iso.HexCenter(at.Q, at.R);
+        if (g.Kind == BlockKind.None) DrawGhostCell(sb, c, at.Level, GhostFill, g.Color * (0.6f * strength));
+        else DrawLog(sb, c, at.Level, g.Color * (0.6f * strength), g.Kind, 0.002f);
+    }
+
     /// <summary>
     /// The preview once more over everything, fainter: behind a tree or a wall you still see what you are about to
     /// put down and where (Miller, 0.5.2).
@@ -621,6 +635,7 @@ public sealed partial class WorldRenderer
     {
         const float Over = 0.5f;
         DrawGhostPiece(sb, Over);
+        if (GhostCells is { Cells.Count: < 500 } gc) foreach (var at in gc.Cells) DrawGhostCellAt(sb, at, Over);   // (more than that only a builder drags, with nothing in the way)
         if (GhostFloor is { } gf)
             foreach (var ((q, r), mask) in gf.Tiles) DrawBoards(sb, Iso.HexCenter(q, r), gf.Level, mask, gf.Color * (0.6f * Over));
         foreach (var a in _ghostActors)

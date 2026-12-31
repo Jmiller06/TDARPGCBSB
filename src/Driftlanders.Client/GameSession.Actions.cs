@@ -250,6 +250,14 @@ public sealed partial class GameSession
         else _net!.Send(new PlaceFloorMsg(aq, ar, level, bq, br, (byte)piece, item).Encode(), DeliveryMethod.ReliableOrdered);
     }
 
+    /// <summary>Put down what was dragged out from cell (aq, ar, level): platforms or ground as far as tile (bq, br), or blocks up or down to toLevel.</summary>
+    public void PlaceDrag(ItemId item, bool high, int aq, int ar, int level, int bq, int br, int toLevel)
+    {
+        if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
+        if (_host != null) _host.PlaceDrag(HostId, item, high, aq, ar, level, bq, br, toLevel);
+        else _net!.Send(new PlaceDragMsg(item, aq, ar, level, bq, br, toLevel, high).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
     /// <summary>Open or shut a door (or with take, chop it down), named by its home hex, direction and foot.</summary>
     public void UseDoor(Door d, bool take)
     {

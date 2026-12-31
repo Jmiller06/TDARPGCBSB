@@ -356,6 +356,7 @@ public sealed partial class DriftGame
             ("USING THINGS", ""),
             ("Left click", "Use the held item"),
             ("Right click", "Place or pick up"),
+            ("Right click + drag", "Place an area or a pillar"),
             ("E", "Interact"),
             ("Alt (hold)", "Use the off hand"),
             ("R", "Turn a piece"),

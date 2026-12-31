@@ -302,6 +302,8 @@ public sealed partial class DriftGame
                 if (problem != null && problem != "Floor is already there.") _wallNote = problem;
             }
         }
+        else if (_drag != null)
+            _wallNote = _dragProblem ?? $"Let go to place {_dragCells.Count} {ItemCatalog.Get(_inHand).Name}. Left click cancels.";
         else if (_inHand is { } stairItem && stairItem != ItemId.None && ItemCatalog.Get(stairItem).Places.IsStairs() && session.MyInventory.Has(stairItem))
             _wallNote = $"{ItemCatalog.Get(stairItem).Name}: R turns it. Right click to put it down.";
         else if (_inHand is { } fi && fi != ItemId.None && ItemCatalog.Get(fi).Places.IsFurniture() && session.MyInventory.Has(fi) && _cotTarget == null)
@@ -471,6 +473,7 @@ public sealed partial class DriftGame
     {
         if (_ui == null || session.MyState is not { Mode: PlayerMode.Walking } s) return null;
         var item = _inHand;
+        if (_drag != null) return null;   // a drag shows what it fills, not the face the mouse has got to
         if ((ItemUse.WallKindOf(item) != null || ItemUse.DoorKindOf(item) != null) && session.MyInventory.Has(item)) return null;   // walls and doors show their own marker and ghost
         // Buried: a digging tool goes for the ground around your feet, wherever you point.
         if (ItemCatalog.ToolOf(item) is ToolKind.Shovel or ToolKind.Pickaxe && GravelFall.BuriedCell(world, s) is { } feet)

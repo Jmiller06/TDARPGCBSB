@@ -74,6 +74,8 @@ public enum Msg : byte
     LearnTalent = 31,
     /// <summary>Host to one player: you are in another of my worlds now, the sandbox world or a dungeon area (0.5.1). Its edits and drops follow.</summary>
     EnterWorld = 32,
+    /// <summary>Player to host: put down what I dragged out: an area of platforms or ground, or a pillar of blocks (0.5.2).</summary>
+    PlaceDrag = 33,
 }
 
 /// <summary>
@@ -419,6 +421,17 @@ public readonly record struct PlaceFloorMsg(int Q, int R, int Level, int Q2, int
         Wire.Read<PlaceFloorMsg>(payload, r => new PlaceFloorMsg(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(),
             r.BaseStream.Position < r.BaseStream.Length ? r.ReadByte() : (byte)255,
             r.BaseStream.Position < r.BaseStream.Length ? (ItemId)r.ReadByte() : ItemId.OakFloor));
+}
+
+/// <summary>A drag of an item from cell (Q, R, Level) to tile (Q2, R2), or for a pillar to Level2 (see ItemUse.PlaceDrag).</summary>
+/// <param name="High">Platforms: in the top quarter of the space.</param>
+public readonly record struct PlaceDragMsg(ItemId Item, int Q, int R, int Level, int Q2, int R2, int Level2, bool High) : IMessage<PlaceDragMsg>
+{
+    public static Msg Type => Msg.PlaceDrag;
+
+    public byte[] Encode() { var m = this; return Wire.Packet(Type, w => { w.Write((byte)m.Item); w.Write(m.Q); w.Write(m.R); w.Write(m.Level); w.Write(m.Q2); w.Write(m.R2); w.Write(m.Level2); w.Write(m.High); }); }
+    public static PlaceDragMsg? Decode(byte[] payload) =>
+        Wire.Read<PlaceDragMsg>(payload, r => new PlaceDragMsg((ItemId)r.ReadByte(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadBoolean()));
 }
 
 /// <summary>Put fuel in the Stone Kiln in cell (Q, R, Level), take unlit fuel out, or switch which fuel it lights (0.2.4).</summary>

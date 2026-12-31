@@ -43,8 +43,17 @@ public sealed partial class DriftGame
     {
         View.GhostAt = null;
         View.GhostSeed = null;
+        View.GhostCells = null;
         if (_pointTarget is not { } at || ItemCatalog.Find(_inHand) is not { IsPlaceable: true } held || !session.MyInventory.Has(_inHand)
             || session.MyState is not { Mode: PlayerMode.Walking }) return;
+        if (_drag is { } drag)
+        {
+            var white = Color.White;
+            var red = new Color(255, 110, 110);
+            var kind = held.Places.IsPlatform() ? held.Places.AsPlatform(drag.High) : held.Places;
+            View.GhostCells = (_dragCells.Count > 0 ? _dragCells : new() { (drag.Q, drag.R, drag.Level) }, kind, _dragProblem == null ? white : red);
+            return;
+        }
         bool seed = held is SeedItem;
         if (!seed && held.Places == BlockKind.None && held.Fills == TileKind.Sky) return;
         if (seed) View.GhostSeed = _art.Icons.GetValueOrDefault(_inHand);

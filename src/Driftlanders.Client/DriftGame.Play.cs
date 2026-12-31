@@ -51,6 +51,7 @@ public sealed partial class DriftGame
         // Test aid: click at the (fake) mouse every so often.
         if (_options.ClickEvery > 0 && _elapsed - _lastFakeClick >= _options.ClickEvery && _elapsed > 1.5)
         { _lastFakeClick = _elapsed; clickPressed = clickHeld = fake = true; _fakeClicks++; }
+        if (_options.HoldClick && _fakeClicks > 0) clickHeld = fake = true;   // and never let go: a drag to the next --mouse point
         bool rightHeld = IsActive && mouse.RightButton == ButtonState.Pressed;
         bool rightPressed = rightHeld && !overUi && _prevMouse.RightButton == ButtonState.Released;
         // Test aid: one right click at a set time.
@@ -139,7 +140,7 @@ public sealed partial class DriftGame
         // main hand's weapon if one is equipped (below).
         var input = raw.For(item, overUi);
         if (!raw.ClickHeld) _calledOff = false;
-        else if (placing && !raw.Fake && (_wallStart != null || _swapStart != null || _floorStart != null)) _calledOff = true;
+        else if (placing && !raw.Fake && (_wallStart != null || _swapStart != null || _floorStart != null || _drag != null)) _calledOff = true;
 
         // Right click with torches in hand takes the torch under the mouse back.
         // A rock comes up with a right click whatever you hold (unless a wall is half way out: that click ends it).
@@ -161,6 +162,7 @@ public sealed partial class DriftGame
         bool flooring = ItemUse.IsFloorItem(item) && session.MyInventory.Has(item);
         _floorItem = flooring ? item : ItemId.OakFloor;
         UpdateFloorPlacing(session, flooring, input, m);
+        bool dragging = UpdateDragPlacing(session, item, input, m, pillaring);
 
         bool doorUsed = UseWithE(session, ui, input, item, m, overUi, building: walling || dooring || flooring);
 
@@ -207,7 +209,7 @@ public sealed partial class DriftGame
             }
         }
         bool seed = ItemCatalog.Find(item) is SeedItem;   // (held down, seeds go on being planted as the mouse moves)
-        bool act = walling || dooring || flooring || wallStairs || doorUsed || overFloor || overStairs ? false : placing ? input.ClickPressed || _botWantsUse || (seed && input.ClickHeld) || (pillaring && input.ClickHeld && _placeTarget is { } pillarAt && WouldActHere(item, pillarAt))
+        bool act = walling || dooring || flooring || wallStairs || doorUsed || overFloor || overStairs ? false : placing ? input.ClickPressed && !dragging || _botWantsUse || (seed && input.ClickHeld) || (pillaring && input.ClickHeld && _placeTarget is { } pillarAt && WouldActHere(item, pillarAt))
                            : input.ClickHeld || _botWantsUse;
         // A hatchet breaks one thing per click (Miller, 0.2.3): held down, it keeps at what it was aimed at when the button
         // went down (a tree takes several blows) and stops when that is gone, so it does not carry on into what was behind it.

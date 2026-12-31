@@ -83,6 +83,8 @@ public sealed class LaunchOptions
     public System.Collections.Generic.List<(int X, int Y)>? FakeMouse;
     /// <summary>Test aid: click at the (fake) mouse this often, in seconds.</summary>
     public float ClickEvery;
+    /// <summary>Test aid: the first fake click is held down for good (--hold-click), to look at a drag.</summary>
+    public bool HoldClick;
     /// <summary>Test aid: the host's own starting oak logs.</summary>
     public int StartLogs;
     /// <summary>Test aid: this many items lying in a ring around the spawn point.</summary>
@@ -287,6 +289,7 @@ public sealed class LaunchOptions
                     }
                     break;
                 case "inspect": o.Inspect = val; break;
+                case "hold-click": o.HoldClick = true; break;
                 case "filter": o.Filter = val; break;
                 case "recipe-scroll": o.RecipeScroll = int.TryParse(val, out int rs) ? rs : 0; break;
                 case "craft": int.TryParse(val, out o.CraftTimes); break;

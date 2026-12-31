@@ -619,6 +619,16 @@ public sealed class HostSim
         if (inv.Version != before) InventoryChanged?.Invoke(id);
     }
 
+    /// <summary>One player puts down what they dragged out: an area of platforms or ground, or a pillar of blocks (0.5.2).</summary>
+    public void PlaceDrag(int id, ItemId item, bool high, int aq, int ar, int level, int bq, int br, int toLevel)
+    {
+        if (Sealed) return;   // a dungeon: nothing is dug, taken or built (0.5.1)
+        if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv)) return;
+        int before = inv.Version;
+        ItemUse.PlaceDrag(World, s, inv, item, high, aq, ar, level, bq, br, toLevel, _states.Values, _pendingEdits);
+        if (inv.Version != before) InventoryChanged?.Invoke(id);
+    }
+
     /// <summary>One player opens, shuts or (take) takes down a door.</summary>
     public void UseDoor(int id, int q, int r, int level, int dir, bool take)
     {

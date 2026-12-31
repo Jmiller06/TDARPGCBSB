@@ -239,6 +239,7 @@ public sealed partial class GameSession
         .On<RespawnMsg>((c, m) => c.Host.Respawn(c.From, m.AtCot))
         .On<SleepMsg>((c, m) => c.Host.Sleep(c.From, m.Q, m.R, m.Level))
         .On<PlaceFloorMsg>((c, m) => c.Host.PlaceFloor(c.From, m.Q, m.R, m.Level, m.Q2, m.R2, m.Piece, m.Item))
+        .On<PlaceDragMsg>((c, m) => c.Host.PlaceDrag(c.From, m.Item, m.High, m.Q, m.R, m.Level, m.Q2, m.R2, m.Level2))
         .On<KilnMsg>((c, m) => c.Host.UseKiln(c.From, m.Q, m.R, m.Level, m.Action))
         .On<PlaceDoorMsg>((c, m) => c.Host.PlaceDoor(c.From, m.Q, m.R, m.Level, m.Dir, (DoorKind)Math.Min(m.Kind, (byte)DoorKindExtensions.Last)))
         .On<DoorMsg>((c, m) => c.Host.UseDoor(c.From, m.Q, m.R, m.Level, m.Dir, m.Take))
