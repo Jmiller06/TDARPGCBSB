@@ -120,7 +120,7 @@ public sealed class InventoryUi
         if (pressed(Keys.I)) { Open = !Open; Sfx.Play("inventory_open", Open ? 0.5f : 0.35f, 0.05f); }
         if (pressed(Keys.C)) { CharacterOpen = !CharacterOpen; Sfx.Play("inventory_open", CharacterOpen ? 0.5f : 0.35f, 0.1f); }
         if (pressed(Keys.T)) { _ui.TalentsOpen = !_ui.TalentsOpen; Sfx.Play("inventory_open", _ui.TalentsOpen ? 0.5f : 0.35f, 0.15f); }
-        if (!Open) { _ui.Inspected = ItemId.None; _ui.SearchFocused = false; _ui.Search = ""; }
+        if (!Open) { _ui.Inspected = ItemId.None; _ui.SearchFocused = false; }   // (the search stays until it is deleted: Miller, 0.5.2)
         // Each time it opens (I, or E on a station): the Craftable tab beside a crafting station, All elsewhere (Miller, 0.3.1).
         if (Open && !_wasOpen) _list.OpenOn(NearAnyStation());
         _wasOpen = Open;
@@ -171,6 +171,7 @@ public sealed class InventoryUi
             _ui.SearchFocused = Open && _list.SearchRect.Contains(m);   // a click in the search box gives it the keys; anywhere else takes them away
             if (Open)
             {
+                _list.ClickClear(m);
                 _list.ClickTabs(m);
                 if (_list.Hovered != ItemId.None) { _ui.DragItem = _list.Hovered; _ui.DragFromSlot = -1; _ui.DragStart = m; }
             }

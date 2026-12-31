@@ -31,7 +31,7 @@ public sealed class ItemListPanel : UiPanel
     public ItemId Hovered => _hoverRow >= 0 ? _visible[_hoverRow].Id : ItemId.None;
 
     /// <summary>Tab: the next tab; Shift+Tab, the one before. The header arrows do the same (0.3.3).</summary>
-    public void NextFilter(int step = 1) { Ui.Search = ""; _filter = (_filter + step + Filters.Length) % Filters.Length; _scroll = 0; KeepTabInView(); }
+    public void NextFilter(int step = 1) { _filter = (_filter + step + Filters.Length) % Filters.Length; _scroll = 0; KeepTabInView(); }
 
     /// <summary>Test aid: the tab to open on, by label, in place of the usual one.</summary>
     public string? StartFilter { get; set; }
@@ -41,6 +41,7 @@ public sealed class ItemListPanel : UiPanel
     {
         _filter = Array.FindIndex(Filters, f => f.Craftable == atStation && f.Match == null);
         if (StartFilter != null && Array.FindIndex(Filters, f => f.Label.Equals(StartFilter, StringComparison.OrdinalIgnoreCase)) is var at and >= 0) _filter = at;
+        else if (Ui.Search.Length > 0) ToAll();   // a search left in the box looks through everything
         StartFilter = null;
         _scroll = 0;
         _tabFirst = 0;
@@ -88,7 +89,7 @@ public sealed class ItemListPanel : UiPanel
         if (LeftArrow.Contains(m)) { NextFilter(-1); return; }
         if (RightArrow.Contains(m)) { NextFilter(1); return; }
         for (int i = _tabFirst; i < Filters.Length; i++)
-            if (TabShown(i) && FilterRect(i).Contains(m)) { Ui.Search = ""; _filter = i; _scroll = 0; KeepTabInView(); }
+            if (TabShown(i) && FilterRect(i).Contains(m)) { _filter = i; _scroll = 0; KeepTabInView(); }
     }
 
     /// <summary>The search box, beside the INVENTORY header (Miller, 0.4.1).</summary>
@@ -100,6 +101,12 @@ public sealed class ItemListPanel : UiPanel
             return new Rectangle(x, PanelY + 3, PanelX + PanelW - Font.Measure("I close") - 12 - x, 11);
         }
     }
+
+    /// <summary>The x at the right end of the search box, there while something is in it (Miller, 0.5.2).</summary>
+    Rectangle ClearRect => new(SearchRect.Right - 11, SearchRect.Y, 11, SearchRect.Height);
+
+    /// <summary>A press on the x empties the search. The box keeps the keys, ready for the next one.</summary>
+    public void ClickClear(Point m) { if (Ui.Search.Length > 0 && ClearRect.Contains(m)) SetSearch(""); }
 
     public const int SearchMax = 24;
 
@@ -220,11 +227,10 @@ public sealed class ItemListPanel : UiPanel
     {
         _visible.Clear();
         string search = Ui.Search;
-        if (search.Length > 0) ToAll();
         var match = Filters[_filter].Match;
         // What you hold and everything you have none of (faded), so its recipes are a click away (Miller, 0.2.3). The
         // Craftable tab keeps what you have the materials for, the search box names with what is typed in them.
-        bool Listed(Item def) => Filters[_filter].Craftable ? Craftable(inv, def.Id) : (match == null || match(def)) && Found(def, search);
+        bool Listed(Item def) => Found(def, search) && (Filters[_filter].Craftable ? Craftable(inv, def.Id) : match == null || match(def));
         foreach (var row in inv.Rows)
             if (Listed(ItemCatalog.Get(row.Id))) _visible.Add(row);
         foreach (var def in ItemCatalog.All)
@@ -270,10 +276,21 @@ public sealed class ItemListPanel : UiPanel
         sb.Draw(Art.Pixel, sr, focus ? new Color(34, 44, 68) : new Color(24, 30, 46));
         Outline(sb, sr, focus ? new Color(200, 215, 255) : sr.Contains(Ui.Mouse) ? new Color(150, 165, 200) : line);
         string shown = Ui.Search;
-        int fits = Math.Max(1, (sr.Width - 6) / PixelFont.Advance);
+        int fits = Math.Max(1, (sr.Width - 6 - ClearRect.Width) / PixelFont.Advance);
         if (shown.Length > fits - 1) shown = shown[^(fits - 1)..];
         if (shown.Length == 0 && !focus) Font.Draw(sb, "Search", new Vector2(sr.X + 3, sr.Y + 2), Color.White * 0.35f);
         else Font.Draw(sb, shown + (focus && (int)(Ui.Now * 2) % 2 == 0 ? "_" : ""), new Vector2(sr.X + 3, sr.Y + 2), Color.White);
+        if (Ui.Search.Length > 0)
+        {
+            var x = ClearRect;
+            bool hot = x.Contains(Ui.Mouse);
+            var ink = hot ? new Color(255, 150, 130) : Color.White * 0.6f;
+            for (int k = 0; k < 5; k++)
+            {
+                sb.Draw(Art.Pixel, new Rectangle(x.X + 3 + k, x.Y + 3 + k, 1, 1), ink);
+                if (k != 2) sb.Draw(Art.Pixel, new Rectangle(x.X + 7 - k, x.Y + 3 + k, 1, 1), ink);
+            }
+        }
         Font.Draw(sb, "I close", new Vector2(p.Right - Font.Measure("I close") - 6, p.Y + 5), Color.White * 0.45f);
 
         DrawArrow(sb, LeftArrow, -1);

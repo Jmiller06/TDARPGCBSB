@@ -327,9 +327,8 @@ public sealed partial class DriftGame : Game
             }
             else if (ui.SearchFocused && ui.Open)
             {
-                // Typing in the inventory's search box (Miller, 0.4.1): the keys go there. Enter keeps it, Escape clears it.
-                if (Pressed(keys, Keys.Enter)) ui.SearchFocused = false;
-                else if (Pressed(keys, Keys.Escape)) { ui.SetSearch(""); ui.SearchFocused = false; }
+                // Typing in the inventory's search box (Miller, 0.4.1): the keys go there. Enter or Escape leaves the box; what is in it stays (0.5.2).
+                if (Pressed(keys, Keys.Enter) || Pressed(keys, Keys.Escape)) ui.SearchFocused = false;
                 else if (ctrl && Pressed(keys, Keys.V)) ui.SetSearch(Clipboard.GetText());
                 UpdatePlay(dt, default, mouse, pad);
             }
