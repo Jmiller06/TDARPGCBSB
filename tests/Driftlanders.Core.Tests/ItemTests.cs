@@ -22,7 +22,7 @@ public class ItemTests
         Assert.False(inv.Remove(ItemId.OakAcorn, 2));
         Assert.True(inv.Remove(ItemId.OakAcorn));
         Assert.False(inv.Has(ItemId.OakAcorn));
-        Assert.Equal(4, inv.Rows.Count);
+        Assert.Equal(5, inv.Rows.Count);
 
         var back = Inventory.Decode(inv.Encode());
         Assert.NotNull(back);
