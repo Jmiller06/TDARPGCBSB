@@ -140,7 +140,7 @@ public abstract class UiPanel
         Outline(sb, r, border);
     }
 
-    protected static string Wrap(string text, int width)
+    public static string Wrap(string text, int width)
     {
         int perLine = Math.Max(8, width / PixelFont.Advance);
         var words = text.Split(' ');
