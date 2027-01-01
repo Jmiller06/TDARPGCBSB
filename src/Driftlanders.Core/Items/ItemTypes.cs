@@ -47,6 +47,9 @@ public abstract class Item
     /// <summary>The kind of ground this item puts back on top of the ground, or Sky for none.</summary>
     public virtual TileKind Fills => TileKind.Sky;
 
+    /// <summary>What dragging it out puts down (0.5.2).</summary>
+    public virtual DragShape Drags => DragShape.None;
+
     /// <summary>What kind of tool it is, if any.</summary>
     public virtual ToolKind Tool => ToolKind.None;
 
@@ -236,6 +239,7 @@ public abstract class BlockItem : PlaceableItem
 public class CoreBlockItem : BlockItem
 {
     public CoreBlockItem(ItemId id, string name, string description, BlockType block) : base(id, name, description, block) { }
+    public override DragShape Drags => DragShape.Pillar;
 
     public override bool WouldActAt(in UseTarget t)
     {
@@ -257,6 +261,7 @@ public class CoreBlockItem : BlockItem
 public sealed class StairsItem : CoreBlockItem
 {
     public StairsItem(ItemId id, string name, string description, StairBlock block) : base(id, name, description, block) { }
+    public override DragShape Drags => DragShape.None;
     protected override bool CanStandAt(IslandWorld world, int q, int r, int level) => !world.Edits.WallTouches(q, r, level);
 }
 
@@ -265,6 +270,7 @@ public sealed class FurnitureItem : CoreBlockItem
 {
     public FurnitureItem(ItemId id, string name, string description, FurnitureBlock block) : base(id, name, description, block) { }
     public override ItemCategory Category => ItemCategory.Furniture;
+    public override DragShape Drags => DragShape.None;
 
     protected override bool CanStandAt(IslandWorld world, int q, int r, int level) =>
         !world.Edits.WallTouches(q, r, level) && world.FurnitureFloor(q, r, level);
@@ -280,6 +286,7 @@ public sealed class FurnitureItem : CoreBlockItem
 public sealed class PlatformItem : BlockItem
 {
     public PlatformItem(ItemId id, string name, string description, PlatformBlock block) : base(id, name, description, block) { }
+    public override DragShape Drags => DragShape.Area;
 
     public override bool WouldActAt(in UseTarget t) =>
         ItemUse.PlatformCell(t.World, t.Pick) is { } at && ItemUse.CanPlacePlatformAt(t.World, t.Player, at.Q, at.R, at.Level, t.Players, Places.AsPlatform(at.High));
@@ -315,6 +322,7 @@ public sealed class GroundItem : PlaceableItem
 {
     public GroundItem(ItemId id, string name, string description, TileKind fills) : base(id, name, description) => Fills = fills;
     public override TileKind Fills { get; }
+    public override DragShape Drags => DragShape.Area;
 
     public override bool WouldActAt(in UseTarget t)
     {

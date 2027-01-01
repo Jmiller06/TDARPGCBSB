@@ -83,6 +83,8 @@ public sealed class LaunchOptions
     public System.Collections.Generic.List<(int X, int Y)>? FakeMouse;
     /// <summary>Test aid: click at the (fake) mouse this often, in seconds.</summary>
     public float ClickEvery;
+    /// <summary>Test aid: the first fake click is held down for good (--hold-click), to look at a drag.</summary>
+    public bool HoldClick;
     /// <summary>Test aid: the host's own starting oak logs.</summary>
     public int StartLogs;
     /// <summary>Test aid: this many items lying in a ring around the spawn point.</summary>
@@ -99,6 +101,8 @@ public sealed class LaunchOptions
     public bool OpenCharacter;
     /// <summary>Test aid: open the Talent panel (0.4.1).</summary>
     public bool OpenTalents;
+    /// <summary>Test aids (0.5.2): open the quest screen; leave the quests folder unread.</summary>
+    public bool OpenQuests, NoQuestFolder;
     /// <summary>Test aid: talent ranks to start with, "MightOfArms:5,Acclimation:2" (0.4.1). Needs the XP to pay for them.</summary>
     public string? Learn;
     /// <summary>Test aid (0.4.4): "nodes" puts a Stone Node and two Stone Hermits passing for one beside you; anything else adds a hermit you just struck.</summary>
@@ -276,7 +280,7 @@ public sealed class LaunchOptions
                 case "options": o.Options = true; break;
                 case "copy-at": if (Number(val, out float copyAt)) o.CopyAt = copyAt; break;
                 case "help-screen": o.Menu = o.Help = true; break;
-                case "screen": o.Screen = val; break;
+                case "screen": o.Screen = val; break;   // choose, join, or the update prompts: update, update-breaks, update-warning
                 case "save-at": if (Number(val, out float sa)) o.SaveAt = sa; break;
                 case "give":
                     foreach (var part in (val ?? "").Split(','))
@@ -287,6 +291,7 @@ public sealed class LaunchOptions
                     }
                     break;
                 case "inspect": o.Inspect = val; break;
+                case "hold-click": o.HoldClick = true; break;
                 case "filter": o.Filter = val; break;
                 case "recipe-scroll": o.RecipeScroll = int.TryParse(val, out int rs) ? rs : 0; break;
                 case "craft": int.TryParse(val, out o.CraftTimes); break;
@@ -301,6 +306,8 @@ public sealed class LaunchOptions
                 case "wear": o.Wear = (val ?? "").Split(',', System.StringSplitOptions.RemoveEmptyEntries); break;
                 case "character": o.OpenCharacter = true; break;
                 case "talents": o.OpenTalents = true; break;
+                case "quests": o.OpenQuests = true; break;
+                case "no-quest-folder": o.NoQuestFolder = true; break;
                 case "learn": o.Learn = val; break;
                 case "hermit": o.Hermit = val ?? ""; break;
                 case "doom": o.Doom = val ?? ""; break;

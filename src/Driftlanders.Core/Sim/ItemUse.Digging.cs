@@ -91,9 +91,9 @@ public static partial class ItemUse
     /// a block (empty, in reach, against something solid, clear of trees), and
     /// not in a hex someone is standing in at that height.
     /// </summary>
-    public static bool CanFillAt(IslandWorld world, in PlayerState s, int q, int r, int level, IEnumerable<PlayerState> players)
+    public static bool CanFillAt(IslandWorld world, in PlayerState s, int q, int r, int level, IEnumerable<PlayerState> players, bool held = false, bool near = false)
     {
-        if (!CanPlaceAt(world, s, q, r, level, players)) return false;
+        if (!CanPlaceAt(world, s, q, r, level, players, held, near)) return false;
         foreach (var p in players)
         {
             if (p.Mode != PlayerMode.Walking) continue;

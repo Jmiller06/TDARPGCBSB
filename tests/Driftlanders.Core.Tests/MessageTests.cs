@@ -19,12 +19,12 @@ public class MessageTests
         Assert.Equal(new UseItemMsg(ItemId.FeroAxe), UseItemMsg.Decode(Body(new UseItemMsg(ItemId.FeroAxe).Encode())));
         var useAt = new UseAtMsg(ItemId.OakLog, new Pick(-12, 7, 3, 4));
         Assert.Equal(useAt, UseAtMsg.Decode(Body(useAt.Encode())));
-        var hung = new UseAtMsg(ItemId.SimpleAxe, new Pick(1, 2, 3, (sbyte)(Pick.HungTorch + 4)));   // a torch on a beam
+        var hung = new UseAtMsg(ItemId.DriftersHatchet, new Pick(1, 2, 3, (sbyte)(Pick.HungTorch + 4)));   // a torch on a beam
         Assert.Equal(hung, UseAtMsg.Decode(Body(hung.Encode())));
         var takeHung = new TakeAtMsg(1, 2, 3, (sbyte)(Pick.HungTorch + 4));
         Assert.Equal(takeHung, TakeAtMsg.Decode(Body(takeHung.Encode())));
         Assert.Equal(new TakeAtMsg(1, 2, 3), TakeAtMsg.Decode(Body(new TakeAtMsg(1, 2, 3).Encode())));
-        var onFloor = new UseAtMsg(ItemId.SimpleAxe, new Pick(1, 2, 3, Pick.Floor));   // a platform's middle
+        var onFloor = new UseAtMsg(ItemId.DriftersHatchet, new Pick(1, 2, 3, Pick.Floor));   // a platform's middle
         Assert.Equal(onFloor, UseAtMsg.Decode(Body(onFloor.Encode())));
         Assert.Equal(new TakeAtMsg(1, -2, 3), TakeAtMsg.Decode(Body(new TakeAtMsg(1, -2, 3).Encode())));
         Assert.Equal(new PlaceWallMsg(5, 6, -1, 4, 9), PlaceWallMsg.Decode(Body(new PlaceWallMsg(5, 6, -1, 4, 9).Encode())));
@@ -33,7 +33,7 @@ public class MessageTests
         Assert.Equal(new HelloMsg(""), HelloMsg.Decode(Body(new HelloMsg("").Encode())));
         Assert.Equal(new HeldMsg(ItemId.Torch), HeldMsg.Decode(Body(new HeldMsg(ItemId.Torch).Encode())));
 
-        var held = new HeldAllMsg(new List<KeyValuePair<int, ItemId>> { new(1, ItemId.SimpleAxe), new(4, ItemId.None) });
+        var held = new HeldAllMsg(new List<KeyValuePair<int, ItemId>> { new(1, ItemId.DriftersHatchet), new(4, ItemId.None) });
         Assert.Equal(held.Held, HeldAllMsg.Decode(Body(held.Encode()))!.Value.Held);
         var names = new NamesMsg(new List<KeyValuePair<int, string>> { new(1, "Miller"), new(2, ""), new(3, "Zoë") });
         Assert.Equal(names.Names, NamesMsg.Decode(Body(names.Encode()))!.Value.Names);

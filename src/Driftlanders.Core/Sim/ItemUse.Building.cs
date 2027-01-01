@@ -354,7 +354,9 @@ public static partial class ItemUse
     /// something solid (on top of, under, or beside it), clear of trees and
     /// saplings, and not inside anyone.
     /// </summary>
-    public static bool CanPlaceAt(IslandWorld world, in PlayerState s, int q, int r, int level, IEnumerable<PlayerState> players)
+    /// <param name="held">Something put down with it holds it up (a drag, 0.5.2), so it needn't be against anything yet.</param>
+    /// <param name="near">Reach is already settled (by the corners of a drag).</param>
+    public static bool CanPlaceAt(IslandWorld world, in PlayerState s, int q, int r, int level, IEnumerable<PlayerState> players, bool held = false, bool near = false)
     {
         if (s.Mode != PlayerMode.Walking) return false;
         if (level < IslandWorld.MinLevel || level >= IslandWorld.MaxLevel || world.IsSolid(q, r, level)) return false;
@@ -362,15 +364,9 @@ public static partial class ItemUse
         if (there == BlockKind.TallGrass) there = BlockKind.None;   // tall grass is trampled flat by whatever goes there
         if (there != BlockKind.None && !there.IsPlatform()) return false;   // a torch is there
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
-        if (Hex.Distance(pq, pr, q, r) > world.PlaceRange) return false;
+        if (!near && Hex.Distance(pq, pr, q, r) > world.PlaceRange) return false;
         if (MathF.Abs(level - s.Z) > world.PlaceRange) return false;
-
-        bool against = world.IsSolid(q, r, level - 1) || world.IsSolid(q, r, level + 1) || there.IsPlatform()
-            || world.Edits.WallTouches(q, r, level - 1)   // on top of a wall or fence   // a platform is something to stand on
-            || world.Edits.BoardsAt(q, r, level) != 0;   // and so is Oak Floor, out over a void or up on wall tops too (Miller, 0.4.1)
-        foreach (var (dq, dr) in Hex.Neighbors)
-            if (!against && world.IsSolid(q + dq, r + dr, level)) against = true;
-        if (!against) return false;
+        if (!held && !BlockHeld(world, q, r, level)) return false;
 
         int ground = world.NaturalHeight(q, r);
         bool inTreeSpace = ground != IslandWorld.NoGround && level >= ground && level < ground + IslandWorld.TreeSpan;
@@ -380,6 +376,18 @@ public static partial class ItemUse
             if (p.Mode == PlayerMode.Walking && IslandWorld.DistToCenter(p.X, p.Y, q, r) < IslandWorld.BlockRadius + SimConfig.BodyRadius + 0.5f
                 && level + 1 > p.Z + 0.01f && level < p.Z + p.Height) return false;
         return true;
+    }
+
+    /// <summary>Is there something for a block in cell (q, r, level) to go against: under it, over it or beside it?</summary>
+    public static bool BlockHeld(IslandWorld world, int q, int r, int level)
+    {
+        if (world.IsSolid(q, r, level - 1) || world.IsSolid(q, r, level + 1)
+            || world.Edits.BlockAt(q, r, level).IsPlatform()   // a platform is something to stand on
+            || world.Edits.WallTouches(q, r, level - 1)   // on top of a wall or fence
+            || world.Edits.BoardsAt(q, r, level) != 0) return true;   // and so is Oak Floor, out over a void or up on wall tops too (Miller, 0.4.1)
+        foreach (var (dq, dr) in Hex.Neighbors)
+            if (world.IsSolid(q + dq, r + dr, level)) return true;
+        return false;
     }
 
     /// <summary>
@@ -456,7 +464,8 @@ public static partial class ItemUse
     /// Whether a platform can go in cell (q, r, level): empty, in reach, inside the build limits,
     /// held up (see <see cref="PlatformHeld"/>), clear of trees and saplings, and not through anyone.
     /// </summary>
-    public static bool CanPlacePlatformAt(IslandWorld world, in PlayerState s, int q, int r, int level, IEnumerable<PlayerState> players, BlockKind kind = BlockKind.OakPlatform)
+    public static bool CanPlacePlatformAt(IslandWorld world, in PlayerState s, int q, int r, int level, IEnumerable<PlayerState> players, BlockKind kind = BlockKind.OakPlatform,
+        bool held = false, bool near = false)
     {
         if (s.Mode != PlayerMode.Walking) return false;
         // Ground fills its cell; a log, beam, torch or rock does not, and a floor can go in round it.
@@ -464,8 +473,8 @@ public static partial class ItemUse
         if (!kind.IsLowPlatform() && world.GroundAt(q, r, level - 1)) return false;   // a high one lies in the top of the cell under
         if (world.Edits.FloorAt(q, r, level)) return false;
         var (pq, pr) = Hex.FromPixel(s.X, s.Y);
-        if (Hex.Distance(pq, pr, q, r) > world.PlaceRange || MathF.Abs(level - s.Z) > world.PlaceRange) return false;
-        if (!PlatformHeld(world, q, r, level)) return false;
+        if (!near && Hex.Distance(pq, pr, q, r) > world.PlaceRange || MathF.Abs(level - s.Z) > world.PlaceRange) return false;
+        if (!held && !PlatformHeld(world, q, r, level)) return false;
 
         int ground = world.NaturalHeight(q, r);
         bool inTreeSpace = ground != IslandWorld.NoGround && level >= ground && level < ground + IslandWorld.TreeSpan;

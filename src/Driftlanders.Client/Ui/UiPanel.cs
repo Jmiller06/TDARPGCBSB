@@ -25,6 +25,10 @@ public sealed class UiState
     public bool CharacterOpen;
     /// <summary>Is the Talent panel open (0.4.1, T). Beside the Character panel when that is open.</summary>
     public bool TalentsOpen;
+    /// <summary>Is the quest screen open (0.5.2, L).</summary>
+    public bool QuestsOpen;
+    /// <summary>Called to show or hide a quest on the objective tracker (0.5.2).</summary>
+    public Action<string, bool>? TrackRequested;
     /// <summary>What is typed in the inventory's search box (Miller, 0.4.1), and whether the box has the keys.</summary>
     public string Search = "";
     public bool SearchFocused;
@@ -39,6 +43,10 @@ public sealed class UiState
     /// <summary>Called to take off what is in a slot (0.3.3).</summary>
     public Action<EquipSlot>? UnequipRequested;
     public Point Mouse;
+    /// <summary>The items starred in the description panel (Miller, 0.5.2): they lead the inventory list. Kept with the game's options, so they are the same in every world.</summary>
+    public HashSet<ItemId> Favorites = new();
+    /// <summary>Called when a star is turned on or off, to keep the change.</summary>
+    public Action? FavoritesChanged;
     public double Now;
     /// <summary>The item whose description and recipes are shown, or None.</summary>
     public ItemId Inspected;
@@ -104,6 +112,7 @@ public abstract class UiPanel
     protected const int PanelX = 366, PanelY = 18, PanelW = 266, PanelH = 300;   // 44 wider for the Craftable tab (0.2.4)
     /// <summary>Width of a scrollbar.</summary>
     protected const int BarW = 5;
+    protected static readonly Color StarGold = new(255, 214, 90);
     protected static readonly Color Bg = new Color(16, 20, 32) * 0.86f, Line = new(90, 110, 150);
 
     protected readonly UiState Ui;
@@ -135,7 +144,7 @@ public abstract class UiPanel
         Outline(sb, r, border);
     }
 
-    protected static string Wrap(string text, int width)
+    public static string Wrap(string text, int width)
     {
         int perLine = Math.Max(8, width / PixelFont.Advance);
         var words = text.Split(' ');

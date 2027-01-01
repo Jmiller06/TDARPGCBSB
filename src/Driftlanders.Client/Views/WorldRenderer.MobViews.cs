@@ -126,6 +126,8 @@ public sealed partial class WorldRenderer
     {
         /// <summary>How high the point of its legs hangs over the platform, and how far it rises and sinks (screen px).</summary>
         public const float Hover = 3f, Bob = 2f;
+        /// <summary>How far over its feet the quest star hangs: clear of the halo.</summary>
+        public const float StarHeight = 66f;
         /// <summary>Seconds for one rise and fall.</summary>
         public const float BobSeconds = 3.2f;
         /// <summary>Seconds for one run through its idle strip (8 frames: 5 a second).</summary>
@@ -143,6 +145,13 @@ public sealed partial class WorldRenderer
             sb.Draw(Art.Shadow, feet, null, Color.White * (0.55f - lift * 0.08f), 0, new Vector2(7, 3), 1f - lift * 0.05f, SpriteEffects.None, 0);
             var at = feet - new Vector2(0, Hover + lift);
             Art.Herald.Draw(sb, at, facing, idle ? MobPose.Idle : MobPose.Stand, phase, Color.White);
+            // The star of a quest it has for you, or is part of (Miller, 0.5.2): turning slowly over its halo.
+            if (R.NpcMarks.TryGetValue(m.Kind, out var mark))
+            {
+                var (star, src) = Art.QuestStar(mark, Now);
+                float bob = MathF.Round(MathF.Sin((float)Now * 2.2f) * 1.5f);
+                sb.Draw(star, at - new Vector2(0, StarHeight + bob), src, Color.White, 0, new Vector2(src.Width / 2, src.Height), 1f, SpriteEffects.None, 0);
+            }
         }
     }
 

@@ -1,5 +1,7 @@
 using System;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using Driftlanders.Core.Save;
 using Velopack;
 using Velopack.Sources;
 
@@ -7,9 +9,10 @@ namespace Driftlanders.Client;
 
 /// <summary>
 /// Keeps an installed copy of the game up to date from the GitHub repo's
-/// Releases. At start it asks GitHub for the newest release, downloads it in
-/// the background, and (from the menu) restarts into it. A copy that wasn't
-/// installed with Setup.exe (a dev build run with `dotnet run`) does nothing.
+/// Releases. At start it asks GitHub for the newest release; the title screen
+/// then asks the player, and only on their yes is it downloaded and restarted
+/// into (Miller, 0.5.2). A copy that wasn't installed with Setup.exe (a dev
+/// build run with `dotnet run`) does nothing.
 /// </summary>
 public sealed class Updater
 {
@@ -18,7 +21,13 @@ public sealed class Updater
     /// <summary>One line for the menu: what the updater is doing, or "" when there's nothing to say.</summary>
     public string Status { get; private set; } = "";
 
-    /// <summary>An update is downloaded: call ApplyAndRestart when it's a good moment (not mid-game).</summary>
+    /// <summary>The newer version on offer, until the player says yes to it; null when there is none.</summary>
+    public string? Offered { get; private set; }
+
+    /// <summary>The offered version can't load the worlds this one saves.</summary>
+    public bool BreaksSaves { get; private set; }
+
+    /// <summary>The update the player said yes to is downloaded: call ApplyAndRestart when it's a good moment (not mid-game).</summary>
     public bool ReadyToRestart { get; private set; }
 
     UpdateManager? _manager;
@@ -38,20 +47,16 @@ public sealed class Updater
             return;
         }
         Status = "Checking for updates...";
-        Task.Run(CheckAndDownload);
+        Task.Run(Check);
     }
 
-    async Task CheckAndDownload()
+    async Task Check()
     {
         try
         {
             _update = await _manager!.CheckForUpdatesAsync();
-            if (_update == null) { Status = ""; return; }
-            string v = _update.TargetFullRelease.Version.ToString();
-            Status = $"Downloading update {v}...";
-            await _manager.DownloadUpdatesAsync(_update, p => Status = $"Downloading update {v}... {p}%");
-            Status = $"Update {v} ready, restarting...";
-            ReadyToRestart = true;
+            Status = "";
+            if (_update?.TargetFullRelease is { } release) Offer(release.Version.ToString(), BreaksSavesIn(release.NotesMarkdown));
         }
         catch (Exception e)
         {
@@ -60,11 +65,39 @@ public sealed class Updater
         }
     }
 
-    /// <summary>
-    /// Swaps in the downloaded version and starts the game again. If this is
-    /// never called (the player went straight into a game), Velopack applies
-    /// the download the next time the game starts.
-    /// </summary>
+    /// <summary>Puts a version on offer. (Called from outside only as a test aid: with no real update behind it, a yes does nothing.)</summary>
+    public void Offer(string version, bool breaksSaves)
+    {
+        BreaksSaves = breaksSaves;
+        Offered = version;
+    }
+
+    /// <summary>The player said yes: downloads the update, after which the title screen restarts into it.</summary>
+    public void Accept()
+    {
+        if (Offered is not { } version) return;
+        Offered = null;
+        Status = $"Downloading update {version}...";
+        if (_update != null) Task.Run(() => Download(version));
+    }
+
+    async Task Download(string version)
+    {
+        try
+        {
+            await _manager!.DownloadUpdatesAsync(_update!, p => Status = $"Downloading update {version}... {p}%");
+            Status = $"Update {version} ready, restarting...";
+            ReadyToRestart = true;
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine($"[drift] update download failed: {e.Message}");
+            Status = "The update could not be downloaded.";
+            Offered = version;   // the button is there to try again
+        }
+    }
+
+    /// <summary>Swaps in the downloaded version and starts the game again.</summary>
     public void ApplyAndRestart()
     {
         if (!ReadyToRestart || _manager == null || _update == null) return;
@@ -72,4 +105,12 @@ public sealed class Updater
         try { _manager.ApplyUpdatesAndRestart(_update); }
         catch (Exception e) { Console.WriteLine($"[drift] could not apply update: {e.Message}"); Status = ""; }
     }
+
+    /// <summary>
+    /// Does a release with these notes fail to load the worlds this version saves? The release workflow writes the oldest
+    /// save format a version loads (<see cref="WorldSave.OldestReadable"/>) into its notes, as "Loads saves from format 3 on."
+    /// Each version is compared with this one directly, so a break is seen across skipped releases too. Releases from before 0.5.2 don't say.
+    /// </summary>
+    public static bool BreaksSavesIn(string? notes, int mine = WorldSave.FormatVersion) =>
+        Regex.Match(notes ?? "", @"Loads saves from format (\d{1,9}) on") is { Success: true } m && int.Parse(m.Groups[1].Value) > mine;
 }

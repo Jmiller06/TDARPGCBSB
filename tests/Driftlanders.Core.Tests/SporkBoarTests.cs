@@ -44,7 +44,7 @@ public class SporkBoarTests
         host.World.Mobs.Face(id, 0, -1);
         int before = host.States[1].Health;
         host.Now += 1;
-        host.Attack(HostSim.HostId, ItemId.SimpleAxe, 0, 1, tryUse: false);
+        host.Attack(HostSim.HostId, ItemId.DriftersHatchet, 0, 1, tryUse: false);
         Assert.Equal(before - 2 * Spork.CounterDamage, host.States[1].Health);
     }
 
@@ -56,7 +56,7 @@ public class SporkBoarTests
         host.World.Mobs.Face(id, 0, 1);   // looking away
         int before = host.States[1].Health;
         host.Now += 1;
-        host.Attack(HostSim.HostId, ItemId.SimpleAxe, 0, 1, tryUse: false);
+        host.Attack(HostSim.HostId, ItemId.DriftersHatchet, 0, 1, tryUse: false);
         Assert.Equal(before, host.States[1].Health);
         Assert.Equal(MobAct.Flee, Get(host, id).Act);
         Assert.Equal(Spork.MaleFleeSeconds, Get(host, id).ActTime, 2);
@@ -81,7 +81,7 @@ public class SporkBoarTests
         int id = Boar(host, 0, 12);
         host.World.Mobs.Face(id, 0, 1);
         host.Now += 1;
-        host.Attack(HostSim.HostId, ItemId.SimpleAxe, 0, 1, tryUse: false);
+        host.Attack(HostSim.HostId, ItemId.DriftersHatchet, 0, 1, tryUse: false);
         Run(host, Spork.MaleFleeSeconds + 0.1);
         Assert.Equal(MobAct.Charge, Get(host, id).Act);
         host.World.Mobs.Change<Spork>(id, m => { m.Foe = 99; });   // whoever it was after is gone
@@ -100,7 +100,7 @@ public class SporkBoarTests
             host.World.Mobs.Face(id, 0, 1);
             int xp = host.States[1].Xp;
             host.Now += 1;
-            host.Attack(HostSim.HostId, ItemId.SimpleAxe, 0, 1, tryUse: false);
+            host.Attack(HostSim.HostId, ItemId.DriftersHatchet, 0, 1, tryUse: false);
             Assert.DoesNotContain(host.World.Mobs.All, m => m.Id == id);
             Assert.Equal(xp + 2, host.States[1].Xp);
             int leather = host.World.Drops.All.Where(d => d.Item == ItemId.SporkLeather).Sum(d => d.Count);

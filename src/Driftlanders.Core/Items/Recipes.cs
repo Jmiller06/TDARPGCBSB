@@ -42,7 +42,7 @@ public static class RecipeCatalog
         new(1, new[] { new ItemStack(ItemId.OakLog, 1) }, new ItemStack(ItemId.OakBeam, 1)),
         new(2, new[] { new ItemStack(ItemId.OakBeam, 1) }, new ItemStack(ItemId.OakPlanks, 4)),
         new(3, new[] { new ItemStack(ItemId.Stick, 1), new ItemStack(ItemId.Incendium, 1) }, new ItemStack(ItemId.Torch, 6)),
-        new(4, new[] { new ItemStack(ItemId.SimpleAxe, 1), new ItemStack(ItemId.FeroIngot, 5) }, new ItemStack(ItemId.FeroAxe, 1), W),   // ingots and a Workbench since 0.2.4
+        new(4, new[] { new ItemStack(ItemId.SimpleAxe, 1), new ItemStack(ItemId.FeroIngot, 5) }, new ItemStack(ItemId.FeroAxe, 1), W),   // from the Simple Axe since 0.5.2 (Miller), not the hatchet; ingots and a Workbench since 0.2.4
         new(5, new[] { new ItemStack(ItemId.SimpleShovel, 1), new ItemStack(ItemId.FeroIngot, 5) }, new ItemStack(ItemId.FeroShovel, 1), W),   // ingots and a Workbench since 0.2.4
         new(6, new[] { new ItemStack(ItemId.SimplePickaxe, 1), new ItemStack(ItemId.FeroIngot, 5) }, new ItemStack(ItemId.FeroPickaxe, 1), W),   // ingots and a Workbench since 0.2.4
         new(7, new[] { new ItemStack(ItemId.OakLog, 1) }, new ItemStack(ItemId.OakPlanks, 4)),
@@ -168,7 +168,9 @@ public static class RecipeCatalog
         new(108, new[] { new ItemStack(ItemId.BasaltFloor, 1) }, new ItemStack(ItemId.BasaltFloorA, 1)),
         new(109, new[] { new ItemStack(ItemId.BasaltFloorA, 1) }, new ItemStack(ItemId.BasaltFloor, 1)),
         // Fero from under the ground smelts to Ferium (Miller, 0.5.1); recipe 36 is now Sky Fero to Sky Ferium.
-        new(110, new[] { new ItemStack(ItemId.DeepFero, 1) }, new ItemStack(ItemId.Ferium, 1), K));
+        new(110, new[] { new ItemStack(ItemId.DeepFero, 1) }, new ItemStack(ItemId.Ferium, 1), K),
+        // Simple Axe (Miller, 0.5.2): the same as the other simple tools.
+        new(111, new[] { new ItemStack(ItemId.Stick, 1), new ItemStack(ItemId.Rock, 5), new ItemStack(ItemId.Fiber, 3) }, new ItemStack(ItemId.SimpleAxe, 1), W));
 
     public static IReadOnlyList<Recipe> All => Recipes.All;
 

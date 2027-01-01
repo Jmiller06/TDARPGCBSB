@@ -10,10 +10,11 @@ public class ItemTypeTests
     /// <summary>The item table as it stood in 0.2.4: id, name, category, places, placeable, consumable, fills, tool, speed, damage, heals.</summary>
     static readonly (ItemId Id, string Name, ItemCategory Category, BlockKind Places, bool Placeable, bool Consumable, TileKind Fills, ToolKind Tool, float Speed, int Damage, int Heals)[] In024 =
     {
-        (ItemId.SimpleAxe, "Worn Hatchet", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Axe, 1f, ItemCatalog.HatchetDamage, 0),
+        (ItemId.DriftersHatchet, "Drifter's Hatchet", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Axe, 1f, ItemCatalog.HatchetDamage, 0),
+        (ItemId.SimpleAxe, "Simple Axe", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Axe, 1f, ItemCatalog.HatchetDamage, 0),   // 0.5.2
         (ItemId.SimpleShovel, "Simple Spade", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Shovel, 1f, 0, 0),
         (ItemId.SimplePickaxe, "Simple Pickaxe", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Pickaxe, 1f, ItemCatalog.PickaxeDamage, 0),
-        (ItemId.FeroAxe, "Sky Ferium Hatchet", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Axe, ItemCatalog.FeroSpeed, ItemCatalog.FeroHatchetDamage, 0),
+        (ItemId.FeroAxe, "Sky Ferium Axe", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Axe, ItemCatalog.FeroSpeed, ItemCatalog.FeroHatchetDamage, 0),
         (ItemId.FeroShovel, "Sky Ferium Spade", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Shovel, ItemCatalog.FeroSpeed, 0, 0),
         (ItemId.StoneHoe, "Stone Hoe", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Hoe, 1f, 0, 0),   // 0.3.1
         (ItemId.FeroHoe, "Sky Ferium Hoe", ItemCategory.Tool, BlockKind.None, false, false, TileKind.Sky, ToolKind.Hoe, 1f, 0, 0),

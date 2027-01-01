@@ -1,6 +1,7 @@
 using Driftlanders.Core.Canvas;
 using System.Linq;
 using System;
+using Driftlanders.Core.Items;
 using System.Collections.Generic;
 using System.IO;
 using Driftlanders.Core.Save;
@@ -66,6 +67,14 @@ public static class GameData
         return SaveSettings();
     }
 
+    /// <summary>The starred items (0.5.2), kept as item numbers. Ones this version doesn't know are left out.</summary>
+    public static HashSet<ItemId> Favorites
+    {
+        get => Settings.GetValueOrDefault("favorites", "").Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(x => byte.TryParse(x, out var id) ? (ItemId)id : ItemId.None).Where(ItemCatalog.Exists).ToHashSet();
+        set { Settings["favorites"] = string.Join(',', value.Select(x => (int)x).Order()); SaveSettings(); }
+    }
+
     /// <summary>Letters, digits, spaces and a few marks, at most MaxNameLength long.</summary>
     public static string CleanName(string raw) => Driftlanders.Core.Sim.PlayerNames.Clean(raw);
 
@@ -107,6 +116,39 @@ public static class GameData
         {
             return $"Could not save: {e.Message}";
         }
+    }
+
+    // ---------------------------------------------------------------- quests (0.5.2)
+
+    /// <summary>
+    /// Where a designer's quest files go to be tried out: each *.quest.json here is in the game beside the built-in
+    /// ones, and takes the place of a built-in one with its id. (To build one in for everyone it goes in the source's
+    /// Quests/Data folder.)
+    /// </summary>
+    public static string QuestsDir => Path.Combine(Dir, "quests");
+
+    /// <summary>Reads the quests folder into the game. Returns what to tell whoever asked.</summary>
+    public static string LoadQuests()
+    {
+        var found = new List<Driftlanders.Core.Quests.QuestDef>();
+        var notes = new List<string>();
+        try
+        {
+            Directory.CreateDirectory(QuestsDir);
+            foreach (var file in Directory.GetFiles(QuestsDir, "*" + Driftlanders.Core.Quests.QuestDef.Extension).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+            {
+                string name = Path.GetFileName(file);
+                if (Driftlanders.Core.Quests.QuestDef.FromJson(File.ReadAllText(file)) is not { } q) { notes.Add($"{name} is not a quest file."); continue; }
+                var wrong = q.Problems();
+                if (wrong.Count > 0) notes.Add($"{name}: {wrong[0]}");
+                else found.Add(q);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { notes.Add("The quests folder could not be read."); }
+        Driftlanders.Core.Quests.QuestCatalog.SetExtra(found);
+        foreach (var note in notes) Console.WriteLine($"[drift] quests: {note}");
+        string said = found.Count == 0 ? "No quests in the quests folder." : $"{found.Count} quest{(found.Count == 1 ? "" : "s")} from the quests folder: {string.Join(", ", found.Select(q => q.Name))}.";
+        return notes.Count == 0 ? said : said + " " + string.Join(" ", notes);
     }
 
     // ---------------------------------------------------------------- Creator Canvas (0.4.2)

@@ -17,12 +17,12 @@ public class ItemTests
         inv.Add(ItemId.OakLog, 2);
         inv.Add(ItemId.OakAcorn);
         Assert.Equal(5, inv.Count(ItemId.OakLog));
-        Assert.Equal(new[] { ItemId.SimpleAxe, ItemId.SimpleShovel, ItemId.SimplePickaxe, ItemId.OakLog, ItemId.OakAcorn }, inv.Rows.Select(r => r.Id));
+        Assert.Equal(new[] { ItemId.DriftersHatchet, ItemId.SimpleAxe, ItemId.SimpleShovel, ItemId.SimplePickaxe, ItemId.OakLog, ItemId.OakAcorn }, inv.Rows.Select(r => r.Id));
 
         Assert.False(inv.Remove(ItemId.OakAcorn, 2));
         Assert.True(inv.Remove(ItemId.OakAcorn));
         Assert.False(inv.Has(ItemId.OakAcorn));
-        Assert.Equal(4, inv.Rows.Count);
+        Assert.Equal(5, inv.Rows.Count);
 
         var back = Inventory.Decode(inv.Encode());
         Assert.NotNull(back);
@@ -55,10 +55,10 @@ public class ItemTests
         int hits = ItemUse.HitsToFell(tree.Size);
 
         for (int i = 1; i < hits; i++)
-            Assert.Equal(UseOutcome.Hit, ItemUse.Use(world, ItemId.SimpleAxe, s, inv, 0, 1, edits).Outcome);
+            Assert.Equal(UseOutcome.Hit, ItemUse.Use(world, ItemId.DriftersHatchet, s, inv, 0, 1, edits).Outcome);
         Assert.NotNull(world.TreeAt(tree.Q, tree.R));
 
-        var felled = ItemUse.Use(world, ItemId.SimpleAxe, s, inv, 0, 1, edits);
+        var felled = ItemUse.Use(world, ItemId.DriftersHatchet, s, inv, 0, 1, edits);
         Assert.Equal(UseOutcome.Felled, felled.Outcome);
         Assert.Null(world.TreeAt(tree.Q, tree.R));
         Assert.False(world.HitsTree(tree.X, tree.Y, SimConfig.BodyRadius));
@@ -77,7 +77,7 @@ public class ItemTests
     {
         var (world, tree, s) = FacingATree();
         var inv = new Inventory();
-        for (int i = 0; i < 10; i++) ItemUse.Use(world, ItemId.SimpleAxe, s, inv, 0, 1, new List<EditOp>());
+        for (int i = 0; i < 10; i++) ItemUse.Use(world, ItemId.DriftersHatchet, s, inv, 0, 1, new List<EditOp>());
         Assert.NotNull(world.TreeAt(tree.Q, tree.R));
     }
 
@@ -131,7 +131,7 @@ public class ItemTests
         var inv = TestKit.Starter();
         var edits = new List<EditOp>();
         while (world.TreeAt(tree.Q, tree.R) != null)
-            ItemUse.Use(world, ItemId.SimpleAxe, s, inv, 0, 1, edits);
+            ItemUse.Use(world, ItemId.DriftersHatchet, s, inv, 0, 1, edits);
         // Walk round and pick up what fell.
         Collect(world, s, inv);
         Assert.Empty(world.Drops.All);
@@ -175,7 +175,7 @@ public class ItemTests
         var (host, tree, s) = FacingATree();
         var inv = TestKit.Starter();
         var edits = new List<EditOp>();
-        while (host.TreeAt(tree.Q, tree.R) != null) ItemUse.Use(host, ItemId.SimpleAxe, s, inv, 0, 1, edits);
+        while (host.TreeAt(tree.Q, tree.R) != null) ItemUse.Use(host, ItemId.DriftersHatchet, s, inv, 0, 1, edits);
         ItemUse.Use(host, ItemId.OakAcorn, s, inv, 0, 1, edits);
         var (sx, sy) = host.SpawnTile;
         host.Edits.Apply(new EditOp(EditKind.PlantSapling, sx + 2, sy, 0));
@@ -344,7 +344,7 @@ public class ItemTests
         Assert.Equal(BlockKind.OakBeam, world.Edits.BlockAt(bq, br, bl));
         Assert.Equal(0, inv.Count(ItemId.OakBeam));
 
-        Assert.Equal(UseOutcome.TookBlock, ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, new Pick(bq, br, bl), 0, 1, players, edits).Outcome);
+        Assert.Equal(UseOutcome.TookBlock, ItemUse.UseAt(world, ItemId.DriftersHatchet, s, inv, new Pick(bq, br, bl), 0, 1, players, edits).Outcome);
         Assert.Equal(ItemId.OakBeam, Assert.Single(world.Drops.All).Item);
     }
 
@@ -354,7 +354,7 @@ public class ItemTests
         Assert.True(ItemCatalog.Get(ItemId.OakLog).IsPlaceable);
         Assert.True(ItemCatalog.Get(ItemId.OakBeam).IsPlaceable);
         Assert.True(ItemCatalog.Get(ItemId.OakAcorn).IsPlaceable);
-        Assert.False(ItemCatalog.Get(ItemId.SimpleAxe).IsPlaceable);
+        Assert.False(ItemCatalog.Get(ItemId.DriftersHatchet).IsPlaceable);
         // Anything that puts down a block has to carry the supertype.
         foreach (var def in ItemCatalog.All)
             if (def.Places != BlockKind.None) Assert.True(def.IsPlaceable);

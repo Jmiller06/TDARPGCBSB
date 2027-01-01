@@ -77,6 +77,38 @@ public sealed partial class DriftGame
         _menuStatus = "";
     }
 
+    /// <summary>Where the question about an update on offer stands. It is asked once each time the game starts; the button under Options asks it again.</summary>
+    enum UpdateAsk { First, BreaksSaves, Declined }
+    UpdateAsk _updateAsk;
+
+    /// <summary>The update question is up, over the title screen (and nothing else).</summary>
+    bool AskingToUpdate => _updater.Offered != null && _updateAsk != UpdateAsk.Declined && _session == null && !_optionsOpen && !_joinOpen
+        && _builder == BuilderScreen.None && _title == TitleScreen.Main;
+
+    /// <summary>Yes to the update: on to the second warning if it breaks old saves, else it downloads.</summary>
+    void AcceptUpdate()
+    {
+        if (_updater.BreaksSaves && _updateAsk == UpdateAsk.First) { _updateAsk = UpdateAsk.BreaksSaves; return; }
+        _updateAsk = UpdateAsk.Declined;   // (should the download fail, the button offers it again)
+        _updater.Accept();
+    }
+
+    /// <summary>The question before an update (Miller, 0.5.2), and the extra warning when the new version can't load old saves.</summary>
+    void DrawUpdateAsk()
+    {
+        bool breaks = _updateAsk == UpdateAsk.BreaksSaves;
+        int cx = WorldRenderer.ViewW / 2;
+        var panel = new Rectangle(cx - 170, 100, 340, 152);
+        Panel(panel, breaks ? "OLD SAVES WILL NOT LOAD" : "UPDATE AVAILABLE");
+        string[] lines = breaks
+            ? new[] { $"Version {_updater.Offered} cannot load worlds saved", "in the version you have now.", "", "If you update, you will not be able", "to open your saved world again." }
+            : new[] { $"Version {_updater.Offered} is out. You have {GameVersion.Current}.", "", "Warning: after updating, existing saves", "may not work properly." };
+        for (int i = 0; i < lines.Length; i++)
+            DrawCentered(lines[i], panel.Y + 42 + i * 13, breaks && i >= 3 ? new Color(255, 140, 140) : i >= 2 ? new Color(255, 225, 150) : Color.White, 1);
+        Button(new Rectangle(panel.X + 16, panel.Bottom - 34, 148, 22), breaks ? "Update Anyway" : "Update", AcceptUpdate);
+        Button(new Rectangle(panel.Right - 16 - 148, panel.Bottom - 34, 148, 22), "Not Now  (Esc)", () => _updateAsk = UpdateAsk.Declined);
+    }
+
     static bool IsAddressChar(char c) => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or ':';
 
     /// <summary>Puts the clipboard's text in the address box, in place of what was there (stray spaces and the like dropped).</summary>
@@ -158,6 +190,11 @@ public sealed partial class DriftGame
             if (!_menuOpen) return false;
             if (_helpOpen) { if (Pressed(keys, Keys.Escape)) _helpOpen = false; return true; }
             if (Pressed(keys, Keys.Escape)) CloseMenus();
+            return true;
+        }
+        if (AskingToUpdate)
+        {
+            if (Pressed(keys, Keys.Escape)) _updateAsk = UpdateAsk.Declined;
             return true;
         }
         if (_joinOpen)
@@ -269,17 +306,24 @@ public sealed partial class DriftGame
         else
         {
             DrawCentered("DRIFTLANDERS", 70, Color.White, 3);
+            bool busy = _joinOpen || AskingToUpdate;   // a box is up over the buttons
             if (_updater.Status.Length > 0) DrawCentered(_updater.Status, 338, new Color(30, 70, 40), 1);
-            Button(new Rectangle(cx - 90, 126, 180, 24), "Single player  (F1)", () => ChooseWorld(false), !_joinOpen);
-            Button(new Rectangle(cx - 90, 160, 180, 24), "Host a world  (F2)", () => ChooseWorld(true), !_joinOpen);
-            Button(new Rectangle(cx - 90, 194, 180, 24), "Join by IP  (F3)", OpenJoin, !_joinOpen);
-            Button(new Rectangle(cx - 90, 228, 180, 24), "Creator Canvas  (F4)", () => StartCanvas(), !_joinOpen);
-            Button(new Rectangle(cx - 90, 262, 180, 24), "Dungeon Builder  (F5)", OpenBuilder, !_joinOpen);
-            Button(new Rectangle(cx - 90, 296, 180, 24), "Exit to Desktop", Exit, !_joinOpen);
-            Button(new Rectangle(WorldRenderer.ViewW - 84, 8, 76, 20), "Options", OpenOptions, !_joinOpen);
+            Button(new Rectangle(cx - 90, 126, 180, 24), "Single player  (F1)", () => ChooseWorld(false), !busy);
+            Button(new Rectangle(cx - 90, 160, 180, 24), "Host a world  (F2)", () => ChooseWorld(true), !busy);
+            Button(new Rectangle(cx - 90, 194, 180, 24), "Join by IP  (F3)", OpenJoin, !busy);
+            Button(new Rectangle(cx - 90, 228, 180, 24), "Creator Canvas  (F4)", () => StartCanvas(), !busy);
+            Button(new Rectangle(cx - 90, 262, 180, 24), "Dungeon Builder  (F5)", OpenBuilder, !busy);
+            Button(new Rectangle(cx - 90, 296, 180, 24), "Exit to Desktop", Exit, !busy);
+            Button(new Rectangle(WorldRenderer.ViewW - 84, 8, 76, 20), "Options", OpenOptions, !busy);
             string who = PlayerName.Length > 0 ? $"Playing as {PlayerName}" : "No display name set";
             _font.Draw(_sb, who, new Vector2(WorldRenderer.ViewW - _font.Measure(who) - 8, 32), new Color(40, 60, 90));
             if (_menuStatus.Length > 0 && !_joinOpen) DrawCentered(_menuStatus, 326, new Color(150, 30, 30), 1);
+            if (_updater.Offered is { } offer) Button(new Rectangle(WorldRenderer.ViewW - 134, 46, 126, 20), $"Update to {offer}", () => _updateAsk = UpdateAsk.First, !busy);
+            if (AskingToUpdate)
+            {
+                _sb.Draw(_art.Pixel, new Rectangle(0, 0, WorldRenderer.ViewW, WorldRenderer.ViewH), Dim);
+                DrawUpdateAsk();
+            }
             if (_joinOpen)
             {
                 // Over the title screen, whose buttons wait while it's up.
@@ -356,6 +400,7 @@ public sealed partial class DriftGame
             ("USING THINGS", ""),
             ("Left click", "Use the held item"),
             ("Right click", "Place or pick up"),
+            ("Right click + drag", "Place an area or a pillar"),
             ("E", "Interact"),
             ("Alt (hold)", "Use the off hand"),
             ("R", "Turn a piece"),
@@ -369,6 +414,7 @@ public sealed partial class DriftGame
             ("Tab", "Next inventory tab"),
             ("C", "Character"),
             ("T", "Talents"),
+            ("L", "Quests"),
             ("Shift + Craft", "Craft 5"),
             ("", ""),
             ("OTHER", ""),

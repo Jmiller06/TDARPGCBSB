@@ -11,5 +11,7 @@
   <ItemGroup>
     <!-- Structures built into every world (0.4.2: the Altar of Serenity at the origin), made on the Creator Canvas. -->
     <EmbeddedResource Include="Structures\*.dstruct.json" LogicalName="Structures.%(Filename)%(Extension)" />
+    <!-- The quests built into the game (0.5.2), written with tools/quest-designer.html. -->
+    <EmbeddedResource Include="Quests\Data\*.quest.json" LogicalName="Quests.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

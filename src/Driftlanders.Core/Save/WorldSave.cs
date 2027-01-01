@@ -19,6 +19,12 @@ public sealed class WorldSave
 {
     const uint Magic = 0x54465244;   // "DRFT"
     public const int FormatVersion = 3;
+    /// <summary>
+    /// The oldest format this version still loads. Raise it (to a plain number: the release workflow reads this line) when
+    /// older saves stop loading or stop being playable, along with <see cref="FormatVersion"/>: the updater then warns
+    /// players once more before they update (Miller, 0.5.2).
+    /// </summary>
+    public const int OldestReadable = 3;
 
     public int Seed { get; init; }
     public float TimeOfDay { get; init; }
@@ -152,7 +158,7 @@ public sealed class WorldSave
         try
         {
             using var r = new BinaryReader(new MemoryStream(data));
-            if (r.ReadUInt32() != Magic || r.ReadInt32() != FormatVersion) return null;
+            if (r.ReadUInt32() != Magic || r.ReadInt32() is < OldestReadable or > FormatVersion) return null;
             int seed = r.ReadInt32();
             float tod = r.ReadSingle();
             double days = r.ReadDouble();

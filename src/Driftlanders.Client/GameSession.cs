@@ -235,9 +235,12 @@ public sealed partial class GameSession : IDisposable
 
         var host = Adopt(new HostSim(World, _clock));
         host.StructureByName = GameData.LoadStructure;
+        if (!_options.NoQuestFolder) GameData.LoadQuests();   // the designer's quests folder (0.5.2), beside the built-in ones
+        host.ReloadQuests = () => { string said = GameData.LoadQuests(); SendQuests(); return said; };
         _realm!.DungeonByName = GameData.LoadDungeon;
         host.ExtraStartItems.AddRange(_options.Give);
         if (_options.StartLogs > 0) host.ExtraStartItems.Add((ItemId.OakLog, _options.StartLogs));
+        if (_options.StartLogs > 0 && System.Enum.TryParse<ItemId>(_options.Select, true, out var held) && held is not (ItemId.None or ItemId.OakLog)) host.ExtraStartItems.Add((held, _options.StartLogs));   // (--select: some of what is held, too)
 
         host.AddPlayer(HostId);
         MyInventory = host.InventoryOf(HostId)!;

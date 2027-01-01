@@ -55,9 +55,9 @@ public class WallStairsTests
         Assert.Equal(m, PlaceWallStairsMsg.Decode(m.Encode()[1..]));
 
         // A hatchet takes the stairs first and the wall next.
-        inv.Add(ItemId.SimpleAxe);
+        inv.Add(ItemId.DriftersHatchet);
         var wall = new Pick(q, r, top, Pick.WallSide);
-        ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, wall, 0, 1, new[] { s }, edits);
+        ItemUse.UseAt(world, ItemId.DriftersHatchet, s, inv, wall, 0, 1, new[] { s }, edits);
         Assert.Null(world.Edits.WallStairAt(q, r, 0, top));
         Assert.True(world.Edits.HasWall(q, r, 0, top));
         Assert.Contains(world.Drops.All, d => d.Item == ItemId.OakWallStairs);

@@ -116,9 +116,9 @@ public class FloorShapeTests
         Assert.True(world.Edits.BoardsAt(q + 1, r, top) != 0);
         Assert.Equal(2, WorldEdits.PieceAt(mx, my, world.Edits.ShapeAt(q + 1, r, top)));
         // A hatchet takes a piece up as the floor it is: Oak Floor A here, Oak Floor B there.
-        inv.Add(ItemId.SimpleAxe);
-        ItemUse.TakeFloorPiece(world, s, inv, ItemId.SimpleAxe, q + 1, r, top, 2, edits);
-        ItemUse.TakeFloorPiece(world, s, inv, ItemId.SimpleAxe, q - 1, r, top, 3, edits);
+        inv.Add(ItemId.DriftersHatchet);
+        ItemUse.TakeFloorPiece(world, s, inv, ItemId.DriftersHatchet, q + 1, r, top, 2, edits);
+        ItemUse.TakeFloorPiece(world, s, inv, ItemId.DriftersHatchet, q - 1, r, top, 3, edits);
         Assert.Equal(1, world.Drops.All.Where(d => d.Item == ItemId.OakFloorA).Sum(d => d.Count));
         Assert.Equal(1, world.Drops.All.Where(d => d.Item == ItemId.OakFloor).Sum(d => d.Count));
         Assert.Equal(FloorShape.Triangle, world.Edits.ShapeAt(q + 1, r, top));   // what is left is still Floor A

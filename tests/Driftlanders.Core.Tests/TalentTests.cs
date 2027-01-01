@@ -80,9 +80,9 @@ public class TalentTests
     public void DamageSpeedAndCraftingBonuses()
     {
         var t = new TalentRanks().With(Talent.MightOfArms, 5).With(Talent.HatchetSpecialist, 5).With(Talent.Handiness, 2).With(Talent.FleetOfFoot, 3).With(Talent.Craftiness, 5);
-        Assert.Equal(15, t.Damage(ItemId.SimpleAxe, 10));         // +25% might, +25% hatchet
+        Assert.Equal(15, t.Damage(ItemId.DriftersHatchet, 10));         // +25% might, +25% hatchet
         Assert.Equal(10, t.Damage(ItemId.SimplePickaxe, 8));      // +25%
-        Assert.Equal(1.35f, t.UseSpeed(ItemId.SimpleAxe), 3);     // Handiness 10% and Hatchet Specialist 25%
+        Assert.Equal(1.35f, t.UseSpeed(ItemId.DriftersHatchet), 3);     // Handiness 10% and Hatchet Specialist 25%
         Assert.Equal(1.1f, t.UseSpeed(ItemId.SimpleShovel), 3);
         Assert.Equal(1f, t.UseSpeed(ItemId.OakLog));
         Assert.Equal(1.3f, t.SpeedFactor, 3);

@@ -129,13 +129,13 @@ public class GrablinTests
         var host = NewHost();
         int id = GrablinNear(host, 0, 12, stalking: false);
         host.World.Mobs.Change<Grablin>(id, g => { g.Held = ItemId.Rock; g.HeldCount = 2; });
-        Swing(host, ItemId.SimpleAxe, 0, 1);
+        Swing(host, ItemId.DriftersHatchet, 0, 1);
         var hit = Find(host, id)!;
         Assert.Equal(MobAct.Flee, hit.Act);
         Assert.True(hit.Health < Grablin.MaxHealth);
         host.World.Mobs.Change<Grablin>(id, g => { g.X = host.States[1].X; g.Y = host.States[1].Y + 12; });
-        Swing(host, ItemId.SimpleAxe, 0, 1);
-        Swing(host, ItemId.SimpleAxe, 0, 1);
+        Swing(host, ItemId.DriftersHatchet, 0, 1);
+        Swing(host, ItemId.DriftersHatchet, 0, 1);
         Assert.Null(Find(host, id));
         Assert.Contains(host.World.Drops.All, d => d.Item == ItemId.Rock && d.Count == 2);
         Assert.True(host.World.Drops.All.Where(d => d.Item == ItemId.GrablinFur).Sum(d => d.Count) <= 2);

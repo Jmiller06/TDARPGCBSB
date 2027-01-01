@@ -120,7 +120,7 @@ public class HeightTests
 
         // Only with logs in hand.
         Assert.Equal(UseOutcome.Nothing, Put(1, 0, new Inventory()));
-        Assert.Equal(UseOutcome.Nothing, Put(1, 0, item: ItemId.SimpleAxe));
+        Assert.Equal(UseOutcome.Nothing, Put(1, 0, item: ItemId.DriftersHatchet));
     }
 
     [Fact]
@@ -213,9 +213,9 @@ public class HeightTests
         s.X += 6; // reach lands in the next hex
         var inv = TestKit.Starter();
         // Only once it is picked (Miller, 0.3.3): swung at the air in front of it, it stays.
-        Assert.Equal(UseOutcome.Nothing, ItemUse.Use(world, ItemId.SimpleAxe, s, inv, 0, 1, new List<EditOp>()).Outcome);
+        Assert.Equal(UseOutcome.Nothing, ItemUse.Use(world, ItemId.DriftersHatchet, s, inv, 0, 1, new List<EditOp>()).Outcome);
         Assert.True(world.Edits.BlockAt(q + 1, r, 0).IsSolid());
-        var result = ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, new Pick(q + 1, r, 0), 0, 1, new[] { s }, new List<EditOp>());
+        var result = ItemUse.UseAt(world, ItemId.DriftersHatchet, s, inv, new Pick(q + 1, r, 0), 0, 1, new[] { s }, new List<EditOp>());
         Assert.Equal(UseOutcome.TookBlock, result.Outcome);
         Assert.False(world.Edits.BlockAt(q + 1, r, 0).IsSolid());
         // The log drops where the block stood, to be picked up.
@@ -247,10 +247,10 @@ public class HeightTests
         world.Edits.Apply(new EditOp(EditKind.PlaceBlock, q - 2, r + 1, Data: (byte)BlockKind.OakLog));
 
         // The axe takes a block back from a selected hex, whichever way you face.
-        Assert.True(ItemUse.WouldActAt(world, ItemId.SimpleAxe, s, new Pick(q - 2, r + 1, 0), players));
-        Assert.Equal(UseOutcome.TookBlock, ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, new Pick(q - 2, r + 1, 0), 0, 1, players, edits).Outcome);
+        Assert.True(ItemUse.WouldActAt(world, ItemId.DriftersHatchet, s, new Pick(q - 2, r + 1, 0), players));
+        Assert.Equal(UseOutcome.TookBlock, ItemUse.UseAt(world, ItemId.DriftersHatchet, s, inv, new Pick(q - 2, r + 1, 0), 0, 1, players, edits).Outcome);
         Assert.Single(world.Drops.All);
-        Assert.False(ItemUse.WouldActAt(world, ItemId.SimpleAxe, s, new Pick(q - 2, r + 1, 0), players));
+        Assert.False(ItemUse.WouldActAt(world, ItemId.DriftersHatchet, s, new Pick(q - 2, r + 1, 0), players));
 
         // Out of reach does nothing; an acorn plants on the selected hex.
         Assert.Equal(UseOutcome.Nothing, ItemUse.UseAt(world, ItemId.OakAcorn, s, inv, new Pick(q + 4, r, -1), 0, 1, players, edits).Outcome);

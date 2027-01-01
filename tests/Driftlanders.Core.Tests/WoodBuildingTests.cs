@@ -122,8 +122,8 @@ public class WoodBuildingTests
         var s = PlayerState.SpawnAt(Hex.Center(q, r).X, Hex.Center(q, r).Y);
         s.Z = lv;
         var inv = TestKit.Starter();
-        Assert.Equal(UseOutcome.TookBlock, ItemUse.TakeFloorPiece(world, s, inv, ItemId.SimpleAxe, q - 2, r, lv, 2, edits).Outcome);
-        Assert.Equal(UseOutcome.TookBlock, ItemUse.TakeFloorPiece(world, s, inv, ItemId.SimpleAxe, q - 3, r, lv, 0, edits).Outcome);
+        Assert.Equal(UseOutcome.TookBlock, ItemUse.TakeFloorPiece(world, s, inv, ItemId.DriftersHatchet, q - 2, r, lv, 2, edits).Outcome);
+        Assert.Equal(UseOutcome.TookBlock, ItemUse.TakeFloorPiece(world, s, inv, ItemId.DriftersHatchet, q - 3, r, lv, 0, edits).Outcome);
         Assert.Single(world.Drops.All, d => d.Item == ItemId.MapleFloor);
         Assert.Single(world.Drops.All, d => d.Item == ItemId.MapleFloorA);
         // What is left keeps what it is made of.

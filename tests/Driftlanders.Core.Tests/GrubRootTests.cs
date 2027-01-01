@@ -90,7 +90,7 @@ public class GrubRootTests
     }
 
     [Theory]
-    [InlineData(ItemId.SimpleAxe)]
+    [InlineData(ItemId.DriftersHatchet)]
     [InlineData(ItemId.SimpleShovel)]
     public void AHatchetOrAShovelPopsANaturalOneOutAndDiggingUnderItDoesToo(ItemId tool)
     {
@@ -234,7 +234,7 @@ public class GrubRootTests
         float dist = MathF.Sqrt((near.X - s.X) * (near.X - s.X) + (near.Y - s.Y) * (near.Y - s.Y));
         Assert.Equal(MobAct.Follow, near.Act);
         Assert.InRange(dist, 8f, Spork.FollowStop + 6f);
-        host.SetHeld(HostSim.HostId, ItemId.SimpleAxe);
+        host.SetHeld(HostSim.HostId, ItemId.DriftersHatchet);
         Run(host, 0.2);
         Assert.NotEqual(MobAct.Follow, host.World.Mobs.All.OfType<Spork>().ToList().Single().Act);
     }
@@ -361,7 +361,7 @@ public class GrubRootTests
         var (fx, fy) = Hex.Center(sq + south.Dq, sr + south.Dr);
         float ax = fx - s.X, ay = fy - s.Y;
         host.Now += 1;
-        host.Attack(HostSim.HostId, ItemId.SimpleAxe, ax, ay, tryUse: false);
+        host.Attack(HostSim.HostId, ItemId.DriftersHatchet, ax, ay, tryUse: false);
         Assert.Equal(BlockKind.None, host.World.Edits.BlockAt(sq + south.Dq, sr + south.Dr, lv));
         Assert.Equal(BlockKind.None, host.World.Edits.BlockAt(sq + se.Dq, sr + se.Dr, lv));
         Assert.Equal(BlockKind.None, host.World.Edits.BlockAt(sq + sw.Dq, sr + sw.Dr, lv));

@@ -8,6 +8,7 @@ public static class TestKit
     public static Inventory Starter()
     {
         var inv = Inventory.Starter();
+        inv.Add(ItemId.SimpleAxe);
         inv.Add(ItemId.SimpleShovel);
         inv.Add(ItemId.SimplePickaxe);
         return inv;

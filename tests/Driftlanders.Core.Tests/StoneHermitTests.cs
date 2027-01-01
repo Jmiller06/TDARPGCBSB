@@ -111,7 +111,7 @@ public class StoneHermitTests
         int first = Back();
         Assert.InRange(first / (float)nodes.Count, 0.08f, 0.25f);
         Assert.Equal(first, sent.Count);   // everyone else hears of them
-        for (int i = 0; i < 60; i++) Midnight();
+        for (int i = 0; i < 120; i++) Midnight();   // (at 60, one in some 130 runs had a node still to come)
         Assert.Equal(nodes.Count - 2, Back());
         Assert.Equal(BlockKind.None, world.Edits.BlockAt(dug.Q, dug.R, dug.Level));
         Assert.Equal(BlockKind.OakBeam, world.Edits.BlockAt(built.Q, built.R, built.Level));
@@ -170,7 +170,7 @@ public class StoneHermitTests
         Assert.Same(BlockCatalog.StoneNode, BlockCatalog.Get(BlockKind.BigHermitNode));
         var (host, q, r, level) = BesideHermit(BlockKind.SmallHermitNode);
         host.Now += 1;
-        host.UseAt(1, ItemId.SimpleAxe, new Pick(q, r, level));
+        host.UseAt(1, ItemId.DriftersHatchet, new Pick(q, r, level));
         Assert.Null(Hermit(host));
         Assert.Equal(BlockKind.SmallHermitNode, host.World.Edits.BlockAt(q, r, level));
         host.Now += 1;
@@ -244,7 +244,7 @@ public class StoneHermitTests
 
         // A hatchet does nothing to it, and it doesn't mind.
         (host, m) = Up(facing: true);
-        Swing(host, ItemId.SimpleAxe);
+        Swing(host, ItemId.DriftersHatchet);
         Assert.Equal((before.Health, StoneHermit.MaxHealth), (host.States[1].Health, m.Health));
     }
 

@@ -150,10 +150,10 @@ public class PlatformTests
     public void AnAxeTakesItBackAsAnItem()
     {
         var (world, s, inv, q, r, _) = Start();
-        inv.Add(ItemId.SimpleAxe, 1);
+        inv.Add(ItemId.DriftersHatchet, 1);
         int g = world.ColumnTop(q + 1, r);
         Put(world, q + 1, r, g, BlockKind.OakPlatform);
-        var res = ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, new Pick(q + 1, r, g), 0, 1, new[] { s }, new List<EditOp>());
+        var res = ItemUse.UseAt(world, ItemId.DriftersHatchet, s, inv, new Pick(q + 1, r, g), 0, 1, new[] { s }, new List<EditOp>());
         Assert.Equal(UseOutcome.TookBlock, res.Outcome);
         Assert.Equal(BlockKind.None, world.Edits.BlockAt(q + 1, r, g));
         Assert.Contains(world.Drops.All, d => d.Item == ItemId.OakPlatform);
@@ -197,8 +197,8 @@ public class PlatformTests
         Assert.Equal((aq + dq, ar + dr, atop + 1, true), ItemUse.PlatformCell(world, piece with { High = true }));
 
         // The axe on the middle takes the platform from under the torch, which then has nothing to stand on.
-        inv.Add(ItemId.SimpleAxe, 1);
-        Assert.Equal(UseOutcome.TookBlock, ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, middle, 0, 1, new[] { s }, edits).Outcome);
+        inv.Add(ItemId.DriftersHatchet, 1);
+        Assert.Equal(UseOutcome.TookBlock, ItemUse.UseAt(world, ItemId.DriftersHatchet, s, inv, middle, 0, 1, new[] { s }, edits).Outcome);
         Assert.False(world.Edits.FloorAt(aq, ar, atop + 1));
         Assert.Equal(BlockKind.Torch, world.Edits.BlockAt(aq, ar, atop + 1));
         Assert.False(ItemUse.TorchHeld(world, aq, ar, atop + 1, BlockKind.Torch));
@@ -210,7 +210,7 @@ public class PlatformTests
         var (world, s, inv, q, r, top) = Start();
         inv.Add(ItemId.Torch, 5);
         inv.Add(ItemId.OakLog, 2);
-        inv.Add(ItemId.SimpleAxe, 1);
+        inv.Add(ItemId.DriftersHatchet, 1);
         var edits = new List<EditOp>();
         int aq = q + 1, ar = r, atop = world.ColumnTop(aq, ar);
         Put(world, aq, ar, atop, BlockKind.OakBeam);
@@ -246,7 +246,7 @@ public class PlatformTests
         Assert.True(world.Edits.Has(aq, ar, atop, BlockKind.TorchOn0));
         Assert.Equal(BlockKind.OakBeam, world.Edits.BlockAt(aq, ar, atop));
 
-        Assert.Equal(UseOutcome.TookBlock, ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, south, 0, 1, new[] { s }, edits).Outcome);
+        Assert.Equal(UseOutcome.TookBlock, ItemUse.UseAt(world, ItemId.DriftersHatchet, s, inv, south, 0, 1, new[] { s }, edits).Outcome);
         Assert.Equal(BlockKind.None, world.Edits.BlockAt(aq, ar, atop));
         Assert.True(world.Edits.Has(aq, ar, atop, BlockKind.TorchOn0));
         Assert.Equal(1, ItemUse.BreakLooseTorches(world, aq, ar, edits));

@@ -52,7 +52,7 @@ public class ProgressionTests
         {
             host.World.Mobs.Change<Spork>(id, m => { m.X = s.X; m.Y = s.Y + 12; m.FaceX = 0; m.FaceY = 1; });
             host.Now += 1;
-            host.Attack(HostSim.HostId, ItemId.SimpleAxe, 0, 1, tryUse: false);
+            host.Attack(HostSim.HostId, ItemId.DriftersHatchet, 0, 1, tryUse: false);
         }
         Assert.Null(host.World.Mobs.Find<Spork>(id));
         Assert.Equal(1, host.States[1].Xp);

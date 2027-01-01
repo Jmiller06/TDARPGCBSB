@@ -1,3 +1,4 @@
+using Driftlanders.Core.Quests;
 using Driftlanders.Core.Canvas;
 using System;
 using System.Collections.Generic;
@@ -108,6 +109,25 @@ public sealed partial class GameSession
         if (World == null || MyState is not { } me || me.Mode == PlayerMode.Dead) return;
         if (_host != null) _host.Equip(HostId, item, slot);
         else _net!.Send(new EquipMsg(item, slot is { } at ? (byte)at : EquipMsg.AnySlot).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>What the NPC just spoken to says (0.5.2), until the game has taken it to show.</summary>
+    public Speech? Spoken { get; set; }
+
+    /// <summary>Speak with the NPC you stand by (0.5.2). The host works out what they say; it comes back in <see cref="Spoken"/>.</summary>
+    public void Talk()
+    {
+        if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
+        if (_host != null) Spoken = _host.Talk(HostId);
+        else _net!.Send(new TalkMsg().Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>Show or hide a quest on the objective tracker (0.5.2).</summary>
+    public void TrackQuest(string quest, bool tracked)
+    {
+        if (World == null) return;
+        if (_host != null) _host.TrackQuest(HostId, quest, tracked);
+        else _net!.Send(new TrackQuestMsg(quest, tracked).Encode(), DeliveryMethod.ReliableOrdered);
     }
 
     /// <summary>Put a talent point in a talent (0.4.1). The host checks the rules; the new ranks come back in the snapshot.</summary>
@@ -248,6 +268,14 @@ public sealed partial class GameSession
         if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
         if (_host != null) _host.PlaceFloor(HostId, aq, ar, level, bq, br, piece, item);
         else _net!.Send(new PlaceFloorMsg(aq, ar, level, bq, br, (byte)piece, item).Encode(), DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>Put down what was dragged out from cell (aq, ar, level): platforms or ground as far as tile (bq, br), or blocks up or down to toLevel.</summary>
+    public void PlaceDrag(ItemId item, bool high, int aq, int ar, int level, int bq, int br, int toLevel)
+    {
+        if (World == null || MyState is not { Mode: PlayerMode.Walking }) return;
+        if (_host != null) _host.PlaceDrag(HostId, item, high, aq, ar, level, bq, br, toLevel);
+        else _net!.Send(new PlaceDragMsg(item, aq, ar, level, bq, br, toLevel, high).Encode(), DeliveryMethod.ReliableOrdered);
     }
 
     /// <summary>Open or shut a door (or with take, chop it down), named by its home hex, direction and foot.</summary>

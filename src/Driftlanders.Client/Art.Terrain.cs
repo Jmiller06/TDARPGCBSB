@@ -59,6 +59,7 @@ public sealed partial class Art
         var steel = new Dictionary<char, Color> { ['o'] = Ink, ['S'] = new Color(170, 176, 186), ['W'] = new Color(230, 236, 240), ['H'] = new Color(150, 104, 62) };
         // Sky Ferium tools (0.5.1): stone tools edged with meteoric iron. The stand-ins are stone grey with a dark blue-grey head.
         var fero = new Dictionary<char, Color> { ['o'] = Ink, ['S'] = SkyFeroMid, ['W'] = SkyFeroGlint, ['H'] = new Color(150, 104, 62) };
+        Icons[ItemId.SimpleAxe] = TryLoad("icon_simple_axe.png") ?? FromRows(gd, AxeRows, steel);
         Icons[ItemId.FeroAxe] = TryLoad("icon_sky_ferium_axe.png") ?? FromRows(gd, AxeRows, fero);
         Icons[ItemId.SimpleShovel] = TryLoad("icon_simple_shovel.png") ?? FromRows(gd, ShovelRows, steel);
         Icons[ItemId.FeroShovel] = TryLoad("icon_sky_ferium_shovel.png") ?? FromRows(gd, ShovelRows, fero);

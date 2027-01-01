@@ -51,8 +51,8 @@ public class CotTests
         Assert.Equal(BlockKind.SimpleCot3, world.Edits.BlockAt(q + 1, r, top));
         Assert.Equal(2, inv.Count(ItemId.SimpleCot));
         // A hatchet takes it back.
-        inv.Add(ItemId.SimpleAxe);
-        ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, new Pick(q + 1, r, top), 0, 1, new[] { s }, edits);
+        inv.Add(ItemId.DriftersHatchet);
+        ItemUse.UseAt(world, ItemId.DriftersHatchet, s, inv, new Pick(q + 1, r, top), 0, 1, new[] { s }, edits);
         Assert.Equal(BlockKind.None, world.Edits.BlockAt(q + 1, r, top));
         Assert.Contains(world.Drops.All, d => d.Item == ItemId.SimpleCot);
     }

@@ -15,6 +15,12 @@ namespace Driftlanders.Client;
 public sealed class ItemDetailPanel : UiPanel
 {
     const int DetailW = 204, RecipeTop = PanelY + 122, RecipeRowH = 32;
+    /// <summary>Width of the description's text, and where it starts: a line lower under a line of stats.</summary>
+    public const int TextW = DetailW - 16;
+    const int TextY = 52, StatsH = PixelFont.LineHeight + 2;
+    /// <summary>Lines of description that fit above the recipes.</summary>
+    public static int TextLines(bool stats) => (RecipeTop - PanelY - 18 - TextY - (stats ? StatsH : 0)) / PixelFont.LineHeight;
+    static readonly Color StatName = new(170, 190, 225), StatBonus = new(150, 230, 140);
     const double SlideSeconds = 0.15;
     static readonly RasterizerState Clip = new() { ScissorTestEnable = true, CullMode = CullMode.None };
 
@@ -46,6 +52,11 @@ public sealed class ItemDetailPanel : UiPanel
     {
         bool open = Ui.Open && Ui.Inspected != ItemId.None;
         if (!down || !open) _recipeDrag = false;
+        if (open && down && !wasDown && m.X < PanelX && StarRect.Contains(m))
+        {
+            if (!Ui.Favorites.Remove(Ui.Inspected)) Ui.Favorites.Add(Ui.Inspected);
+            Ui.FavoritesChanged?.Invoke();
+        }
         if (open && down && !wasDown && RecipeMaxScroll > 0 && m.X < PanelX
             && new Rectangle(RecipeTrack.X - 2, RecipeTop, BarW + 4, RecipeBarH).Contains(m))
         {
@@ -118,6 +129,9 @@ public sealed class ItemDetailPanel : UiPanel
         }
     }
 
+    /// <summary>The star that makes the item a favorite, or stops it being one (Miller, 0.5.2): at the right, level with "You have".</summary>
+    Rectangle StarRect => new(DetailRect.Right - 21, DetailRect.Y + 28, 15, 15);
+
     /// <summary>Where each recipe of the shown item sits, and its CRAFT button.</summary>
     IEnumerable<(Recipe Recipe, Rectangle Row, Rectangle Button)> RecipeRows()
     {
@@ -153,7 +167,23 @@ public sealed class ItemDetailPanel : UiPanel
         Font.Draw(sb, kind, new Vector2(d.X + 52, d.Y + 21), new Color(255, 230, 150) * 0.8f);
         bool wearing = def is WearableItem && Array.IndexOf(inv.Worn.ToBytes(), (byte)_detailShown) >= 0;
         Font.Draw(sb, $"You have {inv.Count(_detailShown)}" + (wearing ? ", wearing 1" : ""), new Vector2(d.X + 52, d.Y + 32), Color.White * 0.55f);
-        Font.Draw(sb, Wrap(def.Description, d.Width - 16), new Vector2(d.X + 8, d.Y + 52), Color.White * 0.85f);
+        // The star: gold and full on a favorite, an outline on anything else.
+        bool starred = Ui.Favorites.Contains(_detailShown), overStar = StarRect.Contains(Ui.Mouse);
+        Box(sb, StarRect, overStar ? new Color(70, 90, 130) : new Color(40, 52, 78) * 0.9f, overStar ? new Color(200, 215, 255) : line);
+        sb.Draw(starred ? Art.Star : Art.StarOutline, new Vector2(StarRect.X + 2, StarRect.Y + 2), starred ? StarGold : Color.White * (overStar ? 0.9f : 0.55f));
+        // Tools and equipment: their stats on a line of their own (Miller, 0.5.2), with what your talents add in green.
+        int y = d.Y + TextY, x = d.X + 8;
+        var stats = ItemStats.Of(def, Ui.Me?.Invoke()?.Talents ?? default);
+        foreach (var stat in stats)
+        {
+            void Put(string text, Color colour) { Font.Draw(sb, text, new Vector2(x, y), colour); x += text.Length * PixelFont.Advance; }
+            Put(stat.Name + " ", StatName);
+            Put(stat.Value, Color.White);
+            if (stat.Bonus != "") Put(" " + stat.Bonus, StatBonus);
+            Put(stat.Unit + "  ", Color.White);
+        }
+        if (stats.Count > 0) y += StatsH;
+        Font.Draw(sb, Wrap(def.Description, TextW), new Vector2(d.X + 8, y), Color.White * 0.85f);
 
         // Bottom: recipes it goes into.
         sb.Draw(Art.Pixel, new Rectangle(d.X + 4, RecipeTop - 18, d.Width - 8, 1), line);

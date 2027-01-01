@@ -8,7 +8,8 @@ namespace Driftlanders.Core.Items;
 public enum ItemId : byte
 {
     None = 0,
-    SimpleAxe = 1,
+    /// <summary>Drifter's Hatchet (Miller, 0.5.2; was the Worn Hatchet): what every Drifter starts with. Nothing is made from it.</summary>
+    DriftersHatchet = 1,
     OakLog = 2,
     OakAcorn = 3,
     OakBeam = 4,
@@ -121,6 +122,8 @@ public enum ItemId : byte
     /// numbers stay with what players already hold, which made the tools that are now Sky Ferium tools.
     /// </summary>
     DeepFero = 150, Ferium = 151,
+    /// <summary>Simple Axe (Miller, 0.5.2): made like the other simple tools, and what the Sky Ferium Axe is made from.</summary>
+    SimpleAxe = 152,
 }
 
 /// <summary>
@@ -143,7 +146,7 @@ public static class ItemCatalog
 {
     /// <summary>How much faster Fero tools work than simple ones.</summary>
     public const float FeroSpeed = 1.2f;
-    /// <summary>A Worn Hatchet's hit: a Spork (50 health) goes down in 5. A Fero Hatchet hits 20% harder.</summary>
+    /// <summary>A Drifter's Hatchet's or Simple Axe's hit: a Spork (50 health) goes down in 5. A Sky Ferium Axe hits 20% harder.</summary>
     public const int HatchetDamage = 10, FeroHatchetDamage = 12;
     /// <summary>A pickaxe's hit: the only thing that hurts a Doom Dropper (40 health, down in 5). A Fero Pickaxe hits 25% harder.</summary>
     public const int PickaxeDamage = 8, FeroPickaxeDamage = 10;
@@ -152,14 +155,15 @@ public static class ItemCatalog
 
     static readonly Catalog<ItemId, Item> Defs = new(d => d.Id, Join(new Item[]
         {
-        new AxeItem(ItemId.SimpleAxe, "Worn Hatchet", "Chops down trees, and takes placed wood back. Swing it at a creature to fight.") { Damage = HatchetDamage },
+        new AxeItem(ItemId.DriftersHatchet, "Drifter's Hatchet", "The hatchet you came to the Drift with. Fells trees, takes placed wood back, and fights.") { Damage = HatchetDamage },
+        new AxeItem(ItemId.SimpleAxe, "Simple Axe", "A stone blade lashed to a stick with plant fibre. Chops down trees, and takes placed wood back.") { Damage = HatchetDamage },
         new ShovelItem(ItemId.SimpleShovel, "Simple Spade", "A flat stone lashed to a stick with plant fibre. Digs up grass, dirt and gravel."),
         new PickaxeItem(ItemId.SimplePickaxe, "Simple Pickaxe", "Breaks stone, and the ore in it. The only thing that cracks a Doom Dropper.") { Damage = PickaxeDamage },
-        new AxeItem(ItemId.FeroAxe, "Sky Ferium Hatchet", "A stone hatchet edged with Sky Ferium. Chops 20% faster and hits 20% harder.") { Speed = FeroSpeed, Damage = FeroHatchetDamage },
-        new ShovelItem(ItemId.FeroShovel, "Sky Ferium Spade", "A stone spade edged with Sky Ferium. Digs 20% faster.") { Speed = FeroSpeed },
+        new AxeItem(ItemId.FeroAxe, "Sky Ferium Axe", "A stone axe edged with Sky Ferium. Chops down trees, and takes placed wood back.") { Speed = FeroSpeed, Damage = FeroHatchetDamage },
+        new ShovelItem(ItemId.FeroShovel, "Sky Ferium Spade", "A stone spade edged with Sky Ferium. Digs up grass, dirt and gravel.") { Speed = FeroSpeed },
         new HoeItem(ItemId.StoneHoe, "Stone Hoe", "A stone blade lashed to a stick. Use it on grass or dirt to till it into soil, where Grub Root Seeds will grow.") { Cooldown = HoeCooldown },
-        new HoeItem(ItemId.FeroHoe, "Sky Ferium Hoe", "A stone hoe edged with Sky Ferium. Tills 20% faster.") { Cooldown = HoeCooldown * 0.8f },
-        new PickaxeItem(ItemId.FeroPickaxe, "Sky Ferium Pickaxe", "A stone pickaxe tipped with Sky Ferium. Breaks stone 20% faster, hits 25% harder, and is the least that will break Fero ore out of the rock.") { Speed = FeroSpeed, Damage = FeroPickaxeDamage, Tier = 1 },
+        new HoeItem(ItemId.FeroHoe, "Sky Ferium Hoe", "A stone hoe edged with Sky Ferium. Tills grass or dirt into soil, where Grub Root Seeds will grow.") { Cooldown = HoeCooldown * 0.8f },
+        new PickaxeItem(ItemId.FeroPickaxe, "Sky Ferium Pickaxe", "A stone pickaxe tipped with Sky Ferium. The least that will break Fero ore out of the rock.") { Speed = FeroSpeed, Damage = FeroPickaxeDamage, Tier = 1 },
         new CoreBlockItem(ItemId.OakLog, "Oak Log", "Sturdy wood from an oak. Place it as a block to build up.", BlockCatalog.OakLog) { Class = MaterialClass.WoodLog },
         new CoreBlockItem(ItemId.OakBeam, "Oak Beam", "A log cut square, with smooth planed faces. Place it as a block to build with.", BlockCatalog.OakBeam) { Class = MaterialClass.WoodBeam },
         new MaterialItem(ItemId.OakPlanks, "Oak Planks", "Boards sawn from an oak beam.") { Class = MaterialClass.WoodPlanks },
@@ -208,11 +212,11 @@ public static class ItemCatalog
         new MaterialItem(ItemId.Incendium, "Incendium", "A chunk of fiery orange ore. It glows in the dark. Fuel for a Stone Kiln: one piece lasts 10 crafts."),
         new MaterialItem(ItemId.Fero, "Sky Fero", "A pitted chunk of iron that fell out of the sky, broken from a Sky Fero Node. Smelt it in a kiln into Sky Ferium."),
         new MaterialItem(ItemId.GrablinFur, "Grablin Fur", "A scruffy tuft of green fur from a Night Grablin. It smells of mischief. Woven with fiber at a Workbench, it makes a cloak."),
-        new WearableItem(ItemId.GrablinFurCloak, "Grablin Fur Cloak", "A shaggy green cloak of Grablin fur stitched with fiber. Worn on your back, every blow on you does 1 less damage.", WearSpot.Back) { Armor = 1 },
-        new WearableItem(ItemId.GrablinFurHat, "Grablin Fur Hat", "A soft, pointed cap of green Grablin fur whose tip flops forward. Worn on your head, every blow on you does 1 less damage.", WearSpot.Head) { Armor = 1 },
-        new WearableItem(ItemId.SurvivorBoots, "Survivor Boots", "Tough leather boots lined with Grablin fur. Worn on your feet, every blow on you does 1 less damage and you walk 5% faster.", WearSpot.Feet) { Armor = 1, SpeedBonus = 0.05f },
-        new WearableItem(ItemId.LeatherTunic, "Leather Tunic", "A plain sleeveless tunic of rough leather, laced up with fiber. Worn on your body, every blow on you does 2 less damage.", WearSpot.Body) { Armor = 2 },
-        new WearableItem(ItemId.LeatherTrousers, "Leather Trousers", "Sturdy trousers of rough leather, stitched with fiber. Worn on your legs, every blow on you does 2 less damage.", WearSpot.Legs) { Armor = 2 },
+        new WearableItem(ItemId.GrablinFurCloak, "Grablin Fur Cloak", "A shaggy green cloak of Grablin fur stitched with fiber. Worn on your back. Armor comes off every blow you take.", WearSpot.Back) { Armor = 1 },
+        new WearableItem(ItemId.GrablinFurHat, "Grablin Fur Hat", "A soft, pointed cap of green Grablin fur. Worn on your head. Armor comes off every blow you take.", WearSpot.Head) { Armor = 1 },
+        new WearableItem(ItemId.SurvivorBoots, "Survivor Boots", "Tough leather boots lined with Grablin fur. Worn on your feet. Armor comes off every blow you take.", WearSpot.Feet) { Armor = 1, SpeedBonus = 0.05f },
+        new WearableItem(ItemId.LeatherTunic, "Leather Tunic", "A plain sleeveless tunic of rough leather, laced up with fiber. Worn on your body. Armor comes off every blow you take.", WearSpot.Body) { Armor = 2 },
+        new WearableItem(ItemId.LeatherTrousers, "Leather Trousers", "Sturdy trousers of rough leather, stitched with fiber. Worn on your legs. Armor comes off every blow you take.", WearSpot.Legs) { Armor = 2 },
         new MaterialItem(ItemId.SporkLeather, "Spork Leather", "A tough, bristly hide from a Spork. Low quality leather: any will do where a recipe asks for low quality leather.") { Class = MaterialClass.LowQualityLeather },
         new MaterialItem(ItemId.DoomCore, "Doom Core", "A green crystal from the heart of a Doom Dropper. It glows, and hums a little. No use for it yet."),
         new ConsumableItem(ItemId.RawSpam, "Raw Spam", "A pink slab of Spork meat. Eat it to get 5 health back.", heals: 5),
@@ -236,7 +240,7 @@ public static class ItemCatalog
         new MaterialItem(ItemId.BloodQuartz, "Blood Quartz", "A cloudy red crystal encrusted with Fero, found now and then in Sky Fero Nodes, and once in a while in plain stone ones. No use for it yet."),
         new ConsumableItem(ItemId.RawHermitMeat, "Raw Hermit Meat", "A flaky white stick of Stone Hermit meat, red down one side. Eat it to get 3 health back, or cook it in a kiln.", heals: 3),
         new ConsumableItem(ItemId.CookedHermitMeat, "Cooked Hermit Meat", "Stone Hermit meat, seared golden in a kiln. Eat it to get 15 health back.", heals: 15),
-        new LadderItem(ItemId.RopeLadder, "Rope Ladder", "Rungs of stick on fiber rope. Right click the side of a wall or block to hang it there, and click it again to hang another under it, as far down as there is room. Walk into it to climb; let go to slide down. Hold Shift to hang it on the far side of a block. A hatchet takes it down.", BlockCatalog.RopeLadder),
+        new LadderItem(ItemId.RopeLadder, "Rope Ladder", "Rungs of stick on fiber rope. Right click the side of a wall or block to hang it there, and click it again to hang another under it, as far down as there is room. Walk into it to climb; let go to slide down. Hold Shift to hang it on the far side of a block. A hatchet or axe takes it down.", BlockCatalog.RopeLadder),
         new CoreBlockItem(ItemId.MapleLog, "Maple Log", "Dark, close-grained wood from a maple of the Woodlands. Place it as a block to build up.", BlockCatalog.MapleLog) { Class = MaterialClass.WoodLog },
         new CoreBlockItem(ItemId.MapleBeam, "Maple Beam", "A maple log cut square: rich red-brown wood, darker than oak. Place it as a block to build with.", BlockCatalog.MapleBeam) { Class = MaterialClass.WoodBeam },
         new AcornItem(ItemId.MapleSeed, "Maple Seed", "A winged maple key. Plant on grass. Grows into a maple in a day.", TreeKind.Maple),

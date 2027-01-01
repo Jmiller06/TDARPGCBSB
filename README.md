@@ -31,7 +31,7 @@ What's in it (0.3):
 - **Crafting.** Recipes in the inventory (I), some needing a station near you: Workbench, Masonry Slab, and a
   Stone Kiln that burns Charcoal or Incendium to cook and smelt.
 - **Creatures.** Sporks, six-legged wild pigs, wander by day, can be fed Grub Roots, follow you, mate and have
-  babies; Doom Droppers, stone skulls, fall on you from the sky. Hatchets and pickaxes are your weapons.
+  babies; Doom Droppers, stone skulls, fall on you from the sky. Hatchets, axes and pickaxes are your weapons.
 - **Living.** Health, food, a Simple Cot to sleep until dawn and to wake at when you die, item drops, a chat box
   (Enter) with a few slash commands, sound effects and music.
 - **Dungeons (0.5.1, foundations).** Hand-built, instanced places apart from the sandbox world. The Dungeon Builder
@@ -123,10 +123,11 @@ After `--`: `--solo` (single player), `--host`, `--join=IP`, `--port=7777`,
 
 Friends install the game once with `Driftlanders-win-Setup.exe` from the
 repo's [Releases page](https://github.com/Jmiller06/TDARPGCBSB/releases).
-After that the game updates itself: each time it starts it asks GitHub for
-the newest release, downloads it while the menu is up, and restarts into it.
-If you're already in a game by then, the update is applied the next time the
-game starts. The version is shown in the menu's bottom-left corner.
+After that the game offers its own updates: each time it starts it asks GitHub
+for the newest release, and if there is one the title screen asks before
+downloading it and restarting into it, with a warning that existing saves may
+not work properly. "Not Now" leaves a button under Options to update later.
+The version is shown in the menu's bottom-left corner.
 
 To publish a new version:
 
@@ -135,7 +136,12 @@ To publish a new version:
    version (three numbers, bigger than the last one, for example `0.2.0`)
    and press **Run workflow**.
 3. A few minutes later the release is on the Releases page and installed
-   copies pick it up on their next start.
+   copies offer it on their next start.
+
+If the new version can't load older saves, raise `OldestReadable` (and
+`FormatVersion`) in `WorldSave.cs` before releasing. The workflow puts that
+number in the release notes, and players on versions whose saves are older get a
+second warning before they update.
 
 Good to know:
 
