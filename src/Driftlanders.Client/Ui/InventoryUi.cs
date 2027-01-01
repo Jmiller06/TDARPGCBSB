@@ -23,6 +23,8 @@ public sealed class InventoryUi
     readonly KilnPanel _kiln;
     readonly CharacterPanel _character;
     readonly TalentPanel _talents;
+    readonly QuestTrackerPanel _tracker;
+    readonly QuestPanel _quests;
     /// <summary>Every panel, in the order they are drawn: later ones lie over earlier ones.</summary>
     readonly UiPanel[] _panels;
 
@@ -35,7 +37,9 @@ public sealed class InventoryUi
         _kiln = new KilnPanel(_ui);
         _character = new CharacterPanel(_ui);
         _talents = new TalentPanel(_ui);
-        _panels = new UiPanel[] { _bar, _character, _talents, _detail, _list, _kiln };
+        _tracker = new QuestTrackerPanel(_ui);
+        _quests = new QuestPanel(_ui);
+        _panels = new UiPanel[] { _tracker, _bar, _character, _talents, _detail, _list, _kiln, _quests };
     }
 
     public Toolbar Toolbar => _ui.Toolbar;
@@ -47,6 +51,9 @@ public sealed class InventoryUi
     public void TypeSearch(char c) => _list.TypeSearch(c);
     public void SetSearch(string text) => _list.SetSearch(text);
     public bool TalentsOpen { get => _ui.TalentsOpen; set => _ui.TalentsOpen = value; }
+    /// <summary>Is the quest screen open (L, 0.5.2). It has the middle of the screen to itself: opening it shuts the other panels, and opening one of them shuts it.</summary>
+    public bool QuestsOpen { get => _ui.QuestsOpen; set => _ui.QuestsOpen = value; }
+    public Action<string, bool>? TrackRequested { get => _ui.TrackRequested; set => _ui.TrackRequested = value; }
     public Action<Talent>? TalentRequested { get => _ui.TalentRequested; set => _ui.TalentRequested = value; }
     /// <summary>The player's own state, for the Character panel. Set by the game.</summary>
     public Func<PlayerState?>? Me { get => _ui.Me; set => _ui.Me = value; }
@@ -120,6 +127,13 @@ public sealed class InventoryUi
         if (pressed(Keys.I)) { Open = !Open; Sfx.Play("inventory_open", Open ? 0.5f : 0.35f, 0.05f); }
         if (pressed(Keys.C)) { CharacterOpen = !CharacterOpen; Sfx.Play("inventory_open", CharacterOpen ? 0.5f : 0.35f, 0.1f); }
         if (pressed(Keys.T)) { _ui.TalentsOpen = !_ui.TalentsOpen; Sfx.Play("inventory_open", _ui.TalentsOpen ? 0.5f : 0.35f, 0.15f); }
+        if (pressed(Keys.I) || pressed(Keys.C) || pressed(Keys.T)) _ui.QuestsOpen = false;
+        if (pressed(Keys.L))
+        {
+            _ui.QuestsOpen = !_ui.QuestsOpen;
+            if (_ui.QuestsOpen) { Open = false; CharacterOpen = false; _ui.TalentsOpen = false; }
+            Sfx.Play("inventory_open", _ui.QuestsOpen ? 0.5f : 0.35f, 0.2f);
+        }
         if (!Open) { _ui.Inspected = ItemId.None; _ui.SearchFocused = false; }   // (the search stays until it is deleted: Miller, 0.5.2)
         // Each time it opens (I, or E on a station): the Craftable tab beside a crafting station, All elsewhere (Miller, 0.3.1).
         if (Open && !_wasOpen) _list.OpenOn(NearAnyStation());
@@ -147,7 +161,7 @@ public sealed class InventoryUi
         if (wheel != 0)
         {
             int dir = wheel > 0 ? -1 : 1;
-            if (!_detail.Wheel(m, dir) && !_list.Wheel(m, dir))
+            if (!_quests.Wheel(inv, m, dir) && !_detail.Wheel(m, dir) && !_list.Wheel(m, dir))
                 _bar.Select((Toolbar.Selected + dir + Toolbar.Slots) % Toolbar.Slots);
         }
 
@@ -162,6 +176,7 @@ public sealed class InventoryUi
 
         if (down && !wasDown && _kiln.Contains(m)) _kiln.Click(m);
         if (down && !wasDown && _talents.Contains(m)) _talents.Click(m);
+        if (down && !wasDown && _quests.Contains(m)) _quests.Click(inv, m);
         _detail.Update(inv, down, wasDown, m);
         _list.UpdateScrollbar(down, wasDown, m);
 

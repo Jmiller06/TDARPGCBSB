@@ -332,8 +332,8 @@ public sealed partial class DriftGame
             _wallNote = (ItemUse.EnoughAsleep(asleep, all) ? toDusk ? "Sleeping until dusk..." : "Sleeping until dawn..."
                 : $"Asleep: {asleep} of {all} players. Half must sleep to pass the {(toDusk ? "day" : "night")}. Move to get up.") + " Spawn point set to this cot.";
         }
-        else if (_heraldNear && _wallNote.Length == 0)
-            _wallNote = "E: talk to the Herald of Serenity.";
+        else if (_npcNear != null && _wallNote.Length == 0)
+            _wallNote = $"E: talk to {Driftlanders.Core.Quests.QuestText.The(_npcNear.Name)}.";
         else if (_cotTarget != null && _wallNote.Length == 0)
             _wallNote = _cotProblem ?? (world.Edits.BlockAt(_cotTarget.Value.Q, _cotTarget.Value.R, _cotTarget.Value.Level) is var fk && fk.StationOf() != CraftStation.None
                 ? $"E: craft at the {BlockCatalog.Get(fk).Name}." : ItemUse.WakeTime(session.Clock.TimeOfDay) == SimConfig.DuskTime ? "E: sleep on the cot until dusk and make it your spawn point." : "E: sleep on the cot until dawn and make it your spawn point.");

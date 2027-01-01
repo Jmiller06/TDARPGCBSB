@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Driftlanders.Core.Canvas;
 using Driftlanders.Core.Items;
+using Driftlanders.Core.Quests;
 using Driftlanders.Core.Net;
 using Driftlanders.Core.Save;
 using Driftlanders.Core.World;
@@ -200,6 +201,9 @@ public sealed class HostSim
             _pendingEdits.Clear();
         }
     }
+
+    /// <summary>Reads the designer's quests folder again (the front end knows where it is) and says what it found.</summary>
+    public Func<string>? ReloadQuests;
 
     /// <summary>Finds an exported structure by name (the front end knows where the files are). Null: none by that name.</summary>
     public Func<string, Blueprint?>? StructureByName;
@@ -429,8 +433,17 @@ public sealed class HostSim
                 // Lays a structure exported from the Creator Canvas into the world in front of whoever asks (0.4.2).
                 reply = PlaceStructure(id, s, line.Split(' ', 2) is { Length: 2 } parts ? parts[1].Trim() : "");
                 break;
+            case "/quests":
+                // For trying quests out (0.5.2): /quests reset starts them all over; /quests reload reads the quests folder again.
+                {
+                    string what = line.Split(' ', 2) is { Length: 2 } q ? q[1].Trim().ToLowerInvariant() : "";
+                    if (what == "reload" && ReloadQuests != null) reply = ReloadQuests();
+                    else if (what == "reset" && _inventories.TryGetValue(id, out var qi)) { qi.Quests.Clear(); qi.QuestsChanged(); InventoryChanged?.Invoke(id); reply = "Your quests start over."; }
+                    else reply = "/quests reset starts your quests over. /quests reload reads the quests folder again.";
+                }
+                break;
             case "/help":
-                reply = "Commands: /doom calls a Doom Dropper down on you. /grablin sets a Night Grablin on you. /structure NAME builds an exported structure in front of you. /dungeon NAME takes you into a dungeon, /dungeon join PLAYER into the one a friend is in, /leave back out.";
+                reply = "Commands: /doom calls a Doom Dropper down on you. /grablin sets a Night Grablin on you. /structure NAME builds an exported structure in front of you. /dungeon NAME takes you into a dungeon, /dungeon join PLAYER into the one a friend is in, /leave back out. /quests reset starts your quests over, /quests reload reads the quests folder again.";
                 break;
             default:
                 reply = $"No such command: {command}. Try /help.";
@@ -473,6 +486,7 @@ public sealed class HostSim
         // Experience for each creature this swing killed (0.3.2).
         int xp = 0;
         xp += World.Mobs.KillExperience;
+        foreach (var kind in World.Mobs.Kills) NoteForQuests(id, ObjectiveKind.Slay, kind.ToString(), 1);
         if (xp > 0) { Progression.Award(ref s, xp); _states[id] = s; }
         if (counter > 0)
         {
@@ -491,6 +505,63 @@ public sealed class HostSim
     public int Blocked(int id, int damage) =>
         _states.TryGetValue(id, out var st) && Canvas.Landmarks.Shelters(World, st) ? 0   // nobody is hurt on the altar (0.4.3)
         : Math.Max(0, damage - (_inventories.TryGetValue(id, out var inv) ? inv.Worn.Armor : 0));
+
+    // ---------------------------------------------------------------- quests (0.5.2)
+
+    readonly Dictionary<int, int> _questsSeen = new();
+
+    /// <summary>Whether this world runs quests. Off for tests of other things, which count on a player's items being only what they put there.</summary>
+    public bool Quests { get; set; } = QuestsByDefault;
+    public static bool QuestsByDefault = true;
+
+    /// <summary>Each tick: the quests of anyone whose items changed are brought up to date with them.</summary>
+    void StepQuests()
+    {
+        if (!Quests || World.IsCanvas) return;
+        foreach (var (id, inv) in _inventories)
+        {
+            if (_questsSeen.TryGetValue(id, out int seen) && seen == inv.Version && _questsSeenWith == QuestCatalog.All) continue;
+            QuestsMoved(id, inv, QuestRules.Refresh(inv, out bool changed), changed);
+        }
+        _questsSeenWith = QuestCatalog.All;
+    }
+    IReadOnlyList<QuestDef>? _questsSeenWith;
+
+    /// <summary>After the quest rules ran on a player: their experience, and the news to them if anything changed.</summary>
+    void QuestsMoved(int id, Inventory inv, int xp, bool changed)
+    {
+        if (xp > 0 && _states.TryGetValue(id, out var s)) { Progression.Award(ref s, xp); _states[id] = s; }
+        if (changed) { inv.QuestsChanged(); InventoryChanged?.Invoke(id); }
+        _questsSeen[id] = inv.Version;
+    }
+
+    /// <summary>A player speaks with the NPC they stand by. Returns who spoke and what they said, or null with nobody near.</summary>
+    public Speech? Talk(int id)
+    {
+        if (!_states.TryGetValue(id, out var s) || !_inventories.TryGetValue(id, out var inv) || s.Mode != PlayerMode.Walking) return null;
+        if (Npcs.Near(World, s) is not { } npc) return null;
+        if (!Quests || World.IsCanvas) return new Speech(npc.Id, npc.Idle);
+        var before = new QuestLog();
+        before.CopyFrom(inv.Quests);
+        int version = inv.Version;
+        int xp = QuestRules.Talk(inv, npc, out var speech);
+        QuestsMoved(id, inv, xp, inv.Version != version || !before.SameAs(inv.Quests));
+        return speech;
+    }
+
+    /// <summary>A player shows or hides a quest of theirs on the objective tracker.</summary>
+    public void TrackQuest(int id, string quest, bool tracked)
+    {
+        if (!_inventories.TryGetValue(id, out var inv) || inv.Quests.Find(quest) is not { Complete: false } p || p.Tracked == tracked) return;
+        inv.Quests.Set(p with { Tracked = tracked });
+        QuestsMoved(id, inv, 0, true);
+    }
+
+    /// <summary>Something an objective counts happened to a player (a craft, a kill).</summary>
+    void NoteForQuests(int id, ObjectiveKind kind, string what, int times)
+    {
+        if (Quests && _inventories.TryGetValue(id, out var inv) && QuestRules.Note(inv, kind, what, times)) inv.QuestsChanged();   // the next tick takes it from there
+    }
 
     /// <summary>One player puts a talent point in a talent (0.4.1), if the tree's rules allow it.</summary>
     public void LearnTalent(int id, Talent talent)
@@ -716,6 +787,7 @@ public sealed class HostSim
         int made = Crafting.Craft(inv, recipe, times, twice, _rng);
         if (made <= 0) return;
         if (kiln is { } burn) ItemUse.BurnKiln(World, burn.Q, burn.R, burn.Level, made, _pendingEdits);
+        NoteForQuests(id, ObjectiveKind.Craft, recipe.Output.Id.ToString(), made * recipe.Output.Count);
         InventoryChanged?.Invoke(id);
     }
 
@@ -761,6 +833,7 @@ public sealed class HostSim
             PlayerSim.Step(ref s, input, World, speedFactor: _inventories.TryGetValue(id, out var inv) ? inv.Worn.SpeedFactor : 1f);
             _states[id] = s;
         }
+        StepQuests();
 
         // A cot taken up or broken is no longer anyone's spawn point. (Not in a dungeon: their cot is in another world.)
         foreach (var id in Sealed ? new List<int>() : _states.Keys.ToList())

@@ -28,8 +28,18 @@ public sealed partial class GameSession
         _net!.SendTo(id, new WelcomeMsg(id, host.World.Seed, host.Tick).Encode(), DeliveryMethod.ReliableOrdered);
         // Then everything players have changed so far, and their starting items.
         _net.SendTo(id, Wire.Packet(Msg.Edits, EditOp.EncodeList(host.World.Edits.ToOps())), DeliveryMethod.ReliableOrdered);
+        SendQuests(id);
         SendInventory(id);
         SendDrops(host, id);
+    }
+
+    /// <summary>Host: the quests that are not built into the game (a designer's folder), to one player or (0) everyone, so they can show them.</summary>
+    void SendQuests(int to = 0)
+    {
+        if (_net == null || (to == 0 && !HasPeers)) return;
+        var packet = new QuestsMsg(Driftlanders.Core.Quests.QuestCatalog.Extra.Select(q => q.ToJson()).ToList()).Encode();
+        if (to == 0) _net.Send(packet, DeliveryMethod.ReliableOrdered);
+        else _net.SendTo(to, packet, DeliveryMethod.ReliableOrdered);
     }
 
     /// <summary>
@@ -223,6 +233,8 @@ public sealed partial class GameSession
         .On<UseAtMsg>((c, m) => c.Host.UseAt(c.From, m.Item, m.Pick))
         .On<AttackMsg>((c, m) => c.Host.Attack(c.From, m.Item, m.DirX, m.DirY, m.TryUse, m.Target))
         .On<FeedMobMsg>((c, m) => c.Host.FeedMob(c.From, m.Mob))
+        .On<TalkMsg>((c, m) => { if (c.Host.Talk(c.From) is { } said) _net!.SendTo(c.From, new SpeechMsg(said.Npc, said.Lines).Encode(), DeliveryMethod.ReliableOrdered); })
+        .On<TrackQuestMsg>((c, m) => c.Host.TrackQuest(c.From, m.Quest, m.Tracked))
         .On<LearnTalentMsg>((c, m) => { if (TalentTree.Exists(m.Talent)) c.Host.LearnTalent(c.From, (Talent)m.Talent); })
         .On<ConsumeMsg>((c, m) => c.Host.Consume(c.From, m.Item))
         .On<EquipMsg>((c, m) =>
@@ -285,6 +297,8 @@ public sealed partial class GameSession
             g.WorldChanges++;
             Console.WriteLine($"[drift] now in {(g.AreaName != null ? $"dungeon area {g.AreaName}" : "the sandbox world")}");
         })
+        .On<SpeechMsg>((g, said) => g.Spoken = new Driftlanders.Core.Quests.Speech(said.Npc, said.Lines))
+        .On<QuestsMsg>((g, quests) => Driftlanders.Core.Quests.QuestCatalog.SetExtra(quests.Files.Select(Driftlanders.Core.Quests.QuestDef.FromJson).Where(q => q != null)!))
         .OnBytes(Msg.Snapshot, (g, payload) => g.OnSnapshot(payload))
         .OnBytes(Msg.Edits, (g, payload) =>
         {

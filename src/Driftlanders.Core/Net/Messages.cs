@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using Driftlanders.Core.Items;
 using Driftlanders.Core.Sim;
@@ -76,6 +77,14 @@ public enum Msg : byte
     EnterWorld = 32,
     /// <summary>Player to host: put down what I dragged out: an area of platforms or ground, or a pillar of blocks (0.5.2).</summary>
     PlaceDrag = 33,
+    /// <summary>Player to host: I speak with whoever I stand by (0.5.2).</summary>
+    Talk = 34,
+    /// <summary>Host to one player: what the one you spoke with says.</summary>
+    Speech = 35,
+    /// <summary>Player to host: show or hide this quest on my objective tracker.</summary>
+    TrackQuest = 36,
+    /// <summary>Host to players: the quests this host has beside the built-in ones, as their files' text.</summary>
+    Quests = 37,
 }
 
 /// <summary>
@@ -307,6 +316,57 @@ public readonly record struct EquipMsg(ItemId Item, byte Slot) : IMessage<EquipM
 
     public byte[] Encode() { var m = this; return Wire.Packet(Type, w => { w.Write((byte)m.Item); w.Write(m.Slot); }); }
     public static EquipMsg? Decode(byte[] payload) => Wire.Read<EquipMsg>(payload, r => new EquipMsg((ItemId)r.ReadByte(), r.ReadByte()));
+}
+
+public readonly record struct TalkMsg : IMessage<TalkMsg>
+{
+    public static Msg Type => Msg.Talk;
+    public byte[] Encode() => Wire.Packet(Type, _ => { });
+    public static TalkMsg? Decode(byte[] payload) => new TalkMsg();
+}
+
+public readonly record struct SpeechMsg(string Npc, IReadOnlyList<string> Lines) : IMessage<SpeechMsg>
+{
+    public static Msg Type => Msg.Speech;
+
+    public byte[] Encode()
+    {
+        var m = this;
+        return Wire.Packet(Type, w => { w.Write(m.Npc); w.Write((byte)Math.Min(255, m.Lines.Count)); foreach (var line in m.Lines.Take(255)) w.Write(line); });
+    }
+
+    public static SpeechMsg? Decode(byte[] payload) => Wire.Read<SpeechMsg>(payload, r =>
+    {
+        string npc = r.ReadString();
+        var lines = new string[r.ReadByte()];
+        for (int i = 0; i < lines.Length; i++) lines[i] = r.ReadString();
+        return new SpeechMsg(npc, lines);
+    });
+}
+
+public readonly record struct TrackQuestMsg(string Quest, bool Tracked) : IMessage<TrackQuestMsg>
+{
+    public static Msg Type => Msg.TrackQuest;
+    public byte[] Encode() { var m = this; return Wire.Packet(Type, w => { w.Write(m.Quest); w.Write(m.Tracked); }); }
+    public static TrackQuestMsg? Decode(byte[] payload) => Wire.Read<TrackQuestMsg>(payload, r => new TrackQuestMsg(r.ReadString(), r.ReadBoolean()));
+}
+
+public readonly record struct QuestsMsg(IReadOnlyList<string> Files) : IMessage<QuestsMsg>
+{
+    public static Msg Type => Msg.Quests;
+
+    public byte[] Encode()
+    {
+        var m = this;
+        return Wire.Packet(Type, w => { w.Write((ushort)m.Files.Count); foreach (var f in m.Files) w.Write(f); });
+    }
+
+    public static QuestsMsg? Decode(byte[] payload) => Wire.Read<QuestsMsg>(payload, r =>
+    {
+        var files = new string[r.ReadUInt16()];
+        for (int i = 0; i < files.Length; i++) files[i] = r.ReadString();
+        return new QuestsMsg(files);
+    });
 }
 
 public readonly record struct LearnTalentMsg(byte Talent) : IMessage<LearnTalentMsg>

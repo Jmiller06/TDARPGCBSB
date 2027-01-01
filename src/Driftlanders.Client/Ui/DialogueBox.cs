@@ -5,16 +5,8 @@ using Microsoft.Xna.Framework.Graphics;
 
 namespace Driftlanders.Client;
 
-/// <summary>What an NPC says when you talk to them: their name, their portrait (a file in art/portraits/) and their lines in order.</summary>
-public sealed record Dialogue(string Name, string Portrait, IReadOnlyList<string> Lines)
-{
-    /// <summary>The Herald of Serenity, first spoken to on the altar (Miller, 0.4.3).</summary>
-    public static readonly Dialogue Herald = new("Herald of Serenity", "herald", new[]
-    {
-        "BE NOT AFRAID.",
-        "WELCOME, DRIFTER. I AM THE HERALD OF SERENITY, AND YOU ARE SAFE ON MY ALTAR.",
-    });
-}
+/// <summary>What an NPC says when you talk to them: their name, their portrait (a file in art/portraits/) and their lines in order. Who says what is the host's to say (Core Quests/Npcs.cs, QuestRules.Talk).</summary>
+public sealed record Dialogue(string Name, string Portrait, IReadOnlyList<string> Lines);
 
 /// <summary>
 /// The box an NPC speaks in (Miller, 0.4.3): across the bottom of the screen, the portrait on the left, the name at the

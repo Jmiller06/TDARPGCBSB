@@ -1,0 +1,29 @@
+{
+  "format": "Driftlanders quest",
+  "version": 1,
+  "id": "speak-with-the-herald",
+  "name": "Speak with the Herald of Serenity",
+  "category": "MainStory",
+  "summary": "You woke on an altar in the sky. The winged figure floating over it seems to be waiting for you.",
+  "order": 10,
+  "giver": "",
+  "after": "",
+  "offer": [],
+  "steps": [
+    {
+      "kind": "Talk",
+      "npc": "herald",
+      "item": "",
+      "class": "",
+      "mob": "",
+      "count": 1,
+      "text": "",
+      "lines": [
+        "Greetings, Drifter. I see you have understood my summons. This is called a Quest, and we can use them to guide you to survive and thrive in the Drift."
+      ],
+      "waiting": []
+    }
+  ],
+  "rewardXp": 0,
+  "rewardItems": []
+}

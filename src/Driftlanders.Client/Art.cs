@@ -867,6 +867,25 @@ public sealed partial class Art : IDisposable
 
     static readonly Color Ink = new(28, 24, 30);
 
+    /// <summary>
+    /// The quest stars (Miller, 0.5.2), by category: green for Tutorial, gold for Main Story, silver for Side Quests.
+    /// Each is a strip of square frames, a half turn of the star (art/ui/quest_star_*.png; tools/make_quest_stars.py).
+    /// </summary>
+    readonly Texture2D?[] _questStars = new Texture2D?[3];
+
+    /// <summary>Seconds for the star to turn right round: slowly.</summary>
+    public const double QuestStarTurn = 3.2;
+
+    /// <summary>The star of a category as it stands at a moment of its slow turn: the strip, and the frame of it.</summary>
+    public (Texture2D Strip, Rectangle Frame) QuestStar(Driftlanders.Core.Quests.QuestCategory category, double now)
+    {
+        int i = Math.Clamp((int)category, 0, 2);
+        var tex = _questStars[i] ??= TryLoad(System.IO.Path.Combine("ui", $"quest_star_{(i == 0 ? "green" : i == 1 ? "gold" : "silver")}.png")) ?? Star;
+        int size = tex.Height, frames = Math.Max(1, tex.Width / size);
+        int frame = (int)(now / (QuestStarTurn / 2) * frames % frames);
+        return (tex, new Rectangle(frame * size, 0, size, size));
+    }
+
     /// <summary>The favorites star (0.5.2), full and as an outline; white, to be tinted.</summary>
     public Texture2D Star = null!, StarOutline = null!;
 

@@ -118,6 +118,39 @@ public static class GameData
         }
     }
 
+    // ---------------------------------------------------------------- quests (0.5.2)
+
+    /// <summary>
+    /// Where a designer's quest files go to be tried out: each *.quest.json here is in the game beside the built-in
+    /// ones, and takes the place of a built-in one with its id. (To build one in for everyone it goes in the source's
+    /// Quests/Data folder.)
+    /// </summary>
+    public static string QuestsDir => Path.Combine(Dir, "quests");
+
+    /// <summary>Reads the quests folder into the game. Returns what to tell whoever asked.</summary>
+    public static string LoadQuests()
+    {
+        var found = new List<Driftlanders.Core.Quests.QuestDef>();
+        var notes = new List<string>();
+        try
+        {
+            Directory.CreateDirectory(QuestsDir);
+            foreach (var file in Directory.GetFiles(QuestsDir, "*" + Driftlanders.Core.Quests.QuestDef.Extension).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+            {
+                string name = Path.GetFileName(file);
+                if (Driftlanders.Core.Quests.QuestDef.FromJson(File.ReadAllText(file)) is not { } q) { notes.Add($"{name} is not a quest file."); continue; }
+                var wrong = q.Problems();
+                if (wrong.Count > 0) notes.Add($"{name}: {wrong[0]}");
+                else found.Add(q);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { notes.Add("The quests folder could not be read."); }
+        Driftlanders.Core.Quests.QuestCatalog.SetExtra(found);
+        foreach (var note in notes) Console.WriteLine($"[drift] quests: {note}");
+        string said = found.Count == 0 ? "No quests in the quests folder." : $"{found.Count} quest{(found.Count == 1 ? "" : "s")} from the quests folder: {string.Join(", ", found.Select(q => q.Name))}.";
+        return notes.Count == 0 ? said : said + " " + string.Join(" ", notes);
+    }
+
     // ---------------------------------------------------------------- Creator Canvas (0.4.2)
 
     /// <summary>Where exported structures go, one file each: the folder to share them from, and to drop others' into.</summary>

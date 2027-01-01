@@ -1,0 +1,44 @@
+{
+  "format": "Driftlanders quest",
+  "version": 1,
+  "id": "gather-resources",
+  "name": "Gather Resources",
+  "category": "Tutorial",
+  "summary": "The Herald of Serenity wants you to put the hatchet you brought with you to use.",
+  "order": 10,
+  "giver": "herald",
+  "after": "speak-with-the-herald",
+  "offer": [
+    "That tool you brought with you will be very useful here. For now, you can use it to gather wood from the trees on this island. Return to me when you have gathered 20 Logs."
+  ],
+  "steps": [
+    {
+      "kind": "Gather",
+      "npc": "herald",
+      "item": "",
+      "class": "WoodLog",
+      "mob": "",
+      "count": 20,
+      "text": "Use your Hatchet to gather 20 Logs from trees",
+      "lines": [],
+      "waiting": [
+        "Return to me when you have gathered 20 Logs."
+      ]
+    },
+    {
+      "kind": "Talk",
+      "npc": "herald",
+      "item": "",
+      "class": "",
+      "mob": "",
+      "count": 1,
+      "text": "Return to the Herald of Serenity",
+      "lines": [
+        "Well done. Now, you can use these logs to create crafting stations and construction materials to build yourself a shelter."
+      ],
+      "waiting": []
+    }
+  ],
+  "rewardXp": 0,
+  "rewardItems": []
+}

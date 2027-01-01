@@ -1,3 +1,4 @@
+using Driftlanders.Core.Quests;
 using System;
 using System.IO;
 using System.Linq;
@@ -376,13 +377,30 @@ public sealed partial class DriftGame
         // is nearer to hand. On a Simple Cot you lie down; at a Workbench the crafting panel opens.
         bool slept = false;
         // E near the Herald of Serenity (0.4.3): it speaks, and E does nothing else this time.
-        _heraldNear = session.World is { } hw && session.MyState is { Mode: PlayerMode.Walking } hst && HeraldNear(hw, hst);
-        if (_heraldNear && (input.UsePressed || _options.TalkAt > 0 && _elapsed >= _options.TalkAt))
+        // What they say is the host's to work out (0.5.2: it may be about a quest), so it comes back a moment later.
+        _npcNear = session.World is { } hw && session.MyState is { Mode: PlayerMode.Walking } hst ? Npcs.Near(hw, hst) : null;
+        if (_npcNear != null && (input.UsePressed || _options.TalkAt > 0 && _elapsed >= _options.TalkAt))
         {
             _options.TalkAt = 0;
-            _dialogue.Start(Dialogue.Herald);
-            for (int i = 0; i < _options.TalkSkip; i++) _dialogue.Advance();   // test aid: on into the talk
+            session.Talk();
             slept = true;
+        }
+        if (session.Spoken is { } said)
+        {
+            session.Spoken = null;
+            if (Npcs.Find(said.Npc) is { } speaker && said.Lines.Count > 0)
+            {
+                _dialogue.Start(new Dialogue(speaker.Name, speaker.Portrait, said.Lines));
+                for (int i = 0; i < _options.TalkSkip; i++) _dialogue.Advance();   // test aid: on into the talk
+                _options.TalkSkip = 0;
+            }
+        }
+        // The quest star over each NPC, for this player.
+        if (_renderer != null)
+        {
+            _renderer.NpcMarks.Clear();
+            foreach (var npc in Npcs.All)
+                if (QuestRules.Mark(session.MyInventory.Quests, npc) is { } mark) _renderer.NpcMarks[npc.Kind] = mark;
         }
         _cotTarget = null;
         _cotProblem = null;
@@ -517,17 +535,8 @@ public sealed partial class DriftGame
     }
 
     /// <summary>The Herald of Serenity is near enough to talk to (0.4.3).</summary>
-    bool _heraldNear;
-
-    /// <summary>How near (world pixels across, levels up or down) the Herald has to be for E to talk to it.</summary>
-    const float TalkReach = 44f, TalkLevels = 2.5f;
-
-    static bool HeraldNear(IslandWorld world, in PlayerState s)
-    {
-        foreach (var m in world.Mobs.All)
-            if (m is Herald h && (h.X - s.X) * (h.X - s.X) + (h.Y - s.Y) * (h.Y - s.Y) <= TalkReach * TalkReach && MathF.Abs(h.Z - s.Z) <= TalkLevels) return true;
-        return false;
-    }
+    /// <summary>The NPC near enough to talk to, if any.</summary>
+    Npc? _npcNear;
 
     /// <summary>The door E would work now, if any.</summary>
     Door? _doorTarget;

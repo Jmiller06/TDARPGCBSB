@@ -101,6 +101,8 @@ public sealed class LaunchOptions
     public bool OpenCharacter;
     /// <summary>Test aid: open the Talent panel (0.4.1).</summary>
     public bool OpenTalents;
+    /// <summary>Test aids (0.5.2): open the quest screen; leave the quests folder unread.</summary>
+    public bool OpenQuests, NoQuestFolder;
     /// <summary>Test aid: talent ranks to start with, "MightOfArms:5,Acclimation:2" (0.4.1). Needs the XP to pay for them.</summary>
     public string? Learn;
     /// <summary>Test aid (0.4.4): "nodes" puts a Stone Node and two Stone Hermits passing for one beside you; anything else adds a hermit you just struck.</summary>
@@ -304,6 +306,8 @@ public sealed class LaunchOptions
                 case "wear": o.Wear = (val ?? "").Split(',', System.StringSplitOptions.RemoveEmptyEntries); break;
                 case "character": o.OpenCharacter = true; break;
                 case "talents": o.OpenTalents = true; break;
+                case "quests": o.OpenQuests = true; break;
+                case "no-quest-folder": o.NoQuestFolder = true; break;
                 case "learn": o.Learn = val; break;
                 case "hermit": o.Hermit = val ?? ""; break;
                 case "doom": o.Doom = val ?? ""; break;

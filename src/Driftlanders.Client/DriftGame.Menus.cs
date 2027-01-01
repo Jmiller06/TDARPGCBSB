@@ -414,6 +414,7 @@ public sealed partial class DriftGame
             ("Tab", "Next inventory tab"),
             ("C", "Character"),
             ("T", "Talents"),
+            ("L", "Quests"),
             ("Shift + Craft", "Craft 5"),
             ("", ""),
             ("OTHER", ""),

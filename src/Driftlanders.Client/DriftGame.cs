@@ -183,6 +183,8 @@ public sealed partial class DriftGame : Game
         _ui.EquipRequested = (item, slot) => _session?.Equip(item, slot);
         _ui.UnequipRequested = slot => _session?.Unequip(slot);
         _ui.TalentsOpen = _options.OpenTalents;
+        _ui.QuestsOpen = _options.OpenQuests;
+        _ui.TrackRequested = (quest, tracked) => _session?.TrackQuest(quest, tracked);
         if (_options.Search is { } search) _ui.SetSearch(search);
         _ui.TalentRequested = t => _session?.LearnTalent(t);
         _ui.Me = () => _session?.MyState;
@@ -295,7 +297,7 @@ public sealed partial class DriftGame : Game
             if (_options.Say is { } say && _elapsed > 0.4 && _session.World != null) { _options.Say = null; foreach (string line in say.Split('|')) _session.Say(line); }
             if (_options.Dungeon is { } goInto && _elapsed > 0.6 && _session.World != null) { _options.Dungeon = null; _session.Say("/dungeon " + goInto); }
             if (_options.ChatType is { } typing && _elapsed > 0.5) { _options.ChatType = null; _chat.Show(_elapsed); _chat.Paste(typing, _elapsed); }
-            if (_session.Testing != null && (_session.TestOver || (Pressed(keys, Keys.Escape) && !ui.Open && !ui.CharacterOpen && !ui.TalentsOpen && !_chat.Open && !_dialogue.Open)))
+            if (_session.Testing != null && (_session.TestOver || (Pressed(keys, Keys.Escape) && !ui.Open && !ui.CharacterOpen && !ui.TalentsOpen && !ui.QuestsOpen && !_chat.Open && !_dialogue.Open)))
             {
                 // Test Play (0.5.1): Escape, or walking out of the dungeon, goes back to the builder.
                 EndTestPlay(_session.TestOver ? _session.EndReason ?? "You walked out of the dungeon: the test is over." : "");
@@ -307,7 +309,7 @@ public sealed partial class DriftGame : Game
             else if (OnCanvas && Pressed(keys, Keys.Escape))
             {
                 // No game menu on the canvas: Escape closes the inventory, or else asks about going back to the menu.
-                if (ui.Open || ui.CharacterOpen || ui.TalentsOpen) { ui.Open = false; ui.CharacterOpen = false; ui.TalentsOpen = false; }
+                if (ui.Open || ui.CharacterOpen || ui.TalentsOpen || ui.QuestsOpen) { ui.Open = false; ui.CharacterOpen = false; ui.TalentsOpen = false; ui.QuestsOpen = false; }
                 else _canvasPanel = CanvasPanel.Exit;
             }
             else if (_dialogue.Open)
@@ -335,7 +337,7 @@ public sealed partial class DriftGame : Game
                 UpdatePlay(dt, default, mouse, pad);
             }
             else if (Pressed(keys, Keys.Enter)) _chat.Show(_elapsed);
-            else if (Pressed(keys, Keys.Escape) && (ui.Open || ui.CharacterOpen || ui.TalentsOpen)) { ui.Open = false; ui.CharacterOpen = false; ui.TalentsOpen = false; }
+            else if (Pressed(keys, Keys.Escape) && (ui.Open || ui.CharacterOpen || ui.TalentsOpen || ui.QuestsOpen)) { ui.Open = false; ui.CharacterOpen = false; ui.TalentsOpen = false; ui.QuestsOpen = false; }
             else if (Pressed(keys, Keys.Escape)) { _menuOpen = true; _menuNote = ""; }
             else
             {

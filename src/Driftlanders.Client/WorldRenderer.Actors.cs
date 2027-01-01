@@ -39,6 +39,9 @@ public sealed partial class WorldRenderer
     public const float MaleScale = 1.15f;
     /// <summary>The Spork a click would feed (its id), or 0.</summary>
     public int FeedTarget;
+
+    /// <summary>The quest star over each NPC for the player watching (0.5.2): by the kind of creature the NPC is. Set by the game.</summary>
+    public readonly Dictionary<MobKind, Driftlanders.Core.Quests.QuestCategory> NpcMarks = new();
     /// <summary>The Spork under the mouse, with a Grub Root in hand, that is still waiting to breed again (0.3.3): its wait shows where the heart would be.</summary>
     public int RestTarget;
 

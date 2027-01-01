@@ -25,6 +25,10 @@ public sealed class UiState
     public bool CharacterOpen;
     /// <summary>Is the Talent panel open (0.4.1, T). Beside the Character panel when that is open.</summary>
     public bool TalentsOpen;
+    /// <summary>Is the quest screen open (0.5.2, L).</summary>
+    public bool QuestsOpen;
+    /// <summary>Called to show or hide a quest on the objective tracker (0.5.2).</summary>
+    public Action<string, bool>? TrackRequested;
     /// <summary>What is typed in the inventory's search box (Miller, 0.4.1), and whether the box has the keys.</summary>
     public string Search = "";
     public bool SearchFocused;

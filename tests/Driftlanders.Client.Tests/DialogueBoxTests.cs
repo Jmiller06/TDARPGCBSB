@@ -10,7 +10,7 @@ public class DialogueBoxTests
     public void ALineWritesItselfOutAPressShowsItAllThenGoesOnAndTheLastPressCloses()
     {
         var box = new DialogueBox();
-        box.Start(Dialogue.Herald);
+        box.Start(new Dialogue(Driftlanders.Core.Quests.Npcs.Herald.Name, Driftlanders.Core.Quests.Npcs.Herald.Portrait, Driftlanders.Core.Quests.Npcs.Herald.Idle));
         Assert.Equal("BE NOT AFRAID.", box.CurrentLine);
         box.Advance();                       // shows the rest of the first line
         Assert.Equal(0, box.Line);
@@ -26,7 +26,7 @@ public class DialogueBoxTests
     public void EscapeClosesAtAnyLine()
     {
         var box = new DialogueBox();
-        box.Start(Dialogue.Herald);
+        box.Start(new Dialogue(Driftlanders.Core.Quests.Npcs.Herald.Name, Driftlanders.Core.Quests.Npcs.Herald.Portrait, Driftlanders.Core.Quests.Npcs.Herald.Idle));
         box.Close();
         Assert.False(box.Open);
     }
