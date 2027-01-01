@@ -874,7 +874,7 @@ public sealed partial class Art : IDisposable
     readonly Texture2D?[] _questStars = new Texture2D?[3];
 
     /// <summary>Seconds for the star to turn right round: slowly.</summary>
-    public const double QuestStarTurn = 3.2;
+    public const double QuestStarTurn = 2.4;
 
     /// <summary>The star of a category as it stands at a moment of its slow turn: the strip, and the frame of it.</summary>
     public (Texture2D Strip, Rectangle Frame) QuestStar(Driftlanders.Core.Quests.QuestCategory category, double now)

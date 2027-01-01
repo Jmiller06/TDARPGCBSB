@@ -91,7 +91,7 @@ public sealed class QuestTrackerPanel : UiPanel
             sb.Draw(Art.Pixel, new Rectangle(x, y, W, h), new Color(8, 10, 20) * 0.55f);
             sb.Draw(Art.Pixel, new Rectangle(x, y, 1, h), QuestLook.ColorOf(q.Category) * 0.8f);
             var (star, src) = Art.QuestStar(q.Category, Ui.Now);
-            sb.Draw(star, new Vector2(x + 2, y + 1), src, Color.White);
+            sb.Draw(star, new Rectangle(x + 3, y + 2, 16, 16), src, Color.White);
             int ty = y + 4;
             foreach (var line in name) { Font.Draw(sb, line, new Vector2(x + 22, ty), QuestLook.ColorOf(q.Category)); ty += PixelFont.LineHeight; }
             for (int i = 0; i < goal.Count; i++)
@@ -118,8 +118,8 @@ public sealed class QuestTrackerPanel : UiPanel
         sb.Draw(Art.Pixel, new Rectangle(box.X, box.Y, box.Width, 1), colour * (0.9f * a));
         sb.Draw(Art.Pixel, new Rectangle(box.X, box.Bottom - 1, box.Width, 1), colour * (0.9f * a));
         var (star, src) = Art.QuestStar(category, Ui.Now);
-        sb.Draw(star, new Vector2(box.X + 5, box.Y + 8), src, Color.White * a);
-        sb.Draw(star, new Vector2(box.Right - 5 - src.Width, box.Y + 8), src, Color.White * a);
+        sb.Draw(star, new Rectangle(box.X + 5, box.Y + 9, 16, 16), src, Color.White * a);
+        sb.Draw(star, new Rectangle(box.Right - 21, box.Y + 9, 16, 16), src, Color.White * a);
         Font.Draw(sb, head, new Vector2((WorldRenderer.ViewW - Font.Measure(head) * 2) / 2, box.Y + 5), colour * a, 2);
         Font.Draw(sb, name, new Vector2((WorldRenderer.ViewW - Font.Measure(name)) / 2, box.Y + 23), Color.White * a);
     }

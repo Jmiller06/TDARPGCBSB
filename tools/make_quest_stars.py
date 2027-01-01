@@ -1,4 +1,7 @@
-"""Quest stars (Miller, 0.5.2): a faceted 3D star turning about its upright axis, as strips of square frames.
+"""NOTE (0.5.2): the stars in the game are now PixelLab art (8 frames of 32x32, made on Miller's PC, kept in
+D:\\Code Projects\\DriftlandersArt\\quest-stars). Running this OVERWRITES them with the plain stand-ins.
+
+Quest stars (Miller, 0.5.2): a faceted 3D star turning about its upright axis, as strips of square frames.
 
   python3 tools/make_quest_stars.py
 
