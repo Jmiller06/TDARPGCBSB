@@ -67,7 +67,7 @@ public class MarbleTests
         Assert.Equal(0, copy.Edits.BoardsOf(q + 1, r, top, BuildMaterial.Stone));
         // A pickaxe takes one marble piece up as Marble Floor; the oak stays.
         inv.Add(ItemId.SimplePickaxe);
-        Assert.Equal("Needs a hatchet.", ItemUse.TakeFloorPieceProblem(world, s, inv, ItemId.SimplePickaxe, q + 1, r, top, 4));
+        Assert.Equal("Needs a hatchet or axe.", ItemUse.TakeFloorPieceProblem(world, s, inv, ItemId.SimplePickaxe, q + 1, r, top, 4));
         Assert.Equal(UseOutcome.TookBlock, ItemUse.TakeFloorPiece(world, s, inv, ItemId.SimplePickaxe, q + 1, r, top, 1, edits).Outcome);
         Assert.Equal(1, world.Drops.All.Where(d => d.Item == ItemId.MarbleFloor).Sum(d => d.Count));
         Assert.Equal(0b000101, world.Edits.BoardsOf(q + 1, r, top, BuildMaterial.Marble));

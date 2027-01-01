@@ -142,7 +142,7 @@ public class DoomDropperTests
         var host = NewHost();
         var s = host.States[1];
         host.World.Mobs.AddDropper(s.X, s.Y + 12f, s.Z);
-        Swing(host, ItemId.SimpleAxe);
+        Swing(host, ItemId.DriftersHatchet);
         var m = Dropper(host);
         Assert.Equal(DoomDropper.MaxHealth, m.Health);
         Assert.Equal(MobAct.Knocked, m.Act);
@@ -166,7 +166,7 @@ public class DoomDropperTests
         s.X = cx - 14f; s.Y = cy; s.Z = world.ColumnTop(q, r);
         host.SetState(1, s);
         int id = world.Mobs.AddDropper(cx + 4f, cy, world.ColumnTop(q, r));
-        Swing(host, ItemId.SimpleAxe, 1, 0);
+        Swing(host, ItemId.DriftersHatchet, 1, 0);
         Run(host, 0.4f);
         Assert.Equal(MobAct.Plunge, Dropper(host).Act);
         Run(host, 2f);

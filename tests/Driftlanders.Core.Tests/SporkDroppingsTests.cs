@@ -100,7 +100,7 @@ public class SporkDroppingsTests
     }
 
     [Theory]
-    [InlineData(ItemId.SimpleAxe)]
+    [InlineData(ItemId.DriftersHatchet)]
     [InlineData(ItemId.SimpleShovel)]
     [InlineData(ItemId.SimplePickaxe)]
     public void AHatchetShovelOrPickaxeTakesDroppingsUp(ItemId tool)

@@ -93,7 +93,7 @@ public class TerrainTests
             s.Z = stand;
             Assert.False(ItemUse.WouldActAt(world, wrong, s, new Pick(q, r, top - 1), new[] { s }));
             Assert.Equal(UseOutcome.Nothing, Hit(world, wrong, s, q, r));
-            Assert.Equal(UseOutcome.Nothing, Hit(world, ItemId.SimpleAxe, s, q, r));
+            Assert.Equal(UseOutcome.Nothing, Hit(world, ItemId.DriftersHatchet, s, q, r));
 
             int hits = ItemUse.HitsToDig(kind);
             for (int i = 1; i < hits; i++) Assert.Equal(UseOutcome.DugHit, Hit(world, right, s, q, r));
@@ -113,7 +113,7 @@ public class TerrainTests
         // Down to the Aetherroot, which nothing breaks: since 0.4.2 a tool striking it only makes it shimmer.
         Assert.Equal(TileKind.Aetherroot, world.GetTile(q, r));
         int depth = world.NaturalHeight(q, r);
-        foreach (var tool in new[] { ItemId.SimpleShovel, ItemId.SimplePickaxe, ItemId.SimpleAxe })   // (the starter kit has no Fero tools)
+        foreach (var tool in new[] { ItemId.SimpleShovel, ItemId.SimplePickaxe, ItemId.DriftersHatchet })   // (the starter kit has no Fero tools)
             Assert.Equal(UseOutcome.Shimmered, Hit(world, tool, s, q, r));
         Assert.Equal(depth, world.NaturalHeight(q, r));
         Assert.Equal(ItemId.GrassBlock, got[0]);
@@ -263,7 +263,7 @@ public class TerrainTests
     }
 
     [Theory]
-    [InlineData(ItemId.SimpleAxe)]
+    [InlineData(ItemId.DriftersHatchet)]
     [InlineData(ItemId.SimpleShovel)]
     [InlineData(ItemId.SimplePickaxe)]
     public void AnyToolKnocksATorchOff(ItemId tool)
@@ -279,12 +279,35 @@ public class TerrainTests
     }
 
     [Fact]
+    public void TheSimpleAxeIsMadeLikeTheOtherSimpleToolsAndTheHatchetIsNeverUsedUp()
+    {
+        Recipe Simple(ItemId tool) => RecipeCatalog.Making(tool).Single();
+        foreach (var other in new[] { ItemId.SimpleShovel, ItemId.SimplePickaxe })
+        {
+            Assert.Equal(Simple(other).Inputs, Simple(ItemId.SimpleAxe).Inputs);
+            Assert.Equal(Simple(other).Station, Simple(ItemId.SimpleAxe).Station);
+        }
+        Assert.Empty(RecipeCatalog.UsedIn(ItemId.DriftersHatchet));
+    }
+
+    [Fact]
+    public void WhoeverUpgradedTheirHatchetGetsItBackOnce()
+    {
+        var inv = new Inventory();
+        inv.Add(ItemId.FeroAxe);
+        inv.EnsureStarterTools();
+        inv.EnsureStarterTools();
+        Assert.Equal(1, inv.Count(ItemId.DriftersHatchet));
+        Assert.Equal(1, inv.Count(ItemId.FeroAxe));
+    }
+
+    [Fact]
     public void YouStartWithAHatchetAndMakeTheOtherToolsFromSticksAndRocks()
     {
         var inv = Inventory.Starter();
-        Assert.Equal(new[] { ItemId.SimpleAxe }, inv.Rows.Select(x => x.Id));
-        Assert.Equal("Worn Hatchet", ItemCatalog.Get(ItemId.SimpleAxe).Name);
-        Assert.Equal("Sky Ferium Hatchet", ItemCatalog.Get(ItemId.FeroAxe).Name);
+        Assert.Equal(new[] { ItemId.DriftersHatchet }, inv.Rows.Select(x => x.Id));
+        Assert.Equal("Drifter's Hatchet", ItemCatalog.Get(ItemId.DriftersHatchet).Name);
+        Assert.Equal("Sky Ferium Axe", ItemCatalog.Get(ItemId.FeroAxe).Name);
         var rock = ItemCatalog.Get(ItemId.Rock);
         Assert.Equal(ItemCategory.Material, rock.Category);
         Assert.True(rock.IsPlaceable);
@@ -351,9 +374,9 @@ public class TerrainTests
         (s.X, s.Y) = Hex.Center(nq, nr); s.Z = nl;
         players = new[] { s };
         for (int i = 0; i < ItemUse.NodeHits - 1; i++)
-            Assert.Equal(UseOutcome.DugHit, ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, new Pick(nq, nr, nl), 0, 1, players, edits).Outcome);
+            Assert.Equal(UseOutcome.DugHit, ItemUse.UseAt(world, ItemId.DriftersHatchet, s, inv, new Pick(nq, nr, nl), 0, 1, players, edits).Outcome);
         Assert.Equal(BlockKind.IncendiumNode, world.Edits.BlockAt(nq, nr, nl));
-        Assert.Equal(UseOutcome.TookBlock, ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, new Pick(nq, nr, nl), 0, 1, players, edits).Outcome);
+        Assert.Equal(UseOutcome.TookBlock, ItemUse.UseAt(world, ItemId.DriftersHatchet, s, inv, new Pick(nq, nr, nl), 0, 1, players, edits).Outcome);
         Assert.Equal(BlockKind.None, world.Edits.BlockAt(nq, nr, nl));
         Assert.InRange(world.Drops.All.Count(d => d.Item == ItemId.Incendium), 1, 3);
         Assert.InRange(world.Drops.All.Count(d => d.Item == ItemId.Rock), 1, 3);
@@ -401,7 +424,7 @@ public class TerrainTests
         Assert.Equal(0f, s.Z);
         Assert.True(s.X > Hex.Center(q, r).X + 5f, "the torch stopped us");
         // The axe takes it back.
-        Assert.Equal(UseOutcome.TookBlock, ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, new Pick(q, r, 0), 0, 1, players, new List<EditOp>()).Outcome);
+        Assert.Equal(UseOutcome.TookBlock, ItemUse.UseAt(world, ItemId.DriftersHatchet, s, inv, new Pick(q, r, 0), 0, 1, players, new List<EditOp>()).Outcome);
         Assert.Equal(ItemId.Torch, world.Drops.All[^1].Item);
     }
 }

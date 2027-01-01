@@ -107,7 +107,7 @@ public class EquipmentTests
         host.World.Mobs.Face(id, 0, -1);
         int before = host.States[1].Health;
         host.Now += 1;
-        host.Attack(HostSim.HostId, ItemId.SimpleAxe, 0, 1, tryUse: false);
+        host.Attack(HostSim.HostId, ItemId.DriftersHatchet, 0, 1, tryUse: false);
         Assert.Equal(before - (Spork.CounterDamage - 1), host.States[1].Health);
     }
 
@@ -268,7 +268,7 @@ public class EquipmentTests
     [Fact]
     public void ToolsAreEquipmentForEitherHand()
     {
-        foreach (var tool in new[] { ItemId.SimpleShovel, ItemId.SimplePickaxe, ItemId.SimpleAxe })
+        foreach (var tool in new[] { ItemId.SimpleShovel, ItemId.SimplePickaxe, ItemId.DriftersHatchet })
         {
             Assert.True(ItemCatalog.Get(tool).IsHandEquipment);
             Assert.True(Equipment.Fits(tool, EquipSlot.MainHand));

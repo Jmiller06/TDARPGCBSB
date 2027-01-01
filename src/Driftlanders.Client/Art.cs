@@ -234,7 +234,7 @@ public sealed partial class Art : IDisposable
         LogTop = TryLoad("block_oak_log_top.png") ?? MakeLogTop(gd);
         LogWalls = MakeLogWall(gd);
         MakeStars(gd);
-        Icons[ItemId.SimpleAxe] = TryLoad("icon_simple_axe.png") ?? MakeAxeIcon(gd);
+        Icons[ItemId.DriftersHatchet] = TryLoad("icon_drifters_hatchet.png") ?? MakeAxeIcon(gd);
         BuildTerrainArt(gd);
         BuildFenceArt(gd);
         LoadFurniture(gd);

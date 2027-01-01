@@ -170,7 +170,7 @@ public class StoneHermitTests
         Assert.Same(BlockCatalog.StoneNode, BlockCatalog.Get(BlockKind.BigHermitNode));
         var (host, q, r, level) = BesideHermit(BlockKind.SmallHermitNode);
         host.Now += 1;
-        host.UseAt(1, ItemId.SimpleAxe, new Pick(q, r, level));
+        host.UseAt(1, ItemId.DriftersHatchet, new Pick(q, r, level));
         Assert.Null(Hermit(host));
         Assert.Equal(BlockKind.SmallHermitNode, host.World.Edits.BlockAt(q, r, level));
         host.Now += 1;
@@ -244,7 +244,7 @@ public class StoneHermitTests
 
         // A hatchet does nothing to it, and it doesn't mind.
         (host, m) = Up(facing: true);
-        Swing(host, ItemId.SimpleAxe);
+        Swing(host, ItemId.DriftersHatchet);
         Assert.Equal((before.Health, StoneHermit.MaxHealth), (host.States[1].Health, m.Health));
     }
 

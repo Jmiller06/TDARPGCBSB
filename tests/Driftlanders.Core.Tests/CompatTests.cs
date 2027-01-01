@@ -60,8 +60,8 @@ public class CompatTests
         Assert.Equal(35, save.Edits.Count);
         Assert.Equal(new[] { "Miller", "Robin" }, save.Players.Select(p => p.Name).ToArray());
         Assert.True(save.Players[0].IsHost);
-        Assert.Equal("SimpleAxex1,Torchx5,Ferox10", string.Join(",", save.Players[0].Inventory.Rows.Select(s => $"{s.Id}x{s.Count}")));
-        Assert.Equal("SimpleAxex1,Torchx5,Ferox10,OakAcornx2,OakLogx2", string.Join(",", save.Players[1].Inventory.Rows.Select(s => $"{s.Id}x{s.Count}")));
+        Assert.Equal("DriftersHatchetx1,Torchx5,Ferox10", string.Join(",", save.Players[0].Inventory.Rows.Select(s => $"{s.Id}x{s.Count}")));
+        Assert.Equal("DriftersHatchetx1,Torchx5,Ferox10,OakAcornx2,OakLogx2", string.Join(",", save.Players[1].Inventory.Rows.Select(s => $"{s.Id}x{s.Count}")));
 
         var clock = new DayNightClock();
         var world = save.Restore(clock);

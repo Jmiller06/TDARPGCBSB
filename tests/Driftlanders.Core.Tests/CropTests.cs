@@ -49,7 +49,7 @@ public class CropTests
         Run(host, SimConfig.DayLengthSeconds * 1.05 / 60, clockScale: 60f);
         Assert.Equal(BlockKind.GrubRoot, host.World.Edits.BlockAt(q, r, lv));
         Assert.False(ItemUse.CanPlantGrub(host.World, new Pick(q, r, lv - 1)));
-        Use(host, ItemId.SimpleAxe, new Pick(q, r, lv));
+        Use(host, ItemId.DriftersHatchet, new Pick(q, r, lv));
         Assert.Equal(BlockKind.None, host.World.Edits.BlockAt(q, r, lv));
         Assert.Equal(7, host.World.Drops.All.Where(d => d.Item == ItemId.GrubRoot).Sum(d => d.Count));
         // And a cell planted afresh starts at one.
@@ -65,7 +65,7 @@ public class CropTests
         inv.Add(ItemId.GrubRootSeeds, 3);
         var (q, r, lv) = Tilled(host);
         for (int i = 0; i < 3; i++) Use(host, ItemId.GrubRootSeeds, new Pick(q, r, lv - 1));
-        Use(host, ItemId.SimpleAxe, new Pick(q, r, lv));
+        Use(host, ItemId.DriftersHatchet, new Pick(q, r, lv));
         Assert.Equal(3, host.World.Drops.All.Where(d => d.Item == ItemId.GrubRootSeeds).Sum(d => d.Count));
     }
 
@@ -113,10 +113,10 @@ public class CropTests
         host.World.Mobs.Face(id, 0, -1);   // looking away
         int before = host.World.Mobs.All.Single(m => m.Id == id).Health;
         host.Now += 1;
-        host.Attack(HostSim.HostId, ItemId.SimpleAxe, 0, 1, tryUse: false);   // swung south: it misses
+        host.Attack(HostSim.HostId, ItemId.DriftersHatchet, 0, 1, tryUse: false);   // swung south: it misses
         Assert.Equal(before, host.World.Mobs.All.Single(m => m.Id == id).Health);
         host.Now += 1;
-        host.Attack(HostSim.HostId, ItemId.SimpleAxe, 0, 1, tryUse: false, target: id);
+        host.Attack(HostSim.HostId, ItemId.DriftersHatchet, 0, 1, tryUse: false, target: id);
         Assert.True(host.World.Mobs.All.Single(m => m.Id == id).Health < before);
     }
 

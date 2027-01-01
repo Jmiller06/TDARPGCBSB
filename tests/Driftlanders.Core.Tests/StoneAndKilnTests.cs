@@ -130,15 +130,15 @@ public class StoneAndKilnTests
         int top = world.ColumnTop(q, r);
         s.Z = top;
         var inv = new Inventory();
-        inv.Add(ItemId.StoneFloor, 2); inv.Add(ItemId.OakFloor, 1); inv.Add(ItemId.SimpleAxe, 1); inv.Add(ItemId.SimplePickaxe, 1);
+        inv.Add(ItemId.StoneFloor, 2); inv.Add(ItemId.OakFloor, 1); inv.Add(ItemId.DriftersHatchet, 1); inv.Add(ItemId.SimplePickaxe, 1);
         var edits = new List<EditOp>();
         Assert.Equal(UseOutcome.Placed, ItemUse.PlaceFloorPiece(world, s, inv, q + 1, r, top, 0, edits, ItemId.StoneFloor).Outcome);
         Assert.Equal(UseOutcome.Placed, ItemUse.PlaceFloorPiece(world, s, inv, q + 1, r, top, 1, edits, ItemId.OakFloor).Outcome);
         Assert.Equal(0b11, world.Edits.BoardsAt(q + 1, r, top));
         Assert.Equal(0b01, world.Edits.BoardsOf(q + 1, r, top, BuildMaterial.Stone));
-        Assert.NotNull(ItemUse.TakeFloorPieceProblem(world, s, inv, ItemId.SimpleAxe, q + 1, r, top, 0));
+        Assert.NotNull(ItemUse.TakeFloorPieceProblem(world, s, inv, ItemId.DriftersHatchet, q + 1, r, top, 0));
         Assert.Null(ItemUse.TakeFloorPieceProblem(world, s, inv, ItemId.SimplePickaxe, q + 1, r, top, 0));
-        Assert.Null(ItemUse.TakeFloorPieceProblem(world, s, inv, ItemId.SimpleAxe, q + 1, r, top, 1));
+        Assert.Null(ItemUse.TakeFloorPieceProblem(world, s, inv, ItemId.DriftersHatchet, q + 1, r, top, 1));
         Assert.NotNull(ItemUse.TakeFloorPieceProblem(world, s, inv, ItemId.SimplePickaxe, q + 1, r, top, 1));
         // Which pieces are stone goes to joiners and into saves.
         var copy = new IslandWorld(7);

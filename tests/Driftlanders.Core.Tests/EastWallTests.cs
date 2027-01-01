@@ -91,8 +91,8 @@ public class EastWallTests
         Assert.Equal(2, copy.EastWallCount);
 
         // A hatchet takes it back.
-        inv.Add(ItemId.SimpleAxe);
-        ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, Pick.Wall(q, r, 0, Hex.East), 0, 1, new[] { s }, edits);
+        inv.Add(ItemId.DriftersHatchet);
+        ItemUse.UseAt(world, ItemId.DriftersHatchet, s, inv, Pick.Wall(q, r, 0, Hex.East), 0, 1, new[] { s }, edits);
         Assert.False(world.Edits.HasWall(q, r, Hex.East, 0));
         Assert.Equal(1, world.Edits.EastWallCount);
     }

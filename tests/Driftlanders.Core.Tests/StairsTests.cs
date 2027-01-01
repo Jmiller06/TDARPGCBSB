@@ -46,8 +46,8 @@ public class StairsTests
         Assert.Equal(default, ItemUse.PlaceStairs(world, s, inv, q, r - 1, top, 8, new[] { s }, edits));   // no such way to turn (6 and 7 are east and west since 0.3)
         // They don't stop you or hold other blocks up, and a hatchet takes them back as Oak Stairs.
         Assert.False(world.Edits.BlockAt(q + 1, r, top).IsSolid());
-        inv.Add(ItemId.SimpleAxe);
-        ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, new Pick(q + 1, r, top), 0, 1, new[] { s }, edits);
+        inv.Add(ItemId.DriftersHatchet);
+        ItemUse.UseAt(world, ItemId.DriftersHatchet, s, inv, new Pick(q + 1, r, top), 0, 1, new[] { s }, edits);
         Assert.Equal(BlockKind.None, world.Edits.BlockAt(q + 1, r, top));
         Assert.True(inv.Count(ItemId.OakStairs) == 3 || world.Drops.All.Any(d => d.Item == ItemId.OakStairs));
         // A stair block keeps out of a tile that a wall runs into.

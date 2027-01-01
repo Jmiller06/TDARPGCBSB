@@ -88,12 +88,12 @@ public class MobTests
         {
             // Bring it back in front each time: it runs when hit.
             var m = host.World.Mobs.All[0];
-            Swing(host, ItemId.SimpleAxe, m.X - host.States[1].X, m.Y - host.States[1].Y);
+            Swing(host, ItemId.DriftersHatchet, m.X - host.States[1].X, m.Y - host.States[1].Y);
             Assert.Single(host.World.Mobs.All);
             Assert.Equal(Spork.MaxHealth - hit * ItemCatalog.HatchetDamage, host.World.Mobs.All[0].Health);
         }
         Assert.Empty(host.World.Drops.All);
-        Swing(host, ItemId.SimpleAxe);
+        Swing(host, ItemId.DriftersHatchet);
         Assert.Empty(host.World.Mobs.All);
         var drop = Assert.Single(host.World.Drops.All);
         Assert.Equal(ItemId.RawSpam, drop.Item);
@@ -116,14 +116,14 @@ public class MobTests
     {
         var host = NewHost(time: 0.0f);
         SporkInFront(host, 14f);
-        Swing(host, ItemId.SimpleAxe, 0, -1);   // the other way
+        Swing(host, ItemId.DriftersHatchet, 0, -1);   // the other way
         Assert.Equal(Spork.MaxHealth, host.World.Mobs.All[0].Health);
-        Swing(host, ItemId.SimpleAxe, 0, 1);
+        Swing(host, ItemId.DriftersHatchet, 0, 1);
         Assert.Equal(Spork.MaxHealth - 10, host.World.Mobs.All[0].Health);
 
         var far = NewHost(time: 0.0f);
         SporkInFront(far, 45f);
-        Swing(far, ItemId.SimpleAxe);
+        Swing(far, ItemId.DriftersHatchet);
         Assert.Equal(Spork.MaxHealth, far.World.Mobs.All[0].Health);
     }
 
@@ -133,7 +133,7 @@ public class MobTests
         var host = NewHost(time: 0.0f);
         SporkInFront(host, facingPlayer: true);
         var was = host.States[1];
-        Swing(host, ItemId.SimpleAxe);
+        Swing(host, ItemId.DriftersHatchet);
         // Shoved a little way back, straight away from the Spork (which stood at +Y).
         Assert.Equal(was.X, host.States[1].X, 3);
         Assert.Equal(was.Y - Spork.CounterKnockback, host.States[1].Y, 3);
@@ -155,14 +155,14 @@ public class MobTests
     {
         var host = NewHost(time: 0.0f);
         SporkInFront(host);
-        Swing(host, ItemId.SimpleAxe);
+        Swing(host, ItemId.DriftersHatchet);
         Assert.Equal(SimConfig.MaxHealth, host.States[1].Health);
         Assert.Equal(MobAct.Flee, host.World.Mobs.All[0].Act);
 
         var side = NewHost(time: 0.0f);
         int id = SporkInFront(side);
         side.World.Mobs.Face(id, 1, 0);
-        Swing(side, ItemId.SimpleAxe);
+        Swing(side, ItemId.DriftersHatchet);
         Assert.Equal(SimConfig.MaxHealth, side.States[1].Health);
     }
 
@@ -171,8 +171,8 @@ public class MobTests
     {
         var host = NewHost(time: 0.0f);
         SporkInFront(host, facingPlayer: true);
-        Swing(host, ItemId.SimpleAxe);
-        Swing(host, ItemId.SimpleAxe);   // still mid-lunge, still facing the player
+        Swing(host, ItemId.DriftersHatchet);
+        Swing(host, ItemId.DriftersHatchet);   // still mid-lunge, still facing the player
         Assert.Equal(SimConfig.MaxHealth - 10, host.States[1].Health);
     }
 
@@ -207,7 +207,7 @@ public class MobTests
     {
         var host = NewHost(time: 0.0f);
         SporkInFront(host);
-        Swing(host, ItemId.SimpleAxe);
+        Swing(host, ItemId.DriftersHatchet);
         var p = host.States[1];
         float Dist() { var m = host.World.Mobs.All[0]; return MathF.Sqrt((m.X - p.X) * (m.X - p.X) + (m.Y - p.Y) * (m.Y - p.Y)); }
         Assert.Equal(MobAct.Flee, host.World.Mobs.All[0].Act);
@@ -225,12 +225,12 @@ public class MobTests
         var host = NewHost(time: 0.0f);
         EditOp? swing = null;
         host.EditsApplied += ops => { foreach (var op in ops) if (op.Kind == EditKind.Swing) swing = op; };
-        Swing(host, ItemId.SimpleAxe, 1, 0);
+        Swing(host, ItemId.DriftersHatchet, 1, 0);
         Run(host, 1);
         Assert.Equal(1f, host.States[1].FaceX, 3);
         Assert.NotNull(swing);
         Assert.Equal(1, swing!.Value.Peer);
-        Assert.Equal((byte)ItemId.SimpleAxe, swing.Value.Data);
+        Assert.Equal((byte)ItemId.DriftersHatchet, swing.Value.Data);
         Assert.Equal(0, swing.Value.Q);
     }
 
@@ -268,8 +268,8 @@ public class MobTests
         Assert.Equal(1, inv.Count(ItemId.RawSpam));
         // Things that are no food are not eaten.
         host.SetState(1, s);
-        host.Consume(1, ItemId.SimpleAxe);
-        Assert.True(inv.Has(ItemId.SimpleAxe));
+        host.Consume(1, ItemId.DriftersHatchet);
+        Assert.True(inv.Has(ItemId.DriftersHatchet));
     }
 
     [Fact]
@@ -278,7 +278,7 @@ public class MobTests
         var host = NewHost(time: 0.0f);
         SporkInFront(host);
         SporkInFront(host, 30f);
-        Swing(host, ItemId.SimpleAxe);
+        Swing(host, ItemId.DriftersHatchet);
         var copy = new Mobs();
         Assert.True(copy.Decode(host.World.Mobs.Encode()));
         Assert.Equal(2, copy.All.Count);

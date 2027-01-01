@@ -155,9 +155,9 @@ public class WallTests
         Assert.True(back.Edits.HasWall(q, r, 5, 0) && back.Edits.HasWall(q, r + 2, 5, 0));
 
         var pick = new Pick(q, r + 1, 0, (sbyte)(Pick.WallSide + 2));
-        Assert.True(ItemUse.WouldActAt(world, ItemId.SimpleAxe, s, pick, players));
+        Assert.True(ItemUse.WouldActAt(world, ItemId.DriftersHatchet, s, pick, players));
         Assert.False(ItemUse.WouldActAt(world, ItemId.SimpleShovel, s, pick, players));
-        Assert.Equal(UseOutcome.TookBlock, ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, pick, 0, 1, players, edits).Outcome);
+        Assert.Equal(UseOutcome.TookBlock, ItemUse.UseAt(world, ItemId.DriftersHatchet, s, inv, pick, 0, 1, players, edits).Outcome);
         Assert.Equal(2, world.Edits.WallCount);
         Assert.False(world.Edits.HasWall(q, r, 5, 0));
         Assert.Equal(ItemId.OakWall, world.Drops.All[^1].Item);

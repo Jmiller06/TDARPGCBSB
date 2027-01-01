@@ -139,13 +139,12 @@ public sealed class Inventory
     }
 
     /// <summary>
-    /// Makes sure there's a hatchet (worn or Fero): the one tool everyone starts
-    /// with. Shovels and pickaxes are made from sticks and rocks.
-    /// Also run on players from older saves.
+    /// Makes sure there's a Drifter's Hatchet: the one tool everyone starts with. The rest are made from sticks and rocks.
+    /// Also run on players as they come back from a save: until 0.5.2 a Sky Ferium one used the hatchet up, and whoever
+    /// made one gets their hatchet again (Miller).
     /// </summary>
     public void EnsureStarterTools()
     {
-        foreach (var r in _rows) if (ItemCatalog.ToolOf(r.Id) == ToolKind.Axe) return;
-        Add(ItemId.SimpleAxe);
+        if (!Has(ItemId.DriftersHatchet)) Add(ItemId.DriftersHatchet);
     }
 }

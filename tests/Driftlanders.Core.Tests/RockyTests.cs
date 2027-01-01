@@ -139,7 +139,7 @@ public class RockyTests
         var edits = new List<EditOp>();
         var players = new[] { s };
         var pick = new Pick(q, r, level);
-        foreach (var wrong in new[] { ItemId.SimpleAxe, ItemId.SimpleShovel })
+        foreach (var wrong in new[] { ItemId.DriftersHatchet, ItemId.SimpleShovel })
         {
             Assert.False(ItemUse.WouldActAt(world, wrong, s, pick, players));
             for (int i = 0; i < 5; i++) Assert.Equal(UseOutcome.Nothing, ItemUse.UseAt(world, wrong, s, inv, pick, 0, 1, players, edits).Outcome);

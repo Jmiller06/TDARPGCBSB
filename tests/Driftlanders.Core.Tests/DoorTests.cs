@@ -124,7 +124,7 @@ public class DoorTests
         var door = Hang(world, s, inv, q, r, top);
         var edits = new List<EditOp>();
         Assert.False(ItemUse.UseDoor(world, s, inv, door.Q, door.R, door.Dir, door.Level, true, edits));   // no hatchet
-        inv.Add(ItemId.SimpleAxe);
+        inv.Add(ItemId.DriftersHatchet);
         Assert.True(ItemUse.UseDoor(world, s, inv, door.Q, door.R, door.Dir, door.Level, true, edits));
         Assert.Empty(world.Edits.Doors);
         Assert.Contains(world.Drops.All, d => d.Item == ItemId.OakDoor);
@@ -270,7 +270,7 @@ public class DoorTests
         var p = new PlaceDoorMsg(-1, 5, 3, 4, 1);
         Assert.Equal(p, PlaceDoorMsg.Decode(p.Encode()[1..]));
 
-        inv.Add(ItemId.SimpleAxe);
+        inv.Add(ItemId.DriftersHatchet);
         Assert.True(ItemUse.UseDoor(world, s, inv, gate.Q, gate.R, gate.Dir, gate.Level, true, new List<EditOp>()));
         Assert.Empty(world.Edits.Doors);
         Assert.Contains(world.Drops.All, d => d.Item == ItemId.OakFenceGate);

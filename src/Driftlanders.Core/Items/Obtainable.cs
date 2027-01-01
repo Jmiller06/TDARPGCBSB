@@ -13,7 +13,7 @@ public static class Obtainable
     /// <summary>What needs no crafting: the hatchet you start with, and what is dug, felled, broken, cut or dropped. A new find goes here.</summary>
     static readonly ItemId[] Found =
     {
-        ItemId.SimpleAxe,
+        ItemId.DriftersHatchet,
         // Dug out of the ground, and the ore in it.
         ItemId.GrassBlock, ItemId.LushGrassBlock, ItemId.DirtBlock, ItemId.Gravel, ItemId.StoneBlock, ItemId.MarbleBlock, ItemId.BasaltBlock, ItemId.DeepFero,
         // Rocks, nodes and tall grass.

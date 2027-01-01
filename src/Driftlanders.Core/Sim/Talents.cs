@@ -52,7 +52,7 @@ public static class TalentTree
         new(Talent.MightOfArms, "Might of Arms", 1, GlyphSpot.LeftArm, "+5% damage"),
         new(Talent.Conditioning, "Conditioning", 1, GlyphSpot.Torso, "+10 max health", "Wear medium armor without penalty"),
         new(Talent.Handiness, "Handiness", 1, GlyphSpot.RightArm, "+5% tool speed"),
-        new(Talent.HatchetSpecialist, "Hatchet Specialist", 2, GlyphSpot.Hatchet, "Hatchets deal 5% more damage, and chop and swing 5% faster", Needs: Talent.MightOfArms),
+        new(Talent.HatchetSpecialist, "Hatchet Specialist", 2, GlyphSpot.Hatchet, "Hatchets and axes deal 5% more damage, and chop and swing 5% faster", Needs: Talent.MightOfArms),
         new(Talent.Fortitude, "Fortitude", 2, GlyphSpot.Torso, "+20 max health", "Wear heavy armor without penalty", Talent.Conditioning),
         new(Talent.Craftiness, "Craftiness", 2, GlyphSpot.Torch, "+20% chance to craft double of anything that is not equipment", Needs: Talent.Handiness),
         new(Talent.FleetOfFoot, "Fleet of Foot", 3, GlyphSpot.Legs, "+10% movement speed"),

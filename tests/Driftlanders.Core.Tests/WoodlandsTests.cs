@@ -117,7 +117,7 @@ public class WoodlandsTests
         var (world, tree, s) = FacingAMaple();
         var inv = TestKit.Starter();
         var edits = new List<EditOp>();
-        for (int i = 0; i < ItemUse.HitsToFell(tree.Size); i++) ItemUse.Use(world, ItemId.SimpleAxe, s, inv, 0, 1, edits);
+        for (int i = 0; i < ItemUse.HitsToFell(tree.Size); i++) ItemUse.Use(world, ItemId.DriftersHatchet, s, inv, 0, 1, edits);
         Assert.Null(world.TreeAt(tree.Q, tree.R));
         Assert.Equal(ItemUse.LogsFrom(tree.Size), world.Drops.All.Count(d => d.Item == ItemId.MapleLog));
         Assert.InRange(world.Drops.All.Count(d => d.Item == ItemId.MapleSeed), 1, 3);

@@ -43,7 +43,7 @@ public class DragPlacingTests
         DragShape Of(ItemId i) => ItemCatalog.Get(i).Drags;
         foreach (var i in new[] { ItemId.OakPlatform, ItemId.CosmiumPlatform, ItemId.DirtBlock, ItemId.StoneBlock, ItemId.OathBrickGround }) Assert.Equal(DragShape.Area, Of(i));
         foreach (var i in new[] { ItemId.OakLog, ItemId.PineBeam, ItemId.StonePillar, ItemId.OakPost, ItemId.OathHexBlock }) Assert.Equal(DragShape.Pillar, Of(i));
-        foreach (var i in new[] { ItemId.OakStairs, ItemId.Workbench, ItemId.Torch, ItemId.RopeLadder, ItemId.OakWall, ItemId.OakAcorn, ItemId.SimpleAxe }) Assert.Equal(DragShape.None, Of(i));
+        foreach (var i in new[] { ItemId.OakStairs, ItemId.Workbench, ItemId.Torch, ItemId.RopeLadder, ItemId.OakWall, ItemId.OakAcorn, ItemId.DriftersHatchet }) Assert.Equal(DragShape.None, Of(i));
     }
 
     [Fact]

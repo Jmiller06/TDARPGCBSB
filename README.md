@@ -31,7 +31,7 @@ What's in it (0.3):
 - **Crafting.** Recipes in the inventory (I), some needing a station near you: Workbench, Masonry Slab, and a
   Stone Kiln that burns Charcoal or Incendium to cook and smelt.
 - **Creatures.** Sporks, six-legged wild pigs, wander by day, can be fed Grub Roots, follow you, mate and have
-  babies; Doom Droppers, stone skulls, fall on you from the sky. Hatchets and pickaxes are your weapons.
+  babies; Doom Droppers, stone skulls, fall on you from the sky. Hatchets, axes and pickaxes are your weapons.
 - **Living.** Health, food, a Simple Cot to sleep until dawn and to wake at when you die, item drops, a chat box
   (Enter) with a few slash commands, sound effects and music.
 - **Dungeons (0.5.1, foundations).** Hand-built, instanced places apart from the sandbox world. The Dungeon Builder

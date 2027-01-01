@@ -85,7 +85,7 @@ public class EastDoorTests
         // A wall can't run through it, and a hatchet takes it down again.
         inv.Add(ItemId.OakWall, 5);
         Assert.Equal("A door is in the way.", ItemUse.WallProblem(world, s, inv, aq, ar, top, line, 1));
-        inv.Add(ItemId.SimpleAxe, 1);
+        inv.Add(ItemId.DriftersHatchet, 1);
         Assert.True(ItemUse.UseDoor(world, s, inv, aq, ar, line, top, take: true, edits));
         Assert.Empty(world.Edits.Doors);
     }

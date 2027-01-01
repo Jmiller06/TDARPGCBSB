@@ -434,7 +434,7 @@ public sealed partial class WorldRenderer
         // The main hand (0.4.1): what is picked on the toolbar, or with nothing picked, what is equipped there.
         var mainItem = p.Held != ItemId.None ? p.Held : p.Hands.Main;
         var swingItem = p.Swing >= 0f && p.SwingItem != ItemId.None ? p.SwingItem : mainItem;
-        if (p.Swing >= 0f && swingItem == ItemId.None) swingItem = ItemId.SimpleAxe;
+        if (p.Swing >= 0f && swingItem == ItemId.None) swingItem = ItemId.DriftersHatchet;
         // The off hand shows its item while left Alt is held, or always if it is hand equipment such as a torch (0.4.1).
         var off = p.Hands.Off;
         bool offShown = st.Mode == PlayerMode.Walking && off != ItemId.None && (p.Hands.OffOut || ItemCatalog.Find(off) is { IsHandEquipment: true });

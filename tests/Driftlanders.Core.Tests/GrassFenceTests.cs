@@ -20,7 +20,7 @@ public class GrassFenceTests
         int top = world.ColumnTop(q, r);
         s.Z = top;
         var inv = new Inventory();
-        inv.Add(ItemId.SimpleAxe);
+        inv.Add(ItemId.DriftersHatchet);
         return (world, s, inv, q, r, top);
     }
 
@@ -55,7 +55,7 @@ public class GrassFenceTests
     {
         var (world, s, inv, q, r, _) = Start();
         var at = GrassNear(world, q, r, SimConfig.PlaceRange)!.Value;
-        var res = ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, new Pick(at.Q, at.R, at.Level), 0, 1, new[] { s }, new List<EditOp>());
+        var res = ItemUse.UseAt(world, ItemId.DriftersHatchet, s, inv, new Pick(at.Q, at.R, at.Level), 0, 1, new[] { s }, new List<EditOp>());
         Assert.Equal(UseOutcome.TookBlock, res.Outcome);
         Assert.Equal(BlockKind.None, world.Edits.BlockAt(at.Q, at.R, at.Level));
         int fiber = world.Drops.All.Where(d => d.Item == ItemId.Fiber).Sum(d => d.Count);
@@ -110,7 +110,7 @@ public class GrassFenceTests
 
         // The hatchet takes a section back as an Oak Fence.
         var (hx, hy, hd) = WorldEdits.WallHome(sq, sr, 0);
-        ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, new Pick(hx, hy, level, (sbyte)(Pick.WallSide + hd)), 0, 1, new[] { s }, edits);
+        ItemUse.UseAt(world, ItemId.DriftersHatchet, s, inv, new Pick(hx, hy, level, (sbyte)(Pick.WallSide + hd)), 0, 1, new[] { s }, edits);
         Assert.Contains(world.Drops.All, d => d.Item == ItemId.OakFence);
         Assert.Equal(WallKind.OakWall, world.Edits.WallKindAt(sq, sr, 0, level));
     }
@@ -143,7 +143,7 @@ public class GrassFenceTests
         foreach (var op in EditOp.DecodeList(EditOp.EncodeList(world.Edits.ToOps()))!) copy.Edits.Apply(op);
         Assert.Equal(WallKind.WoodWindowFrame, copy.Edits.WallKindAt(sq, sr, 0, level));
         var (hx, hy, hd) = WorldEdits.WallHome(sq, sr, 0);
-        ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, new Pick(hx, hy, level, (sbyte)(Pick.WallSide + hd)), 0, 1, new[] { s }, edits);
+        ItemUse.UseAt(world, ItemId.DriftersHatchet, s, inv, new Pick(hx, hy, level, (sbyte)(Pick.WallSide + hd)), 0, 1, new[] { s }, edits);
         Assert.Contains(world.Drops.All, d => d.Item == ItemId.WoodWindowFrame);
     }
 

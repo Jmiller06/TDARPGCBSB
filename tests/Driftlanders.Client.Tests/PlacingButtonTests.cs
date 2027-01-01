@@ -34,6 +34,6 @@ public class PlacingButtonTests
     [Fact]
     public void ToolsAndEmptyHandsKeepTheLeftButton()
     {
-        foreach (var item in new[] { ItemId.None, ItemId.SimpleAxe, ItemId.GrubRoot }) Assert.Equal(Left, Left.For(item));
+        foreach (var item in new[] { ItemId.None, ItemId.DriftersHatchet, ItemId.GrubRoot }) Assert.Equal(Left, Left.For(item));
     }
 }

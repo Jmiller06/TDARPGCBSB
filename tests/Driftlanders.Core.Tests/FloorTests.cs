@@ -129,12 +129,12 @@ public class FloorTests
         var (world, s, inv, q, r, top) = Start();
         var edits = new List<EditOp>();
         ItemUse.PlaceFloor(world, s, inv, q, r, top, q + 2, r - 1, edits);
-        inv.Add(ItemId.SimpleAxe);
+        inv.Add(ItemId.DriftersHatchet);
         var onTop = new Pick(q + 1, r, top - 1);
         Assert.True(onTop.IsTop);
         Assert.Equal((q + 1, r, top), ItemUse.FloorPicked(world, onTop));
-        Assert.True(ItemUse.WouldActAt(world, ItemId.SimpleAxe, s, onTop, new[] { s }));
-        ItemUse.UseAt(world, ItemId.SimpleAxe, s, inv, onTop, 0, 1, new[] { s }, edits);
+        Assert.True(ItemUse.WouldActAt(world, ItemId.DriftersHatchet, s, onTop, new[] { s }));
+        ItemUse.UseAt(world, ItemId.DriftersHatchet, s, inv, onTop, 0, 1, new[] { s }, edits);
         Assert.Equal(0, world.Edits.BoardsAt(q + 1, r, top));
         Assert.Equal(2, world.Drops.All.Where(d => d.Item == ItemId.OakFloor).Sum(d => d.Count));   // that tile had two pieces down
         // Dig the ground from under another tile of it: the boards there stay, held by the boards beside them.
@@ -246,19 +246,19 @@ public class FloorTests
         var (world, s, inv, q, r, top) = Start();
         var edits = new List<EditOp>();
         for (int k = 0; k < 6; k++) ItemUse.PlaceFloorPiece(world, s, inv, q + 1, r, top, k, edits);
-        Assert.Equal("Needs a hatchet.", ItemUse.TakeFloorPieceProblem(world, s, inv, ItemId.SimpleAxe, q + 1, r, top, 2));
-        inv.Add(ItemId.SimpleAxe);
-        Assert.Equal(UseOutcome.TookBlock, ItemUse.TakeFloorPiece(world, s, inv, ItemId.SimpleAxe, q + 1, r, top, 2, edits).Outcome);
+        Assert.Equal("Needs a hatchet or axe.", ItemUse.TakeFloorPieceProblem(world, s, inv, ItemId.DriftersHatchet, q + 1, r, top, 2));
+        inv.Add(ItemId.DriftersHatchet);
+        Assert.Equal(UseOutcome.TookBlock, ItemUse.TakeFloorPiece(world, s, inv, ItemId.DriftersHatchet, q + 1, r, top, 2, edits).Outcome);
         Assert.Equal(WorldEdits.WholeFloor & ~(1 << 2), world.Edits.BoardsAt(q + 1, r, top));
         Assert.Equal(1, world.Drops.All.Where(d => d.Item == ItemId.OakFloor).Sum(d => d.Count));
-        Assert.Equal("No floor there.", ItemUse.TakeFloorPieceProblem(world, s, inv, ItemId.SimpleAxe, q + 1, r, top, 2));
+        Assert.Equal("No floor there.", ItemUse.TakeFloorPieceProblem(world, s, inv, ItemId.DriftersHatchet, q + 1, r, top, 2));
         // Another world following the edits ends up with the same boards; the last piece clears the tile.
         var copy = new IslandWorld(7);
         foreach (var op in edits) copy.Edits.Apply(op);
         Assert.Equal(world.Edits.BoardsAt(q + 1, r, top), copy.Edits.BoardsAt(q + 1, r, top));
-        foreach (int k in new[] { 0, 1, 3, 4, 5 }) ItemUse.TakeFloorPiece(world, s, inv, ItemId.SimpleAxe, q + 1, r, top, k, edits);
+        foreach (int k in new[] { 0, 1, 3, 4, 5 }) ItemUse.TakeFloorPiece(world, s, inv, ItemId.DriftersHatchet, q + 1, r, top, k, edits);
         Assert.Empty(world.Edits.Boards);
-        var m = new TakeFloorPieceMsg(4, -2, 1, 3, (ushort)ItemId.SimpleAxe);
+        var m = new TakeFloorPieceMsg(4, -2, 1, 3, (ushort)ItemId.DriftersHatchet);
         Assert.Equal(m, TakeFloorPieceMsg.Decode(m.Encode()[1..]));
         Assert.Equal(24, (int)Msg.TakeFloorPiece);
     }

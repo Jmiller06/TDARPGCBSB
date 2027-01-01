@@ -16,14 +16,14 @@ public enum Wood : byte { Oak = 0, Maple = 1, Pine = 2 }
 
 public sealed class BuildMaterial
 {
-    public static readonly BuildMaterial Oak = new("Oak", ToolKind.Axe, "hatchet", HitSound.Wood, ItemId.OakFloor, ItemId.OakFloorA);
+    public static readonly BuildMaterial Oak = new("Oak", ToolKind.Axe, "hatchet or axe", HitSound.Wood, ItemId.OakFloor, ItemId.OakFloorA);
     public static readonly BuildMaterial Stone = new("Stone", ToolKind.Pickaxe, "pickaxe", HitSound.Stone, ItemId.StoneFloor, ItemId.StoneFloorA);
     /// <summary>Marble (Miller, 0.3.3): built like stone and taken back the same way, white.</summary>
     public static readonly BuildMaterial Marble = new("Marble", ToolKind.Pickaxe, "pickaxe", HitSound.Stone, ItemId.MarbleFloor, ItemId.MarbleFloorA);
 
     /// <summary>Maple and Pine (Miller, 0.4.4): every oak building piece again, in the Woodlands' woods. A hatchet takes them back.</summary>
-    public static readonly BuildMaterial Maple = new("Maple", ToolKind.Axe, "hatchet", HitSound.Wood, ItemId.MapleFloor, ItemId.MapleFloorA) { Wood = Wood.Maple };
-    public static readonly BuildMaterial Pine = new("Pine", ToolKind.Axe, "hatchet", HitSound.Wood, ItemId.PineFloor, ItemId.PineFloorA) { Wood = Wood.Pine };
+    public static readonly BuildMaterial Maple = new("Maple", ToolKind.Axe, "hatchet or axe", HitSound.Wood, ItemId.MapleFloor, ItemId.MapleFloorA) { Wood = Wood.Maple };
+    public static readonly BuildMaterial Pine = new("Pine", ToolKind.Axe, "hatchet or axe", HitSound.Wood, ItemId.PineFloor, ItemId.PineFloorA) { Wood = Wood.Pine };
 
     /// <summary>Which wood it is (oak for everything that is not maple or pine).</summary>
     public Wood Wood { get; private init; }
