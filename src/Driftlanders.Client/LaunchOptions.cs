@@ -278,7 +278,7 @@ public sealed class LaunchOptions
                 case "options": o.Options = true; break;
                 case "copy-at": if (Number(val, out float copyAt)) o.CopyAt = copyAt; break;
                 case "help-screen": o.Menu = o.Help = true; break;
-                case "screen": o.Screen = val; break;
+                case "screen": o.Screen = val; break;   // choose, join, or the update prompts: update, update-breaks, update-warning
                 case "save-at": if (Number(val, out float sa)) o.SaveAt = sa; break;
                 case "give":
                     foreach (var part in (val ?? "").Split(','))

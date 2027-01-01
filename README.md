@@ -123,10 +123,11 @@ After `--`: `--solo` (single player), `--host`, `--join=IP`, `--port=7777`,
 
 Friends install the game once with `Driftlanders-win-Setup.exe` from the
 repo's [Releases page](https://github.com/Jmiller06/TDARPGCBSB/releases).
-After that the game updates itself: each time it starts it asks GitHub for
-the newest release, downloads it while the menu is up, and restarts into it.
-If you're already in a game by then, the update is applied the next time the
-game starts. The version is shown in the menu's bottom-left corner.
+After that the game offers its own updates: each time it starts it asks GitHub
+for the newest release, and if there is one the title screen asks before
+downloading it and restarting into it, with a warning that existing saves may
+not work properly. "Not Now" leaves a button under Options to update later.
+The version is shown in the menu's bottom-left corner.
 
 To publish a new version:
 
@@ -135,7 +136,12 @@ To publish a new version:
    version (three numbers, bigger than the last one, for example `0.2.0`)
    and press **Run workflow**.
 3. A few minutes later the release is on the Releases page and installed
-   copies pick it up on their next start.
+   copies offer it on their next start.
+
+If the new version can't load older saves, raise `OldestReadable` (and
+`FormatVersion`) in `WorldSave.cs` before releasing. The workflow puts that
+number in the release notes, and players on versions whose saves are older get a
+second warning before they update.
 
 Good to know:
 

@@ -148,6 +148,8 @@ public sealed partial class DriftGame : Game
         {
             if (_options.Screen == "choose") ChooseWorld(false);
             if (_options.Screen == "join") OpenJoin();
+            if (_options.Screen?.StartsWith("update") == true) _updater.Offer("9.9.9", _options.Screen != "update");
+            if (_options.Screen == "update-warning") _updateAsk = UpdateAsk.BreaksSaves;
             if (_options.Options) OpenOptions();
         }
     }

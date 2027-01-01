@@ -2,7 +2,8 @@
 #
 # How to release: on GitHub open Actions > "Publish release" > Run workflow,
 # type the new version (for example 0.2.0) and press the green button.
-# Installed copies of the game pick it up the next time they start.
+# Installed copies of the game offer it to the player the next time they start.
+# If it can't load older saves, raise OldestReadable in WorldSave.cs first: players then get an extra warning.
 name: Publish release
 
 on:
@@ -52,8 +53,20 @@ jobs:
         continue-on-error: true
         run: vpk download github --repoUrl ${{ env.REPO_URL }} --token ${{ secrets.GITHUB_TOKEN }}
 
+      # The game reads this line to warn players when an update can't load the saves they have (Updater.BreaksSavesIn).
+      - name: Write the release notes
+        shell: bash
+        run: |
+          format=$(sed -nE 's/.*const int OldestReadable = ([0-9]+);.*/\1/p' src/Driftlanders.Core/Save/WorldSave.cs)
+          if ! [[ "$format" =~ ^[0-9]+$ ]]; then
+            echo "::error::Could not read OldestReadable from WorldSave.cs"
+            exit 1
+          fi
+          echo "Loads saves from format $format on." > release-notes.md
+          cat release-notes.md
+
       - name: Package installer and update files
-        run: vpk pack -u Driftlanders -v ${{ env.VERSION }} -p publish -e DriftIso.exe --packTitle Driftlanders
+        run: vpk pack -u Driftlanders -v ${{ env.VERSION }} -p publish -e DriftIso.exe --packTitle Driftlanders --releaseNotes release-notes.md
 
       - name: Publish to GitHub Releases
         run: vpk upload github --repoUrl ${{ env.REPO_URL }} --token ${{ secrets.GITHUB_TOKEN }} --publish --releaseName "Driftlanders ${{ env.VERSION }}" --tag v${{ env.VERSION }} --targetCommitish ${{ github.sha }}
