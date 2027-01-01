@@ -127,6 +127,8 @@ public sealed class QuestDef
                 case ObjectiveKind.Slay: if (s.MobId == null) p.Add($"{at}: it does not say what to slay."); break;
             }
         }
+        foreach (var line in Offer.Concat(Steps.SelectMany(s => s.Lines.Concat(s.Waiting))))
+            if (QuestText.SpeechRowsOf(line) > QuestText.SpeechRows) p.Add($"Too long for one speech box: \"{line[..Math.Min(30, line.Length)]}...\"");
         foreach (var r in RewardItems) if (r.ItemId == null || r.Count < 1) p.Add($"Reward {r.Item}: no such item, or none of it.");
         if (RewardXp < 0) p.Add("Its experience reward is less than nothing.");
         return p;
@@ -220,6 +222,22 @@ public static class QuestText
     };
 
     public static string CategoryName(QuestCategory c) => c switch { QuestCategory.Tutorial => "Tutorial", QuestCategory.MainStory => "Main Story", _ => "Side Quests" };
+
+    /// <summary>What one speech box holds: letters across and rows down (the client's DialogueBox is built to these).</summary>
+    public const int SpeechChars = 59, SpeechRows = 4;
+
+    /// <summary>How many rows of a speech box a line takes, wrapped at spaces.</summary>
+    public static int SpeechRowsOf(string line)
+    {
+        int rows = 1, len = 0;
+        foreach (var w in line.Split(' '))
+        {
+            if (len > 0 && len + 1 + w.Length > SpeechChars) { rows++; len = 0; }
+            else if (len > 0) len++;
+            len += w.Length;
+        }
+        return rows;
+    }
 
     /// <summary>"the Herald of Serenity": a title takes "the", a plain name would not.</summary>
     public static string The(string name) => name.Contains(" of ", StringComparison.Ordinal) ? "the " + name : name;

@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Driftlanders Quest Designer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#12151f; --panel:#1a1f2e; --panel2:#222940; --line:#3a4668; --text:#e8ecf5; --dim:#98a2bd; --gold:#fad654; --silver:#d8e0ea; --green:#96f06e; --bad:#ff8a8a; --ok:#96e68c; --accent:#6f8fd8; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 system-ui, "Segoe UI", sans-serif; }
+  header { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:10px 14px; background:var(--panel); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; }
+  header h1 { font-size:16px; margin:0 12px 0 0; letter-spacing:.04em; }
+  button, select, input, textarea { font:inherit; color:var(--text); background:var(--panel2); border:1px solid var(--line); border-radius:4px; padding:5px 8px; }
+  button { cursor:pointer; } button:hover { border-color:var(--accent); }
+  button.primary { background:#2f5b3a; border-color:#5a9a62; } button.danger:hover { border-color:var(--bad); color:var(--bad); }
+  button.small { padding:2px 7px; font-size:12px; }
+  input[type=text], textarea, select { width:100%; } textarea { resize:vertical; min-height:54px; }
+  input[type=number] { width:90px; }
+  .status { color:var(--dim); margin-left:auto; font-size:13px; }
+  main { display:grid; grid-template-columns:230px minmax(380px,1fr) minmax(330px,440px); gap:12px; padding:12px; align-items:start; }
+  @media (max-width:1100px) { main { grid-template-columns:200px 1fr; } #side { grid-column:1 / -1; } }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:12px; }
+  h2 { font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); margin:0 0 8px; }
+  h3 { font-size:13px; margin:14px 0 6px; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; }
+  label { display:block; font-size:12px; color:var(--dim); margin:8px 0 3px; }
+  .row { display:flex; gap:8px; } .row > div { flex:1; min-width:0; }
+  .hint { font-size:12px; color:var(--dim); margin-top:3px; }
+  .cat { font-weight:600; margin:10px 0 4px; display:flex; align-items:center; gap:6px; }
+  .star { display:inline-block; width:14px; height:14px; clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%); }
+  .Tutorial { color:var(--green); } .MainStory { color:var(--gold); } .Side { color:var(--silver); }
+  .bgTutorial { background:var(--green); } .bgMainStory { background:var(--gold); } .bgSide { background:var(--silver); }
+  .q { padding:4px 8px; border-radius:4px; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .q:hover { background:var(--panel2); } .q.on { background:#34436e; } .q.bad::after { content:" !"; color:var(--bad); font-weight:700; }
+  .q.dirty::before { content:"* "; color:var(--gold); }
+  .card { background:var(--panel2); border:1px solid var(--line); border-radius:6px; padding:10px; margin-bottom:8px; }
+  .card .top { display:flex; gap:6px; align-items:center; } .card .top b { margin-right:auto; }
+  .problems li { color:var(--bad); } .fine { color:var(--ok); }
+  .tracker { background:#0a0c16; border-left:2px solid var(--gold); padding:8px 10px; font:12px/1.5 "Consolas","Courier New",monospace; text-transform:uppercase; margin-bottom:6px; }
+  .tracker .t { font-weight:700; }
+  .walk { margin:0; padding-left:18px; } .walk li { margin-bottom:8px; } .say { display:block; margin:4px 0; padding:6px 8px; background:#0c0e1e; border:1px solid #d6b25c55; border-radius:4px; font-style:italic; }
+  .who { color:var(--gold); font-style:normal; font-size:11px; text-transform:uppercase; letter-spacing:.06em; display:block; }
+  pre { background:#0c0e1a; border:1px solid var(--line); border-radius:4px; padding:8px; overflow:auto; max-height:260px; font-size:12px; margin:0; }
+  details summary { cursor:pointer; color:var(--dim); margin-top:10px; }
+  code { background:#0c0e1a; padding:1px 5px; border-radius:3px; }
+  .empty { color:var(--dim); padding:30px 10px; text-align:center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Driftlanders Quest Designer</h1>
+  <button id="openFolder" title="Pick the folder your quest files live in. Saving then writes straight into it.">Open quests folder</button>
+  <button id="openFiles" title="Load one or more .quest.json files">Open files</button>
+  <input type="file" id="filePick" accept=".json" multiple hidden>
+  <button id="newQuest">New quest</button>
+  <button id="save" class="primary">Save</button>
+  <button id="saveAll">Save all</button>
+  <span class="status" id="status">No folder open: Save downloads the file.</span>
+</header>
+<main>
+  <section id="listPane"><h2>Quests</h2><div id="list"></div></section>
+  <section id="form"></section>
+  <div id="side">
+    <section><h2>Checks</h2><div id="checks"></div></section>
+    <section style="margin-top:12px"><h2>On the objective tracker</h2><div id="tracker"></div>
+      <h2 style="margin-top:14px">How it plays</h2><ol class="walk" id="walk"></ol></section>
+    <section style="margin-top:12px"><h2>Getting it into the game</h2>
+      <p style="margin:0 0 6px"><b>To try it:</b> save into <code>%AppData%\Driftlanders\quests</code>, then in the game's chat type <code>/quests reload</code>. <code>/quests reset</code> starts your quests over so you can play it from the top.</p>
+      <p style="margin:0"><b>To ship it:</b> put the file in the repository at <code>src/Driftlanders.Core/Quests/Data</code>. Every quest file there is built into the game.</p>
+      <details><summary>The file</summary><pre id="json"></pre></details></section>
+  </div>
+</main>
+<script>
+/*GAME-DATA*/
+const GAME = {"npcs":[{"id":"herald","name":"Herald of Serenity"}],"items":[{"id":"AetherCrystal","name":"Aether Crystal"},{"id":"Aetherite","name":"Aetherite"},{"id":"AetheritePillar","name":"Aetherite Pillar"},{"id":"AetheriumBrazier","name":"Aetherium Brazier"},{"id":"BasaltBlock","name":"Basalt Block"},{"id":"BasaltBrick","name":"Basalt Brick"},{"id":"BasaltFloorA","name":"Basalt Floor A"},{"id":"BasaltFloor","name":"Basalt Floor B"},{"id":"BasaltPillar","name":"Basalt Pillar"},{"id":"BasaltPlatform","name":"Basalt Platform"},{"id":"BasaltStairs","name":"Basalt Stair Block"},{"id":"BasaltWall","name":"Basalt Wall"},{"id":"BloodQuartz","name":"Blood Quartz"},{"id":"Charcoal","name":"Charcoal"},{"id":"OathCobbleBlock","name":"Cobbled Oathstone Block"},{"id":"OathCobbleFloorA","name":"Cobbled Oathstone Floor A"},{"id":"OathCobbleFloor","name":"Cobbled Oathstone Floor B"},{"id":"OathCobblePlatform","name":"Cobbled Oathstone Platform"},{"id":"OathCobbleStairs","name":"Cobbled Oathstone Stair Block"},{"id":"OathCobbleGround","name":"Cobbled Oathstone Terrain Block"},{"id":"OathCobbleWall","name":"Cobbled Oathstone Wall"},{"id":"CookedHermitMeat","name":"Cooked Hermit Meat"},{"id":"CookedSpam","name":"Cooked Spam"},{"id":"CosmiumFloorA","name":"Cosmium Floor A"},{"id":"CosmiumFloor","name":"Cosmium Floor B"},{"id":"CosmiumPlatform","name":"Cosmium Platform"},{"id":"DirtBlock","name":"Dirt Block"},{"id":"DoomCore","name":"Doom Core"},{"id":"DriftersHatchet","name":"Drifter's Hatchet"},{"id":"Ferium","name":"Ferium"},{"id":"DeepFero","name":"Fero"},{"id":"Fertilizer","name":"Fertilizer"},{"id":"Fiber","name":"Fiber"},{"id":"GrablinFur","name":"Grablin Fur"},{"id":"GrablinFurCloak","name":"Grablin Fur Cloak"},{"id":"GrablinFurHat","name":"Grablin Fur Hat"},{"id":"GrassBlock","name":"Grass Block"},{"id":"Gravel","name":"Gravel"},{"id":"GrilledGrubRoot","name":"Grilled Grub Root"},{"id":"GrubRoot","name":"Grub Root"},{"id":"GrubRootSeeds","name":"Grub Root Seeds"},{"id":"Incendium","name":"Incendium"},{"id":"LeatherTrousers","name":"Leather Trousers"},{"id":"LeatherTunic","name":"Leather Tunic"},{"id":"LushGrassBlock","name":"Lush Grass"},{"id":"MapleBeam","name":"Maple Beam"},{"id":"MapleDoor","name":"Maple Door"},{"id":"MapleFence","name":"Maple Fence"},{"id":"MapleFenceGate","name":"Maple Fence Gate"},{"id":"MapleFloorA","name":"Maple Floor A"},{"id":"MapleFloor","name":"Maple Floor B"},{"id":"MapleLog","name":"Maple Log"},{"id":"MaplePlanks","name":"Maple Planks"},{"id":"MaplePlatform","name":"Maple Platform"},{"id":"MapleSeed","name":"Maple Seed"},{"id":"MapleStairs","name":"Maple Stair Block"},{"id":"MapleWall","name":"Maple Wall"},{"id":"MapleWallStairs","name":"Maple Wall Stairs"},{"id":"MarbleBlock","name":"Marble Block"},{"id":"MarbleBrick","name":"Marble Brick"},{"id":"MarbleFloorA","name":"Marble Floor A"},{"id":"MarbleFloor","name":"Marble Floor B"},{"id":"MarblePillar","name":"Marble Pillar"},{"id":"MarblePlatform","name":"Marble Platform"},{"id":"MarbleStairs","name":"Marble Stair Block"},{"id":"MarbleWall","name":"Marble Wall"},{"id":"MasonrySlab","name":"Masonry Slab"},{"id":"OakAcorn","name":"Oak Acorn"},{"id":"OakBeam","name":"Oak Beam"},{"id":"OakDoor","name":"Oak Door"},{"id":"OakFence","name":"Oak Fence"},{"id":"OakFenceGate","name":"Oak Fence Gate"},{"id":"OakFloorA","name":"Oak Floor A"},{"id":"OakFloor","name":"Oak Floor B"},{"id":"OakLog","name":"Oak Log"},{"id":"OakPlanks","name":"Oak Planks"},{"id":"OakPlatform","name":"Oak Platform"},{"id":"OakStairs","name":"Oak Stair Block"},{"id":"OakWall","name":"Oak Wall"},{"id":"OakWallStairs","name":"Oak Wall Stairs"},{"id":"OathBrickBlock","name":"Oathstone Brick Block"},{"id":"OathBrickFloorA","name":"Oathstone Brick Floor A"},{"id":"OathBrickFloor","name":"Oathstone Brick Floor B"},{"id":"OathBrickPlatform","name":"Oathstone Brick Platform"},{"id":"OathBrickStairs","name":"Oathstone Brick Stair Block"},{"id":"OathBrickGround","name":"Oathstone Brick Terrain Block"},{"id":"OathBrickWall","name":"Oathstone Brick Wall"},{"id":"OathHexBlock","name":"Oathstone Hex Brick Block"},{"id":"OathHexFloorA","name":"Oathstone Hex Brick Floor A"},{"id":"OathHexFloor","name":"Oathstone Hex Brick Floor B"},{"id":"OathHexPlatform","name":"Oathstone Hex Brick Platform"},{"id":"OathHexStairs","name":"Oathstone Hex Brick Stair Block"},{"id":"OathHexGround","name":"Oathstone Hex Brick Terrain Block"},{"id":"OathHexWall","name":"Oathstone Hex Brick Wall"},{"id":"PineBeam","name":"Pine Beam"},{"id":"PineDoor","name":"Pine Door"},{"id":"PineFence","name":"Pine Fence"},{"id":"PineFenceGate","name":"Pine Fence Gate"},{"id":"PineFloorA","name":"Pine Floor A"},{"id":"PineFloor","name":"Pine Floor B"},{"id":"PineLog","name":"Pine Log"},{"id":"PinePlanks","name":"Pine Planks"},{"id":"PinePlatform","name":"Pine Platform"},{"id":"PineStairs","name":"Pine Stair Block"},{"id":"PineWall","name":"Pine Wall"},{"id":"PineWallStairs","name":"Pine Wall Stairs"},{"id":"Pinecone","name":"Pinecone"},{"id":"OathPolishedBlock","name":"Polished Oathstone Block"},{"id":"OathPolishedFloorA","name":"Polished Oathstone Floor A"},{"id":"OathPolishedFloor","name":"Polished Oathstone Floor B"},{"id":"OathPolishedPlatform","name":"Polished Oathstone Platform"},{"id":"OathPolishedStairs","name":"Polished Oathstone Stair Block"},{"id":"OathPolishedGround","name":"Polished Oathstone Terrain Block"},{"id":"OathPolishedWall","name":"Polished Oathstone Wall"},{"id":"BasaltRailStairs","name":"Railed Basalt Stair Block"},{"id":"MapleRailStairs","name":"Railed Maple Stair Block"},{"id":"MarbleRailStairs","name":"Railed Marble Stair Block"},{"id":"OakRailStairs","name":"Railed Oak Stair Block"},{"id":"PineRailStairs","name":"Railed Pine Stair Block"},{"id":"StoneRailStairs","name":"Railed Stone Stair Block"},{"id":"RawHermitMeat","name":"Raw Hermit Meat"},{"id":"RawSpam","name":"Raw Spam"},{"id":"Rock","name":"Rock"},{"id":"RopeLadder","name":"Rope Ladder"},{"id":"SimpleAxe","name":"Simple Axe"},{"id":"SimpleCot","name":"Simple Cot"},{"id":"SimplePickaxe","name":"Simple Pickaxe"},{"id":"SimpleShovel","name":"Simple Spade"},{"id":"FeroIngot","name":"Sky Ferium"},{"id":"FeroAxe","name":"Sky Ferium Axe"},{"id":"FeroHoe","name":"Sky Ferium Hoe"},{"id":"FeroPickaxe","name":"Sky Ferium Pickaxe"},{"id":"FeroShovel","name":"Sky Ferium Spade"},{"id":"Fero","name":"Sky Fero"},{"id":"SporkDroppings","name":"Spork Droppings"},{"id":"SporkLeather","name":"Spork Leather"},{"id":"Stick","name":"Stick"},{"id":"StoneBlock","name":"Stone Block"},{"id":"StoneBrick","name":"Stone Brick"},{"id":"StoneFloorA","name":"Stone Floor A"},{"id":"StoneFloor","name":"Stone Floor B"},{"id":"StoneHoe","name":"Stone Hoe"},{"id":"StoneKiln","name":"Stone Kiln"},{"id":"StonePillar","name":"Stone Pillar"},{"id":"StonePlatform","name":"Stone Platform"},{"id":"StoneStairs","name":"Stone Stair Block"},{"id":"StoneWall","name":"Stone Wall"},{"id":"SurvivorBoots","name":"Survivor Boots"},{"id":"Torch","name":"Torch"},{"id":"WoodWindowFrame","name":"Wood Window Frame"},{"id":"OakPost","name":"Wooden Post"},{"id":"Workbench","name":"Workbench"}],"classes":[{"id":"LowQualityLeather","name":"Low Quality Leather"},{"id":"WoodPlanks","name":"Planks"},{"id":"WoodLog","name":"Logs"},{"id":"WoodBeam","name":"Beams"}],"mobs":[{"id":"Spork","name":"Sporks"},{"id":"DoomDropper","name":"Doom Droppers"},{"id":"Grablin","name":"Night Grablins"},{"id":"StoneHermit","name":"Stone Hermits"}]};
+/*END-GAME-DATA*/
+
+const CATS = [["Tutorial","Tutorial","green"],["MainStory","Main Story","gold"],["Side","Side Quests","silver"]];
+const KINDS = [["Talk","Speak with an NPC"],["Gather","Hold so many of an item"],["Craft","Craft so many of an item"],["Slay","Kill so many of a creature"]];
+const SPEECH_CHARS = 59, SPEECH_ROWS = 4;   // what one speech box holds (DialogueBox)
+
+let quests = [];          // { data, file, dirty, idTouched }
+let current = -1;
+let folder = null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function blankStep(kind) { return { kind: kind || "Talk", npc: GAME.npcs[0] ? GAME.npcs[0].id : "", item: "", class: "", mob: "", count: 1, text: "", lines: [], waiting: [] }; }
+function blankQuest() {
+  return { format: "Driftlanders quest", version: 1, id: "", name: "", category: "Side", summary: "", order: 10, giver: "", after: "", offer: [], steps: [blankStep("Talk")], rewardXp: 0, rewardItems: [] };
+}
+function normalise(q) {
+  const b = blankQuest();
+  const out = Object.assign(b, q);
+  out.offer = (q.offer || []).slice();
+  out.steps = (q.steps || []).map(s => Object.assign(blankStep(s.kind), s, { lines: (s.lines || []).slice(), waiting: (s.waiting || []).slice() }));
+  out.rewardItems = (q.rewardItems || []).map(r => ({ item: r.item || "", count: r.count || 1 }));
+  return out;
+}
+const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48);
+const npc = id => GAME.npcs.find(n => n.id.toLowerCase() === String(id).toLowerCase());
+const the = name => name.includes(" of ") ? "the " + name : name;
+const itemName = id => (GAME.items.find(i => i.id === id) || {}).name;
+const className = id => (GAME.classes.find(i => i.id === id) || {}).name;
+const mobName = id => (GAME.mobs.find(i => i.id === id) || {}).name;
+
+function label(s) {   // as ObjectiveDef.Label words it in the game
+  if (s.text) return s.text;
+  const what = itemName(s.item) || className(s.class) || mobName(s.mob) || "?";
+  if (s.kind === "Talk") return "Speak with " + (npc(s.npc) ? the(npc(s.npc).name) : "?");
+  return ({ Gather: "Gather ", Craft: "Craft ", Slay: "Slay " })[s.kind] + s.count + " " + what;
+}
+function rows(text) {   // how many rows of the speech box a line takes
+  let n = 1, len = 0;
+  for (const w of text.split(" ")) { if (len > 0 && len + 1 + w.length > SPEECH_CHARS) { n++; len = 0; } else if (len > 0) len++; len += w.length; }
+  return n;
+}
+function problems(q, all) {
+  const p = [];
+  if (!q.id) p.push("It has no id."); else if (!/^[A-Za-z0-9-]{1,48}$/.test(q.id)) p.push("Its id may hold only letters, digits and dashes, 48 at most.");
+  if (q.id && all.filter(o => o.data.id === q.id).length > 1) p.push("Another quest here has the same id.");
+  if (!q.name.trim()) p.push("It has no name.");
+  if (!q.steps.length) p.push("It has no objectives.");
+  if (q.giver && !npc(q.giver)) p.push("Nobody is called " + q.giver + ".");
+  if (q.after && q.after === q.id) p.push("It comes after itself.");
+  const speech = [["What the giver says", q.offer]];
+  q.steps.forEach((s, i) => {
+    const at = "Objective " + (i + 1);
+    if (s.npc && !npc(s.npc)) p.push(at + ": nobody is called " + s.npc + ".");
+    if (s.kind === "Talk" && !s.npc) p.push(at + ": it does not say who to speak with.");
+    if (s.kind === "Gather" && !itemName(s.item) && !className(s.class)) p.push(at + ": it does not say what to gather.");
+    if (s.kind === "Craft" && !itemName(s.item)) p.push(at + ": it does not say what to craft.");
+    if (s.kind === "Slay" && !mobName(s.mob)) p.push(at + ": it does not say what to slay.");
+    if (s.kind !== "Talk" && !(s.count >= 1)) p.push(at + ": it asks for none.");
+    if (s.kind === "Talk" && !s.lines.length) p.push(at + ": the NPC has nothing to say when spoken to.");
+    speech.push([at, s.kind === "Talk" ? s.lines : s.waiting]);
+  });
+  for (const [where, lines] of speech) lines.forEach((l, i) => { if (rows(l) > SPEECH_ROWS) p.push(where + ", box " + (i + 1) + ": too long for one speech box (" + rows(l) + " rows, " + SPEECH_ROWS + " fit). Put a blank line in it to split it."); });
+  q.rewardItems.forEach(r => { if (!itemName(r.item) || !(r.count >= 1)) p.push("A reward names no item, or none of it."); });
+  if (q.giver && !q.offer.length) p.push("Its giver says nothing as they give it.");
+  return p;
+}
+function toJson(q) {
+  const o = { format: "Driftlanders quest", version: 1, id: q.id, name: q.name, category: q.category, summary: q.summary, order: +q.order || 0, giver: q.giver, after: q.after, offer: q.offer,
+    steps: q.steps.map(s => ({ kind: s.kind, npc: s.npc, item: s.kind === "Gather" || s.kind === "Craft" ? s.item : "", class: s.kind === "Gather" ? s.class : "", mob: s.kind === "Slay" ? s.mob : "",
+      count: s.kind === "Talk" ? 1 : (+s.count || 1), text: s.text, lines: s.kind === "Talk" ? s.lines : [], waiting: s.kind === "Talk" ? [] : s.waiting })),
+    rewardXp: +q.rewardXp || 0, rewardItems: q.rewardItems.map(r => ({ item: r.item, count: +r.count || 1 })) };
+  return JSON.stringify(o, null, 2) + "\n";
+}
+const paragraphs = t => t.split(/\n\s*\n/).map(s => s.replace(/\s+/g, " ").trim()).filter(Boolean);
+const joined = a => a.join("\n\n");
+
+// ---------------------------------------------------------------- list
+
+function drawList() {
+  let h = "";
+  for (const [id, name] of CATS) {
+    h += `<div class="cat ${id}"><span class="star bg${id}"></span>${name}</div>`;
+    const mine = quests.map((q, i) => [q, i]).filter(([q]) => q.data.category === id).sort((a, b) => (a[0].data.order - b[0].data.order) || a[0].data.name.localeCompare(b[0].data.name));
+    if (!mine.length) h += `<div class="hint" style="padding-left:20px">none yet</div>`;
+    for (const [q, i] of mine)
+      h += `<div class="q ${i === current ? "on" : ""} ${q.dirty ? "dirty" : ""} ${problems(q.data, quests).length ? "bad" : ""}" data-i="${i}" title="${esc(q.data.id)}">${esc(q.data.name || "(no name)")}</div>`;
+  }
+  $("list").innerHTML = h;
+  $("list").querySelectorAll(".q").forEach(e => e.onclick = () => { current = +e.dataset.i; drawAll(); });
+}
+
+// ---------------------------------------------------------------- form
+
+const options = (list, chosen, none) => (none !== undefined ? `<option value="">${esc(none)}</option>` : "") + list.map(([v, t]) => `<option value="${esc(v)}" ${v === chosen ? "selected" : ""}>${esc(t)}</option>`).join("");
+const npcOptions = (chosen, none) => options(GAME.npcs.map(n => [n.id, n.name]), chosen, none);
+
+function drawForm() {
+  const f = $("form");
+  if (current < 0) { f.innerHTML = `<div class="empty">Open your quests folder or some quest files, or start a <b>New quest</b>.</div>`; return; }
+  const q = quests[current].data;
+  const others = quests.filter((_, i) => i !== current).map(o => [o.data.id, o.data.name || o.data.id]);
+  let h = `<h2>Quest</h2>
+    <label>Name</label><input type="text" data-f="name" value="${esc(q.name)}" placeholder="Gather Resources">
+    <div class="row"><div><label>Id (saves know the quest by this: don't change it once players have it)</label><input type="text" data-f="id" value="${esc(q.id)}"></div>
+      <div style="flex:0 0 150px"><label>Category</label><select data-f="category">${options(CATS.map(c => [c[0], c[1]]), q.category)}</select></div>
+      <div style="flex:0 0 90px"><label>Order in list</label><input type="number" data-f="order" value="${+q.order || 0}"></div></div>
+    <label>What the quest screen says about it</label><textarea data-f="summary">${esc(q.summary)}</textarea>
+    <h3>How it starts</h3>
+    <div class="row"><div><label>Comes after</label><select data-f="after">${options(others, q.after, "Nothing: it can start straight away")}</select></div>
+      <div><label>Given by</label><select data-f="giver">${npcOptions(q.giver, "Nobody: it starts by itself")}</select></div></div>
+    ${q.giver ? `<label>What ${esc(npc(q.giver) ? the(npc(q.giver).name) : "they")} says when giving it (a blank line starts a new speech box)</label><textarea data-lines="offer" rows="4">${esc(joined(q.offer))}</textarea>` : ""}
+    <h3>Objectives, in order</h3>`;
+  q.steps.forEach((s, i) => {
+    h += `<div class="card"><div class="top"><b>${i + 1}. ${esc(label(s))}</b>
+        <button class="small" data-up="${i}" ${i === 0 ? "disabled" : ""}>Up</button><button class="small" data-down="${i}" ${i === q.steps.length - 1 ? "disabled" : ""}>Down</button><button class="small danger" data-del="${i}">Remove</button></div>
+      <div class="row"><div><label>The player has to</label><select data-s="${i}" data-f="kind">${options(KINDS, s.kind)}</select></div>`;
+    if (s.kind === "Talk") h += `<div><label>Who</label><select data-s="${i}" data-f="npc">${npcOptions(s.npc)}</select></div>`;
+    if (s.kind === "Gather") h += `<div><label>What</label><select data-s="${i}" data-f="what">${options(GAME.classes.map(c => ["class:" + c.id, "Any " + c.name]).concat(GAME.items.map(t => ["item:" + t.id, t.name])), s.class ? "class:" + s.class : "item:" + s.item, "Choose...")}</select></div>`;
+    if (s.kind === "Craft") h += `<div><label>What</label><select data-s="${i}" data-f="item">${options(GAME.items.map(t => [t.id, t.name]), s.item, "Choose...")}</select></div>`;
+    if (s.kind === "Slay") h += `<div><label>What</label><select data-s="${i}" data-f="mob">${options(GAME.mobs.map(t => [t.id, t.name]), s.mob, "Choose...")}</select></div>`;
+    if (s.kind !== "Talk") h += `<div style="flex:0 0 100px"><label>How many</label><input type="number" min="1" data-s="${i}" data-f="count" value="${+s.count || 1}"></div>`;
+    h += `</div><label>Tracker text (leave empty for "${esc(label(Object.assign({}, s, { text: "" })))}")</label><input type="text" data-s="${i}" data-f="text" value="${esc(s.text)}">`;
+    if (s.kind === "Talk") h += `<label>What they say, which completes the objective (a blank line starts a new speech box)</label><textarea data-s="${i}" data-lines="lines" rows="3">${esc(joined(s.lines))}</textarea>`;
+    else h += `<div class="row"><div style="flex:0 0 200px"><label>If spoken to before it is done</label><select data-s="${i}" data-f="npc">${npcOptions(s.npc, "Nobody reminds them")}</select></div>
+        <div><label>They say</label><textarea data-s="${i}" data-lines="waiting" rows="2" ${s.npc ? "" : "disabled"}>${esc(joined(s.waiting))}</textarea></div></div>`;
+    h += `</div>`;
+  });
+  h += `<button id="addStep">Add an objective</button>
+    <h3>Rewards</h3><label>Experience</label><input type="number" min="0" data-f="rewardXp" value="${+q.rewardXp || 0}">`;
+  q.rewardItems.forEach((r, i) => {
+    h += `<div class="row" style="margin-top:6px"><div><select data-r="${i}" data-f="item">${options(GAME.items.map(t => [t.id, t.name]), r.item, "Choose an item...")}</select></div>
+      <div style="flex:0 0 100px"><input type="number" min="1" data-r="${i}" data-f="count" value="${+r.count || 1}"></div><div style="flex:0 0 auto"><button class="small danger" data-rdel="${i}">Remove</button></div></div>`;
+  });
+  h += `<div style="margin-top:8px"><button id="addReward">Add an item reward</button></div>
+    <div style="margin-top:18px; display:flex; gap:8px"><button id="dup">Duplicate this quest</button><button id="drop" class="danger">Remove from the list</button></div>`;
+  f.innerHTML = h;
+
+  const touch = redraw => { quests[current].dirty = true; redraw ? drawAll() : drawSide(); };
+  f.querySelectorAll("[data-f]").forEach(e => {
+    const structural = e.tagName === "SELECT";
+    e[structural ? "onchange" : "oninput"] = () => {
+      const key = e.dataset.f, num = e.type === "number";
+      const val = num ? +e.value : e.value;
+      if (e.dataset.s !== undefined) {
+        const s = q.steps[+e.dataset.s];
+        if (key === "what") { s.item = val.startsWith("item:") ? val.slice(5) : ""; s.class = val.startsWith("class:") ? val.slice(6) : ""; }
+        else s[key] = val;
+        if (key === "kind" && val !== "Talk" && !q.giver) s.npc = "";
+        if (key === "kind" && val === "Talk" && !s.npc && GAME.npcs[0]) s.npc = GAME.npcs[0].id;
+      } else if (e.dataset.r !== undefined) q.rewardItems[+e.dataset.r][key] = val;
+      else {
+        q[key] = val;
+        if (key === "name" && !quests[current].idTouched) { q.id = slug(val); f.querySelector('[data-f="id"]').value = q.id; }
+        if (key === "id") quests[current].idTouched = true;
+      }
+      touch(structural);
+    };
+  });
+  f.querySelectorAll("[data-lines]").forEach(e => e.oninput = () => {
+    const target = e.dataset.s !== undefined ? q.steps[+e.dataset.s] : q;
+    target[e.dataset.lines] = paragraphs(e.value);
+    touch(false);
+  });
+  const step = (sel, fn) => f.querySelectorAll(sel).forEach(e => e.onclick = () => { fn(+Object.values(e.dataset)[0]); touch(true); });
+  step("[data-up]", i => q.steps.splice(i - 1, 2, q.steps[i], q.steps[i - 1]));
+  step("[data-down]", i => q.steps.splice(i, 2, q.steps[i + 1], q.steps[i]));
+  step("[data-del]", i => q.steps.splice(i, 1));
+  step("[data-rdel]", i => q.rewardItems.splice(i, 1));
+  $("addStep").onclick = () => { q.steps.push(blankStep("Talk")); touch(true); };
+  $("addReward").onclick = () => { q.rewardItems.push({ item: "", count: 1 }); touch(true); };
+  $("dup").onclick = () => { const c = normalise(JSON.parse(toJson(q))); c.id = slug(c.id + "-copy"); c.name += " (copy)"; quests.push({ data: c, file: null, dirty: true, idTouched: true }); current = quests.length - 1; drawAll(); };
+  $("drop").onclick = () => { if (confirm("Take this quest off the list? Its file, if it has one, is left alone.")) { quests.splice(current, 1); current = Math.min(current, quests.length - 1); drawAll(); } };
+}
+
+// ---------------------------------------------------------------- side
+
+function drawSide() {
+  if (current < 0) { $("checks").innerHTML = ""; $("tracker").innerHTML = ""; $("walk").innerHTML = ""; $("json").textContent = ""; return; }
+  const q = quests[current].data, cat = CATS.find(c => c[0] === q.category) || CATS[2];
+  const p = problems(q, quests);
+  if (q.after && !quests.some(o => o.data.id === q.after)) p.push("It comes after " + q.after + ", which is not among the quests open here. (Fine if that one is built into the game.)");
+  $("checks").innerHTML = p.length ? `<ul class="problems" style="margin:0;padding-left:18px">${p.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : `<span class="fine">Nothing wrong with it.</span>`;
+  $("tracker").innerHTML = q.steps.map((s, i) => {
+    const text = label(s) + (s.kind !== "Talk" && s.count > 1 ? "  0/" + s.count : "");
+    const same = text.toLowerCase() === q.name.toLowerCase();
+    return `<div class="tracker" style="border-color:var(--${cat[2]})"><span class="t ${q.category}">${esc(q.name || "(no name)")}</span>${same ? "" : "<br>- " + esc(text)}<span class="hint" style="float:right;text-transform:none">objective ${i + 1}</span></div>`;
+  }).join("");
+  const star = `<span class="star bg${q.category}" style="vertical-align:-2px"></span> ${cat[2]} star`;
+  const said = (who, lines) => lines.map(l => `<span class="say"><span class="who">${esc(who)}</span>${esc(l)}</span>`).join("");
+  const w = [];
+  const after = q.after ? "once " + esc((quests.find(o => o.data.id === q.after) || { data: { name: q.after } }).data.name) + " is complete" : "as soon as a player arrives in the world";
+  if (q.giver && npc(q.giver)) w.push(`A ${star} shows over ${esc(the(npc(q.giver).name))} ${after}. Speaking with them gives the quest: ${said(npc(q.giver).name, q.offer)}`);
+  else w.push(`The quest starts by itself ${after}, and goes on the objective tracker.`);
+  q.steps.forEach((s, i) => {
+    if (s.kind === "Talk" && npc(s.npc)) w.push(`<b>${esc(label(s))}.</b> A ${star} shows over ${esc(the(npc(s.npc).name))}. Speaking with them completes it: ${said(npc(s.npc).name, s.lines)}`);
+    else {
+      const done = s.kind === "Gather" ? `It is done the moment they hold ${+s.count || 1}; what they do with them afterwards takes nothing back.` : `It counts from the moment this objective starts.`;
+      w.push(`<b>${esc(label(s))}.</b> ${done}${s.npc && npc(s.npc) && s.waiting.length ? ` If they speak with ${esc(the(npc(s.npc).name))} before then: ${said(npc(s.npc).name, s.waiting)}` : ""}`);
+    }
+  });
+  const rewards = [(+q.rewardXp > 0 ? q.rewardXp + " experience" : ""), ...q.rewardItems.map(r => itemName(r.item) ? r.count + " " + itemName(r.item) : "")].filter(Boolean);
+  w.push(`The quest is complete${rewards.length ? ", and gives " + esc(rewards.join(", ")) : ". It gives no reward"}.`);
+  $("walk").innerHTML = w.map(x => `<li>${x}</li>`).join("");
+  $("json").textContent = toJson(q);
+  drawList();
+}
+function drawAll() { drawList(); drawForm(); drawSide(); }
+
+// ---------------------------------------------------------------- files
+
+function add(text, name, handle) {
+  let q; try { q = JSON.parse(text); } catch { return false; }
+  if (!q || q.format !== "Driftlanders quest") return false;
+  const data = normalise(q);
+  const at = quests.findIndex(o => o.data.id === data.id);
+  const entry = { data, file: handle || null, dirty: false, idTouched: true };
+  if (at >= 0) quests[at] = entry; else quests.push(entry);
+  return true;
+}
+$("openFolder").onclick = async () => {
+  if (!window.showDirectoryPicker) { alert("This browser can't open folders. Use Open files, and Save will download each file for you to put in the folder. (Chrome and Edge can open folders.)"); return; }
+  try { folder = await showDirectoryPicker({ mode: "readwrite" }); } catch { return; }
+  let n = 0;
+  for await (const [name, handle] of folder.entries())
+    if (handle.kind === "file" && name.endsWith(".quest.json") && add(await (await handle.getFile()).text(), name, handle)) n++;
+  if (current < 0 && quests.length) current = 0;
+  $("status").textContent = `Folder "${folder.name}": ${n} quest file${n === 1 ? "" : "s"}. Save writes into it.`;
+  drawAll();
+};
+$("openFiles").onclick = () => $("filePick").click();
+$("filePick").onchange = async e => {
+  let n = 0;
+  for (const file of e.target.files) if (add(await file.text(), file.name, null)) n++;
+  e.target.value = "";
+  if (current < 0 && quests.length) current = 0;
+  $("status").textContent = `${n} quest file${n === 1 ? "" : "s"} opened.` + (folder ? "" : " Save downloads the file.");
+  drawAll();
+};
+$("newQuest").onclick = () => { quests.push({ data: blankQuest(), file: null, dirty: true, idTouched: false }); current = quests.length - 1; drawAll(); };
+
+async function saveOne(entry) {
+  const q = entry.data;
+  if (!/^[A-Za-z0-9-]{1,48}$/.test(q.id)) { alert(`"${q.name || "This quest"}" needs an id of letters, digits and dashes before it can be saved.`); return false; }
+  const name = q.id + ".quest.json", text = toJson(q);
+  if (folder) {
+    const handle = await folder.getFileHandle(name, { create: true });
+    const out = await handle.createWritable(); await out.write(text); await out.close();
+    entry.file = handle;
+  } else {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: "application/json" })); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  entry.dirty = false;
+  return true;
+}
+$("save").onclick = async () => { if (current >= 0 && await saveOne(quests[current])) { $("status").textContent = `Saved ${quests[current].data.id}.quest.json` + (folder ? ` into "${folder.name}".` : " (downloaded)."); drawList(); } };
+$("saveAll").onclick = async () => { let n = 0; for (const q of quests) if (q.dirty && await saveOne(q)) n++; $("status").textContent = `Saved ${n} quest${n === 1 ? "" : "s"}.`; drawList(); };
+window.onbeforeunload = () => quests.some(q => q.dirty) ? "There are unsaved quests." : undefined;
+drawAll();
+</script>
+</body>
+</html>

@@ -169,9 +169,7 @@ public sealed class QuestPanel : UiPanel
     Row? Selected(Inventory inv, List<Row> rows)
     {
         foreach (var r in rows) if (r.Quest != null && r.Quest.Id == _selected) return r;
-        var first = rows.Where(r => r.Quest != null).OrderBy(r => r.Progress.Complete).Cast<Row?>().FirstOrDefault();
-        _selected = first?.Quest?.Id ?? "";
-        return first;
+        return rows.Where(r => r.Quest != null).OrderBy(r => r.Progress.Complete).Cast<Row?>().FirstOrDefault();
     }
 
     public void Click(Inventory inv, Point m)
